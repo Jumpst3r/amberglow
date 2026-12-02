@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <base target="_top" />
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; }
+      iframe { display: block; width: 100%; height: 100%; border: 0; }
+    </style>
+  </head>
+  <body>
+    <iframe id="pane" src="<?= instanceUrl ?>/addins/gdocs/" title="Amberglow citations"></iframe>
+    <script>
+      // Relays the pane's document edits to Code.js. Only messages from the
+      // framed pane, at the configured instance's origin, naming one of these
+      // functions, are ever run.
+      var ORIGIN = new URL(<?!= JSON.stringify(instanceUrl) ?>).origin;
+      var RELAYED = [
+        'loadData', 'saveData', 'listCitations', 'insertCitation', 'setCitationTexts',
+        'hasBibliography', 'writeBibliography', 'getToken', 'setToken',
+        'selectCitation', 'unlinkCitations',
+      ];
+      var pane = document.getElementById('pane');
+
+      window.addEventListener('message', function (e) {
+        if (e.origin !== ORIGIN || e.source !== pane.contentWindow) return;
+        var msg = e.data;
+        if (!msg || msg.technorag !== 1 || RELAYED.indexOf(msg.fn) < 0) return;
+        var reply = function (body) {
+          body.technorag = 1;
+          body.id = msg.id;
+          pane.contentWindow.postMessage(body, ORIGIN);
+        };
+        var runner = google.script.run
+          .withSuccessHandler(function (result) { reply({ result: result === undefined ? null : result }); })
+          .withFailureHandler(function (err) { reply({ error: String((err && err.message) || err) }); });
+        runner[msg.fn].apply(runner, msg.args || []);
+      });
+    </script>
+  </body>
+</html>

@@ -1,0 +1,11 @@
+-- Annotation style for highlights.
+--
+-- A highlight used to be one thing: a translucent fill behind the selected
+-- text. Readers marking up a paper want more than one gesture — underlining a
+-- definition, striking through a claim they disagree with, boxing an equation —
+-- and those are the same record with a different rendering, not a different
+-- kind of annotation. `style` carries that rendering; everything else (the
+-- anchor text, the context, the note, the colour) is unchanged.
+--
+-- Existing rows are fills, which is what the default backfills them as.
+ALTER TABLE highlights ADD COLUMN IF NOT EXISTS style TEXT NOT NULL DEFAULT 'highlight';

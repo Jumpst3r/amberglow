@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2" />
+    <!-- interactive-widget=resizes-content: when the on-screen keyboard opens,
+         the layout viewport shrinks with it, so a composer docked to the bottom
+         of the screen rises above the keyboard instead of hiding under it. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
+    <!-- The tint of the phone's status bar and the browser's URL bar. These two
+         are the no-JS default and follow the OS; theme-init.js and
+         src/lib/themeColor.ts overwrite both with the theme the app actually
+         resolved to, which is free to disagree with the OS. Values are --bg on
+         :root / :root.theme-dark in src/index.css — the canvas the top of the
+         screen is painted with, so the bar disappears into the page. -->
+    <meta name="theme-color" content="#fafaf9" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#1a1715" media="(prefers-color-scheme: dark)" />
+    <!-- The manifest's icon URLs carry a version (icon-192.v2.png, ...). An
+         installed app only gets a new icon when those URLs change: Chrome then
+         offers the user the new icon in place, no reinstall. Keep the manifest
+         "id" as it is, or installs stop matching the app. -->
+    <link rel="manifest" href="/manifest.json" />
+    <!-- Home-screen launch on iOS, which ignores the manifest entirely. The
+         status bar style stays "default" rather than "black-translucent":
+         translucent draws white glyphs whatever the page is, which vanish
+         against the light palette's cream. "default" lets iOS tint the bar from
+         the page's own background colour (body { background: var(--bg) }) and
+         pick glyphs that stay legible, so both themes blend on their own. -->
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Amberglow" />
+    <!-- iOS takes a PNG here and ignores an SVG, falling back to a screenshot
+         of the page; it rounds the corners itself, so this one is square.
+         iOS copies the icon when the app is added and never refreshes it, so
+         a new icon reaches existing home screens only if the user re-adds the
+         app. The version in the name (brand/build.py ICON_VERSION) is for
+         new adds and caches. -->
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.v2.png" />
+    <!-- DM Sans and JetBrains Mono are bundled (src/styles/00-fonts.css).
+         Google Fonts is still reached for the optional reading typefaces,
+         loaded on demand by src/lib/readingPrefs.ts. -->
+    <meta name="description" content="A research library that answers questions from your own PDFs and cites the paper and page for every claim." />
+    <title>Amberglow</title>
+    <!-- Link previews (Slack, X, LinkedIn, mail). The image is built by
+         brand/build.py. This is the shell for every route, so there is no
+         og:url or canonical here: either would tell crawlers that every page
+         is the home page. The image URL is absolute, as og:image requires. -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Amberglow" />
+    <meta property="og:title" content="Amberglow: answers from your papers, cited to the passage" />
+    <meta property="og:description" content="A research library that answers questions from your own PDFs and cites the paper and page for every claim." />
+    <meta property="og:image" content="https://amberglow.app/og/amberglow-card.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Amberglow: an answer with numbered citations beside the paper, open at the cited passage" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <!-- The phone launch splash (#boot-splash). Inline so it paints on the
+         first frame, before the bundle's stylesheet has arrived. -->
+    <style>
+      .boot-splash { display: none; }
+      html.boot-splash-on .boot-splash {
+        display: grid; place-items: center; position: fixed; inset: 0; z-index: 2147483000;
+        background: #fafaf9; transition: opacity 280ms ease;
+      }
+      html.theme-dark.boot-splash-on .boot-splash { background: #1a1715; }
+      .boot-splash svg { width: 112px; height: 112px; overflow: visible; }
+      .boot-splash__bookmark { fill: #1c1917; }
+      html.theme-dark .boot-splash__bookmark { fill: #fafaf9; }
+      .boot-splash__ball { fill: #f59e0b; }
+      /* The bookmark turns about the ball: its cut-out is centred on the ball
+         (128, 104 in the mark's 256 grid), so the hole stays round the ball. */
+      .boot-splash__bookmark, .boot-splash__ball { transform-box: view-box; transform-origin: 128px 104px; }
+      .boot-splash__bookmark { animation: boot-splash-spin 1.6s cubic-bezier(0.65, 0, 0.35, 1) 0.15s infinite; }
+      .boot-splash__ball { animation: boot-splash-glow 1.6s ease-in-out 0.15s infinite; }
+      @keyframes boot-splash-spin { 0% { transform: rotate(0deg); } 75%, 100% { transform: rotate(360deg); } }
+      @keyframes boot-splash-glow { 0%, 100% { transform: scale(1); } 40% { transform: scale(0.82); } 75% { transform: scale(1.06); } }
+      @media (prefers-reduced-motion: reduce) {
+        .boot-splash__bookmark { animation: none; }
+        .boot-splash__ball { animation: boot-splash-fade 1.6s ease-in-out infinite; }
+        @keyframes boot-splash-fade { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+      }
+      .boot-splash.boot-shell--out { opacity: 0; pointer-events: none; }
+    </style>
+    <script src="/theme-init.js"></script>
+  </head>
+  <body>
+    <!-- Painted as soon as the stylesheet lands, before the bundle has run or
+         the session is known: the outline of the signed-in app, so a returning
+         reader sees the shape of their library instead of a blank canvas.
+         Hidden unless theme-init.js found a returning, signed-in reader on a
+         desktop-sized screen. App.tsx fades it out once it has something real
+         to show. Styles: src/styles/21-shell-and-motion.css. -->
+    <div id="boot-shell" class="boot-shell" aria-hidden="true">
+      <div class="boot-shell__rail"><svg class="boot-shell__mark" viewBox="24 24 208 208"><path fill="currentColor" fill-rule="evenodd" d="M88 32H168A24 24 0 0 1 192 56V214A8 8 0 0 1 179.3 220.5L132.7 186.4A8 8 0 0 0 123.3 186.4L76.7 220.5A8 8 0 0 1 64 214V56A24 24 0 0 1 88 32ZM86 104A42 42 0 1 0 170 104A42 42 0 1 0 86 104Z"/><path fill="#f59e0b" d="M102 104A26 26 0 1 0 154 104A26 26 0 1 0 102 104Z"/></svg><i></i><i></i><i></i><i></i></div>
+      <div class="boot-shell__panel"><b></b><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="boot-shell__content">
+        <div class="boot-skel">
+          <div class="boot-skel__bar"></div>
+          <div class="boot-skel__row"><i></i><i></i></div>
+          <div class="boot-skel__row"><i></i><i></i></div>
+          <div class="boot-skel__row"><i></i><i></i></div>
+          <div class="boot-skel__row"><i></i><i></i></div>
+          <div class="boot-skel__row"><i></i><i></i></div>
+          <div class="boot-skel__row"><i></i><i></i></div>
+          <div class="boot-skel__row"><i></i><i></i></div>
+        </div>
+      </div>
+    </div>
+    <!-- Back from the sign-in provider: the sign-in page's blurred backdrop,
+         painted from the first frame so the page the reader left does not
+         drop to a bare canvas and fade back in while the bundle loads. Shown
+         only when theme-init.js finds this tab mid-sign-in (html.boot-arriving);
+         the arrival veil (src/components/ArrivalVeil.tsx) takes over from it.
+         Styles: src/styles/21-shell-and-motion.css. -->
+    <div id="boot-arrival" class="boot-arrival" aria-hidden="true"><div class="login-page__backdrop"></div></div>
+    <!-- Opening on a phone: the app's mark, with the bookmark turning about
+         the amber ball, until the session is known. It takes over from the
+         OS launch screen (the manifest icon on background_color), which cannot
+         be animated. Shown when theme-init.js finds a phone-sized screen;
+         App.tsx fades it out alongside the boot shell. -->
+    <div id="boot-splash" class="boot-splash" aria-hidden="true">
+      <svg viewBox="0 0 256 256"><path class="boot-splash__bookmark" fill-rule="evenodd" d="M88 32H168A24 24 0 0 1 192 56V214A8 8 0 0 1 179.3 220.5L132.7 186.4A8 8 0 0 0 123.3 186.4L76.7 220.5A8 8 0 0 1 64 214V56A24 24 0 0 1 88 32ZM86 104A42 42 0 1 0 170 104A42 42 0 1 0 86 104Z"/><path class="boot-splash__ball" d="M102 104A26 26 0 1 0 154 104A26 26 0 1 0 102 104Z"/></svg>
+    </div>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

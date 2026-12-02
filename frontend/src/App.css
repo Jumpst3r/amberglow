@@ -1,0 +1,52 @@
+/* Application styles.
+ *
+ * This was a single 22,000-line stylesheet covering 86 components, where
+ * source order was load-bearing and nothing was scoped to the component that
+ * owned it — three dark-mode rules had been dead for months because nobody
+ * could read the file.
+ *
+ * It is now split by feature area at the section boundaries that were already
+ * there. The imports below are in the original source order and must stay that
+ * way: these were one stylesheet, and later rules still override earlier ones.
+ * The concatenation is byte-identical to what this file used to contain.
+ *
+ * New styles belong in the file for their feature area, or in a new one added
+ * at the end of this list.
+ */
+
+@import "./styles/01-shell-and-sidebar.css";
+@import "./styles/02-search-and-landing.css";
+@import "./styles/03-conversation.css";
+@import "./styles/04-pdf-and-reading.css";
+@import "./styles/05-discovery.css";
+@import "./styles/06-static-pages.css";
+@import "./styles/07-library-chrome.css";
+@import "./styles/08-library-cards.css";
+@import "./styles/09-upload-and-import.css";
+@import "./styles/10-detail-pane.css";
+@import "./styles/11-read-later-and-admin.css";
+@import "./styles/12-mobile.css";
+@import "./styles/13-notifications-and-account.css";
+@import "./styles/14-page-modal.css";
+@import "./styles/15-collection-tree.css";
+@import "./styles/18-chat-composer.css";
+/* Last: the phone's own objects, which override every file above. */
+@import "./styles/16-mobile-app.css";
+@import "./styles/19-library-phone.css";
+@import "./styles/20-phone-polish.css";
+@import "./styles/21-shell-and-motion.css";
+@import "./styles/22-native-mobile.css";
+/* 23-settings.css is imported by the pages that use it (Settings, MCP,
+   Extension), all lazy chunks, so it no longer ships in the boot stylesheet.
+   Lazy CSS lands after this file, which keeps it after both phone layers. */
+/* The first visit: the empty library, the first import, the empty ask screens. */
+@import "./styles/24-onboarding.css";
+/* Discovery on a desktop: the collection picker and the feed table. */
+@import "./styles/25-discover-workspace.css";
+/* The organizer: planning, reviewing and applying a filing plan. */
+@import "./styles/26-library-organizer.css";
+/* Discovery picks pinned to the top of the library. */
+@import "./styles/27-library-picks.css";
+@import "./styles/28-library-search-sections.css";
+/* Watching: topic watches and followed authors, and the papers they found. */
+@import "./styles/29-watches.css";

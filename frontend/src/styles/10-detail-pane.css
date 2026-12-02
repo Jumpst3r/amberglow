@@ -1,0 +1,1271 @@
+/* Document detail pane, notes, tags, cite popover.
+   Split out of App.css; see src/styles/README.md. */
+
+/* ── Shared highlight swatch (used in popover and DocPaneHighlights) ── */
+
+/* ── Doc pane Highlights tab ─────────────────────────────────── */
+
+.doc-hl-empty__hint {
+  font-size: var(--fs-xs) !important;
+  color: var(--text-tertiary) !important;
+  max-width: 240px;
+}
+
+.doc-hl-card__header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.doc-hl-card__user {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+  margin-right: auto;
+  min-width: 0;
+}
+.doc-hl-card__user-avatar {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  object-fit: cover;
+}
+.doc-hl-card__user-avatar--placeholder {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  font-size: var(--fs-3xs);
+  font-weight: 700;
+}
+.doc-hl-card__user-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 80px;
+}
+
+.doc-hl-card__page {
+  font-size: var(--fs-2xs);
+  font-family: var(--font-body); font-variant-numeric: tabular-nums;
+  color: var(--text-tertiary);
+  flex-shrink: 0;
+}
+
+.doc-hl-card__swatches {
+  display: flex;
+  gap: 4px;
+  flex: 1;
+}
+
+.doc-hl-card__delete {
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  padding: 0;
+  border-radius: var(--radius-sm);
+  flex-shrink: 0;
+  opacity: 0;
+  transition: opacity var(--dur-1), color var(--dur-1);
+}
+.doc-hl-card__delete svg {
+  width: 10px;
+  height: 10px;
+}
+.doc-hl-card__delete:hover {
+  color: var(--danger);
+}
+
+.doc-hl-card__text {
+  font-size: var(--fs-sm);
+  line-height: var(--lh-snug);
+  color: var(--text-secondary);
+  margin: 0 0 6px 0;
+  padding: 6px 10px;
+  border-left: 3px solid currentColor;
+  background: var(--bg-card);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  font-style: italic;
+  word-break: break-word;
+}
+
+/* Context-aware text display (replaces blockquote to avoid double border) */
+.doc-hl-card__text-wrap {
+  font-size: var(--fs-sm);
+  line-height: var(--lh-normal);
+  color: var(--text-secondary);
+  margin: 0 0 6px 0;
+  padding: 6px 10px;
+  background: var(--bg-card);
+  border-radius: var(--radius-sm);
+  word-break: break-word;
+}
+.doc-hl-card__context {
+  color: var(--text-tertiary);
+  font-size: var(--fs-xs);
+}
+.doc-hl-card__text-inline {
+  border-radius: 2px;
+  padding: 1px 2px;
+  font-style: italic;
+}
+
+.doc-hl-card__note {
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+  cursor: pointer;
+  padding: 2px 4px;
+  border-radius: var(--radius-sm);
+  transition: background var(--dur-1);
+}
+.doc-hl-card__note:hover {
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+}
+.doc-hl-card__note--empty {
+  font-style: italic;
+  opacity: 0.5;
+}
+
+.doc-hl-card__note-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.doc-hl-card__note-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-size: var(--fs-xs);
+  font-family: var(--font-body);
+  padding: 5px 7px;
+  resize: vertical;
+  outline: none;
+  transition: border-color var(--dur-1);
+}
+.doc-hl-card__note-textarea:focus {
+  border-color: var(--field-focus);
+}
+
+.doc-hl-card__note-actions {
+  display: flex;
+  gap: 5px;
+  justify-content: flex-end;
+}
+
+.doc-hl-card__note-save,
+.doc-hl-card__note-cancel {
+  font-size: var(--fs-xs);
+  font-family: var(--font-body);
+  padding: 3px 8px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background var(--dur-1), color var(--dur-1);
+}
+
+.doc-hl-card__note-save {
+  background: var(--accent-subtle);
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  color: var(--accent-text);
+}
+.doc-hl-card__note-save:hover {
+  background: var(--hover-bg);
+  border-color: var(--border-strong);
+}
+
+.doc-hl-card__note-cancel {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text-tertiary);
+}
+.doc-hl-card__note-cancel:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+/* ── Highlights toolbar (sort/filter/search/export) ──────── */
+/* Both halves wrap, and the left one carries a basis rather than `flex: 1`
+   with nothing inside it allowed to give. Shrunk past its contents it did
+   not reflow — the sort control, the swatches and the style filters were
+   simply drawn over the search box the moment the pane was made narrow. */
+.doc-hl-toolbar__left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex: 1 1 15rem;
+  min-width: 0;
+}
+.doc-hl-toolbar__right {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.doc-hl-toolbar__sort {
+  font-size: var(--fs-xs);
+  font-family: var(--font-body);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  padding: 3px 6px;
+  cursor: pointer;
+}
+.doc-hl-toolbar__colors {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+}
+.doc-hl-toolbar__search {
+  font-size: var(--fs-xs);
+  font-family: var(--font-body);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  padding: 3px 7px;
+  width: 90px;
+  outline: none;
+  transition: border-color var(--dur-1), width var(--dur-2);
+}
+.doc-hl-toolbar__search:focus {
+  border-color: var(--field-focus);
+  width: 130px;
+}
+.doc-hl-toolbar__search::placeholder {
+  color: var(--text-tertiary);
+}
+/* Two of these are words, not icons. Held to the icon's 24px square they
+   overflowed their own borders and ran into each other — "JSONCSV" — at
+   every pane width. They keep the height and take the width the label
+   needs; the icon button stays square. */
+.doc-hl-toolbar__export {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  min-width: 24px;
+  padding-inline: 0.375rem;
+  font-family: var(--font-body);
+  font-size: var(--fs-3xs);
+  line-height: 1;
+  height: 24px;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition: background var(--dur-1), color var(--dur-1);
+}
+/* The icon one keeps its square. */
+.doc-hl-toolbar__export:has(> svg) {
+  width: 24px;
+  padding-inline: 0;
+}
+.doc-hl-toolbar__export:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+/* ── Undo toast ────────────────────────────────────── */
+.doc-hl-undo-toast {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 8px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+  animation: anno-rise var(--dur-1) ease-out both;
+  margin-top: 8px;
+}
+.doc-hl-undo-toast__btn {
+  font-size: var(--fs-xs);
+  font-family: var(--font-body);
+  font-weight: 600;
+  padding: 3px 10px;
+  background: var(--accent-subtle);
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  border-radius: var(--radius-sm);
+  color: var(--accent-text);
+  cursor: pointer;
+  transition: background var(--dur-1);
+}
+.doc-hl-undo-toast__btn:hover {
+  background: var(--accent-muted);
+}
+.doc-hl-undo-toast--fixed {
+  position: fixed;
+  bottom: 24px;
+  left: calc(50% + var(--content-left) / 2);
+  transform: translateX(-50%);
+  width: max-content;
+}
+@media (prefers-reduced-motion: reduce) {
+  .doc-hl-undo-toast { animation: none; }
+}
+
+/* The account-gate screens (pending, denied, suspended) are styled with the
+   sign-in page they share a frame with: components/LoginPage.css. */
+
+/* Spinner animation for loading state */
+.settings-spinner {
+  animation: settings-spin 0.8s linear infinite;
+}
+
+@keyframes settings-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* DocPaneHighlights — bulk action bar */
+.doc-hl-bulk-bar__count { color: var(--text); font-weight: 600; }
+.doc-hl-bulk-bar__colors { display: inline-flex; gap: 4px; }
+.doc-hl-bulk-bar__delete,
+.doc-hl-bulk-bar__clear {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text-primary);
+  border-radius: var(--radius-sm);
+  font-family: inherit;
+  font-size: var(--fs-xs);
+  padding: 0.25rem 0.5rem;
+  cursor: pointer;
+}
+.doc-hl-bulk-bar__delete { border-color: color-mix(in srgb, var(--danger) 45%, var(--border)); color: var(--danger); }
+.doc-hl-bulk-bar__delete:hover { background: var(--danger-muted); }
+.doc-hl-bulk-bar__clear:hover { background: var(--bg-hover); }
+
+/* DocPaneHighlights — has-note filter + by-user select */
+.doc-hl-toolbar__filter {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  padding: 0.25rem 0.5rem;
+  cursor: pointer;
+}
+.doc-hl-toolbar__filter--active {
+  background: var(--selected-bg);
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+.doc-hl-toolbar__user {
+  background: var(--surface, #1e1e1e);
+  border: 1px solid var(--border);
+  color: var(--text-primary);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  padding: 0.125rem 0.25rem;
+}
+.doc-hl-card__check {
+  margin-right: 0.375rem;
+  cursor: pointer;
+}
+
+/* Reading mode themes (sepia / night) */
+.pdf-reading-overlay--theme-sepia .pdf-reading-body {
+  background: #f1e7d0;
+}
+.pdf-reading-overlay--theme-sepia .react-pdf__Page__canvas {
+  filter: sepia(0.45) saturate(0.85) brightness(0.97);
+}
+.pdf-reading-overlay--theme-night .pdf-reading-body {
+  background: #1a1a1a;
+}
+.pdf-reading-overlay--theme-night .react-pdf__Page__canvas {
+  filter: invert(1) hue-rotate(180deg) brightness(0.92) contrast(0.95);
+}
+
+/* The app's dark-mode PDF rule is intentionally global so ordinary PDF pages
+   become readable, but it has higher specificity than the reading controls.
+   Give each explicit reading theme the last word so Light/Sepia/Night remain
+   selectable when the surrounding webapp is dark. */
+/* Light is an explicit reader choice, including while the surrounding app is
+   dark. Reset the ordinary dark-app inversion so the canvas is actually light. */
+:root.theme-dark .pdf-reading-overlay.pdf-reading-overlay--theme-light .react-pdf__Page__canvas {
+  filter: none;
+}
+:root.theme-dark .pdf-reading-overlay.pdf-reading-overlay--theme-sepia .react-pdf__Page__canvas {
+  filter: sepia(0.45) saturate(0.85) brightness(0.97);
+}
+:root.theme-dark .pdf-reading-overlay.pdf-reading-overlay--theme-night .react-pdf__Page__canvas {
+  filter: invert(1) hue-rotate(180deg) brightness(0.92) contrast(0.95);
+}
+
+/* High-contrast reading: every annotation carries its colour as --anno-accent
+   (see 04-pdf-and-reading.css), so one rule per drawing style covers all six. */
+.pdf-reading-overlay--high-contrast .react-pdf__Page__textContent mark.user-hl--style-highlight {
+  background-color: color-mix(in srgb, var(--anno-accent) 55%, transparent) !important;
+}
+.pdf-reading-overlay--high-contrast .react-pdf__Page__textContent mark.user-hl--style-underline,
+.pdf-reading-overlay--high-contrast .react-pdf__Page__textContent mark.user-hl--style-box {
+  --anno-rule-width: 3px;
+}
+
+.pdf-reading-toolbar-btn--active {
+  background: var(--selected-bg);
+  color: var(--text);
+}
+
+/* ═══════════════════════════════════════════════════════════ */
+/* ══════════════════════════════════════════════════════════════
+   Detail pane: one measure, one gutter
+   ══════════════════════════════════════════════════════════════
+
+   The pane used to set its prose at a fixed 56ch hard against the left edge.
+   In a docked column that is most of the width, but in the full-viewport
+   takeover — and on a wide display before the column was capped — it left a
+   band of empty pane down the right-hand side, which reads as a rendering
+   fault rather than as a margin.
+
+   Every structural row of the pane shares one gutter variable, so the
+   breadcrumb, title block, tabs and body line up on the same two edges. The
+   content itself can then use the extra room for a second reading rail instead
+   of treating it as accidental empty space. */
+
+/* The pane is its own responsive region. A reader may keep it narrow beside a
+   dense list or give it room, so viewport breakpoints cannot describe its
+   layout reliably. The outer cap stops a full-window drawer from becoming an
+   ocean of white while leaving a wide docked pane room to add useful context. */
+.doc-summary-pane {
+  container: docpane / inline-size;
+  --doc-pane-gutter: max(1.25rem, calc((100% - 78rem) / 2));
+}
+
+.doc-summary-pane .doc-pane-breadcrumb,
+.doc-summary-pane .doc-pane-shared-banner,
+.doc-summary-pane .doc-summary-pane-header,
+.doc-summary-pane .doc-pane-tabbar,
+.doc-summary-pane .doc-summary-pane-body,
+.doc-summary-pane .doc-refs-panel {
+  padding-inline: var(--doc-pane-gutter);
+}
+
+/* The strip takes the gutter as a whole, so the tabs start on the same edge
+   as the title and the actions end on the same edge as the links above them.
+   Inset on the tabs alone, the actions were left riding the pane's own edge —
+   invisible at a narrow width, and half a screen adrift of everything else
+   once the pane was dragged wide. The rule under the strip still runs the
+   full width of the pane: it separates the chrome from the body, and the body
+   is not inset. */
+.doc-summary-pane .doc-summary-pane-tabs {
+  padding-inline: 0;
+}
+
+/* The chrome row sits inside the gutter rather than on it: its controls are
+   icon buttons whose hit area already carries the inset, and lining their
+   glyphs up with the title would push the row's edge past the pane's. */
+.doc-summary-pane .doc-pane-navbar {
+  padding-inline: calc(var(--doc-pane-gutter) - 0.35rem);
+}
+
+/* The PDF is not prose — it takes the whole pane. */
+.doc-summary-pane .doc-summary-pane-body--pdf {
+  padding-inline: 0;
+}
+
+/* The measure itself. `min()` so a narrow pane is filled edge to edge and only
+   a wide one is capped: a fixed ch value is a floor as well as a ceiling, and
+   it was the ceiling that was leaving the gap. */
+.doc-summary-text,
+.doc-pane-abstract__text,
+.doc-summary-pane-content li {
+  max-width: min(100%, 64ch);
+}
+
+/* ══════════════════════════════════════════════════════════════
+   Detail pane: a layout per width
+   ══════════════════════════════════════════════════════════════
+
+   The edge of this pane is a handle, and the widths it gets dragged
+   between are far apart: a 340px strip beside a dense list, and most of a
+   27" display. One layout cannot serve both — held to the narrow one, a
+   wide pane is a column of prose with half a screen of nothing beside it;
+   held to the wide one, a narrow pane cuts its own tab labels in half.
+
+   Everything below is keyed to the pane's own inline size through the
+   `docpane` container declared above, not to the viewport: the viewport
+   says nothing about where the reader left the edge.
+
+     compact   (< 30rem)   chrome gives back its margins, and the paper's
+                           actions take a row of their own so the tab
+                           labels stay whole.
+     column    (30–50rem)  the layout the pane was drawn at.
+     rail      (≥ 50rem)   the abstract moves out beside the generated
+                           summary rather than scrolling it off the top,
+                           and card lists pair up.
+*/
+
+/* The summary body is one column until told otherwise. The abstract leads
+   in the markup at every width, so the order a screen reader reads is the
+   order it has always been, whichever side the rail ends up on. */
+.doc-summary-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+  min-width: 0;
+}
+
+.doc-summary-layout__main {
+  min-width: 0;
+}
+
+/* How much of the abstract the clamp leaves standing. Four lines is what a
+   narrow column can spare before the summary is pushed off the screen; a
+   rail beside the summary is costing nothing and can show far more. The
+   number is the layout's to set — the pane measures what the clamp actually
+   hid and offers "more" only when something is behind it. */
+.doc-pane-abstract__text--clamped {
+  -webkit-line-clamp: var(--doc-abstract-lines, 4);
+}
+
+/* The note editor's formatting bar wraps to a second row rather than running
+   off the side of the pane. Fourteen controls and three separators need
+   ~560px; below that the bold button and half the lists were simply outside
+   the pane, with nothing to scroll them back into it. The separators sit at
+   the ends of their groups, so a wrapped row still reads as groups. */
+.doc-summary-pane .notes-toolbar {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+
+.doc-summary-pane .notes-toolbar-group {
+  flex-wrap: wrap;
+}
+
+/* A chip wraps to the next line of the filing row; it does not break its own
+   label. Left shrinkable, "+ Tag" was being set across two lines inside a
+   pill 40px wide, with half of it past the pane's edge, on any pane narrow
+   enough for the collection and the tags to fill the row. */
+.doc-pane-metadata .doc-pane-tag-add-wrapper {
+  flex: 0 0 auto;
+}
+
+.doc-pane-tag-add-btn {
+  white-space: nowrap;
+}
+
+/* ── Compact ─────────────────────────────────────────────────────
+   At this width every millimetre of gutter is a word off the end of the
+   line, and the header is already spending four rows before the tabs. */
+@container docpane (max-width: 30rem) {
+  .doc-summary-pane__paper,
+  .doc-pane-subpanel {
+    --doc-pane-gutter: 1rem;
+  }
+
+  .doc-summary-pane-header {
+    padding-bottom: 0.5rem;
+  }
+
+  .doc-summary-pane-body {
+    padding-block: 1rem 2rem;
+  }
+
+  .doc-summary-layout {
+    gap: 1.125rem;
+  }
+
+  /* Once the note editor's bar wraps, its rules fall at the ends of rows,
+     where a separator separates nothing and reads as a stray mark. Space
+     between the groups says the same thing and survives the wrap. */
+  .doc-summary-pane .notes-toolbar {
+    column-gap: 0.5rem;
+  }
+
+  .doc-summary-pane .notes-toolbar-sep {
+    display: none;
+  }
+
+  /* The external links close the facts line on its right edge when there is
+     room there. At this width there is not: pushed right, they leave a hole
+     in the middle of a line of running text and read as a second toolbar.
+     Given a row of their own they read as what they are. */
+  .doc-pane-facts__links {
+    flex-basis: 100%;
+    margin-left: 0;
+    margin-top: 0.375rem;
+    padding-left: 0;
+  }
+}
+
+/* The tab strip gives up its row before it gives up a label. Four tabs and
+   three actions do not share a line this narrow — the strip was scrolling,
+   and a tab reading "Highl" with no scrollbar under it reads as a broken
+   layout rather than as something you can push sideways. The actions take
+   the row above instead, which is what the phone layout already does with
+   them, and the tabs keep their words.
+
+   Keyed to the pane rather than to the strip's own `docpanebar` container:
+   an element cannot be laid out by a query on itself, and the wrap has to
+   happen on the strip. */
+@container docpane (max-width: 30rem) {
+  .doc-pane-tabbar {
+    flex-wrap: wrap;
+    row-gap: 0.125rem;
+  }
+
+  /* Both halves claim a full line, so the strip breaks between them instead
+     of shrinking the tabs — which, being allowed to scroll, would otherwise
+     give up all of their width rather than force the wrap. Scoped to the
+     strip: a phone renders the same actions in a bar of their own above it,
+     and that bar is laid out by the phone layer. */
+  .doc-pane-tabbar > .doc-pane-toolbar {
+    order: -1;
+    flex-basis: 100%;
+    justify-content: flex-end;
+    padding-top: 0.375rem;
+  }
+
+  .doc-pane-tabbar > .doc-summary-pane-tabs {
+    flex-basis: 100%;
+  }
+
+  /* With the row to themselves the labels fit again. */
+  .doc-pane-tabbar .doc-pane-toolbar-btn__label {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+  }
+
+  .doc-pane-tabbar .doc-pane-toolbar-btn {
+    width: auto;
+    padding: 0 0.625rem;
+  }
+}
+
+/* ── Rail ────────────────────────────────────────────────────────
+   Past this width a single column leaves the other half of the pane empty,
+   which reads as a rendering fault rather than as a margin. The abstract is
+   the block that earns the space: it is the paper's own account of itself,
+   and set beside the generated summary the two can be read against each
+   other instead of one scrolling the other away. */
+@container docpane (min-width: 50rem) {
+  /* Two columns need less total width than one column needed slack: the
+     78rem the pane caps at leaves the prose ending well short of the rail,
+     with a band of nothing between them. Held to what the two columns
+     actually use — a measure of prose, a gutter, a rail — the extra room
+     goes to the margins on both sides, where it reads as a margin. */
+  .doc-summary-pane__paper,
+  .doc-pane-subpanel {
+    --doc-pane-gutter: max(1.25rem, calc((100% - 63rem) / 2));
+  }
+
+  .doc-summary-layout--split {
+    grid-template-columns: minmax(0, 1fr) clamp(16rem, 32%, 22rem);
+    column-gap: 2.5rem;
+  }
+
+  .doc-summary-layout--split .doc-summary-layout__main {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .doc-pane-abstract.doc-summary-layout__aside {
+    grid-column: 2;
+    grid-row: 1;
+    /* Enough lines that most abstracts arrive whole; the control comes back
+       for the ones that still do not fit. */
+    --doc-abstract-lines: 16;
+    padding: 0.875rem 1rem 1rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: color-mix(in srgb, var(--bg-subtle) 55%, transparent);
+  }
+
+  /* A paper with no abstract has no rail to fill, and the blocks that are
+     not prose — the citation history, the "no DOI" notices — have no measure
+     of their own to stop at. Held to a reading column they stay the size of
+     the text they belong to instead of stretching to the full width of a
+     pane the reader opened for the summary beside them. */
+  .doc-summary-layout:not(.doc-summary-layout--split) {
+    max-width: min(100%, 46rem);
+  }
+
+  /* A title with this much room under it can hold the step of the scale it
+     is entitled to. */
+  .doc-pane-edit-title {
+    font-size: var(--fs-xl);
+  }
+
+  /* The identity lines are prose too: a byline set across 1,200px is a list
+     of names the eye has to track back along. */
+  .doc-pane-edit-authors,
+  .doc-pane-venue {
+    max-width: min(100%, 78ch);
+  }
+
+  /* Notes are written here, not just read. Same measure as everything else
+     the pane sets. */
+  .doc-summary-pane-body .notes-editor-content .tiptap {
+    max-width: min(100%, 68ch);
+  }
+}
+
+/* Card lists pair up once two of them fit side by side at a readable width.
+   A single column of full-width cards at this size sets each excerpt across
+   more than a hundred characters — the one thing the measure cap exists to
+   prevent. */
+@container docpane (min-width: 60rem) {
+
+  /* The list carries its own chrome. Both bars keep the full width — they
+     act on every card below them, and a filter bar sharing a row with the
+     first result reads as one of the results. */
+}
+
+@container docpane (min-width: 64rem) {
+  .doc-refs-panel__list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(26rem, 1fr));
+    column-gap: 2.5rem;
+    align-items: start;
+  }
+}
+
+/* ── Annotation style controls in the Highlights tab ──────────────
+   The tool buttons themselves come from the annotation layer in
+   04-pdf-and-reading.css, so the pane and the viewer stay in step. */
+.doc-hl-toolbar__styles,
+.doc-hl-bulk-bar__styles,
+.doc-hl-card__styles {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+}
+.doc-hl-toolbar__styles { margin-left: 0.375rem; }
+.doc-hl-card__styles { margin-left: auto; }
+.doc-hl-card__style-badge {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-tertiary);
+}
+
+/* The excerpt is drawn the way the annotation is drawn on the page, so a
+   list of them reads as the same markup you left in the PDF. */
+.doc-hl-card__text-inline--underline,
+.doc-hl-card__text-inline--strikethrough,
+.doc-hl-card__text-inline--box {
+  padding: 0 1px;
+}
+
+/* ── Profile undo ───────────────────────────────────────────── */
+/* Replaces the window.confirm() that used to ask permission before clearing
+   venue selections. Doing it and offering the way back is cheaper for the
+   reader than being interrupted. */
+.profile-undo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+}
+
+.profile-undo__text {
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+}
+
+.profile-undo__btn {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--accent-text);
+  background: none;
+  border: none;
+  padding: 0.125rem 0.25rem;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+/* Space held by a pane whose code is still being fetched (see LazyPaneFallback). */
+.lazy-pane-fallback {
+  flex: 1;
+  min-height: 12rem;
+}
+
+/* ── Actions in the pane's top bar ────────────────────────────────
+   Chat, Cite and the overflow menu share the row with the shelf position and
+   the close button: that row was mostly empty, and the tab strip under the
+   title could not hold both the tabs and the actions without breaking onto a
+   second line, leaving the buttons stranded under the metadata. */
+.doc-summary-pane .doc-pane-navbar__actions {
+  gap: 0.375rem;
+}
+.doc-summary-pane .doc-pane-navbar__actions > .doc-pane-toolbar {
+  padding-right: 0.375rem;
+  margin-right: 0.125rem;
+  border-right: 1px solid var(--border);
+}
+/* Narrow pane: the verbs drop to icons, their names stay in the tooltips. */
+@container docpane (max-width: 26rem) {
+  .doc-pane-navbar__actions .doc-pane-toolbar-btn__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .doc-pane-navbar__actions .doc-pane-toolbar-btn {
+    width: var(--ctl-sm);
+    padding: 0;
+    justify-content: center;
+  }
+}
+
+/* The note bar's thirteen controls fit one row of the default pane when each
+   is a fixed 24px square: the "H1"/"1." labels were padding their buttons
+   wider than the glyph ones, which is what pushed the lists onto a ragged
+   second row. */
+.doc-summary-pane .notes-toolbar {
+  gap: 1px;
+  padding-inline: 0.375rem;
+}
+.doc-summary-pane .notes-toolbar-btn {
+  width: 24px;
+  min-width: 24px;
+  height: 24px;
+  padding: 0;
+  font-size: var(--fs-2xs);
+}
+.doc-summary-pane .notes-toolbar-sep {
+  margin: 0 0.25rem;
+}
+@container docpane (max-width: 30rem) {
+  .doc-summary-pane .notes-toolbar { column-gap: 1px; }
+  .doc-summary-pane .notes-toolbar-sep { display: block; }
+}
+
+/* No summary yet: a quiet line under the heading, not an empty section. */
+.doc-ai-summary-empty {
+  margin: 0.25rem 0 0;
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+}
+
+/* Citation availability, as a labelled note rather than an amber alert. */
+.doc-pane-dblp-warning.doc-pane-cite-note {
+  margin-top: 1.25rem;
+  padding: 0.625rem 0 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+  background: none;
+  color: var(--text-tertiary);
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  font-weight: 400;
+}
+.doc-pane-cite-note svg { color: var(--text-tertiary); }
+/* Same label as "AI summary" above it: one section label per pane. */
+.doc-pane-cite-note__label {
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  color: var(--text);
+  margin-right: 0.375rem;
+}
+
+/* "+ Add authors" wears the same blank as "+ Add year" beside it. */
+.doc-pane-authors-field .doc-pane-meta-badge--add {
+  border: 1px dashed var(--border);
+  background: transparent;
+  color: var(--text-tertiary);
+  font-family: var(--font-body);
+  cursor: pointer;
+}
+.doc-pane-authors-field .doc-pane-meta-badge--add:hover {
+  color: var(--text-secondary);
+  border-color: var(--text-tertiary);
+  background: var(--bg-subtle);
+}
+
+/* ── Paper without a PDF: the PDF tab's attach panel ─────────────────────── */
+.attach-pdf {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 2rem 1.5rem;
+  margin: 1rem;
+  border: 1.5px dashed var(--border);
+  border-radius: var(--radius-md);
+  text-align: center;
+  color: var(--text-secondary);
+}
+.attach-pdf--over {
+  border-color: var(--accent);
+  background: var(--accent-subtle);
+}
+.attach-pdf__icon { color: var(--text-tertiary); }
+.attach-pdf__icon--spin,
+.doc-pane-toolbar-btn__spin {
+  animation: importing-tray-spin 1.6s linear infinite;
+  transform-origin: center;
+}
+@media (prefers-reduced-motion: reduce) {
+  .attach-pdf__icon--spin, .doc-pane-toolbar-btn__spin { animation: none; }
+}
+.attach-pdf__title {
+  margin: 0;
+  font-size: var(--fs-md, 1rem);
+  font-weight: 600;
+  color: var(--text);
+}
+.attach-pdf__text {
+  margin: 0;
+  max-width: 34ch;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-snug);
+}
+.attach-pdf__text a { color: var(--accent-text); }
+.attach-pdf__btn {
+  margin-top: 0.5rem;
+  height: var(--ctl-lg);
+  padding: 0 1.125rem;
+  border: none;
+  border-radius: var(--radius-md);
+  background: var(--accent);
+  color: var(--accent-on);
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+.attach-pdf__btn:disabled {
+  background: var(--bg-subtle);
+  color: var(--text-tertiary);
+  cursor: progress;
+}
+.attach-pdf__hint,
+.attach-pdf__msg {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+}
+.attach-pdf__msg--error { color: var(--danger); }
+
+/* ── "+ Add …" blanks under the title ─────────────────────────────
+   Authors, venue, year and DOI each had their own rule and had drifted to
+   12, 13 and 14px with two different insets. One blank for all four: same
+   size, same dashed box, left edge on the title's left edge. */
+.doc-pane-head__details button.doc-pane-meta-badge.doc-pane-meta-badge--add {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  min-height: 0;
+  margin-left: 0;
+  margin-right: 0;
+  padding: 0.0625rem 0.375rem;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+  line-height: var(--lh-snug);
+  color: var(--text-tertiary);
+}
+
+/* With no abstract above it, the summary is the first thing under the tab
+   strip, whose own bottom border already rules it off. A second, inset rule
+   a few pixels lower read as a stray line. */
+.doc-summary-layout > .doc-summary-layout__main:first-child > .doc-ai-summary-section:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.doc-summary-layout > .doc-summary-layout__main:first-child > .doc-ai-summary-section:first-child .doc-ai-summary-heading {
+  margin-top: 0.25rem;
+}
+
+/* ── Web page details ────────────────────────────────────────────
+   What a web page's citation rests on, in the place a paper has its
+   abstract and summary: a label column and the values beside it, each
+   editable in place. The labels sit above their values on a phone. */
+.web-details {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  padding-top: 0.25rem;
+}
+
+.web-details__list {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: 1.25rem;
+  row-gap: 0.75rem;
+  margin: 0;
+}
+
+/* Each row's two cells join the list's grid, so every label shares one
+   column width without the rows knowing about each other. */
+.web-details__row {
+  display: contents;
+}
+
+.web-details__label {
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  color: var(--text-secondary);
+  line-height: 1.6rem;
+}
+
+.web-details__value {
+  margin: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: var(--fs-md);
+  color: var(--text);
+  line-height: 1.6rem;
+}
+
+.web-details__shown {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.5rem;
+  row-gap: 0.125rem;
+  min-width: 0;
+}
+
+.web-details__shown--block {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.web-details__controls {
+  display: inline-flex;
+  gap: 0.625rem;
+}
+
+.web-details__controls:empty {
+  display: none;
+}
+
+.web-details__url {
+  min-width: 0;
+  color: var(--accent-text);
+  overflow-wrap: anywhere;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+  text-underline-offset: 0.15em;
+}
+
+.web-details__url:hover {
+  text-decoration-color: currentColor;
+}
+
+.web-details__muted {
+  color: var(--text-tertiary);
+  font-size: var(--fs-sm);
+}
+
+.web-details__mini-btn,
+.web-details__link-btn {
+  padding: 0;
+  border: none;
+  background: none;
+  font-family: inherit;
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+
+.web-details__mini-btn {
+  font-size: var(--fs-2xs);
+}
+
+.web-details__mini-btn:hover,
+.web-details__mini-btn:focus-visible {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.web-details__mini-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.web-details__link-btn {
+  font-size: inherit;
+  color: var(--accent-text);
+}
+
+.web-details__link-btn:hover {
+  text-decoration: underline;
+}
+
+.web-details__input {
+  width: 100%;
+  min-width: 0;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: var(--fs-md);
+}
+
+.web-details__input:focus {
+  outline: 2px solid var(--focus);
+  outline-offset: -1px;
+}
+
+.web-details__input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.web-details__note {
+  display: block;
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+  line-height: var(--lh-snug);
+}
+
+.web-details__error {
+  font-size: var(--fs-2xs);
+  color: var(--danger);
+  line-height: var(--lh-snug);
+}
+
+.web-details__snapshot {
+  padding-top: 1rem;
+  border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+}
+
+.web-details__heading {
+  margin: 0 0 0.375rem;
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.web-details__text {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-prose);
+  color: var(--text-secondary);
+}
+
+/* The address badge on the facts line names the host it leads to. */
+.doc-pane-meta-badge--visit {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  max-width: 16rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 767.98px) {
+  .web-details__list {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 0;
+  }
+  .web-details__value {
+    margin-bottom: 0.75rem;
+  }
+  .web-details__label {
+    line-height: var(--lh-snug);
+  }
+}
+
+/* ── Work details ────────────────────────────────────────────────
+   A report's, book's or talk's citation facts lead its Details tab, laid
+   out as a web page's are, with the AI summary under them. */
+.work-details {
+  padding-bottom: 1.5rem;
+  margin-bottom: 1.25rem;
+  border-bottom: 1px solid var(--border);
+}
+
+/* ── Kind of work ────────────────────────────────────────────────
+   The type on the facts line reads as one more fact. The native select
+   lies over it, invisible, so it opens the platform's own menu and keeps
+   its keyboard handling; hovering marks it editable the way the other
+   editable facts are marked. */
+.doc-pane-type {
+  position: relative;
+  display: inline-block;
+  padding: 0 0.25rem;
+  margin: 0 -0.25rem;
+  border-radius: var(--radius-sm);
+}
+
+.doc-pane-type:hover,
+.doc-pane-type:focus-within {
+  background: var(--bg-subtle);
+}
+
+.doc-pane-type:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+/* A refused change says why beside the type, then clears. */
+.doc-pane-type__error {
+  margin-left: 0.5rem;
+  font-size: var(--fs-2xs);
+  color: var(--danger);
+}
+
+.doc-pane-type__select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+  font: inherit;
+}
+
+/* The kind-of-work row in the pane's menu: a label, and the current type on
+   the right, which opens the picker. */
+.doc-pane-overflow-type {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.doc-pane-overflow-type__value {
+  margin-left: auto;
+  padding-left: 0.75rem;
+  color: var(--text-secondary);
+}

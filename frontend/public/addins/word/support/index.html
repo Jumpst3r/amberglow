@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2" />
+    <title>Amberglow Citations for Word · Help</title>
+    <meta name="description" content="How to install and use the Amberglow Citations add-in for Microsoft Word, and how to get help." />
+    <style>
+      :root {
+        --bg: #fafaf9; --surface: #fff; --text: #1c1917; --muted: #5f5853; --border: #e7e5e4; --accent: #b45309;
+        color-scheme: light dark;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root { --bg: #1a1715; --surface: #221e1b; --text: #ece9e4; --muted: #bdb4ab; --border: #383230; --accent: #fbbf24; }
+      }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+      main { max-width: 46rem; margin: 0 auto; padding: 2.5rem 1rem 4rem; }
+      header { display: flex; align-items: center; gap: 0.8rem; margin-bottom: 1.5rem; }
+      header img { width: 48px; height: 48px; }
+      h1 { margin: 0; font-size: 1.6rem; line-height: 1.2; }
+      h2 { margin: 2.2rem 0 0.6rem; font-size: 1.2rem; }
+      h3 { margin: 1.4rem 0 0.3rem; font-size: 1rem; }
+      p, li { color: var(--text); }
+      .lede { color: var(--muted); margin: 0.2rem 0 0; }
+      a { color: var(--accent); }
+      nav { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; padding: 0.8rem 1rem; border: 1px solid var(--border); border-radius: 0.5rem; background: var(--surface); }
+      kbd, code { padding: 0.05rem 0.3rem; border: 1px solid var(--border); border-radius: 0.25rem; background: var(--surface); font-size: 0.9em; }
+      dt { font-weight: 600; margin-top: 0.8rem; }
+      dd { margin: 0.2rem 0 0 0; color: var(--text); }
+      .box { padding: 1rem 1.2rem; border: 1px solid var(--border); border-radius: 0.5rem; background: var(--surface); }
+      footer { margin-top: 3rem; color: var(--muted); font-size: 0.9rem; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <img src="/addins/icon-80.png" alt="" />
+        <div>
+          <h1>Amberglow Citations for Word</h1>
+          <p class="lede">Cite papers from your Amberglow library while you write.</p>
+        </div>
+      </header>
+
+      <nav aria-label="On this page">
+        <a href="#start">Get started</a>
+        <a href="#cite">Citing</a>
+        <a href="#bibliography">Bibliography</a>
+        <a href="#coauthors">Co-authors</a>
+        <a href="#submit">Submitting</a>
+        <a href="#trouble">Troubleshooting</a>
+        <a href="#privacy">Privacy</a>
+        <a href="#contact">Contact</a>
+      </nav>
+
+      <h2 id="start">Get started</h2>
+      <ol>
+        <li>Install the add-in in Word: <strong>Home → Add-ins</strong>, search for <em>Amberglow Citations</em>, then choose <strong>Add</strong>.</li>
+        <li>Open the <strong>Amberglow</strong> tab on the ribbon and choose <strong>Add/Edit Citation</strong>.</li>
+        <li>Choose <strong>Sign in to Amberglow</strong> and sign in with the account that holds your library. If you don't have one, signing in creates one; it's free.</li>
+        <li>Choose <strong>Connect Word</strong>. The window closes and the pane is ready.</li>
+      </ol>
+      <p>
+        Word needs to be Word 2016 or later on Windows or Mac, or Word on the web. Footnote styles such as Chicago
+        notes need Word 2021, Microsoft 365 or Word on the web.
+      </p>
+
+      <h2 id="cite">Citing</h2>
+      <p>
+        The <strong>Amberglow</strong> tab holds every command, in the order reference managers use in Word:
+        <strong>Add/Edit Citation</strong>, <strong>Add/Edit Bibliography</strong>, <strong>Document Preferences</strong>,
+        <strong>Refresh</strong> and <strong>Unlink Citations</strong>. The pane repeats them along its bottom edge.
+      </p>
+      <dl>
+        <dt>Insert a citation</dt>
+        <dd>Put the cursor where the citation goes and choose <strong>Add/Edit Citation</strong>. Type part of a title, an author or a year in the search bar, then press <kbd>Enter</kbd> (or click the paper) to add it as a bubble. Add more papers the same way to cite them together. Press <kbd>Enter</kbd> on the empty bar, or choose <strong>Insert citation</strong>, to put it in the document. Before you type, the pane lists the papers this document already cites, then the ones you added most recently.</dd>
+        <dt>Page numbers, prefix and suffix</dt>
+        <dd>Click a paper's bubble in the bar (or press <kbd>↓</kbd> on it) to give it a page, chapter, figure or other locator, and text before or after it (“see”, “for a review”).</dd>
+        <dt>Omit author, or cite in the sentence</dt>
+        <dd>Under the bar, choose <strong>In the sentence</strong> to write “Doe (2020) showed…”, or <strong>Omit author</strong> for “(2020)” when the sentence already names the author. The preview shows the citation as it will read.</dd>
+        <dt>Edit a citation</dt>
+        <dd>Click inside a citation in the document, then choose <strong>Add/Edit Citation</strong> (or just look at the open pane). The bar holds that citation: add or remove papers, change page numbers, then choose <strong>Update citation</strong>.</dd>
+        <dt>Delete a citation</dt>
+        <dd>Select it in the document and delete it. The numbering and bibliography catch up at the next <strong>Refresh</strong>.</dd>
+        <dt>Change the style or language</dt>
+        <dd>Choose <strong>Document Preferences</strong> on the ribbon, or the style name at the top of the pane. Pick a common style (APA, IEEE, ACM, MLA, Chicago, Harvard, Vancouver, Nature, Science, AMA and more), or search for any journal by name among about 10,900 styles; check the preview, choose the language citations are written in, then choose <strong>OK</strong>. Every citation and the bibliography change at once. Choosing a footnote style moves each citation into a footnote; choosing another style brings them back into the text.</dd>
+        <dt>Keyboard</dt>
+        <dd>In the search bar, <kbd>↑</kbd>/<kbd>↓</kbd> move through the results and <kbd>Enter</kbd> adds the highlighted paper. <kbd>Enter</kbd> on an empty bar inserts the citation. <kbd>Backspace</kbd> on an empty bar moves to the last bubble; <kbd>Backspace</kbd> again removes it. <kbd>←</kbd>/<kbd>→</kbd> move between bubbles and <kbd>Esc</kbd> clears the search.</dd>
+      </dl>
+
+      <h2 id="bibliography">Bibliography</h2>
+      <p>
+        Put the cursor where it goes and choose <strong>Add/Edit Bibliography</strong>. Choose it again later to bring the
+        bibliography up to date. It uses Word's built-in Bibliography paragraph style, so your template's formatting
+        applies. Turn on <em>Start the bibliography with a heading</em> in Document Preferences for a “References” heading.
+        Choose <strong>Refresh</strong> after editing your library to bring corrected details into the document.
+      </p>
+      <p>
+        To copy every paper the document cites as BibTeX or RIS, for LaTeX, Zotero or EndNote, open <strong>More</strong>
+        at the bottom of the pane.
+      </p>
+
+      <h2 id="coauthors">Working with co-authors</h2>
+      <p>
+        The details of every cited paper are saved inside the document, so a co-author can change the style, refresh the
+        numbering and update the bibliography without access to your library. Co-authors with their own Amberglow
+        account can cite papers from theirs. When several people cite at the same time in Word on the web, the pane
+        combines everyone's citations; a citation a co-author has just added updates once their changes reach you.
+      </p>
+
+      <h2 id="submit">Submitting the final version</h2>
+      <p>
+        Journals often want citations as plain text. Choose <strong>Unlink Citations</strong> on the ribbon (or under
+        <strong>More</strong> in the pane) and confirm:
+        every citation and the bibliography become ordinary text, and the add-in's data is removed from the document.
+        Do this on a copy, or use Word's Undo within the hour if you change your mind: the citations work again from
+        your next action in the pane.
+      </p>
+
+      <h2 id="trouble">Troubleshooting</h2>
+      <dl>
+        <dt>“The cursor is in the bibliography”</dt>
+        <dd>Citations can't go inside the bibliography, which is rewritten each time. Click in the text and try again.</dd>
+        <dt>A citation can't be typed in</dt>
+        <dd>Citations are locked because the add-in rewrites them. Click inside one and use <strong>Add/Edit Citation</strong> to change it.</dd>
+        <dt>“Not in your library”</dt>
+        <dd>The paper was cited from someone else's library, or was deleted from yours. The details saved in the document are used and nothing breaks.</dd>
+        <dt>The sign-in window doesn't open</dt>
+        <dd>Allow pop-ups for Word on the web, or use <strong>Use an add-in key instead</strong>: create a key under <a href="/settings/citations">Settings → Word &amp; Google Docs</a> and paste it.</dd>
+        <dt>“Your connection expired or was revoked”</dt>
+        <dd>Keys last up to a year and can be revoked in Settings. Sign in again.</dd>
+      </dl>
+
+      <h2 id="privacy">Privacy</h2>
+      <div class="box">
+        <ul>
+          <li><strong>In the document:</strong> the bibliographic details (title, authors, venue, year, identifiers) of the papers it cites, and the chosen style. Not abstracts, notes, highlights or anything else from your library.</li>
+          <li><strong>On your device:</strong> one add-in key, in Word's storage for the add-in. It is never saved into documents. After <strong>Unlink Citations</strong>, a copy of the removed citation details stays there for an hour, so Undo can bring the citations back; then it is deleted.</li>
+          <li><strong>What the key can do:</strong> search your library by its bibliographic details, and read the citation details of your papers. It cannot read PDFs, notes, highlights or chats, change your library, or create other keys. <strong>More → Disconnect</strong> in the pane revokes it.</li>
+          <li><strong>Sent to Amberglow:</strong> your searches and the ids of the papers being cited. Nothing from the document's text.</li>
+        </ul>
+        <p>Read the full <a href="/privacy">Privacy Policy</a> and <a href="/terms">Terms of Use</a>.</p>
+      </div>
+
+      <h2 id="contact">Contact</h2>
+      <p>Questions, bugs or a style you need: write to <a href="mailto:hello@amberglow.app">hello@amberglow.app</a>. Privacy requests: <a href="mailto:privacy@amberglow.app">privacy@amberglow.app</a>.</p>
+
+      <footer>
+        Citation styles from the <a href="https://citationstyles.org/">Citation Style Language</a> project (CC BY-SA 3.0), rendered with citeproc-js.
+        · <a href="/">amberglow.app</a>
+      </footer>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,139 @@
+server {
+    listen 80;
+    server_name _;
+    client_max_body_size 100M;
+    root /usr/share/nginx/html;
+    index index.html;
+
+    # ── Security response headers ─────────────────────────────────────────────
+    # HSTS: tell browsers to always use HTTPS for this origin for 1 year.
+    # Cloudflare enforces HTTPS at the edge, but setting HSTS here ensures the
+    # header reaches clients even if the Cloudflare setting changes.
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains; preload" always;
+    # Prevent MIME-type sniffing.
+    add_header X-Content-Type-Options "nosniff" always;
+    # Disallow embedding in iframes from other origins.
+    add_header X-Frame-Options "SAMEORIGIN" always;
+    # Limit referrer information sent to third-party origins.
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    # Disable browser features not used by this application.
+    add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
+    # Restrict resource loading. Mirrors the API's CSP, plus the SPA's needs:
+    # 'unsafe-inline' styles (React inline styles, Mermaid, the pdf.js text
+    # layer), a same-origin/blob pdf.js web worker, and Google Fonts. No
+    # 'unsafe-eval' and script-src 'self' only.
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://avatars.githubusercontent.com https://lh3.googleusercontent.com; connect-src 'self'; worker-src 'self' blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
+
+    # ── ACA internal service discovery ───────────────────────────────────────
+    # ACA injects CONTAINER_APP_ENV_DNS_SUFFIX at runtime; envsubst expands it
+    # here before nginx starts.  The resulting variable is used in proxy_pass so
+    # nginx resolves the upstream at request time (not at startup), which avoids
+    # a startup failure when the backend replica isn't ready yet.
+    # 127.0.0.11 is the ACA (Kubernetes) internal DNS resolver.  Azure's
+    # virtual DNS (168.63.129.16) returns the *public* IP for internal apps,
+    # which ACA's external ingress rejects with a 404.  The cluster-local
+    # resolver returns the correct VNet-internal IP.
+    resolver 127.0.0.11 valid=30s ipv6=off;
+    set $backend_host "ca-backend.internal.${CONTAINER_APP_ENV_DNS_SUFFIX}";
+
+    # ── Compression ──────────────────────────────────────────────────────────
+    # nginx:alpine ships with gzip off. The self-hosted path has no CDN in
+    # front to compress for it, so the JS bundle would otherwise go out raw.
+    # text/event-stream is deliberately absent: compressing SSE buffers it.
+    gzip on;
+    gzip_comp_level 6;
+    gzip_min_length 1024;
+    gzip_vary on;
+    gzip_proxied any;
+    gzip_types text/plain text/css application/javascript text/javascript application/json image/svg+xml application/manifest+json;
+
+    # Vite content-hashes everything under /assets, so a URL never changes
+    # content and can be cached for good. `expires` sets Cache-Control without
+    # add_header, so the server-level security headers above still apply here
+    # (any add_header in a location would silently drop them).
+    location /assets/ {
+        expires 1y;
+        try_files $uri =404;
+    }
+
+    # The CSL styles (vite-plugin-csl-styles.ts) sit under the commit they
+    # were built from, so these URLs never change content either.
+    location /csl/ {
+        expires 1y;
+        try_files $uri =404;
+    }
+
+    # The add-in pages are framed by Word on the web and by an Apps Script
+    # sidebar, and the Word page loads Office.js from Microsoft's CDN. nginx
+    # does not inherit add_header into a location that sets its own, so the
+    # server-level headers are restated here minus X-Frame-Options.
+    # The pane, its sign-in dialog and the ribbon commands page.
+    location ~ ^/addins/word/(connect/|commands/)?$ {
+        add_header Strict-Transport-Security "max-age=31536000; includeSubDomains; preload" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+        add_header Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; script-src 'self' https://appsforoffice.microsoft.com https://ajax.aspnetcdn.com; connect-src 'self' https://*.microsoft.com https://*.office.com https://*.officeapps.live.com; frame-ancestors 'self' https://*.officeapps.live.com https://*.office.com https://*.office365.com https://*.microsoft365.com https://*.cloud.microsoft https://*.sharepoint.com https://*.outlook.com" always;
+        # ${uri} is nginx syntax, not a template variable: the image's envsubst
+        # only replaces variables set in its environment.
+        try_files ${uri}index.html =404;
+    }
+    location = /addins/gdocs/ {
+        add_header Strict-Transport-Security "max-age=31536000; includeSubDomains; preload" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+        add_header Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; script-src 'self'; connect-src 'self'; frame-ancestors https://docs.google.com https://*.googleusercontent.com" always;
+        try_files /addins/gdocs/index.html =404;
+    }
+
+    # SPA fallback
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+
+    # Proxy MCP server requests to backend.
+    # proxy_pass with no path suffix passes the full request URI unchanged; the
+    # backend receives exactly /mcp (or /mcp/*), which is the same as before.
+    location /mcp {
+        proxy_pass http://$backend_host;
+        proxy_set_header Host $backend_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+
+        # SSE support for streaming responses
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 300s;
+    }
+
+    # WebSocket: collaborative notes
+    location ~ ^/api/user/documents/[^/]+/notes/ws$ {
+        proxy_pass http://$backend_host;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $backend_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+    }
+
+    # Proxy API requests to backend.
+    # No path suffix on proxy_pass → full request URI (/api/...) is forwarded
+    # unchanged, which is functionally identical to the previous
+    # "proxy_pass http://ca-backend/api/" form (that was also a no-op rewrite).
+    location /api/ {
+        proxy_pass http://$backend_host;
+        proxy_set_header Host $backend_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+
+        # SSE support for streaming responses
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 300s;
+    }
+}

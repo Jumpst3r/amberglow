@@ -1,0 +1,8 @@
+# zizmor configuration — https://docs.zizmor.sh/configuration/
+#
+# Everything zizmor reports is fixed in-tree except the entries below, which are
+# accepted with reasons. Keep this file short: an ignore is a decision, not a
+# way to quiet the tool. New findings should be fixed, not appended here.
+rules: {}
+# (Empty. deploy-aca.yml's dangerous-triggers and github-env entries went away
+# when it stopped running on workflow_run and became manual-only.)

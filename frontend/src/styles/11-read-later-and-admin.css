@@ -1,0 +1,1699 @@
+/* Read later, profile form, admin console, taxonomy.
+   Split out of App.css; see src/styles/README.md. */
+
+/* ── Read Later ───────────────────────────────────────────── */
+/* ═══════════════════════════════════════════════════════════ */
+
+/* Highlighted "Read Later" chip — distinct color, leading position */
+.lib-collection-chip--readlater {
+  border-color: var(--accent);
+  background: var(--accent-subtle, var(--accent-muted));
+  order: -1;                       /* render first regardless of source order */
+  box-shadow: 0 0 0 1px var(--accent-muted) inset;
+}
+.lib-collection-chip--readlater .lib-collection-chip__btn {
+  color: var(--text);
+}
+.lib-collection-chip--readlater.lib-collection-chip--active {
+  background: var(--accent-muted);
+}
+.lib-collection-chip--readlater .lib-collection-chip__readlater-icon {
+  display: inline-flex;
+  color: var(--text);
+}
+
+/* Bookmark toggle on cards */
+.lib-card__readlater-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 0;
+  padding: 4px;
+  margin-right: 2px;
+  width: var(--ctl-xs);
+  height: var(--ctl-xs);
+  color: var(--text-tertiary);
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+  opacity: 0;
+  transition: opacity var(--dur-1), color var(--dur-1), background var(--dur-1);
+}
+.lib-card:hover .lib-card__readlater-btn,
+.lib-card__readlater-btn--active {
+  opacity: 1;
+}
+.lib-card__readlater-btn:hover { color: var(--text); background: var(--hover-bg); }
+.lib-card__readlater-btn--active { color: var(--text-secondary); }
+
+/* Inside the Read Later section every row is queued by definition, so an amber
+   bookmark on each one is pure redundancy and stacks the accent down the column.
+   The section header already carries the amber; mute the per-row bookmarks here
+   so the queue reads as one calm group, not an amber ladder. Amber returns on
+   hover (the toggle affordance) and for read-later rows shown in other sections,
+   where the bookmark is a genuine "this is queued" signal. */
+.lib-section--readlater .lib-card__readlater-btn--active { color: var(--text-tertiary); }
+.lib-section--readlater .lib-card:hover .lib-card__readlater-btn--active,
+.lib-section--readlater .lib-card__readlater-btn--active:hover { color: var(--text); }
+
+/* Read-later rows get no rest tint and no special hover: the section header
+   already marks the queue. Keeping them flat stops the queue reading as one
+   large amber slab and keeps amber scarce — they use the same hover and
+   selected states as any other row. */
+
+/* Toast for add / remove */
+.lib-readlater-toast {
+  position: fixed;
+  bottom: 24px;
+  left: calc(50% + var(--content-left) / 2);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-xl);
+  z-index: 1300;
+  max-width: min(520px, calc(100vw - 32px));
+  animation: rlToastIn var(--dur-2) ease both;
+}
+@keyframes rlToastIn {
+  from { opacity: 0; transform: translate(-50%, 8px); }
+  to   { opacity: 1; transform: translate(-50%, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lib-readlater-toast { animation: none; }
+}
+.lib-readlater-toast__icon {
+  width: 28px; height: 28px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: var(--radius-full);
+  background: var(--selected-bg);
+  color: var(--text);
+  flex: 0 0 auto;
+}
+.lib-readlater-toast--removed .lib-readlater-toast__icon {
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+}
+.lib-readlater-toast__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.lib-readlater-toast__text strong {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  line-height: 1.2;
+}
+.lib-readlater-toast__detail {
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 320px;
+}
+.lib-readlater-toast__btn {
+  background: transparent;
+  border: 1px solid var(--accent);
+  color: var(--accent-text);
+  padding: 4px 10px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background var(--dur-1);
+}
+.lib-readlater-toast__btn:hover { background: var(--accent-muted); }
+.lib-readlater-toast__dismiss {
+  background: transparent;
+  border: 0;
+  color: var(--text-tertiary);
+  padding: 4px;
+  cursor: pointer;
+  display: inline-flex;
+  border-radius: var(--radius-sm);
+}
+.lib-readlater-toast__dismiss:hover { color: var(--text); background: var(--bg-subtle); }
+
+/* ─── Profile nudge banner ─────────────────────────────────────────────────── */
+.profile-nudge-banner {
+  position: fixed;
+  bottom: 1rem;
+  left: calc(50% + var(--content-left) / 2);
+  transform: translateX(-50%);
+  z-index: 900;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 0.5rem 0.5rem 0.5rem 1rem;
+  box-shadow: var(--shadow-md);
+  font-size: var(--fs-sm);
+  color: var(--text);
+  white-space: nowrap;
+}
+
+/* The nudge shares the bottom-centre slot with the transient toasts — the
+   delete/undo tray, the upload tray and the read-later confirmation — and sat
+   on top of them (z 900 against 180), hiding the Undo a reader has seconds to
+   reach. It is the one that can wait: step aside while any of them is up, and
+   come back when it goes. */
+body:has(.importing-tray, .lib-readlater-toast) .profile-nudge-banner {
+  visibility: hidden;
+  opacity: 0;
+}
+
+/* A docked composer (a conversation's follow-up, the phone Ask page) sits in
+   the same bottom slot, and the nudge would cover the field the reader is
+   about to type in. Settings is where the nudge leads, so it has nothing to
+   add there either. */
+body:has(.followup-dock, .ask-composer) .profile-nudge-banner,
+body:has(.settings-phone, .page-modal) .profile-nudge-banner,
+/* One getting-started prompt at a time: while the library offers its next
+   step under the list, the field can wait. */
+body:has(.lib-next) .profile-nudge-banner {
+  display: none;
+}
+
+.profile-nudge-banner__text {
+  color: var(--text-secondary);
+}
+.profile-nudge-banner__cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  background: var(--selected-bg);
+  color: var(--text);
+  border: none;
+  border-radius: var(--radius-sm);
+  min-height: var(--ctl-sm);
+  padding: 0 0.75rem;
+  font-size: var(--fs-sm);
+  font-family: var(--font-body);
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: opacity var(--dur-1);
+}
+.profile-nudge-banner__cta:hover { opacity: 0.85; }
+.profile-nudge-banner__dismiss {
+  background: none;
+  border: none;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  padding: 2px;
+  display: inline-flex;
+  border-radius: var(--radius-sm);
+  transition: color var(--dur-1);
+}
+.profile-nudge-banner__dismiss:hover { color: var(--text); }
+
+/* ─── Profile form (used inline inside SettingsModal) ────────────────────── */
+.profile-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+.profile-form-input {
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: var(--fs-md);
+  outline: none;
+  transition: border-color var(--dur-2), box-shadow var(--dur-2);
+  box-sizing: border-box;
+}
+.profile-form-input:focus {
+  border-color: var(--field-focus);
+  box-shadow: 0 0 0 3px var(--field-ring);
+}
+.profile-form-required { color: var(--accent-text); margin-left: 2px; }
+.profile-form-optional {
+  color: var(--text-tertiary);
+  font-weight: 400;
+  font-size: var(--fs-2xs);
+  text-transform: none;
+  letter-spacing: 0;
+}
+.profile-form-error {
+  font-size: var(--fs-xs);
+  color: var(--danger);
+  margin: 0;
+}
+.profile-form-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 0.25rem;
+}
+.profile-save-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  background: var(--accent);
+  color: var(--accent-on);
+  border: none;
+  border-radius: var(--radius-md);
+  padding: 0.5rem 1.25rem;
+  font-size: var(--fs-md);
+  font-family: var(--font-body);
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity var(--dur-1);
+}
+.profile-save-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.profile-save-btn:not(:disabled):hover { opacity: 0.85; }
+.profile-skip-btn {
+  background: none;
+  border: none;
+  color: var(--text-tertiary);
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  padding: 0;
+  transition: color var(--dur-1);
+}
+.profile-skip-btn:hover:not(:disabled) { color: var(--text-secondary); }
+.profile-skip-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.profile-save-success {
+  font-size: var(--fs-sm);
+  color: var(--success);
+  margin: 0;
+}
+
+/* Combobox */
+.profile-combobox-wrap {
+  position: relative;
+}
+.profile-combobox-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  cursor: pointer;
+  font-size: var(--fs-md);
+  color: var(--text);
+  transition: border-color var(--dur-2), box-shadow var(--dur-2);
+  user-select: none;
+}
+.profile-combobox-trigger:focus {
+  outline: none;
+  border-color: var(--field-focus);
+  box-shadow: 0 0 0 3px var(--field-ring);
+}
+.profile-combobox-trigger--disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.profile-combobox-value { color: var(--text); }
+.profile-combobox-placeholder { color: var(--text-tertiary); }
+.profile-combobox-clear {
+  background: none;
+  border: none;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  font-size: var(--fs-lg);
+  line-height: 1;
+  padding: 0 0 0 0.25rem;
+}
+.profile-combobox-clear:hover { color: var(--text); }
+.profile-combobox-chevron {
+  opacity: 0.5;
+  flex-shrink: 0;
+}
+.profile-combobox-dropdown {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+  z-index: 200;
+  overflow: hidden;
+}
+.profile-combobox-search {
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  color: var(--text);
+  outline: none;
+  box-sizing: border-box;
+}
+.profile-combobox-list {
+  max-height: 200px;
+  overflow-y: auto;
+}
+.profile-combobox-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 0.375rem 0.75rem;
+  background: none;
+  border: none;
+  font-size: var(--fs-md);
+  color: var(--text);
+  cursor: pointer;
+  transition: background var(--dur-1);
+}
+.profile-combobox-item:hover { background: var(--bg-subtle); }
+.profile-combobox-empty {
+  padding: 0.5rem 0.75rem;
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+}
+
+/* Venue pill grid */
+.profile-venues-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin-bottom: 0.5rem;
+}
+.profile-venue-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: var(--fs-xs);
+}
+.profile-venue-pill-abbr {
+  font-family: var(--font-body);
+  font-weight: 600;
+}
+.profile-venue-pill-type {
+  font-size: var(--fs-3xs);
+  font-weight: 700;
+  padding: 1px 4px;
+  border-radius: var(--radius-xs);
+  line-height: var(--lh-tight);
+}
+.profile-venue-pill-type--conference { background: var(--bg-subtle); color: var(--text-secondary); }
+.profile-venue-pill-type--journal    { background: var(--bg-subtle); color: var(--text-secondary); font-style: italic; }
+.profile-venues-loading { font-size: var(--fs-xs); color: var(--text-tertiary); }
+
+/* ─── Taxonomy Admin ───────────────────────────────────────────────────────── */
+.taxonomy-admin {
+  padding: 0 0 2rem;
+}
+.taxonomy-admin__title {
+  font-family: var(--font-body);
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  margin: 0 0 0.375rem;
+}
+.taxonomy-admin__desc {
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+  margin: 0 0 1.5rem;
+}
+.taxonomy-admin__error {
+  font-size: var(--fs-sm);
+  color: var(--danger);
+  margin: 0 0 1rem;
+}
+/* Three panels of one workspace, so they share a height and a baseline rather
+   than each shrink-wrapping its own content into a ragged row. */
+.taxonomy-admin__panels {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.6fr;
+  gap: 1rem;
+  align-items: stretch;
+  min-height: 20rem;
+}
+@media (max-width: 900px) {
+  .taxonomy-admin__panels { grid-template-columns: 1fr; }
+}
+.taxonomy-panel {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+}
+.taxonomy-panel__header {
+  padding: 0.625rem 0.875rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-subtle);
+}
+.taxonomy-panel__title {
+  font-size: var(--fs-2xs);
+  font-family: var(--font-body);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.taxonomy-panel__list {
+  overflow-y: auto;
+  max-height: 360px;
+}
+.taxonomy-panel__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.375rem 0.5rem 0.375rem 0.875rem;
+  border-bottom: 1px solid var(--border);
+  gap: 0.5rem;
+  transition: background var(--dur-1);
+}
+.taxonomy-panel__item:last-child { border-bottom: none; }
+.taxonomy-panel__item:hover { background: var(--bg-subtle); }
+.taxonomy-panel__item--selected { background: var(--accent-muted); }
+.taxonomy-panel__item-name {
+  flex: 1;
+  text-align: left;
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: var(--fs-sm);
+  color: var(--text);
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.taxonomy-panel__item-actions {
+  display: flex;
+  gap: 0.25rem;
+  flex-shrink: 0;
+}
+.taxonomy-panel__edit-btn,
+.taxonomy-panel__delete-btn,
+.taxonomy-panel__save-btn,
+.taxonomy-panel__cancel-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 3px;
+  border-radius: var(--radius-xs);
+  color: var(--text-tertiary);
+  display: inline-flex;
+  transition: color var(--dur-1), background var(--dur-1);
+}
+.taxonomy-panel__edit-btn:hover   { color: var(--text); background: var(--bg-subtle); }
+.taxonomy-panel__delete-btn:hover { color: var(--danger); background: var(--danger-muted); }
+.taxonomy-panel__save-btn:hover   { color: var(--success); }
+.taxonomy-panel__cancel-btn:hover { color: var(--text); }
+.taxonomy-panel__edit-row {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex: 1;
+}
+.taxonomy-panel__edit-input {
+  flex: 1;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  font-size: var(--fs-sm);
+  color: var(--text);
+  outline: none;
+}
+.taxonomy-panel__edit-input--abbr { max-width: 80px; }
+.taxonomy-panel__type-select {
+  padding: 0.25rem 0.375rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  font-size: var(--fs-xs);
+  color: var(--text);
+  cursor: pointer;
+}
+.taxonomy-panel__add-row {
+  display: flex;
+  gap: 0.375rem;
+  padding: 0.625rem 0.75rem;
+  border-top: 1px solid var(--border);
+  background: var(--bg-subtle);
+}
+.taxonomy-panel__add-input {
+  flex: 1;
+  padding: 0.375rem 0.625rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  font-size: var(--fs-sm);
+  color: var(--text);
+  outline: none;
+}
+.taxonomy-panel__add-input:focus { border-color: var(--field-focus); }
+.taxonomy-panel__add-input--wide { min-width: 0; }
+.taxonomy-panel__add-input--abbr { max-width: 72px; }
+.taxonomy-panel__add-btn {
+  padding: 0.375rem 0.75rem;
+  background: var(--accent);
+  color: var(--accent-on);
+  border: none;
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-sm);
+  font-family: var(--font-body);
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity var(--dur-1);
+  white-space: nowrap;
+}
+.taxonomy-panel__add-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.taxonomy-panel__add-btn:not(:disabled):hover { opacity: 0.85; }
+.taxonomy-panel__empty {
+  /* Fills the panel it stands in, so the prompt sits in the middle of the empty
+     space rather than clinging to the top edge of a tall card. */
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem 0.875rem;
+  font-size: var(--fs-sm);
+  color: var(--text-tertiary);
+  text-align: center;
+}
+/* Venue-specific panel items */
+.taxonomy-panel__item--venue {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.25rem;
+  padding: 0.5rem 0.875rem;
+}
+.taxonomy-panel__item--venue > .taxonomy-panel__item-actions {
+  align-self: flex-end;
+  margin-top: -1.375rem;
+}
+.taxonomy-venue-info {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.taxonomy-venue-abbr {
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  color: var(--text);
+}
+.taxonomy-venue-name {
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.taxonomy-venue-type {
+  font-size: var(--fs-3xs);
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: var(--radius-xs);
+  flex-shrink: 0;
+}
+.taxonomy-venue-type--conference { background: color-mix(in srgb, var(--venue-conference) 12%, transparent); color: var(--venue-conference); }
+.taxonomy-venue-type--journal    { background: color-mix(in srgb, var(--venue-journal) 12%, transparent); color: var(--venue-journal); }
+.taxonomy-venue-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.taxonomy-panel__edit-row-actions {
+  display: flex;
+  gap: 0.25rem;
+  justify-content: flex-end;
+}
+.taxonomy-venue-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  padding: 0.625rem 0.75rem;
+  border-top: 1px solid var(--border);
+  background: var(--bg-subtle);
+}
+
+/* ─────────────────────────────────────────────────────────────────
+   Mobile pass — consolidated overrides for < 768px
+
+   Standardized on Tailwind-style breakpoints: sm 640 / md 768 / lg 1024.
+   Phone-class rules go in (max-width: 767.98px); fine-tuning under
+   640px sits in a nested narrow block.
+
+   The intent isn't to rescale the desktop UI but to switch a few
+   patterns to ones that feel native on a touch device:
+     – side panes become bottom sheets
+     – modals fill the screen
+     – chip rows scroll horizontally instead of wrapping
+     – stat grids and side-by-side panels stack
+     – the PDF reader takes over the viewport
+     – tables can scroll within their container
+     – sticky toolbars sit below the floating hamburger
+   ───────────────────────────────────────────────────────────────── */
+
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  /* ── Page containers: tighten gutters ─────────────────────── */
+  .library-unified,
+  .discover-page {
+    padding: 0 0.875rem 1rem;
+  }
+  .lib-sticky-controls {
+    margin: 0 -0.875rem 0;
+    padding: 0.625rem 0.875rem 0.5rem;
+    border-radius: 0;
+  }
+  .conversation-page {
+    padding: 1.25rem 1rem 2rem;
+  }
+  .main {
+    padding: 1.5rem 1rem;
+  }
+  .main::before {
+    width: 100vw;
+    height: 60vw;
+    top: calc(50% - 4rem);
+  }
+
+  /* ── DocumentDetailPane → bottom sheet ────────────────────── */
+  .doc-summary-pane {
+    top: auto;
+    right: 0;
+    left: 0;
+    bottom: 0;
+    width: 100vw;
+    min-width: 0;
+    max-width: none;
+    height: 92dvh;
+    max-height: 92dvh;
+    border-left: none;
+    border-top: 1px solid var(--border);
+    border-top-left-radius: var(--radius-lg);
+    border-top-right-radius: var(--radius-lg);
+    animation: sheetSlideUp 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    box-shadow: var(--shadow-sheet);
+    padding-bottom: var(--safe-bottom);
+  }
+  .doc-summary-pane--closing {
+    animation: sheetSlideDown 0.2s cubic-bezier(0.4, 0, 1, 1) forwards;
+  }
+  /* Drag-handle grabber as an affordance for the sheet */
+  .doc-summary-pane::before {
+    content: "";
+    position: absolute;
+    top: 6px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 36px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--text-tertiary);
+    opacity: 0.4;
+    pointer-events: none;
+  }
+  /* Clear of the sheet's drag handle. */
+  .doc-summary-pane-header {
+    padding-top: 1rem;
+  }
+
+  /* ── Conversation with PDF viewer → stack, viewer takes over ─ */
+  .conversation-page--with-viewer {
+    flex-direction: column;
+  }
+  .conversation-page--with-viewer .conversation-content {
+    width: 100%;
+    padding: 1.25rem 1rem 1.5rem;
+    max-height: none;
+    overflow: visible;
+  }
+  /* The PDF pane on a phone is a full-screen overlay, not a side rail.
+     It must stay out of the way until a reference is actually opened,
+     otherwise its empty placeholder covers the whole answer. */
+  .pdf-viewer-pane {
+    display: none;
+  }
+  .pdf-viewer-pane--open {
+    display: flex;
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100dvh;
+    border-left: none;
+    z-index: 150;
+    padding-top: var(--safe-top);
+    padding-bottom: var(--safe-bottom);
+    animation: sheetSlideUp 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .pdf-viewer-pane__mobile-bar {
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+  }
+  .pdf-viewer-pane__back {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0.5rem 0.625rem;
+    font-size: var(--fs-sm);
+    font-weight: 500;
+    color: var(--text-secondary);
+    background: transparent;
+    border: none;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+  }
+  .pdf-viewer-pane__back:active {
+    background: var(--bg-subtle);
+  }
+
+  /* ── Modals: full-screen sheet ────────────────────────────── */
+  .upload-dialog {
+    width: 100vw;
+    max-width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+  }
+  .upload-dialog-backdrop {
+    align-items: stretch;
+    justify-content: stretch;
+    padding: 0;
+  }
+
+  /* The library's own collection strip is not in this bar on a phone — it is
+     a section of the sort-and-filter sheet (see .lib-fsheet__scope in
+     12-mobile.css), because a third sticky row of chrome is a fifth of an
+     iPhone 13 and a third of an SE, held permanently while you scroll past
+     it. What remains here is discovery's strip, which is its only scope
+     control and stays in the bar. */
+
+  /* ── Top filter bar: one row ──────────────────────────────────
+     The library toolbar used to break into two rows here — search + Upload,
+     then a sideways-scrolling strip of facet pills with sort and ⋯ pinned
+     after it. That second row was the worst-behaved thing on the page: four
+     dropdown pills in ~14rem, so it always ended mid-word at the right edge,
+     and it cost a permanent third band of chrome under the collection strip.
+
+     It is now one row, and the facets it held are one sheet behind one
+     button (MobileFilterSheet, rendered instead of the pills below 768px —
+     see useMediaQuery):
+
+       [ search — grows ] [ sort & filter ] [ ⋯ ] [ Upload ]
+
+     Three 44px targets and a field that takes the rest, which is ~135px on
+     the narrowest phone still sold. What is filtering shows underneath in
+     .lib-applied, and only while something is.
+
+     Discovery reuses .lib-filterbar--top with a different set of controls —
+     a heading, a count and a sort menu, no Upload and no facets — so the
+     rules that shape the library's row are scoped to --library and its own
+     two-row fold is left alone. */
+  .lib-filterbar {
+    flex-wrap: wrap;
+    row-gap: 0.5rem;
+  }
+  .lib-filterbar--top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 0.4rem;
+    row-gap: 0.5rem;
+  }
+  .lib-filterbar--top .lib-searchbar__input-wrap--signature {
+    order: 1;
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: none;
+  }
+  .lib-filterbar--top .lib-searchbar__input {
+    min-width: 0;
+  }
+  /* What keeps the library's row a single row. A flex line breaks on the
+     items' *hypothetical* sizes — shrinking only happens afterwards — and a
+     text input's intrinsic width is about 20 characters, which on a 390px
+     screen is the whole line before the three buttons are even measured. A
+     6rem basis is under what is left after them, so the line holds and the
+     field then grows into whatever room is actually there. */
+  .lib-filterbar--library .lib-searchbar__input-wrap--signature {
+    flex: 1 1 6rem;
+  }
+  /* Discovery: the action cluster dissolves so its sort control reflows as a
+     toolbar item of its own rather than as a stranded right-aligned row. */
+  .lib-filterbar--top:not(.lib-filterbar--library) .lib-actions {
+    display: contents;
+  }
+  .lib-filterbar--top:not(.lib-filterbar--library) .lib-actions > * {
+    order: 4;
+  }
+  /* The library's three buttons stay one cluster at the end of the row, so
+     they cannot be split across a wrap. */
+  .lib-filterbar--library .lib-actions {
+    order: 2;
+    margin-left: 0;
+    gap: 0.25rem;
+  }
+  /* The standalone count is not rendered on a phone in the library — a
+     resting total does not earn a permanent line of chrome. .lib-applied
+     says the count the moment anything narrows the list, and the sheet says
+     the total in its "All N" tab and on its footer button. Discovery's count
+     sits inside the page heading, where a phone has no room for it. */
+  .lib-filterbar--top .lib-filterbar__count {
+    display: none;
+  }
+  /* Upload → icon-only amber square. */
+  .lib-upload-btn__label { display: none; }
+  .lib-filterbar--top .lib-upload-btn {
+    flex-shrink: 0;
+    gap: 0;
+    padding: 0;
+    width: var(--tap-min);
+    height: var(--tap-min);
+    justify-content: center;
+  }
+  /* ── Selection controls: stack into two rows ─────────────── */
+  .lib-toolbar--selection .lib-toolbar__selection {
+    flex-wrap: wrap;
+    row-gap: 0.5rem;
+  }
+  .lib-toolbar--selection .lib-bulk-bar__actions {
+    width: 100%;
+    justify-content: stretch;
+  }
+  .lib-toolbar--selection .lib-bulk-bar__actions > * { flex: 1; }
+  /* No modifier keys on a touch keyboard — the tip would only be noise. */
+  .lib-toolbar--selection .lib-bulk-bar__hint { display: none; }
+
+  /* ── Card list grid → single column ───────────────────────── */
+  .lib-card-list {
+    grid-template-columns: 1fr !important;
+  }
+
+  /* ── Document cards stack vertically ──────────────────────────
+     On desktop a card is [title | rail] side by side. On a phone the rail
+     (collection chip + "year · long venue string") was stealing the row and
+     crushing titles to two or three characters. Here the rail drops below the
+     title as a quiet, wrapping caption line so the title owns the full width. */
+  .lib-card {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.4rem;
+    padding: 0.875rem 0.75rem;
+  }
+  /* Reserve space at the top-right for the persistent open-chevron. */
+  .lib-card__body {
+    padding-right: 1.25rem;
+  }
+  .lib-card__title {
+    white-space: normal;
+    font-size: var(--fs-md);
+  }
+  /* Rail becomes a left-aligned, wrapping caption row beneath the title. */
+  .lib-card__rail {
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+    text-align: left;
+    gap: 0.35rem 0.6rem;
+    /* The desktop rail is a fixed colour-key column; stacked under the title
+       it is a caption line and takes the width it needs. */
+    width: auto;
+  }
+  .lib-card__collection {
+    flex: 0 1 auto;
+  }
+  .lib-card__rail-top {
+    min-height: 0;
+  }
+  /* Let the venue breathe on its own line instead of being clipped. */
+  .lib-card__meta .lib-card__venue {
+    max-width: 78vw;
+  }
+  /* The whole row opens a bottom sheet, so the chevron is a persistent
+     affordance pinned to the card's top-right (not hover-revealed). */
+  .lib-card__chevron {
+    position: absolute;
+    top: 0.95rem;
+    right: 0.6rem;
+    opacity: 0.4;
+  }
+  /* Touch has no hover: the bookmark toggle must be visible at rest. */
+  .lib-card__readlater-btn {
+    opacity: 1;
+    padding: 6px;
+  }
+  /* Compact density keeps the same stacked shape on phones. */
+  .lib-card-list--compact .lib-card__tags { display: none; }
+
+  /* ── Doc pane actions: their own row above the tabs ───────────
+     On a desktop the actions ride at the right end of the tab strip, which
+     has width to spare there. A phone has none: the four tabs and three
+     buttons together overflow every handset, and the loser is whichever tab
+     falls off the end — "PDF", usually, which is what the reader came for.
+     So the strip goes vertical here and the actions take a row of their own,
+     which is horizontal room the phone does have. */
+  .doc-pane-tabbar {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 0;
+  }
+  .doc-pane-toolbar {
+    padding: 0.4rem 0 0.45rem;
+  }
+  /* Chat and Cite split the row evenly; the overflow keeps its square. The
+     Cite button is wrapped for its popover, so the wrapper is what has to
+     take the share and the button fills it. */
+  .doc-pane-toolbar-btn {
+    flex: 1 1 0;
+    justify-content: center;
+    min-height: var(--tap-min);
+  }
+  .doc-pane-cite-wrapper {
+    display: flex;
+    flex: 1 1 0;
+  }
+  .doc-pane-cite-wrapper .doc-pane-toolbar-btn {
+    width: 100%;
+  }
+  .doc-pane-overflow-wrapper {
+    flex: 0 0 var(--tap-min);
+  }
+  .doc-pane-toolbar-btn--overflow {
+    flex: 0 0 var(--tap-min);
+    width: var(--tap-min);
+  }
+
+  /* ── Detail sheet: the chip row stays one line ─────────────────
+     The collection chip, the tags and the DOI/DBLP links otherwise wrap into
+     three rows on a phone, pushing the tabs and the content below the fold.
+     One horizontally-scrollable line keeps them to a single row. */
+  .doc-pane-metadata {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .doc-pane-metadata::-webkit-scrollbar { display: none; }
+  .doc-pane-metadata > *,
+  .doc-pane-metadata .doc-pane-tag-chip,
+  .doc-pane-metadata .doc-pane-tag-add-btn,
+  .doc-pane-meta-links {
+    flex-shrink: 0;
+  }
+  /* An auto margin inside a scroller pushes the links off the end of it. */
+  .doc-pane-metadata .doc-pane-meta-links {
+    margin-left: 0;
+  }
+
+  /* The DOI/DBLP links ride the facts line now. On a phone the facts already
+     wrap, so pinning the links to the right edge strands them on a line of
+     their own — let them fall in with the facts instead. */
+  .doc-pane-facts__links {
+    margin-left: 0;
+    padding-left: 0;
+  }
+
+  /* The sub-panel's toolbar is three controls wide; the filter takes the first
+     line to itself and the two selects share the second. */
+  .doc-refs-panel__search {
+    flex: 1 1 100%;
+    height: var(--tap-min);
+  }
+  .doc-refs-panel__select {
+    flex: 1 1 0;
+    height: var(--tap-min);
+  }
+  .doc-refs-panel__more {
+    min-height: var(--tap-min);
+  }
+  .doc-pane-navbtn {
+    width: var(--tap-min);
+    height: var(--tap-min);
+  }
+  .doc-pane-close-btn.icon-btn {
+    width: var(--tap-min);
+    height: var(--tap-min);
+  }
+
+  /* ── Admin: cards tighten ──────────────── */
+  .chart-card {
+    padding: 1rem !important;
+    margin-left: -0.25rem;
+    margin-right: -0.25rem;
+  }
+  /* The admin console's pages want a phone gutter. The library and Discovery
+     do not: their toolbar is sticky and full-bleed, so a gutter here shows as
+     a strip of page canvas above it and the bar stops sitting flush against
+     the top of the screen. They cancel the horizontal half of it themselves
+     (`width: 100vw` + a negative inline margin), which left the top gap as
+     the only visible trace — 12px of nothing under the browser chrome.
+     Excluded by selector rather than re-zeroed afterwards, so this stays one
+     rule with one owner instead of a pair that fight. */
+  .console-content-full:not(:has(> .library-unified)):not(:has(> .discover-page)):not(:has(> .discover-picker)) {
+    padding: 0.75rem;
+  }
+
+  /* ── Touch target floor for icon buttons ──────────────────── */
+  .icon-btn {
+    min-width: var(--tap-min);
+    min-height: var(--tap-min);
+  }
+
+  /* ── Search bar: full-width and roomier on phones ─────────── */
+  .search-bar,
+  .search-bar-wrapper {
+    width: 100%;
+    max-width: 100%;
+  }
+  .search-bar input {
+    font-size: var(--fs-lg); /* prevent iOS auto-zoom on focus */
+  }
+
+  /* ── Marketing pages get their own breathing room ─────────── */
+  .about-page,
+  .share-landing-page {
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+
+  /* ── Profile nudge: a centered, nowrap pill overflows both edges
+     on phones. Pin it to the viewport with margins, let text wrap, and
+     stack it above the fixed furniture at the bottom of the screen.
+
+     Anchored to the viewport bottom it sat squarely on the tab bar, hiding
+     the app's primary navigation behind a dismissible suggestion. The bar is
+     3.75rem, so the nudge sits above it — the same shelf the cookie banner
+     uses. Two dismissible interruptions do not share that shelf on a phone:
+     stacked they took a third of the screen and, at 320px, overlapped each
+     other. Consent is the one that has to be answered, so the nudge waits
+     its turn and appears once the banner is gone. ─────────────── */
+  .profile-nudge-banner {
+    left: 0.75rem;
+    right: 0.75rem;
+    transform: none;
+    white-space: normal;
+    bottom: calc(3.75rem + var(--safe-bottom, 0px) + 0.5rem);
+  }
+  body:has(.cookie-banner) .profile-nudge-banner {
+    display: none;
+  }
+  /* A sheet, dialog or reader that owns the screen has the tab bar hidden
+     under it; the nudge belongs to the app underneath, so it goes too. */
+  body:has([aria-modal="true"]) .profile-nudge-banner,
+  body:has(.doc-summary-pane) .profile-nudge-banner,
+  body:has(.pdf-viewer-wrap) .profile-nudge-banner,
+  body:has(.conversation-sidebar.expanded) .profile-nudge-banner {
+    display: none;
+  }
+  .profile-nudge-banner__text { min-width: 0; }
+}
+
+/* Sub-640 fine-tuning */
+@media (max-width: 480px) {
+  .library-unified, .discover-page { padding: 0 0.625rem 1rem; }
+  .discover-picker { padding: 1.25rem 0.625rem 2rem; }
+  .lib-sticky-controls { margin: 0 -0.625rem 0; padding: 0.5rem 0.625rem 0.4rem; }
+  .conversation-page { padding: 1rem 0.75rem 2rem; }
+  .lib-toolbar--selection .lib-bulk-bar__count { width: 100%; }
+}
+
+@keyframes sheetSlideUp {
+  from { transform: translateY(100%); }
+  to   { transform: translateY(0); }
+}
+@keyframes sheetSlideDown {
+  from { transform: translateY(0); }
+  to   { transform: translateY(100%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .doc-summary-pane,
+  .doc-summary-pane--closing { animation: none !important; }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   UX pass: author links, discovery tabs, filter chips, density,
+   numbered pagination, breadcrumbs, skeletons
+   ══════════════════════════════════════════════════════════════ */
+
+/* Clickable author names (cards + discovery rows) */
+.author-link {
+  color: inherit;
+  text-decoration: none;
+  border-radius: var(--radius-xs);
+  transition: color var(--dur-1);
+}
+/* Button variant (in-place author swap) reads as inline text like the <a>. */
+.author-link--btn {
+  display: inline;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+}
+.author-link:hover {
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  text-decoration-thickness: 1px;
+}
+.author-link:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Section sub-label under the discovery headers */
+.lib-section-header__sub {
+  flex-basis: 100%;
+  order: 10;
+  margin-top: 0.25rem;
+  font-size: var(--fs-2xs);
+  font-weight: 400;
+  line-height: var(--lh-snug);
+  color: var(--text-tertiary);
+}
+
+/* ── Numbered pagination (discovery) ─────────────────────────── */
+.discover-paginator__pages {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.discover-paginator__page {
+  min-width: var(--ctl-sm);
+  height: var(--ctl-sm);
+  padding: 0 0.375rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background var(--dur-1), color var(--dur-1), border-color var(--dur-1);
+}
+.discover-paginator__page:hover {
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+}
+.discover-paginator__page--active {
+  background: var(--selected-bg);
+  color: var(--text);
+  border-color: var(--border-strong);
+  font-weight: 600;
+}
+.discover-paginator__ellipsis {
+  padding: 0 0.125rem;
+  color: var(--text-tertiary);
+  user-select: none;
+}
+
+/* ── Library: compact density ─────────────────────────────────── */
+.lib-card-list--compact .lib-card {
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+}
+.lib-card-list--compact .lib-card__title { font-size: var(--fs-sm); }
+.lib-card-list--compact .lib-card__authors,
+.lib-card-list--compact .lib-card__meta { font-size: var(--fs-2xs); }
+.lib-card-list--compact .lib-card__tags { display: none; }
+
+/* ── Author discovery: breadcrumb + toolbar ──────────────────── */
+.author-discover-crumbs {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin-bottom: 0.625rem;
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+}
+.author-discover-crumb {
+  color: var(--text-tertiary);
+  text-decoration: none;
+}
+.author-discover-crumb--link {
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+a.author-discover-crumb:hover,
+.author-discover-crumb--link:hover { color: var(--accent-text); text-decoration: underline; }
+.author-discover-crumb--current { color: var(--text-secondary); }
+.author-discover-crumb__sep { color: var(--border); }
+
+.author-discover-toolbar {
+  margin: 0.75rem 0 1rem;
+}
+.author-discover-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+}
+.author-discover-sort__label {
+  color: var(--text-tertiary);
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+}
+.author-discover-sort select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding: 0.25rem 1.625rem 0.25rem 0.625rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background-color: transparent;
+  /* Custom chevron so it reads like the library's themed controls, not a raw
+     OS dropdown. Stroke uses currentColor via a static muted hue. */
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.5rem center;
+  color: var(--text-secondary);
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color var(--dur-1), color var(--dur-1);
+}
+.author-discover-sort select:hover {
+  border-color: var(--text-tertiary);
+  color: var(--text-primary);
+}
+.author-discover-sort select:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+}
+
+/* ── Skeleton placeholders ───────────────────────────────────── */
+.lib-card--skeleton,
+.discover-ref-row--skeleton {
+  pointer-events: none;
+}
+.lib-card-list--skeleton .lib-card--skeleton {
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.skeleton-line--meta,
+.skeleton-line--title,
+.skeleton-line--authors {
+  display: block;
+  height: 0.75em;
+}
+.skeleton-line--meta { width: 30%; }
+.skeleton-line--title { width: 72%; height: 0.95em; }
+.skeleton-line--authors { width: 48%; }
+.skeleton-rank {
+  display: inline-block;
+  width: 1.5rem;
+  height: 0.95em;
+  border-radius: var(--radius-xs);
+  background: linear-gradient(90deg, var(--bg-subtle) 25%, var(--bg-hover, var(--border)) 50%, var(--bg-subtle) 75%);
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-rank,
+  .lib-card--skeleton .skeleton-line,
+  .discover-ref-row--skeleton .skeleton-line { animation: none; }
+}
+
+/* Discovery section header wraps so the sub-label sits on its own line */
+.discover-section__header { flex-wrap: wrap; }
+
+
+/* ── Possible-duplicate notice ─────────────────────────────── */
+/* Advisory, not an error: the paper was kept and indexed. Uses the warning
+   accent rather than the danger red so it reads as "look at this", not
+   "something broke". */
+
+.dup-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  margin: 0 0 0.75rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--accent);
+  border-left-width: 3px;
+  border-radius: var(--radius-md);
+  background: var(--accent-subtle);
+}
+
+.dup-notice__icon {
+  flex-shrink: 0;
+  margin-top: 0.125rem;
+  color: var(--warning);
+}
+
+.dup-notice__body {
+  flex: 1;
+  min-width: 0;
+}
+
+.dup-notice__title {
+  margin: 0 0 0.125rem;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.dup-notice__text {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-snug);
+}
+
+.dup-notice__link {
+  /* Inline, not the button default inline-block: a long title has to wrap
+     with the sentence around it, not as a block of its own. */
+  display: inline;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent-text);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.dup-notice__link:hover,
+.dup-notice__link:focus-visible {
+  color: var(--accent-hover);
+  outline: none;
+}
+
+.dup-notice__error {
+  margin: 0.375rem 0 0;
+  color: var(--danger);
+  font-size: var(--fs-xs);
+}
+
+.dup-notice__dismiss {
+  flex-shrink: 0;
+  align-self: center;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--dur-1), color var(--dur-1);
+}
+
+.dup-notice__dismiss:hover:not(:disabled),
+.dup-notice__dismiss:focus-visible {
+  background: var(--surface-hover);
+  color: var(--text);
+  outline: none;
+}
+
+.dup-notice__dismiss:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+@media (max-width: 640px) {
+  .dup-notice { flex-wrap: wrap; }
+  /* The text takes the full row; the dismiss button wraps under it. */
+  .dup-notice__body { flex-basis: calc(100% - 2rem); }
+  .dup-notice__dismiss { margin-left: auto; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dup-notice__dismiss { transition: none; }
+}
+
+/* ── Library load failure ──────────────────────────────────── */
+/* Distinct from the empty-library state: a dropped request must not read as
+   "you have no papers". */
+
+.library-empty--error .library-empty-title {
+  color: var(--danger);
+}
+
+.library-empty__retry {
+  margin-top: 0.875rem;
+  padding: 0.375rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background var(--dur-1);
+}
+
+.library-empty__retry:hover,
+.library-empty__retry:focus-visible {
+  background: var(--surface-hover);
+  outline: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .library-empty__retry { transition: none; }
+}
+
+/* ── Move dialog: shared-collection warning ────────────────── */
+/* A paper belongs to one collection, so moving it out of a shared one
+   revokes collaborators' access. Warned before, not discovered after. */
+
+.move-collection-dialog__warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0 0 0.625rem;
+  padding: 0.5rem 0.625rem;
+  border: 1px solid var(--accent);
+  border-left-width: 3px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-subtle);
+  color: var(--text-secondary);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-snug);
+}
+
+.move-collection-dialog__warning svg {
+  flex-shrink: 0;
+  margin-top: 0.125rem;
+  color: var(--warning);
+}
+
+/* ── Trash ────────────────────────────────────────────────────── */
+
+.lib-trash {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem 0.25rem 2rem;
+}
+
+.lib-trash--empty {
+  align-items: center;
+  text-align: center;
+  padding: 3rem 1.5rem;
+  color: var(--text-tertiary);
+}
+
+.lib-trash__empty-title {
+  margin: 0 0 0.375rem;
+  font-size: var(--fs-lg);
+  color: var(--text-secondary);
+}
+
+.lib-trash__empty-hint {
+  margin: 0;
+  max-width: 34rem;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-prose);
+}
+
+.lib-trash__bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  padding: 0.375rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+}
+
+.lib-trash__summary {
+  flex: 1;
+  min-width: 12rem;
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+}
+
+.lib-trash__confirm {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+}
+
+.lib-trash__btn {
+  font: inherit;
+  font-size: var(--fs-sm);
+  height: var(--ctl-sm);
+  padding: 0 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-secondary);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.lib-trash__btn:hover:not(:disabled) {
+  color: var(--text);
+  border-color: var(--text-tertiary);
+}
+
+.lib-trash__btn--danger:hover:not(:disabled) {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+.lib-trash__btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.lib-trash__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* A row, not a card: nothing here can be opened, read or cited, and a card
+   would promise all three. */
+.lib-trash-row {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  flex-wrap: wrap;
+  padding: 0.5rem 0.5rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.lib-trash-row__main {
+  flex: 1 1 16rem;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.lib-trash-row__title {
+  font-size: var(--fs-md);
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lib-trash-row__meta {
+  display: flex;
+  gap: 0.5rem;
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.lib-trash-row__authors,
+.lib-trash-row__venue {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 18rem;
+}
+
+.lib-trash-row__remaining {
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+/* The last few days are the ones worth noticing. */
+.lib-trash-row__remaining--soon {
+  color: var(--danger);
+}
+
+.lib-trash-row__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+/* Published-version notice: the duplicate notice's frame, with two actions. */
+.pub-notice__actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.375rem;
+  flex: none;
+}
+.pub-notice__accept {
+  border-color: var(--accent);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+@media (max-width: 640px) {
+  .pub-notice { flex-wrap: wrap; }
+  .pub-notice__actions { flex-direction: row; width: 100%; }
+  .pub-notice__actions > * { flex: 1; }
+}
+
+/* Auto-filing: shares the duplicate notice's frame, with a row of actions. */
+.autofile-notice__actions {
+  display: flex;
+  flex-shrink: 0;
+  align-self: center;
+  gap: 0.375rem;
+}
+
+.autofile-notice--shared {
+  border-color: color-mix(in srgb, var(--accent) 60%, var(--border));
+}
+
+@media (max-width: 640px) {
+  .autofile-notice__actions { margin-left: auto; }
+}
+

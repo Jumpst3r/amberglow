@@ -1,0 +1,823 @@
+/* Native-feel pass over the phone library.
+ *
+ * See docs/mobile-library-ux-proposal.md for the audit behind each section.
+ * Loads last. Everything phone-only sits inside the phone query.
+ */
+
+/* ══════════════════════════════════════════════════════════════
+   1. BOTTOM CHROME + BOTTOM STACK
+   `--bottom-chrome` is how much of the bottom edge the app's own chrome
+   owns: nothing on desktop; the tab bar plus the home indicator on a phone;
+   the home indicator alone when something has hidden the tab bar. Anything
+   that floats at the bottom measures from it.
+   ══════════════════════════════════════════════════════════════ */
+:root { --bottom-chrome: 0px; }
+
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  :root { --bottom-chrome: calc(var(--tabbar-h) + var(--safe-bottom)); }
+  /* Mirrors every rule that hides .mobile-tabbar (12-mobile, 16-mobile-app,
+     19-library-phone). Selection mode is not here: its action dock takes the
+     tab bar's place at the tab bar's height. */
+  :root:has([aria-modal="true"]:not(.mscreen)),
+  :root:has(.doc-summary-pane),
+  :root:has(.paper-chat-backdrop),
+  :root:has(.pdf-viewer-wrap),
+  :root:has(.conversation-sidebar.expanded),
+  :root:has(.mscreen-layer),
+  :root:has(.lib-overflow__menu) {
+    --bottom-chrome: var(--safe-bottom);
+  }
+}
+
+/* The shelf. Children portal in through <BottomStack>; the column stacks
+   them instead of letting each claim the same slot. */
+.bottom-stack {
+  position: fixed;
+  left: var(--content-left);
+  right: 0;
+  bottom: calc(var(--bottom-chrome) + 1rem);
+  z-index: 1300;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  pointer-events: none;
+  transition: bottom var(--dur-2) var(--ease-out);
+}
+.bottom-stack:empty { display: none; }
+.bottom-stack > * {
+  pointer-events: auto;
+  position: relative;
+  left: auto;
+  right: auto;
+  bottom: auto;
+  transform: none;
+  margin: 0;
+}
+/* Progress is the persistent one; it sits nearest the bottom edge, with the
+   transient messages above it — the mini-player above a music app's tabs. */
+.bottom-stack > .importing-tray:not(.document-delete-tray) { order: 10; }
+.bottom-stack > .importing-tray { width: min(880px, calc(100vw - 3rem)); }
+.bottom-stack > .doc-hl-undo-toast--fixed { width: max-content; max-width: calc(100vw - 2rem); }
+/* Both toasts rise into the shelf with the shelf's own animation. The undo
+   toast's default one ends on `translate(-50%, -100%)` — it was written for a
+   toast centred on its own left edge — and with `both` that end state stayed
+   applied here, leaving the toast half its width to the left and a row too
+   high: clipped by the screen edge on a phone. */
+.bottom-stack > .lib-readlater-toast,
+.bottom-stack > .doc-hl-undo-toast--fixed { animation-name: bottom-stack-in; }
+@keyframes bottom-stack-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bottom-stack { transition: none; }
+  .bottom-stack > * { animation: none; }
+}
+
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  .bottom-stack {
+    bottom: calc(var(--bottom-chrome) + 0.5rem);
+    padding: 0 max(0.5rem, var(--safe-right)) 0 max(0.5rem, var(--safe-left));
+    align-items: stretch;
+  }
+  .bottom-stack > .importing-tray,
+  .bottom-stack > .lib-readlater-toast,
+  .bottom-stack > .doc-hl-undo-toast--fixed {
+    width: auto;
+    max-width: none;
+  }
+  .bottom-stack > .lib-readlater-toast .lib-readlater-toast__detail { max-width: none; }
+
+  /* The profile nudge is not transient and stays where it is, but it measures
+     from the real tab-bar height now rather than restating it (3.75rem
+     against a 3.5rem bar, and against 2.75rem in landscape). */
+  .profile-nudge-banner {
+    bottom: calc(var(--bottom-chrome) + 0.5rem);
+  }
+}
+
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  /* The content column clears the stack as well as the tab bar while
+     anything is on it (BottomStack publishes --bottom-stack-h). */
+  .app-content {
+    padding-bottom: calc(var(--tabbar-h) + var(--safe-bottom) + var(--bottom-stack-h, 0px));
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   2. PROGRESS AND FEEDBACK
+   ══════════════════════════════════════════════════════════════ */
+
+/* Messages that can be swiped away say so to the browser, so a sideways
+   drag is the toast's and a vertical one still scrolls. */
+[data-swipe-dismiss] { touch-action: pan-y; }
+
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  /* An import in flight marks the Library tab with a spinning arc, the way a
+     phone marks an app that is downloading — visible from every tab, and
+     still there when the tray itself is covered by a sheet. */
+  body:has(.importing-tray:not(.document-delete-tray):not(.importing-tray--complete):not(.importing-tray--all-failed))
+    .mobile-tabbar__tab:first-child .mobile-tabbar__icon::after {
+    content: "";
+    position: absolute;
+    top: -3px;
+    right: 1px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    border: 2px solid var(--accent);
+    border-right-color: transparent;
+    background: var(--chrome);
+    animation: tab-import-spin 0.9s linear infinite;
+  }
+  @keyframes tab-import-spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) {
+    body .mobile-tabbar__tab:first-child .mobile-tabbar__icon::after {
+      animation: none;
+      border-right-color: var(--accent);
+    }
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   3. LIBRARY HEADER AND TITLE
+   One control row — a search field carrying its own filter button,
+   then the menu and the add action as plain glyphs — and under it the
+   shelf's name as the screen's title, which is also the way to another
+   shelf. The row slides away while the list scrolls down.
+   ══════════════════════════════════════════════════════════════ */
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  .lib-sticky-controls {
+    /* No will-change: transform here. Like a transform itself it would make
+       this box the containing block for the fixed sheets the toolbar
+       carries (the ⋯ menu), pinning them to the toolbar instead of the
+       bottom of the screen. The transform is applied only while hidden,
+       when nothing it carries can be open. */
+    transition: transform var(--dur-2) var(--ease-out), box-shadow var(--dur-2) var(--ease-out);
+  }
+  .lib-sticky-controls.is-scroll-hidden {
+    transform: translateY(calc(-100% - 1px));
+    box-shadow: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .lib-sticky-controls { transition: none; }
+  }
+
+  /* The filter trigger inside the field's trailing edge. */
+  .lib-filterbar--library .lib-searchbar__input-wrap--signature .lib-filter-btn {
+    position: relative;
+    flex: none;
+    width: 2.25rem;
+    height: 2.25rem;
+    min-height: 0;
+    margin: 0 -0.375rem 0 0.125rem;
+    border: 0;
+    border-radius: var(--radius-full);
+    background: transparent;
+    color: var(--text-tertiary);
+  }
+  .lib-filterbar--library .lib-searchbar__input-wrap--signature .lib-filter-btn--active {
+    background: transparent;
+    color: var(--text);
+  }
+  .lib-filterbar--library .lib-searchbar__input-wrap--signature .lib-filter-btn:active {
+    background: var(--chrome-hover);
+  }
+  .lib-filterbar--library .lib-searchbar__input-wrap--signature .lib-filter-btn .lib-filter-btn__badge {
+    top: 1px;
+    right: 1px;
+  }
+
+  /* Menu and add: glyphs on the bar, not bordered tiles. */
+  .lib-filterbar--library .lib-actions { gap: 0; margin-right: -0.375rem; }
+  .lib-filterbar--library .lib-topbar-icon-btn,
+  .lib-filterbar--top.lib-filterbar--library .lib-upload-btn {
+    border-color: transparent;
+    background: transparent;
+    border-radius: var(--radius-full);
+  }
+  .lib-filterbar--top.lib-filterbar--library .lib-upload-btn {
+    color: var(--accent-text);
+  }
+  .lib-filterbar--top.lib-filterbar--library .lib-upload-btn svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  /* The title. */
+  .lib-scopebar__crumbs--phone-hidden { display: none; }
+  .library-unified .lib-scopebar {
+    min-height: 3rem;
+    padding-top: 0.5rem;
+    padding-bottom: 0.375rem;
+  }
+  .lib-scopebar__title {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    min-width: 0;
+    flex: 0 1 auto;
+    min-height: var(--tap-min);
+    margin: -0.25rem 0 -0.25rem -0.25rem;
+    padding: 0 0.25rem;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--text);
+    font-family: var(--font-body);
+    font-size: var(--fs-xl);
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    cursor: pointer;
+  }
+  .lib-scopebar__title:active { background: var(--chrome-hover); }
+  .lib-scopebar__title-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .lib-scopebar__title svg { flex: none; color: var(--text-tertiary); margin-top: 2px; }
+  .lib-scopebar__title .lib-scopebar__dot { flex: none; }
+
+  /* More screen: one quick action now, at full width. */
+  .mquick:has(> :only-child) { grid-template-columns: 1fr; }
+
+  /* The sort sheet: label left, check right, like a phone's own pickers. */
+  .lib-tab-menu.lib-sort-sheet .lib-tab-menu__item--radio {
+    justify-content: space-between;
+  }
+  .lib-tab-menu.lib-sort-sheet .lib-tab-menu__radio { order: 2; margin-left: auto; }
+  .lib-sort-sheet .lib-tab-menu__item--on { color: var(--text); font-weight: 600; }
+  .lib-sort-sheet .ctree-menu__title { text-align: center; }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   4. LIST ROWS
+   Title (two lines at most), one byline of facts, and the shelf and
+   tags as a quiet line of labels: about 100px a row instead of 160,
+   so a screen shows five or six papers rather than three.
+   ══════════════════════════════════════════════════════════════ */
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  .lib-card.lib-card--phone {
+    position: relative;
+    padding-top: 0.75rem;
+    padding-bottom: 0.75rem;
+  }
+  .lib-card--phone .lib-card__body { gap: 0.1875rem; }
+  .lib-card--phone .lib-card__title { -webkit-line-clamp: 2; }
+
+  /* Unread dot in the left gutter, centred on the title's first line. */
+  .lib-card--phone .lib-card__unread-dot {
+    position: absolute;
+    /* Positioned in .lib-card__head, whose left edge is the title's. */
+    /* Centred in the 16px gutter (5px from the screen edge at 7px wide
+       sat almost on the bezel). */
+    left: -0.6875rem;
+    top: 0.5rem;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+
+  .lib-card--phone .lib-card__byline .lib-card__facts { gap: 0.3125rem; }
+  .lib-card--phone .lib-card__byline .lib-card__authors {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text-secondary);
+    font-size: inherit;
+  }
+  .lib-card--phone .lib-card__byline .lib-card__venue { flex: 0 1 auto; }
+  .lib-card--phone .lib-card__byline .lib-card__cites {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.125rem;
+    color: var(--text-tertiary);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Shelf and tags as labels, not pills. */
+  .lib-card--phone .lib-card__chips {
+    gap: 0.625rem;
+    margin-top: 0.125rem;
+  }
+  .lib-card--phone .lib-card__collection-chip,
+  .lib-card--phone .lib-card__tag {
+    height: 1.125rem;
+    padding: 0;
+    background: none;
+    border-radius: 0;
+    font-size: var(--fs-xs);
+    color: var(--text-tertiary);
+    gap: 0.3125rem;
+  }
+  .lib-card--phone .lib-card__collection-chip::before {
+    content: "";
+    flex: none;
+    width: 11px;
+    height: 9px;
+    border: 1.5px solid currentColor;
+    border-radius: 2px;
+    opacity: 0.8;
+  }
+  .lib-card--phone .lib-card__tag::before {
+    content: "";
+    flex: none;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--tag-col, var(--text-tertiary));
+  }
+  .lib-card__chip-more { height: 1.125rem; }
+
+  /* Compact density on a phone: the label line goes too. */
+  .lib-card-list--compact .lib-card--phone .lib-card__chips { display: none; }
+  .lib-card-list--compact .lib-card.lib-card--phone { padding-top: 0.625rem; padding-bottom: 0.625rem; }
+  .lib-card-list--compact .lib-card--phone .lib-card__title { -webkit-line-clamp: 1; }
+
+  /* The one-time swipe hint (DocumentCardList). */
+  .lib-card-swipe-shell--hint > .lib-card-swipe-track {
+    animation: row-swipe-hint 1.5s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  /* The everyday swipe is to the right (read later), so that is the one
+     taught: the row slides the whole tray's width, so its bookmark and label
+     are readable, holds there a beat, then settles. */
+  @keyframes row-swipe-hint {
+    0%   { transform: translateX(0); }
+    30%  { transform: translateX(88px); }
+    65%  { transform: translateX(88px); }
+    100% { transform: translateX(0); }
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   5. DETAIL SHEET
+   Medium height to start, full once the reader scrolls into it; the
+   title block pages sideways between papers (the ↑↓ buttons go); and
+   the metadata pencils wait behind "Edit details".
+   ══════════════════════════════════════════════════════════════ */
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  .doc-summary-pane--drop {
+    top: max(var(--safe-top), 32dvh);
+    transition: top 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .doc-summary-pane--drop.doc-summary-pane--expanded,
+  .doc-summary-pane--drop.doc-summary-pane--reading,
+  .doc-summary-pane--drop:has(.doc-summary-pane__paper--hidden) {
+    top: max(var(--safe-top), 2.25rem);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .doc-summary-pane--drop { transition: none; }
+  }
+
+  /* Paging is a swipe now; the position stays as a quiet label. */
+  .doc-summary-pane--drop .doc-pane-navbtn { display: none; }
+  .doc-summary-pane--drop .doc-pane-navbar__nav { padding-right: 0.25rem; }
+  .doc-summary-pane--drop .doc-pane-navbar__pos { color: var(--text-tertiary); }
+  .doc-summary-pane--drop .doc-summary-pane-header { touch-action: pan-y; }
+
+  .doc-summary-pane-header--from-right { animation: doc-swap-from-right 0.26s cubic-bezier(0.22, 1, 0.36, 1); }
+  .doc-summary-pane-header--from-left  { animation: doc-swap-from-left 0.26s cubic-bezier(0.22, 1, 0.36, 1); }
+  @keyframes doc-swap-from-right { from { transform: translateX(40%); opacity: 0; } to { transform: none; opacity: 1; } }
+  @keyframes doc-swap-from-left  { from { transform: translateX(-40%); opacity: 0; } to { transform: none; opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) {
+    .doc-summary-pane-header--from-right,
+    .doc-summary-pane-header--from-left { animation: none; }
+  }
+
+  /* Edit controls only in edit mode. */
+  .doc-summary-pane--drop:not(.doc-summary-pane--editing) .doc-pane-edit-trigger,
+  .doc-summary-pane--drop:not(.doc-summary-pane--editing) .doc-pane-authors-edit-btn,
+  .doc-summary-pane--drop:not(.doc-summary-pane--editing) .doc-pane-meta-badge--doi-edit {
+    display: none;
+  }
+  .doc-summary-pane--drop:not(.doc-summary-pane--editing) .doc-pane-venue.doc-pane-meta-badge--editable {
+    pointer-events: none;
+  }
+  .doc-summary-pane--editing .doc-pane-edit-trigger,
+  .doc-summary-pane--editing .doc-pane-authors-edit-btn,
+  .doc-summary-pane--editing .doc-pane-meta-badge--doi-edit {
+    color: var(--accent-text);
+    opacity: 1;
+  }
+  .doc-summary-pane--editing .doc-summary-pane-header {
+    background: color-mix(in srgb, var(--accent) 5%, transparent);
+  }
+  .doc-pane-edit-done {
+    min-height: var(--tap-min);
+    padding: 0 0.75rem;
+    border: 0;
+    border-radius: var(--radius-full);
+    background: none;
+    color: var(--accent-text);
+    font-family: var(--font-body);
+    font-size: var(--fs-md);
+    font-weight: 600;
+    cursor: pointer;
+  }
+}
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  /* While editing, Done is the way out; a second close beside it would
+     leave the reader asking which one saves. */
+  .doc-summary-pane--editing .doc-pane-close-btn { display: none; }
+  .doc-summary-pane--editing .doc-pane-edit-trigger,
+  .doc-summary-pane--editing .doc-pane-edit-trigger svg,
+  .doc-summary-pane--editing .doc-pane-authors-edit-btn svg,
+  .doc-summary-pane--drop.doc-summary-pane--editing .doc-pane-meta-badge--doi-edit,
+  .doc-summary-pane--drop.doc-summary-pane--editing .doc-pane-meta-badge--doi-edit svg {
+    color: var(--accent-text);
+    opacity: 1;
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   6. SHEETS AND MENUS
+   ══════════════════════════════════════════════════════════════ */
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  /* "Compact rows" is a setting: on a phone it reads as a switch at the
+     row's end, with its state always visible, not as an empty check slot
+     where the icon of every other row sits. */
+  .lib-overflow__menu .lib-tab-menu__item[role="menuitemcheckbox"] {
+    width: 100%;
+    gap: 0.5rem;
+    justify-content: flex-start;
+  }
+  .lib-overflow__menu .lib-tab-menu__item[role="menuitemcheckbox"] .lib-tab-menu__radio {
+    order: 2;
+    margin-left: auto;
+    position: relative;
+    flex: none;
+    width: 2.75rem;
+    height: 1.625rem;
+    border-radius: var(--radius-full);
+    background: var(--border);
+    transition: background var(--dur-1) var(--ease-out);
+  }
+  .lib-overflow__menu .lib-tab-menu__item[role="menuitemcheckbox"] .lib-tab-menu__radio > * { display: none; }
+  .lib-overflow__menu .lib-tab-menu__item[role="menuitemcheckbox"] .lib-tab-menu__radio::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 1.25rem;
+    height: 1.25rem;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+    transition: transform var(--dur-1) var(--ease-out);
+  }
+  .lib-overflow__menu .lib-tab-menu__item[role="menuitemcheckbox"][aria-checked="true"] .lib-tab-menu__radio {
+    background: var(--text);
+  }
+  .lib-overflow__menu .lib-tab-menu__item[role="menuitemcheckbox"][aria-checked="true"] .lib-tab-menu__radio::after {
+    transform: translateX(1.125rem);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .lib-overflow__menu .lib-tab-menu__radio,
+    .lib-overflow__menu .lib-tab-menu__radio::after { transition: none; }
+  }
+
+  /* Filter chips that would empty the list. */
+  .lib-fchip:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   7. IMPORT MINI-PLAYER
+   On a phone the tray's collapsed header is a two-line strip over the
+   tab bar: what is happening, then which file. The per-file stage is
+   already in the summary ("1 embedding"), and the elapsed clock is a
+   detail of the expanded view — both left the file name three letters.
+   ══════════════════════════════════════════════════════════════ */
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  .bottom-stack > .importing-tray .importing-tray__header {
+    gap: 0.625rem;
+    padding: 0.625rem 0.875rem 0.75rem;
+  }
+  .bottom-stack > .importing-tray .importing-tray__summary { flex-wrap: nowrap; white-space: nowrap; overflow: hidden; }
+  .bottom-stack > .importing-tray .importing-tray__summary-frag { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bottom-stack > .importing-tray .importing-tray__focus { font-family: var(--font-body); font-size: var(--fs-xs); letter-spacing: 0; }
+  .bottom-stack > .importing-tray:not(.document-delete-tray) .importing-tray__focus-sep,
+  .bottom-stack > .importing-tray:not(.document-delete-tray) .importing-tray__focus-stage,
+  .bottom-stack > .importing-tray .importing-tray__timing-elapsed {
+    display: none;
+  }
+  .bottom-stack > .importing-tray .importing-tray__summary-block { flex: 1 1 auto; min-width: 0; }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   8. SELECTION MODE (pass 2)
+   The top bar is "✕  N selected  Select all"; the actions are a dock
+   portaled to <body> in the tab bar's place. Search steps aside while
+   selecting.
+   ══════════════════════════════════════════════════════════════ */
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  .lib-selbar {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    min-height: 3.25rem;
+    padding: 0.25rem 0 0.5rem;
+    animation: selbar-in var(--dur-2) var(--ease-out);
+  }
+  @keyframes selbar-in { from { opacity: 0; } to { opacity: 1; } }
+  .lib-selbar__close {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: var(--tap-min, 44px);
+    height: var(--tap-min, 44px);
+    margin-left: -0.625rem;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--text);
+  }
+  .lib-selbar .lib-bulk-bar__count {
+    flex: 1 1 auto;
+    font-size: var(--fs-lg);
+    font-weight: 600;
+    color: var(--text);
+  }
+  .lib-selbar__all {
+    flex: none;
+    min-height: var(--tap-min, 44px);
+    padding: 0 0.25rem 0 0.75rem;
+    border: 0;
+    background: transparent;
+    color: var(--accent-text);
+    font: inherit;
+    font-size: var(--fs-sm);
+    font-weight: 600;
+  }
+  .lib-selbar__all:disabled { color: var(--text-tertiary); }
+  @media (prefers-reduced-motion: reduce) { .lib-selbar { animation: none; } }
+
+  /* The dock rises into the tab bar's place. */
+  .lib-bulk-dock .lib-bulk-bar__actions { animation: dock-in var(--dur-2) var(--ease-out); }
+  @keyframes dock-in { from { transform: translateY(100%); } to { transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .lib-bulk-dock .lib-bulk-bar__actions { animation: none; } }
+  /* The list scrolls clear of the dock as it does of the tab bar. */
+  body:has(.lib-bulk-dock) { --bottom-chrome: calc(var(--tabbar-h) + var(--safe-bottom)); }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   9. COOKIE BANNER UNDER SHEETS
+   The banner floats over the page at z 9000; with a sheet, the reader,
+   a menu or the selection dock up it sat between that surface and its
+   own controls. It waits until they close.
+   ══════════════════════════════════════════════════════════════ */
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  :root:has([aria-modal="true"]) .cookie-banner,
+  :root:has(.doc-summary-pane) .cookie-banner,
+  :root:has(.pdf-viewer-wrap) .cookie-banner,
+  :root:has(.mscreen-layer) .cookie-banner,
+  :root:has(.ctx-menu__backdrop) .cookie-banner,
+  :root:has(.lib-fsheet) .cookie-banner,
+  :root:has(.lib-bulk-dock) .cookie-banner {
+    display: none;
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   10. HOLD TO SELECT
+   A held row sinks in while the hold arms (iOS has no haptic to say so),
+   and a row that cannot be picked shakes. Rows are not text: a hold must
+   not start the system's text selection or link callout instead.
+   ══════════════════════════════════════════════════════════════ */
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  .lib-card.lib-card--phone {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    transition: transform 0.3s var(--ease-out), background-color 0.3s var(--ease-out);
+  }
+  .lib-card.lib-card--phone[data-pressing] {
+    transform: scale(0.97);
+    background-color: var(--bg-subtle);
+  }
+  .lib-card.lib-card--refuse { animation: row-refuse 0.4s var(--ease-out); }
+  @keyframes row-refuse {
+    0%, 100% { transform: translateX(0); }
+    20% { transform: translateX(-6px); }
+    40% { transform: translateX(6px); }
+    60% { transform: translateX(-4px); }
+    80% { transform: translateX(3px); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .lib-card.lib-card--phone { transition: none; }
+    .lib-card.lib-card--phone[data-pressing] { transform: none; }
+    .lib-card.lib-card--refuse { animation: none; }
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   11. ONE SHEET
+   Every sheet on a phone is built the same way: one grab handle (a
+   rounded 36×4 bar), then a left-aligned title, then an optional ✕ at
+   the right. No "Cancel" rows: the handle, the backdrop and the back
+   gesture already close every sheet. Destructive items are red and come
+   last, after a rule.
+   ══════════════════════════════════════════════════════════════ */
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  /* Handles. The ones with a padded hit area clipped their bar to the
+     content box, which squared its ends; the bar is drawn by ::after now. */
+  .sheet-grab,
+  .doc-sheet-grab,
+  .lib-fsheet__grab,
+  .mscreen__grab {
+    background: transparent;
+    opacity: 1;
+  }
+  .sheet-grab,
+  .lib-fsheet__grab,
+  .mscreen__grab { position: relative; }
+  .sheet-grab::after,
+  .doc-sheet-grab::after,
+  .lib-fsheet__grab::after,
+  .mscreen__grab::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 36px;
+    height: 4px;
+    margin: -2px 0 0 -18px;
+    border-radius: 999px;
+    background: var(--text-tertiary);
+    opacity: 0.45;
+  }
+  .lib-sort__menu::before,
+  .lib-tab-menu::before {
+    width: 36px;
+    border-radius: 999px;
+    opacity: 0.45;
+  }
+
+  /* Titles: left-aligned, one size. */
+  .lib-tab-menu > .ctree-menu__title,
+  .paper-context-menu > .ctree-menu__title {
+    padding: 0.125rem 1rem 0.625rem;
+    margin: 0;
+    border-bottom: 1px solid var(--border-subtle);
+    text-align: left;
+    font-size: var(--fs-md);
+    font-weight: 600;
+    color: var(--text);
+    letter-spacing: 0;
+    text-transform: none;
+  }
+  .mscreen__title {
+    text-align: left;
+    padding-left: 0.5rem;
+  }
+  .mscreen__bar-spacer { display: none; }
+
+  /* Destructive: red everywhere, not only in the row's menu. */
+  .lib-tab-menu .lib-tab-menu__item--danger,
+  .lib-tab-menu .lib-tab-menu__item--danger svg { color: var(--danger); }
+
+  /* The detail sheet's ✕ sits at the right like every other sheet's; the
+     position in the shelf is the quiet label on the left. */
+  .doc-summary-pane--drop .doc-pane-navbar__actions { order: 0; margin-left: auto; }
+  .doc-summary-pane--drop .doc-pane-navbar { padding: 0 0.25rem 0 1rem; }
+  .doc-summary-pane--drop .doc-pane-navbar__nav { padding-right: 0; }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   12. DETAIL SHEET, TIGHTER HEADER
+   The medium detent has to show who wrote the paper and what can be done
+   with it. The breadcrumb repeated the folder chip below it (and sat 16px
+   off the title's edge); the author names carried a tap target's padding
+   into the line height, so two lines of names took the room of three.
+   ══════════════════════════════════════════════════════════════ */
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  .doc-summary-pane--drop .doc-pane-breadcrumb { display: none; }
+  .doc-summary-pane--drop .doc-pane-author-chip { padding-block: 0; }
+  .doc-summary-pane--drop:not(.doc-summary-pane--expanded):not(.doc-summary-pane--editing) .doc-pane-author-chips {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 1;
+    overflow: hidden;
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   13. ONE LOOK FOR "SELECTED", AND SMALL ALIGNMENTS
+   ══════════════════════════════════════════════════════════════ */
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  :root { --sel-fill: color-mix(in srgb, var(--accent) 12%, transparent); }
+
+  /* Selected is one fill everywhere: the paper open in the sheet, the
+     papers picked in selection mode, the open shelf in Collections. The
+     ring is kept for keyboard focus. */
+  .lib-card.lib-card--phone.lib-card--selected,
+  .lib-card--phone.lib-card--bulk-selected {
+    background: var(--sel-fill);
+    box-shadow: none;
+  }
+  .ctree--sheet .ctree__row--active,
+  .ctree--sheet .ctree__row--active:hover {
+    background: var(--sel-fill);
+  }
+
+  /* The count beside the title: a quiet figure, not a dot-led fragment. */
+  .lib-scopebar .lib-scopebar__meta::before { content: none; }
+  .lib-scopebar .lib-scopebar__meta {
+    padding: 0.0625rem 0.5rem;
+    border-radius: 999px;
+    background: var(--bg-subtle);
+    color: var(--text-secondary);
+    font-size: var(--fs-xs);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.5;
+  }
+
+  /* In selection mode the checkbox owns the gutter; the unread dot moves
+     from between it and the title to the title's trailing end. */
+  .lib-card-list--bulk .lib-card--phone .lib-card__unread-dot {
+    position: static;
+    order: 2;
+    flex: none;
+    align-self: center;
+    margin-left: 0.25rem;
+  }
+
+  /* The filter count sits inside the field's rounded edge. */
+  .lib-filterbar--library .lib-searchbar__input-wrap--signature .lib-filter-btn .lib-filter-btn__badge {
+    top: 5px;
+    right: 5px;
+  }
+
+  /* Collections screen: plain-text create actions under a section label.
+     Quiet, at the label's scale: at 14px semibold amber they outshouted the
+     label they sit beside and every row below them. The tap target keeps
+     its full height. */
+  .ctree__head--sheet { padding-right: 0.25rem; }
+  .ctree__head-text {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    min-height: var(--tap-min);
+    padding: 0 0.625rem;
+    border: 0;
+    background: none;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: var(--fs-xs);
+    font-weight: 500;
+  }
+  .ctree__head-text svg { width: 12px; height: 12px; color: var(--text-secondary); }
+}
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  /* Alignment: sheet titles start where their items' content starts, and the
+     detail sheet's position label on the title's left edge. */
+  .lib-tab-menu > .ctree-menu__title,
+  .paper-context-menu > .ctree-menu__title { padding-inline: 10px; }
+  .doc-summary-pane--drop .doc-pane-navbar__pos { margin-left: 0; text-align: left; }
+  .bulk-actions__panel--sheet > .sheet-grab { margin-bottom: 0.25rem; }
+  .bulk-actions__panel--sheet > .ctree-menu__title.bulk-actions__sheet-title {
+    padding: 0 0.625rem 0.625rem;
+    margin: 0 0 0.25rem;
+    border-bottom: 1px solid var(--border-subtle);
+    text-align: left;
+    font-size: var(--fs-md);
+    font-weight: 600;
+    color: var(--text);
+    letter-spacing: 0;
+    text-transform: none;
+  }
+}
+
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  /* Sort and Library sheets: title and a close button on one ruled line, the
+     same head as Filter, Inbox, Menu and Collections. */
+  .lib-tab-menu > .lib-sheet-head {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0 0 0.25rem;
+    padding-right: 0.25rem;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .lib-tab-menu > .lib-sheet-head > .ctree-menu__title {
+    flex: 1;
+    min-width: 0;
+    padding: 0 10px;
+    margin: 0;
+    border-bottom: 0;
+    text-align: left;
+    font-size: var(--fs-md);
+    font-weight: 600;
+    color: var(--text);
+    letter-spacing: 0;
+    text-transform: none;
+  }
+}

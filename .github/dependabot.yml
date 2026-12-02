@@ -1,0 +1,51 @@
+version: 2
+
+# Every ecosystem waits before proposing a release (`cooldown`). Most malicious
+# package releases are caught and pulled within days; a release published
+# minutes ago is exactly the one we do not want to merge. Majors wait longer
+# because they are merged by hand and rarely urgent (gomod and npm only:
+# Dependabot rejects semver-major-days for github-actions and docker, which
+# keep the default). Security updates are not
+# subject to cooldown, so a fix for a known CVE still arrives at once.
+#
+# What may merge without a human is decided in
+# .github/workflows/dependabot-auto-merge.yml.
+
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+
+  - package-ecosystem: "gomod"
+    directory: "/backend"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+      semver-major-days: 30
+
+  - package-ecosystem: "npm"
+    directory: "/frontend"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+      semver-major-days: 30
+    ignore:
+      - dependency-name: "@eslint/js"
+        versions: [">=10.0.0"]
+
+  # Base images are pinned by digest in the Dockerfiles; this keeps the tag and
+  # digest current. Never auto-merged: the backend image is what holds every
+  # production secret.
+  - package-ecosystem: "docker"
+    directories:
+      - "/backend"
+      - "/frontend"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7

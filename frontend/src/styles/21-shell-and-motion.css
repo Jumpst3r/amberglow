@@ -1,0 +1,345 @@
+/* The newest layer: the boot shell and page skeleton, then the small
+   confirmations that something happened. Last in App.css, so it builds on
+   every file above it.
+
+   ── Boot shell and page skeleton ─────────────────────────────
+   #boot-shell lives in index.html, outside #root, so it paints with the
+   stylesheet before any script has run. theme-init.js turns it on (html.boot-app)
+   only for a returning signed-in reader on a desktop-sized screen; App.tsx
+   fades it out (.boot-shell--out) and removes it once the session is known.
+
+   .boot-skel is the content-area half of it, reused by RouteFallback while a
+   page's code is still arriving, so the hand-over from one to the other is
+   the same picture. */
+
+.boot-shell {
+  display: none;
+}
+
+html.boot-app .boot-shell {
+  display: flex;
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  background: var(--bg);
+  transition: opacity var(--dur-2) var(--ease-in);
+}
+
+.boot-shell--out {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Back from the sign-in provider (index.html, #boot-arrival): the sign-in
+   page's backdrop, already in place, under the arrival veil that replaces
+   it. The backdrop's own styles are LoginPage.css; only its entrance is
+   dropped, since it is continuing the page the reader just left. */
+.boot-arrival {
+  display: none;
+}
+
+html.boot-arriving .boot-arrival {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  isolation: isolate;
+  overflow: hidden;
+  background: var(--bg);
+  transition: opacity var(--dur-2) var(--ease-in);
+}
+
+.boot-arrival .login-page__backdrop {
+  animation: none;
+}
+
+.boot-arrival.boot-shell--out {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.boot-shell__rail {
+  width: var(--rail-w);
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.875rem 0;
+  background: var(--rail);
+  border-right: 1px solid var(--border);
+}
+
+.boot-shell__rail i {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+}
+
+/* The mark, where the app will draw it (the rail's brand link), so the
+   first thing a returning reader sees is the logo rather than a blank tile,
+   and nothing moves when the app takes over. */
+.boot-shell__mark {
+  width: 28px;
+  height: 28px;
+  margin-bottom: 0.125rem;
+  color: var(--text);
+}
+
+.boot-shell__panel {
+  display: none;
+  width: var(--panel-w);
+  flex: none;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1rem;
+  background: var(--panel);
+  border-right: 1px solid var(--border);
+}
+
+html.boot-pinned .boot-shell__panel {
+  display: flex;
+}
+
+.boot-shell__panel b,
+.boot-shell__panel i {
+  display: block;
+  height: 0.7rem;
+  border-radius: var(--radius-xs);
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+
+.boot-shell__panel b {
+  width: 45%;
+  height: 0.9rem;
+  margin-bottom: 0.625rem;
+  background: color-mix(in srgb, var(--text) 12%, transparent);
+}
+
+.boot-shell__panel i:nth-child(odd) { width: 78%; }
+.boot-shell__panel i:nth-child(even) { width: 62%; }
+
+.boot-shell__content {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The content placeholder: a toolbar strip and a stack of rows. */
+.boot-skel {
+  padding: 0.875rem 1.5rem;
+}
+
+.boot-skel__bar {
+  height: 2.25rem;
+  border-radius: var(--radius-md);
+  background: var(--chrome);
+  margin-bottom: 3.25rem;
+}
+
+/* Rows shaped like the library's table: a title, and a short column of
+   metadata further along the line. */
+.boot-skel__row {
+  display: grid;
+  grid-template-columns: 1fr 38%;
+  align-items: center;
+  height: 2.1rem;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.boot-skel__row i {
+  display: block;
+  height: 0.7rem;
+  border-radius: var(--radius-xs);
+  background: linear-gradient(90deg, var(--bg-subtle) 25%, var(--border) 50%, var(--bg-subtle) 75%);
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.6s ease-in-out infinite;
+}
+
+.boot-skel__row i:first-child { width: 72%; }
+.boot-skel__row i:last-child { width: 40%; height: 0.6rem; }
+.boot-skel__row:nth-child(3n) i:first-child { width: 58%; }
+.boot-skel__row:nth-child(3n + 1) i:first-child { width: 84%; }
+
+/* While a page's code arrives. Held back a beat, so a warm cache that
+   resolves in a frame or two never flashes a skeleton at all. */
+.route-fallback {
+  animation: route-fallback-in var(--dur-2) var(--dur-2) var(--ease-out) both;
+}
+
+.route-fallback--now {
+  animation: none;
+}
+
+@keyframes route-fallback-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .boot-skel__row i { animation: none; }
+}
+
+/* ── Arrivals and selection ───────────────────────────────────
+   Small confirmations that something happened, each played once. */
+
+/* A paper that turned up while the list was open (documentsStore's
+   justArrived): one warm wash that drains away, so the eye finds it without
+   a badge that has to be dismissed. ::before is the row separator. */
+.lib-card--arrived::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--accent);
+  pointer-events: none;
+  animation: card-arrive 1.8s var(--ease-out) both;
+}
+
+@keyframes card-arrive {
+  0%, 20% { opacity: 0.14; }
+  100%    { opacity: 0; }
+}
+
+/* Entering selection mode: the actions slide in beside the search field. */
+.lib-toolbar__selection {
+  animation: selection-in var(--dur-2) var(--ease-out) both;
+}
+
+@keyframes selection-in {
+  from { opacity: 0; transform: translateX(-6px); }
+  to   { opacity: 1; transform: none; }
+}
+
+
+
+/* Pressing a control gives way under the pointer. Only buttons with no
+   transform of their own, so nothing that positions itself by transform can
+   jump; the release springs back on the same short curve. */
+:is(
+  .doc-pane-toolbar-btn,
+  .ctree__head-btn,
+  .lib-bulk-bar__btn,
+  .lib-bulk-bar__select-all,
+  .lib-facet__trigger,
+  .lib-filter-btn,
+  .lib-select-toggle,
+  .icon-btn,
+  .settings-btn,
+  .profile-save-btn
+) {
+  transition-property: background-color, border-color, color, box-shadow, opacity, transform;
+  transition-duration: var(--dur-1);
+  transition-timing-function: var(--ease-std);
+}
+
+:is(
+  .doc-pane-toolbar-btn,
+  .ctree__head-btn,
+  .lib-bulk-bar__btn,
+  .lib-bulk-bar__select-all,
+  .lib-facet__trigger,
+  .lib-filter-btn,
+  .lib-select-toggle,
+  .icon-btn,
+  .settings-btn,
+  .profile-save-btn
+):active:not(:disabled) {
+  transform: scale(0.96);
+  transition-duration: var(--dur-1);
+}
+
+
+
+@media (prefers-reduced-motion: reduce) {
+  .lib-card--arrived::after { animation: none; opacity: 0; }
+}
+
+/* ── List view transitions (lib/viewTransition.ts) ───────────────
+   While html.vt-list is set, only the named rows and menus move; the rest of
+   the page shows its new state at once rather than cross-fading as a whole,
+   and clicks pass straight through to it. */
+html.vt-list::view-transition {
+  pointer-events: none;
+}
+
+html.vt-list::view-transition-old(root),
+html.vt-list::view-transition-new(root) {
+  animation: none;
+}
+
+/* Behind each snapshot, the list's canvas (set by viewTransition.ts), so a
+   row sliding past another hides it instead of mixing their text. */
+html.vt-list::view-transition-old(*),
+html.vt-list::view-transition-new(*) {
+  background: var(--vt-canvas, var(--bg));
+}
+
+html.vt-list::view-transition-old(root),
+html.vt-list::view-transition-new(root) {
+  background: none;
+}
+
+html.vt-list::view-transition-group(*) {
+  animation-duration: 220ms;
+  animation-timing-function: var(--ease-std);
+}
+
+/* A row that leaves fades where it was; one that arrives fades in where it
+   lands — a touch quicker, so the gap closes before the newcomer settles. */
+html.vt-list::view-transition-old(*):only-child {
+  animation: vt-row-out var(--dur-1) var(--ease-in) both;
+}
+
+html.vt-list::view-transition-new(*):only-child {
+  animation: vt-row-in var(--dur-2) 60ms var(--ease-out) both;
+}
+
+/* A re-sort: the list's picture cross-fades in place, quickly. */
+html.vt-list--fade::view-transition-group(vt-list-body) {
+  animation-duration: 160ms;
+}
+
+@keyframes vt-row-out {
+  to { opacity: 0; }
+}
+
+@keyframes vt-row-in {
+  from { opacity: 0; transform: translateY(4px); }
+}
+
+/* ── Keyboard keys ─────────────────────────────────────────────
+   One keycap wherever a shortcut is shown inline: the search bar's "/", the
+   composer's Ctrl K and @, the overflow menu's ?, the collection menu and the
+   library's hint strip. They had grown six different heights, radii and
+   borders. Here last so it wins over each file's own rule. The keyboard help
+   dialog keeps its larger key but the same shape. */
+.lib-searchbar__kbd,
+.composer kbd,
+.scope-picker kbd,
+.lib-overflow__shortcuts kbd,
+.ctree-menu__kbd,
+.lib-kbd-hint .kbd-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  padding: 0 0.25rem;
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: var(--radius-xs);
+  background: var(--bg-subtle);
+  box-shadow: none;
+  font-family: var(--font-mono);
+  font-size: var(--fs-3xs);
+  font-weight: 500;
+  line-height: 1;
+  color: var(--text-secondary);
+}
+
+.kbd-key {
+  border-bottom-width: 2px;
+  box-shadow: none;
+}

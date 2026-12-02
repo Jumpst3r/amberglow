@@ -1,0 +1,2 @@
+ALTER TABLE documents DROP COLUMN IF EXISTS pdf_origin;
+ALTER TABLE documents DROP COLUMN IF EXISTS item_type;

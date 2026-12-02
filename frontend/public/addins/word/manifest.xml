@@ -1,0 +1,192 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<OfficeApp xmlns="http://schemas.microsoft.com/office/appforoffice/1.1"
+           xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+           xmlns:bt="http://schemas.microsoft.com/office/officeappbasictypes/1.0"
+           xmlns:ov="http://schemas.microsoft.com/office/taskpaneappversionoverrides"
+           xsi:type="TaskPaneApp">
+  <Id>7f687009-2187-513d-9746-17f60a399a32</Id>
+  <Version>1.4.0.0</Version>
+  <ProviderName>Amberglow</ProviderName>
+  <DefaultLocale>en-US</DefaultLocale>
+  <DisplayName DefaultValue="Amberglow Citations"/>
+  <Description DefaultValue="Cite papers from your Amberglow library in any journal’s style, with footnotes, page numbers and a bibliography that keeps itself up to date."/>
+  <IconUrl DefaultValue="https://amberglow.app/addins/icon-32.png"/>
+  <HighResolutionIconUrl DefaultValue="https://amberglow.app/addins/icon-64.png"/>
+  <SupportUrl DefaultValue="https://amberglow.app/addins/word/support/"/>
+  <AppDomains>
+    <AppDomain>https://amberglow.app</AppDomain>
+  </AppDomains>
+  <Hosts>
+    <Host Name="Document"/>
+  </Hosts>
+  <Requirements>
+    <Sets DefaultMinVersion="1.3">
+      <Set Name="WordApi" MinVersion="1.3"/>
+    </Sets>
+  </Requirements>
+  <DefaultSettings>
+    <SourceLocation DefaultValue="https://amberglow.app/addins/word/"/>
+  </DefaultSettings>
+  <Permissions>ReadWriteDocument</Permissions>
+  <VersionOverrides xmlns="http://schemas.microsoft.com/office/taskpaneappversionoverrides" xsi:type="VersionOverridesV1_0">
+    <Hosts>
+      <Host xsi:type="Document">
+        <DesktopFormFactor>
+          <GetStarted>
+            <Title resid="TechnoRag.GetStartedTitle"/>
+            <Description resid="TechnoRag.GetStartedTip"/>
+            <LearnMoreUrl resid="TechnoRag.SupportUrl"/>
+          </GetStarted>
+          <FunctionFile resid="TechnoRag.CommandsUrl"/>
+          <ExtensionPoint xsi:type="PrimaryCommandSurface">
+            <CustomTab id="TechnoRag.Tab">
+              <Group id="TechnoRag.Group">
+                <Label resid="TechnoRag.GroupLabel"/>
+                <Icon>
+                  <bt:Image size="16" resid="TechnoRag.Icon16"/>
+                  <bt:Image size="32" resid="TechnoRag.Icon32"/>
+                  <bt:Image size="80" resid="TechnoRag.Icon80"/>
+                </Icon>
+              <Control xsi:type="Button" id="TechnoRag.Cite">
+                <Label resid="TechnoRag.CiteLabel"/>
+                <Supertip>
+                  <Title resid="TechnoRag.CiteLabel"/>
+                  <Description resid="TechnoRag.CiteTip"/>
+                </Supertip>
+                <Icon>
+                  <bt:Image size="16" resid="TechnoRag.CiteIcon16"/>
+                  <bt:Image size="32" resid="TechnoRag.CiteIcon32"/>
+                  <bt:Image size="80" resid="TechnoRag.CiteIcon80"/>
+                </Icon>
+                <Action xsi:type="ShowTaskpane">
+                  <TaskpaneId>TechnoRag.Pane</TaskpaneId>
+                  <SourceLocation resid="TechnoRag.PaneUrl"/>
+                </Action>
+              </Control>
+              <Control xsi:type="Button" id="TechnoRag.Bibliography">
+                <Label resid="TechnoRag.BibLabel"/>
+                <Supertip>
+                  <Title resid="TechnoRag.BibLabel"/>
+                  <Description resid="TechnoRag.BibTip"/>
+                </Supertip>
+                <Icon>
+                  <bt:Image size="16" resid="TechnoRag.BibIcon16"/>
+                  <bt:Image size="32" resid="TechnoRag.BibIcon32"/>
+                  <bt:Image size="80" resid="TechnoRag.BibIcon80"/>
+                </Icon>
+                <Action xsi:type="ExecuteFunction">
+                  <FunctionName>updateBibliography</FunctionName>
+                </Action>
+              </Control>
+              <Control xsi:type="Button" id="TechnoRag.Preferences">
+                <Label resid="TechnoRag.PrefsLabel"/>
+                <Supertip>
+                  <Title resid="TechnoRag.PrefsLabel"/>
+                  <Description resid="TechnoRag.PrefsTip"/>
+                </Supertip>
+                <Icon>
+                  <bt:Image size="16" resid="TechnoRag.PrefsIcon16"/>
+                  <bt:Image size="32" resid="TechnoRag.PrefsIcon32"/>
+                  <bt:Image size="80" resid="TechnoRag.PrefsIcon80"/>
+                </Icon>
+                <Action xsi:type="ShowTaskpane">
+                  <TaskpaneId>TechnoRag.Pane</TaskpaneId>
+                  <SourceLocation resid="TechnoRag.PrefsUrl"/>
+                </Action>
+              </Control>
+              <Control xsi:type="Button" id="TechnoRag.Refresh">
+                <Label resid="TechnoRag.RefreshLabel"/>
+                <Supertip>
+                  <Title resid="TechnoRag.RefreshLabel"/>
+                  <Description resid="TechnoRag.RefreshTip"/>
+                </Supertip>
+                <Icon>
+                  <bt:Image size="16" resid="TechnoRag.RefreshIcon16"/>
+                  <bt:Image size="32" resid="TechnoRag.RefreshIcon32"/>
+                  <bt:Image size="80" resid="TechnoRag.RefreshIcon80"/>
+                </Icon>
+                <Action xsi:type="ExecuteFunction">
+                  <FunctionName>refreshCitations</FunctionName>
+                </Action>
+              </Control>
+              </Group>
+              <!-- Apart from the everyday buttons: it turns every citation
+                   into plain text, so it should never be a slip away. -->
+              <Group id="TechnoRag.FinalizeGroup">
+                <Label resid="TechnoRag.FinalizeGroupLabel"/>
+                <Icon>
+                  <bt:Image size="16" resid="TechnoRag.UnlinkIcon16"/>
+                  <bt:Image size="32" resid="TechnoRag.UnlinkIcon32"/>
+                  <bt:Image size="80" resid="TechnoRag.UnlinkIcon80"/>
+                </Icon>
+              <Control xsi:type="Button" id="TechnoRag.Unlink">
+                <Label resid="TechnoRag.UnlinkLabel"/>
+                <Supertip>
+                  <Title resid="TechnoRag.UnlinkLabel"/>
+                  <Description resid="TechnoRag.UnlinkTip"/>
+                </Supertip>
+                <Icon>
+                  <bt:Image size="16" resid="TechnoRag.UnlinkIcon16"/>
+                  <bt:Image size="32" resid="TechnoRag.UnlinkIcon32"/>
+                  <bt:Image size="80" resid="TechnoRag.UnlinkIcon80"/>
+                </Icon>
+                <Action xsi:type="ExecuteFunction">
+                  <FunctionName>unlinkCitations</FunctionName>
+                </Action>
+              </Control>
+              </Group>
+              <Label resid="TechnoRag.TabLabel"/>
+            </CustomTab>
+          </ExtensionPoint>
+        </DesktopFormFactor>
+      </Host>
+    </Hosts>
+    <Resources>
+      <bt:Images>
+        <bt:Image id="TechnoRag.Icon16" DefaultValue="https://amberglow.app/addins/icon-16.png"/>
+        <bt:Image id="TechnoRag.Icon32" DefaultValue="https://amberglow.app/addins/icon-32.png"/>
+        <bt:Image id="TechnoRag.Icon80" DefaultValue="https://amberglow.app/addins/icon-80.png"/>
+        <bt:Image id="TechnoRag.CiteIcon16" DefaultValue="https://amberglow.app/addins/ribbon/cite-16.png"/>
+        <bt:Image id="TechnoRag.CiteIcon32" DefaultValue="https://amberglow.app/addins/ribbon/cite-32.png"/>
+        <bt:Image id="TechnoRag.CiteIcon80" DefaultValue="https://amberglow.app/addins/ribbon/cite-80.png"/>
+        <bt:Image id="TechnoRag.BibIcon16" DefaultValue="https://amberglow.app/addins/ribbon/bibliography-16.png"/>
+        <bt:Image id="TechnoRag.BibIcon32" DefaultValue="https://amberglow.app/addins/ribbon/bibliography-32.png"/>
+        <bt:Image id="TechnoRag.BibIcon80" DefaultValue="https://amberglow.app/addins/ribbon/bibliography-80.png"/>
+        <bt:Image id="TechnoRag.PrefsIcon16" DefaultValue="https://amberglow.app/addins/ribbon/preferences-16.png"/>
+        <bt:Image id="TechnoRag.PrefsIcon32" DefaultValue="https://amberglow.app/addins/ribbon/preferences-32.png"/>
+        <bt:Image id="TechnoRag.PrefsIcon80" DefaultValue="https://amberglow.app/addins/ribbon/preferences-80.png"/>
+        <bt:Image id="TechnoRag.RefreshIcon16" DefaultValue="https://amberglow.app/addins/ribbon/refresh-16.png"/>
+        <bt:Image id="TechnoRag.RefreshIcon32" DefaultValue="https://amberglow.app/addins/ribbon/refresh-32.png"/>
+        <bt:Image id="TechnoRag.RefreshIcon80" DefaultValue="https://amberglow.app/addins/ribbon/refresh-80.png"/>
+        <bt:Image id="TechnoRag.UnlinkIcon16" DefaultValue="https://amberglow.app/addins/ribbon/unlink-16.png"/>
+        <bt:Image id="TechnoRag.UnlinkIcon32" DefaultValue="https://amberglow.app/addins/ribbon/unlink-32.png"/>
+        <bt:Image id="TechnoRag.UnlinkIcon80" DefaultValue="https://amberglow.app/addins/ribbon/unlink-80.png"/>
+      </bt:Images>
+      <bt:Urls>
+        <bt:Url id="TechnoRag.PaneUrl" DefaultValue="https://amberglow.app/addins/word/"/>
+        <bt:Url id="TechnoRag.PrefsUrl" DefaultValue="https://amberglow.app/addins/word/?view=preferences"/>
+        <bt:Url id="TechnoRag.CommandsUrl" DefaultValue="https://amberglow.app/addins/word/commands/"/>
+        <bt:Url id="TechnoRag.SupportUrl" DefaultValue="https://amberglow.app/addins/word/support/"/>
+      </bt:Urls>
+      <bt:ShortStrings>
+        <bt:String id="TechnoRag.TabLabel" DefaultValue="Amberglow"/>
+        <bt:String id="TechnoRag.GroupLabel" DefaultValue="Citations"/>
+        <bt:String id="TechnoRag.FinalizeGroupLabel" DefaultValue="Finalize"/>
+        <bt:String id="TechnoRag.CiteLabel" DefaultValue="Add/Edit Citation"/>
+        <bt:String id="TechnoRag.BibLabel" DefaultValue="Add/Edit Bibliography"/>
+        <bt:String id="TechnoRag.PrefsLabel" DefaultValue="Document Preferences"/>
+        <bt:String id="TechnoRag.RefreshLabel" DefaultValue="Refresh"/>
+        <bt:String id="TechnoRag.UnlinkLabel" DefaultValue="Unlink Citations"/>
+        <bt:String id="TechnoRag.GetStartedTitle" DefaultValue="Cite from your Amberglow library"/>
+      </bt:ShortStrings>
+      <bt:LongStrings>
+        <bt:String id="TechnoRag.CiteTip" DefaultValue="Search your library and insert a citation at the cursor. With the cursor in a citation, edit it."/>
+        <bt:String id="TechnoRag.BibTip" DefaultValue="Insert the bibliography at the cursor, or bring the existing one up to date."/>
+        <bt:String id="TechnoRag.PrefsTip" DefaultValue="Choose this document's citation style, its language and the bibliography heading."/>
+        <bt:String id="TechnoRag.RefreshTip" DefaultValue="Renumber and update every citation and the bibliography from your library."/>
+        <bt:String id="TechnoRag.UnlinkTip" DefaultValue="Turn every citation and the bibliography into plain text, for the version you submit."/>
+        <bt:String id="TechnoRag.GetStartedTip" DefaultValue="Open the Amberglow tab, choose Add/Edit Citation, sign in, and search for a paper to cite it."/>
+      </bt:LongStrings>
+    </Resources>
+  </VersionOverrides>
+</OfficeApp>

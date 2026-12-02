@@ -1,0 +1,943 @@
+/* Public home page (logged-out "/"). Built on the app's design tokens, so it
+   follows the light/dark theme; the screenshots swap with it (About.tsx).
+
+   Kept deliberately plain: one container width, hairline borders, no drop
+   shadows. Amber (the accent) is for buttons and links. Teal (the app's
+   citation color) is for the page's own numbering: each section carries a
+   number the way a claim in an answer carries its citation. The screenshots,
+   the export and watch samples and (on phones) the sample citation map carry
+   the page. */
+.lp {
+  --lp-gutter: 32px;
+  --lp-section: 128px;
+  --lp-bar-h: 60px;
+  /* The hero video is recorded in each theme; its frame follows the page. */
+  --lp-stage-bg: var(--bg-subtle);
+  --lp-stage-line: var(--border);
+  --lp-stage-text: var(--text-secondary);
+  font-family: var(--font-body);
+  color: var(--text);
+  background: var(--bg);
+  min-height: 100vh;
+  min-height: 100dvh;
+  width: 100%;
+  /* clip, not hidden: hidden would make this box a scroll container, and the
+     sticky top bar would stick to it instead of to the window. */
+  overflow-x: clip;
+}
+.lp-wrap { max-width: 1180px; margin: 0 auto; padding: 0 var(--lp-gutter); }
+.lp :is(h1, h2, h3) { font-family: var(--font-display); color: var(--text); margin: 0; }
+.lp h2 {
+  font-size: clamp(1.625rem, 2.4vw, 2rem);
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+.lp p { margin: 0; }
+.lp img { display: block; max-width: 100%; height: auto; }
+.lp a { color: inherit; }
+.lp :is(section[id], main) { scroll-margin-top: calc(var(--lp-bar-h) + 12px); }
+
+/* A section's number, drawn as the app draws an open citation. */
+.lp-ref {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.5rem;
+  height: 1.5rem;
+  padding: 0 0.3rem;
+  border-radius: var(--radius-xs);
+  background: var(--accent2-muted);
+  color: var(--accent2-text);
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0;
+}
+.lp h2 .lp-ref { margin-right: 0.75rem; vertical-align: 0.42em; }
+
+.lp-skip {
+  position: absolute;
+  left: 12px;
+  top: -64px;
+  z-index: 20;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  background: var(--text);
+  color: var(--bg) !important;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  text-decoration: none;
+}
+.lp-skip:focus { top: 12px; }
+
+/* ── buttons ─────────────────────────────────────────────── */
+.lp-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  padding: 0 1.15rem;
+  font-family: var(--font-body);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--dur-1), border-color var(--dur-1), color var(--dur-1), transform var(--dur-1);
+}
+.lp-btn:active { transform: translateY(1px); }
+.lp-btn--sm { height: var(--ctl-lg); padding: 0 0.85rem; font-size: var(--fs-sm); }
+.lp .lp-btn--primary { background: var(--accent); color: var(--accent-on); }
+.lp .lp-btn--primary:hover { background: var(--accent-hover); color: var(--accent-on); }
+.lp .lp-btn--ghost { background: transparent; color: var(--text); border-color: var(--border); }
+.lp .lp-btn--ghost:hover { border-color: var(--text-tertiary); background: var(--chrome); }
+.lp .lp-btn--quiet { background: transparent; color: var(--text-secondary); }
+.lp .lp-btn--quiet:hover { color: var(--text); background: var(--chrome); }
+.lp a:focus-visible,
+.lp button:focus-visible,
+.lp-cite__panel:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ── top bar ─────────────────────────────────────────────── */
+.lp-bar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+}
+.lp-bar__row { display: flex; align-items: center; gap: 32px; height: var(--lp-bar-h); }
+.lp-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-display);
+  font-weight: 650;
+  font-size: var(--fs-lg);
+  font-variation-settings: "opsz" 32;
+  letter-spacing: -0.035em;
+  line-height: 1;
+  color: var(--text);
+  text-decoration: none;
+}
+/* The brand mark (BrandMark.tsx). Its ribbon is currentColor, so it follows --text. */
+.lp-brand__glyph {
+  display: block;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+}
+.lp-bar__nav { display: flex; align-self: stretch; gap: 4px; margin-right: auto; }
+.lp-bar__nav a {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--text-secondary);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color var(--dur-1);
+}
+.lp-bar__nav a:hover { color: var(--text); }
+/* The section on screen: a rule on the bar's own bottom border. */
+.lp-bar__nav a::after {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: -1px;
+  height: 2px;
+  background: var(--text);
+  transform: scaleX(0);
+  transition: transform var(--dur-2) var(--ease-out);
+}
+.lp-bar__nav a[aria-current] { color: var(--text); }
+.lp-bar__nav a[aria-current]::after { transform: scaleX(1); }
+/* Pushed right whether or not a section nav sits before it. */
+.lp-bar__actions { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.lp-theme {
+  display: inline-grid;
+  place-items: center;
+  width: var(--ctl-lg);
+  height: var(--ctl-lg);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.lp-theme:hover { color: var(--text); background: var(--chrome); }
+
+/* ── hero ────────────────────────────────────────────────── */
+.lp-hero { padding: 88px 0 0; }
+.lp-hero h1 {
+  max-width: 15em;
+  font-size: clamp(2.25rem, 4.4vw, 3.25rem);
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.018em;
+  text-wrap: balance;
+}
+.lp-hero__lede {
+  max-width: 32em;
+  margin-top: 20px !important;
+  font-size: var(--fs-lg);
+  line-height: var(--lh-prose);
+  color: var(--text-secondary);
+  text-wrap: pretty;
+}
+.lp-cta { display: flex; gap: 12px; margin-top: 32px; flex-wrap: wrap; }
+.lp-trust {
+  margin-top: 16px !important;
+  font-size: var(--fs-sm);
+  color: var(--text-tertiary);
+}
+.lp-trust span { color: var(--text-secondary); font-weight: 600; }
+
+/* The one framed element in the hero. */
+.lp-stage { margin: 64px 0 0; }
+.lp-stage__desk {
+  background: var(--lp-stage-bg);
+  border: 1px solid var(--lp-stage-line);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+.lp-stage__desk video,
+.lp-stage__desk img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  background: var(--lp-stage-bg);
+}
+.lp-stage__desk video { cursor: pointer; }
+/* Under the video: pause, then its three parts. Each part fills as it plays
+   and jumps the video to itself when pressed. */
+.lp-stage__ctl {
+  display: flex;
+  align-items: stretch;
+  border-top: 1px solid var(--lp-stage-line);
+}
+.lp-stage__play {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  padding: 0;
+  border: 0;
+  border-right: 1px solid var(--lp-stage-line);
+  background: transparent;
+  color: var(--lp-stage-text);
+  cursor: pointer;
+}
+.lp-stage__play:hover { color: var(--text); background: var(--chrome); }
+.lp-stage__steps {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.lp-stage__steps li + li { border-left: 1px solid var(--lp-stage-line); }
+.lp-stage__steps button {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  width: 100%;
+  height: 100%;
+  padding: 14px 16px 15px;
+  border: 0;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-snug);
+  text-align: left;
+  cursor: pointer;
+  transition: color var(--dur-2), background var(--dur-1);
+}
+.lp-stage__steps button:hover { color: var(--text-secondary); background: var(--chrome); }
+.lp-stage__steps button.is-current { color: var(--text); }
+.lp-stage__steps button:focus-visible { outline-offset: -2px; }
+.lp-stage__track {
+  position: absolute;
+  inset: -1px 0 auto 0;
+  height: 2px;
+  overflow: hidden;
+}
+.lp-stage__track span {
+  display: block;
+  height: 100%;
+  background: var(--accent2);
+  transform: scaleX(0);
+  transform-origin: left;
+  /* The video reports its time about four times a second; ease between. */
+  transition: transform 260ms linear;
+}
+.lp-stage__n { font-family: var(--font-mono); font-size: var(--fs-xs); opacity: 0.75; }
+
+/* Phones (HeroVideo's phone form): the app recorded on a phone, in a
+   phone-shaped frame. Under it, pause and the three parts as one segmented
+   bar, then the current part's caption. */
+.lp-stage__phone {
+  width: min(300px, 82vw);
+  margin: 0 auto;
+}
+.lp-stage__screen {
+  overflow: hidden;
+  border: 1px solid var(--lp-stage-line);
+  border-radius: 28px;
+  background: var(--lp-stage-bg);
+  /* Square corners in Safari while a video layer is composited otherwise. */
+  isolation: isolate;
+}
+.lp-stage__screen video {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 720 / 1466;
+  background: var(--lp-stage-bg);
+}
+.lp-stage__pctl {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 10px;
+}
+.lp-stage__pctl .lp-stage__play {
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: var(--radius-full);
+  margin-left: -10px;
+}
+.lp-stage__segs {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.lp-stage__segs button {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.lp-stage__segs button:focus-visible { outline-offset: -6px; border-radius: var(--radius-md); }
+.lp-stage__segs .lp-stage__track {
+  inset: 19px 0 auto 0;
+  border-radius: var(--radius-full);
+  background: var(--lp-stage-line);
+}
+.lp-stage__caption {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  /* Room for the longest caption on two lines, so the page doesn't jump. */
+  min-height: calc(2 * var(--lh-snug) * 1em);
+  margin-top: 2px !important;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-snug);
+  color: var(--text);
+  text-wrap: pretty;
+}
+.lp-stage__caption .lp-stage__n { color: var(--text-tertiary); opacity: 1; }
+
+/* Credit for the papers shown: one note at the end of the page covers the
+   hero video and the screenshots. */
+.lp .lp-credit {
+  max-width: 72em;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-snug);
+  color: var(--text-tertiary);
+}
+.lp .lp-credit a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.lp .lp-credit a:hover { color: var(--text-secondary); }
+.lp-credit cite { font-style: italic; }
+.lp-credits { margin-top: 72px; }
+
+/* ── feature sections ────────────────────────────────────── */
+.lp-feat { padding-top: var(--lp-section); }
+.lp-feat p:where(:not(.lp-cite *)) {
+  font-size: var(--fs-md);
+  line-height: var(--lh-prose);
+  color: var(--text-secondary);
+}
+.lp-feat__txt p + p { margin-top: 14px; }
+.lp-feat h2 + p { margin-top: 16px; }
+
+/* A full-width feature: the heading across the top, the text and its specs
+   side by side under it (both starting on the same line), a large crop below. */
+.lp-feat__head {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  column-gap: 72px;
+  align-items: start;
+}
+.lp-feat__head h2 { grid-column: 1 / -1; }
+.lp-feat__head > p { grid-column: 1; grid-row: 2; }
+.lp-feat__head .lp-specs,
+.lp-feat__head .lp-feat__aside { grid-column: 2; grid-row: 2; margin-top: 16px; }
+.lp-feat__aside p + p { margin-top: 14px; }
+.lp-feat--full .lp-shot,
+.lp-feat--full .lp-tour { margin-top: 48px; }
+
+.lp-specs { margin: 0; border-top: 1px solid var(--border); }
+.lp-specs > div {
+  display: grid;
+  grid-template-columns: 11em 1fr;
+  gap: 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-snug);
+}
+.lp-specs dt { color: var(--text-tertiary); }
+.lp-specs dd { margin: 0; color: var(--text); }
+
+.lp-feat__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+  gap: 64px;
+  align-items: center;
+}
+.lp-feat__txt .lp-specs { margin-top: 28px; }
+.lp-feat__grid > * { min-width: 0; }
+/* A split feature with the picture first and wider: the screenshot carries it. */
+.lp-feat__grid--media-first { grid-template-columns: minmax(0, 7fr) minmax(0, 4fr); }
+.lp-feat__grid--media-first > figure { order: -1; }
+
+.lp .lp-feat__more { margin-top: 20px; font-size: var(--fs-sm); }
+.lp .lp-feat__more a { color: var(--accent-text); font-weight: 500; text-decoration: none; }
+.lp .lp-feat__more a:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+.lp-shot { margin: 0; }
+.lp-shot picture { display: block; }
+.lp-shot img {
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+/* Export: real tabs over real output, in a frame like the other live pieces. */
+.lp-cite {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+.lp-cite__head { border-bottom: 1px solid var(--border); background: var(--chrome); }
+.lp-cite__tabs {
+  display: flex;
+  gap: 2px;
+  padding: 0 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.lp-cite__tabs::-webkit-scrollbar { display: none; }
+.lp-cite__head[data-fade="end"] .lp-cite__tabs { mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
+.lp-cite__head[data-fade="start"] .lp-cite__tabs { mask-image: linear-gradient(to left, #000 calc(100% - 40px), transparent); }
+.lp-cite__head[data-fade="both"] .lp-cite__tabs { mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent); }
+.lp-cite__tabs button {
+  flex: none;
+  position: relative;
+  height: 44px;
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  cursor: pointer;
+  transition: color var(--dur-1);
+}
+.lp-cite__tabs button::after {
+  content: "";
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 0;
+  height: 2px;
+  background: transparent;
+}
+.lp-cite__tabs button:hover { color: var(--text); }
+.lp-cite__tabs button[aria-selected="true"] { color: var(--text); font-weight: 600; }
+.lp-cite__tabs button[aria-selected="true"]::after { background: var(--text); }
+.lp-cite__tabs button:focus-visible { outline-offset: -3px; }
+.lp-cite__panel {
+  min-height: 17.5em;
+  padding: 22px 24px;
+}
+.lp-cite__panel:focus-visible { outline-offset: -2px; }
+.lp-cite__panel pre {
+  margin: 0;
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  line-height: 1.7;
+  color: var(--text);
+}
+.lp-cite__panel p {
+  max-width: 38em;
+  padding-left: 1.5em;
+  text-indent: -1.5em;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: var(--fs-md);
+  line-height: var(--lh-prose);
+  color: var(--text);
+}
+.lp-cite__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px 10px 24px;
+  border-top: 1px solid var(--border);
+}
+.lp-cite__note { font-size: var(--fs-xs); color: var(--text-tertiary); }
+.lp-cite__copy {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--ctl-lg);
+  padding: 0 0.85rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color var(--dur-1), background var(--dur-1), color var(--dur-1);
+}
+.lp-cite__copy:hover { border-color: var(--text-tertiary); background: var(--chrome); }
+.lp-cite__copy.is-done { color: var(--accent2-text); border-color: var(--accent2); }
+
+/* Discover's three screenshots: a strip that snaps to each, and a tab per
+   view under it, drawn like the hero video's steps. */
+.lp-tour {
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  background: var(--bg-subtle);
+}
+.lp-tour__track {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.lp-tour__track::-webkit-scrollbar { display: none; }
+.lp-tour__track:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* Slides of different heights (Watches is a short capture) sit centred. */
+.lp-tour__slide { flex: 0 0 100%; align-self: center; scroll-snap-align: start; }
+.lp-tour__slide img { width: 100%; }
+.lp-tour__tabs {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  border-top: 1px solid var(--border);
+}
+.lp-tour__tabs button {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px 16px 15px;
+  border: 0;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-snug);
+  text-align: left;
+  cursor: pointer;
+  transition: color var(--dur-2), background var(--dur-1);
+}
+.lp-tour__tabs button + button { border-left: 1px solid var(--border); }
+.lp-tour__tabs button::before {
+  content: "";
+  position: absolute;
+  inset: -1px 0 auto 0;
+  height: 2px;
+  background: var(--accent2);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform var(--dur-2) var(--ease-out);
+}
+.lp-tour__tabs button:hover { color: var(--text-secondary); background: var(--chrome); }
+.lp-tour__tabs button.is-current { color: var(--text-secondary); }
+.lp-tour__tabs button.is-current::before { transform: scaleX(1); }
+.lp-tour__tabs button:focus-visible { outline-offset: -2px; }
+.lp-tour__label { font-weight: 600; color: var(--text-secondary); }
+.lp-tour__tabs button.is-current .lp-tour__label { color: var(--text); }
+
+/* ── also built in: the smaller features, as a grid ───── */
+/* Four small cards, two by two (one column on a phone). */
+.lp-more { padding-top: var(--lp-section); }
+.lp-bento {
+  list-style: none;
+  margin: 32px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.lp-bento__card {
+  padding: 24px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-subtle);
+}
+.lp-bento h3 { font-family: var(--font-body); font-size: var(--fs-md); font-weight: 600; line-height: var(--lh-snug); }
+.lp-bento p {
+  margin-top: 8px;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-prose);
+  color: var(--text-secondary);
+  text-wrap: pretty;
+}
+
+/* ── phone: three full captures, side by side ───────────── */
+.lp-phone { padding-top: var(--lp-section); }
+.lp-phone__head { max-width: 36em; }
+.lp-phone__head p {
+  margin-top: 16px;
+  font-size: var(--fs-md);
+  line-height: var(--lh-prose);
+  color: var(--text-secondary);
+}
+.lp-phone__row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 280px));
+  justify-content: space-between;
+  gap: 32px;
+  margin-top: 48px;
+}
+.lp-phone__row figure { margin: 0; }
+.lp-phone__row img {
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 24px;
+}
+.lp-phone__row figcaption {
+  margin-top: 14px;
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+
+/* ── ways in ─────────────────────────────────────────────── */
+.lp-ways { padding-top: var(--lp-section); }
+.lp-ways ul {
+  list-style: none;
+  margin: 32px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  column-gap: 40px;
+  border-top: 1px solid var(--border);
+}
+.lp-ways li {
+  padding: 22px 0 24px;
+  border-bottom: 1px solid var(--border);
+}
+.lp-ways h3 { font-family: var(--font-body); font-size: var(--fs-md); font-weight: 600; }
+.lp-ways p {
+  margin-top: 6px;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-snug);
+  color: var(--text-secondary);
+}
+.lp-ways a {
+  display: inline-block;
+  margin-top: 10px;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--accent-text);
+  text-decoration: none;
+}
+.lp-ways a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.lp-ways a span { display: inline-block; transition: transform var(--dur-2) var(--ease-out); }
+.lp-ways a:hover span { transform: translateX(3px); }
+
+/* ── closing call to action ──────────────────────────────── */
+.lp-close { padding-top: var(--lp-section); }
+.lp-close__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 32px;
+  padding: 40px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-subtle);
+}
+.lp-close p {
+  max-width: 34em;
+  margin-top: 12px;
+  font-size: var(--fs-md);
+  line-height: var(--lh-prose);
+  color: var(--text-secondary);
+}
+.lp-close .lp-cta { margin-top: 0; flex: none; }
+.lp .lp-close__links { display: flex; flex-wrap: wrap; gap: 4px 24px; margin-top: 16px; font-size: var(--fs-sm); }
+.lp-close__links a { color: var(--accent-text); font-weight: 500; text-decoration: none; }
+.lp-close__links a:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+/* ── phone and tablet: request access, docked ────────────── */
+/* Below the desktop width the bar's buttons scroll away with the page; this
+   keeps the one action in reach between the hero's button and the closing
+   one (About.tsx, useDockVisible). Desktop has the bar's button throughout. */
+.lp-dock { display: none; }
+
+/* ── footer ──────────────────────────────────────────────── */
+/* The brand and a line about it, then every public page in three columns. */
+.lp-footer { margin-top: 28px; border-top: 1px solid var(--border); padding: 48px 0 32px; }
+.lp-footer__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr));
+  gap: 32px;
+}
+.lp-footer__note {
+  max-width: 22em;
+  margin-top: 12px !important;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-snug);
+  color: var(--text-tertiary);
+}
+.lp .lp-footer__title {
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+.lp-footer ul { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
+.lp-footer__col a,
+.lp-footer__base a { font-size: var(--fs-sm); color: var(--text-secondary); text-decoration: none; }
+.lp-footer__col a:hover,
+.lp-footer__base a:hover { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+.lp-footer__base {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 40px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+
+/* ── coming-soon pages (ComingSoon.tsx) ──────────────────── */
+.lp-soon__body { max-width: 40em; padding: 96px 0 var(--lp-section); }
+.lp-soon--app .lp-soon__body { padding-top: 32px; }
+.lp-soon__tag {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: var(--radius-full);
+  background: var(--accent2-muted);
+  color: var(--accent2-text);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+.lp-soon h1 {
+  margin-top: 16px;
+  font-size: clamp(2rem, 3.6vw, 2.75rem);
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.018em;
+  text-wrap: balance;
+}
+.lp-soon__lede {
+  margin-top: 16px !important;
+  font-size: var(--fs-lg);
+  line-height: var(--lh-prose);
+  color: var(--text-secondary);
+  text-wrap: pretty;
+}
+.lp .lp-soon__sub {
+  margin-top: 48px;
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+.lp-soon__plan,
+.lp-soon__links { list-style: none; margin: 12px 0 0; padding: 0; border-top: 1px solid var(--border); }
+.lp-soon__plan li,
+.lp-soon__links li {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--fs-md);
+  line-height: var(--lh-snug);
+}
+.lp-soon__links a { color: var(--accent-text); font-weight: 500; text-decoration: none; }
+.lp-soon__links a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.lp-soon .lp-cta { margin-top: 48px; }
+
+/* ── narrower screens ────────────────────────────────────── */
+@media (max-width: 1040px) {
+  /* The section links drop to a strip of their own that scrolls sideways.
+     The bar sticks one row up, so the brand row scrolls away and the strip
+     stays: the sections stay in reach without two sticky rows of chrome. */
+  .lp { --lp-bar-h: 44px; }
+  .lp-bar { top: -57px; }
+  .lp-bar__row { flex-wrap: wrap; gap: 0; height: auto; }
+  .lp-brand { height: 56px; }
+  .lp-bar__actions { height: 56px; margin-left: auto; }
+  .lp-bar__nav {
+    order: 3;
+    flex: 0 0 auto;
+    width: calc(100% + 2 * var(--lp-gutter));
+    height: 44px;
+    margin: 0 calc(-1 * var(--lp-gutter));
+    padding: 0 calc(var(--lp-gutter) - 10px);
+    gap: 0;
+    border-top: 1px solid var(--border);
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+  .lp-bar__nav::-webkit-scrollbar { display: none; }
+  /* The export tabs' fade, on the section strip too: "more this way". */
+  .lp-bar__nav[data-fade="end"] { mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent); }
+  .lp-bar__nav[data-fade="start"] { mask-image: linear-gradient(to left, #000 calc(100% - 48px), transparent); }
+  .lp-bar__nav[data-fade="both"] { mask-image: linear-gradient(to right, transparent, #000 48px, #000 calc(100% - 48px), transparent); }
+  .lp-dock {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 11;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 10px var(--lp-gutter) calc(10px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--border);
+    background: var(--bg);
+    transform: translateY(100%);
+    visibility: hidden;
+    transition: transform var(--dur-2) var(--ease-out), visibility 0s linear var(--dur-2);
+  }
+  .lp-dock.is-shown { transform: none; visibility: visible; transition: transform var(--dur-2) var(--ease-out); }
+  .lp-dock__note { font-size: var(--fs-sm); font-weight: 600; color: var(--text-secondary); }
+  .lp-bar__nav a { flex: none; }
+  .lp-feat__head { grid-template-columns: 1fr; }
+  .lp-feat__head > p { grid-row: auto; }
+  .lp-feat__head .lp-specs { grid-column: 1; grid-row: auto; margin-top: 28px; }
+  .lp-feat__grid,
+  .lp-feat__grid--media-first { grid-template-columns: 1fr; gap: 32px; }
+  .lp-feat__grid--media-first > figure { order: 0; }
+  .lp-phone__row { gap: 20px; }
+  .lp-footer__grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .lp-footer__id { grid-column: 1 / -1; }
+  .lp-feat__txt { max-width: 38em; }
+  .lp-ways ul { grid-template-columns: repeat(2, 1fr); }
+  .lp-feat__head .lp-feat__aside { grid-column: 1; grid-row: auto; margin-top: 14px; }
+  .lp-stage__steps button { flex-direction: column; gap: 2px; }
+  .lp-tour__text { display: none; }
+  /* Room for the dock, so it never covers the footer's last row. */
+  .lp-footer { padding-bottom: 88px; }
+  .lp-soon__body { padding-top: 56px; }
+}
+
+/* Phones: the desktop video would be unreadable at this width, so the hero
+   plays the phone recording instead (HeroVideo). The sections keep the desktop
+   screenshots; "On your phone" shows the app's phone captures. */
+@media (max-width: 680px) {
+  .lp { --lp-gutter: 16px; --lp-section: 80px; }
+  .lp-bar__cta { display: none; }
+  .lp-hero { padding-top: 40px; }
+  .lp-hero__lede { font-size: var(--fs-md); margin-top: 16px !important; }
+  .lp-cta { margin-top: 28px; }
+  .lp-hero .lp-cta .lp-btn,
+  .lp-close .lp-cta .lp-btn { flex: 1 1 100%; }
+  .lp-dock .lp-btn { flex: 1; }
+  .lp-dock__note { display: none; }
+  .lp-trust { line-height: var(--lh-snug); }
+  .lp-stage { margin-top: 48px; }
+  .lp h2 .lp-ref { margin-right: 0.6rem; }
+  .lp-specs > div { grid-template-columns: 1fr; gap: 2px; }
+  .lp-feat--full .lp-shot,
+  .lp-feat--full .lp-tour { margin-top: 32px; }
+  .lp-cite__panel { padding: 18px 16px; min-height: 16em; }
+  .lp-cite__panel pre { font-size: var(--fs-2xs); }
+  .lp-cite__foot { padding-left: 16px; }
+  .lp-cite__note { display: none; }
+  .lp-cite__copy { width: 100%; justify-content: center; height: 40px; }
+  .lp-ways ul { grid-template-columns: 1fr; }
+  .lp-ways li { padding: 18px 0; }
+  .lp-close__row { flex-direction: column; align-items: stretch; gap: 24px; padding: 24px 20px; }
+  .lp-bento { grid-template-columns: 1fr; }
+  .lp-phone__row {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: min(240px, 68vw);
+    justify-content: start;
+    gap: 16px;
+    margin: 32px calc(-1 * var(--lp-gutter)) 0;
+    padding: 0 var(--lp-gutter) 4px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scroll-padding: 0 var(--lp-gutter);
+    scrollbar-width: none;
+  }
+  .lp-phone__row::-webkit-scrollbar { display: none; }
+  .lp-phone__row figure { scroll-snap-align: start; }
+  .lp-footer__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 28px; }
+  .lp-credits { margin-top: 48px; }
+}
+
+/* Fingers: every control and stand-alone link at least 44px tall. Links
+   inside a sentence (the paper credits) are exempt, as WCAG 2.5.8 allows. */
+@media (pointer: coarse) {
+  .lp-btn--sm { height: 44px; }
+  .lp-theme { width: 44px; height: 44px; }
+  .lp-footer ul { gap: 0; }
+  .lp-footer__col a,
+  .lp-footer__base a,
+  .lp-ways a,
+  .lp .lp-feat__more a,
+  .lp-close__links a,
+  .lp-soon__links a { display: inline-flex; align-items: center; min-height: 44px; }
+  .lp-ways a { margin-top: 2px; }
+  .lp-cite__copy { height: 44px; }
+  .lp-stage__pctl .lp-stage__play,
+  .lp-stage__segs button { height: 44px; }
+  .lp-stage__pctl .lp-stage__play { width: 44px; }
+  .lp-stage__segs .lp-stage__track { inset: 21px 0 auto 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lp-dock,
+  .lp-dock.is-shown { transition: none; }
+  .lp-stage__track span,
+  .lp-tour__tabs button::before { transition: none; }
+}
+
+/* Landing page → sign-in (lib/loginTransition.ts): this glyph grows into the
+   sign-in page's logo. Named only during that transition. */
+html.vt-login .lp-bar .lp-brand__glyph {
+  view-transition-name: brand-glyph;
+}

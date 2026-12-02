@@ -1,0 +1,281 @@
+services:
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    ports:
+      - "80:80"
+    networks:
+      - frontend-net
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:80/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      additional_contexts:
+        extension: ./extension
+      args:
+        CMD: api
+    depends_on:
+      postgres:
+        condition: service_healthy
+      qdrant:
+        condition: service_healthy
+    networks:
+      - frontend-net
+      - backend-net
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      # The ingestion worker parses every PDF this API needs read
+      # (backend/pdfinspect); the API runs no PDF parser itself.
+      INGESTION_WORKER_URL: http://ingestion-worker:8080
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      CONTACT_EMAIL: ${CONTACT_EMAIL:-}
+      SLOW_REQUEST_MS: ${SLOW_REQUEST_MS:-500}
+      ACCESS_LOG_SAMPLE_RATE: ${ACCESS_LOG_SAMPLE_RATE:-0}
+      ACCESS_LOG_4XX: ${ACCESS_LOG_4XX:-false}
+      # Content capture follows per-account consent (Settings > Data).
+      # TRACE_LLM_CONTENT=1 is a deployment-wide override for debugging that
+      # ignores consent; SAMPLE_EVERY only ever thins capture, never enables it.
+      TRACE_LLM_CONTENT: ${TRACE_LLM_CONTENT:-0}
+      TRACE_LLM_CONTENT_SAMPLE_EVERY: ${TRACE_LLM_CONTENT_SAMPLE_EVERY:-100}
+      # Sign-in. Single-user (the default): the password, or
+      # AMBERGLOW_PASSWORD_FILE pointing at a Docker secret. Multi-user: an
+      # OpenID Connect provider (OIDC_*), which replaces the password. The API
+      # will not start with neither.
+      AMBERGLOW_PASSWORD: ${AMBERGLOW_PASSWORD:-}
+      OIDC_ISSUER: ${OIDC_ISSUER:-}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+      OIDC_REDIRECT_URL: ${OIDC_REDIRECT_URL:-}
+      OIDC_NAME: ${OIDC_NAME:-}
+      # Multi-user only: who may create an account (approval, invite, open)
+      # and who administers the install.
+      SIGNUP_MODE: ${SIGNUP_MODE:-approval}
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-}
+      ADMIN_USERS: ${ADMIN_USERS:-}
+      # Optional notification email over SMTP; without SMTP_HOST, emails are
+      # written to the log instead.
+      EMAIL_SENDER_ADDRESS: ${EMAIL_SENDER_ADDRESS:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_TLS: ${SMTP_TLS:-}
+      JWT_SECRET: ${JWT_SECRET}
+      FRONTEND_URL: ${FRONTEND_URL:-/}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://frontend}
+      DEV_MODE: "true"
+      # Infra (Docker hostnames)
+      POSTGRES_URL: postgres://${POSTGRES_USER:-technorag}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-technorag}?sslmode=disable
+      QDRANT_HOST: qdrant
+      QDRANT_PORT: 6334
+      QDRANT_API_KEY: ${QDRANT_API_KEY}
+      QDRANT_COLLECTION: ${QDRANT_COLLECTION:-documents}
+      # Models: any OpenAI-compatible API (OpenAI, Ollama, vLLM, LiteLLM, ...).
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:?set LLM_MODEL in .env}
+      LLM_MODEL_LIGHT: ${LLM_MODEL_LIGHT:-}
+      EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL:-}
+      EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-text-embedding-3-large}
+      EMBEDDING_DIMENSIONS: ${EMBEDDING_DIMENSIONS:-3072}
+      # Optional reranker: a Cohere-v2-compatible API (Cohere, vLLM, LiteLLM).
+      RERANK_URL: ${RERANK_URL:-}
+      RERANK_MODEL: ${RERANK_MODEL:-}
+      RERANK_API_KEY: ${RERANK_API_KEY:-}
+      # OpenAlex (author-discovery enrichment: abstracts, citations, topics)
+      OPENALEX_API_KEY: ${OPENALEX_API_KEY:-}
+      # LangSmith
+      LANGSMITH_TRACING: ${LANGSMITH_TRACING:-false}
+      LANGSMITH_ENDPOINT: ${LANGSMITH_ENDPOINT}
+      LANGSMITH_API_KEY: ${LANGSMITH_API_KEY}
+      LANGSMITH_PROJECT: ${LANGSMITH_PROJECT}
+      # Outbound HTTP is restricted to an allowlist (backend/netegress): the
+      # preprint servers and metadata APIs this app uses, plus the hosts named
+      # in the LANGSMITH_* endpoint above. (Model APIs are reached directly.) Add extra hosts here as a
+      # comma-separated list; it does not replace network-level egress control.
+      EGRESS_ALLOWED_HOSTS: ${EGRESS_ALLOWED_HOSTS:-}
+      # Offline DBLP index. Point DBLP_INDEX_HOST_DIR at a directory holding a
+      # built index (see backend/cmd/dblpindex); without one, DBLP enrichment
+      # is simply skipped.
+      DBLP_INDEX_DIR: /data/dblp-index
+      # Uploaded PDFs and their thumbnails, shared with the ingestion worker.
+      STORAGE_DIR: /data/storage
+    volumes:
+      - ${DBLP_INDEX_HOST_DIR:-./dblp-index}:/data/dblp-index:ro
+      - files:/data/storage
+    # Least privilege for the container that shells out to qpdf/Poppler over
+    # untrusted PDFs (TR-019). The image already runs as a non-root UID; here
+    # we also drop all capabilities, block privilege escalation, and mount a
+    # read-only root filesystem with an isolated writable tmpfs for the scratch
+    # ($TMPDIR) the parsers and upload staging need.
+    read_only: true
+    tmpfs:
+      # Sized deliberately: this is RAM, charged to the container, and it holds
+      # multipart upload spill (gin spills above MaxMultipartMemory) plus parser
+      # scratch. Unsized it defaults to half the host's RAM, which is how a
+      # large upload becomes a host-level OOM instead of a failed request.
+      - /tmp:mode=1777,size=1g
+    # Lets OPENAI_BASE_URL reach a model server on the host (Ollama, LM
+    # Studio) as host.docker.internal, on Linux as well as macOS/Windows.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    pids_limit: 512
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  ingestion-worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      additional_contexts:
+        extension: ./extension
+      args:
+        CMD: worker
+    depends_on:
+      postgres:
+        condition: service_healthy
+      qdrant:
+        condition: service_healthy
+    networks:
+      - backend-net
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      CONTACT_EMAIL: ${CONTACT_EMAIL:-}
+      # Content capture follows per-account consent (Settings > Data).
+      # TRACE_LLM_CONTENT=1 is a deployment-wide override for debugging that
+      # ignores consent; SAMPLE_EVERY only ever thins capture, never enables it.
+      TRACE_LLM_CONTENT: ${TRACE_LLM_CONTENT:-0}
+      TRACE_LLM_CONTENT_SAMPLE_EVERY: ${TRACE_LLM_CONTENT_SAMPLE_EVERY:-100}
+      DEV_MODE: "true"
+      WORKER_PIPELINES: ${WORKER_PIPELINES:-8}
+      EMBEDDING_CONCURRENCY: ${EMBEDDING_CONCURRENCY:-8}
+      # Infra (Docker hostnames)
+      POSTGRES_URL: postgres://${POSTGRES_USER:-technorag}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-technorag}?sslmode=disable
+      QDRANT_HOST: qdrant
+      QDRANT_PORT: 6334
+      QDRANT_API_KEY: ${QDRANT_API_KEY}
+      QDRANT_COLLECTION: ${QDRANT_COLLECTION:-documents}
+      # Models: any OpenAI-compatible API (OpenAI, Ollama, vLLM, LiteLLM, ...).
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:?set LLM_MODEL in .env}
+      LLM_MODEL_LIGHT: ${LLM_MODEL_LIGHT:-}
+      EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL:-}
+      EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-text-embedding-3-large}
+      EMBEDDING_DIMENSIONS: ${EMBEDDING_DIMENSIONS:-3072}
+      # Optional reranker: a Cohere-v2-compatible API (Cohere, vLLM, LiteLLM).
+      RERANK_URL: ${RERANK_URL:-}
+      RERANK_MODEL: ${RERANK_MODEL:-}
+      RERANK_API_KEY: ${RERANK_API_KEY:-}
+      # LangSmith
+      LANGSMITH_TRACING: ${LANGSMITH_TRACING:-false}
+      LANGSMITH_ENDPOINT: ${LANGSMITH_ENDPOINT}
+      LANGSMITH_API_KEY: ${LANGSMITH_API_KEY}
+      LANGSMITH_PROJECT: ${LANGSMITH_PROJECT}
+      # Outbound HTTP is restricted to an allowlist (backend/netegress): the
+      # preprint servers and metadata APIs this app uses, plus the hosts named
+      # in the LANGSMITH_* endpoint above. (Model APIs are reached directly.) Add extra hosts here as a
+      # comma-separated list; it does not replace network-level egress control.
+      EGRESS_ALLOWED_HOSTS: ${EGRESS_ALLOWED_HOSTS:-}
+      # Offline DBLP index. Point DBLP_INDEX_HOST_DIR at a directory holding a
+      # built index (see backend/cmd/dblpindex); without one, DBLP enrichment
+      # is simply skipped.
+      DBLP_INDEX_DIR: /data/dblp-index
+      STORAGE_DIR: /data/storage
+    volumes:
+      - ./markdown-scratch:/data/markdown-scratch
+      - ${DBLP_INDEX_HOST_DIR:-./dblp-index}:/data/dblp-index:ro
+      - files:/data/storage
+    # Same least-privilege posture as the backend (TR-019): this is the tier
+    # that actually parses every uploaded PDF, and it holds the Postgres, blob,
+    # Qdrant, and AI credentials. Non-root image UID + dropped caps + no
+    # privilege escalation + read-only root filesystem. $TMPDIR lives on a
+    # tmpfs; the DEBUG_DUMP markdown scratch stays a normal writable mount.
+    read_only: true
+    tmpfs:
+      # Sized deliberately (TR-005): archive extraction lands here, so this is
+      # the ceiling the safearchive budget is set against — 2g of RAM-backed
+      # scratch against a 1.5 GiB per-extraction cap. Raising the import limits
+      # means raising both numbers together.
+      - /tmp:mode=1777,size=2g
+    # Lets OPENAI_BASE_URL reach a model server on the host (Ollama, LM
+    # Studio) as host.docker.internal, on Linux as well as macOS/Windows.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    pids_limit: 512
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:16-alpine
+    networks:
+      - backend-net
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-technorag}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-technorag}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-technorag} -d ${POSTGRES_DB:-technorag}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  qdrant:
+    image: qdrant/qdrant:v1.13.4
+    networks:
+      - backend-net
+    volumes:
+      - qdrant_data:/qdrant/storage
+    environment:
+      QDRANT__SERVICE__API_KEY: ${QDRANT_API_KEY}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c ':> /dev/tcp/localhost/6333'"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+networks:
+  frontend-net:
+    driver: bridge
+  backend-net:
+    driver: bridge
+    internal: true
+
+volumes:
+  qdrant_data:
+  postgres_data:
+  # Uploaded PDFs: back this volume up with the database.
+  files:

@@ -1,0 +1,2278 @@
+/* Phone layer, second pass — the app-shaped one.
+ *
+ * 12-mobile.css adapts desktop chrome to a small screen: it shrinks, wraps
+ * and re-anchors what is already there. This file is for the parts where that
+ * was not enough and the phone gets its own object instead — the navigation
+ * screens that replaced the sidebar drawer, the sheets you throw away with a
+ * thumb, the detail pane's phone layout, and the ask screen.
+ *
+ * It loads last, so it wins over the ten desktop files and over 12-mobile
+ * without needing `!important`. Everything in it is inside a phone or
+ * coarse-pointer query: a cursor-sized window must not see a line of it.
+ */
+
+/* ══════════════════════════════════════════════════════════════
+   1. SHEETS YOU CAN THROW AWAY
+   ══════════════════════════════════════════════════════════════ */
+
+/* ══════════════════════════════════════════════════════════════
+   1b. ROW SWIPE ACTIONS (phone only)
+
+   A row in the library is first of all something you open, so the gesture
+   has to stay out of the way of the tap and of the list's own scroll. What
+   it adds is what an inbox adds: pull the row to one side and the thing you
+   do most to a paper is already there.
+
+   Each edge carries one action, and the two edges differ — the direction is
+   the choice, not the opening move of a menu that happens to slide. Right
+   flags the paper for later (and commits on a full swipe, because flagging
+   undoes itself); left reaches the row's own menu, where everything that
+   cannot be taken back stays behind a second tap.
+
+   The two trays sit *beside* the row inside a track that slides as one
+   piece, rather than under a row that would have to be opaque to hide them.
+   The shell clips, so what is not revealed is not drawn and not tappable.
+   None of it exists above the phone breakpoint: the desktop row is rendered
+   without the wrapper at all (see DocumentCardList), which is what keeps the
+   ledger hairlines and the table grid on the rows themselves.
+   ══════════════════════════════════════════════════════════════ */
+
+/* Belt to that braces: between a resize past the breakpoint and React's
+   re-render, nothing of the tray may become a row in the desktop table. */
+.lib-card-swipe-actions {
+  display: none;
+}
+
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  .lib-card-swipe-shell {
+    /* Width of one revealed action. The gesture uses the same number
+       (ACTION_W in useRowSwipe) to decide where the row snaps to. */
+    --row-swipe-w: 88px;
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+  }
+
+  /* The hairline between rows belongs to the list, not to the row that
+     slides: it stays put while the paper moves out from under it, the way a
+     table view's separators do. */
+  .lib-card-swipe-shell + .lib-card-swipe-shell::before {
+    content: "";
+    position: absolute;
+    z-index: 2;
+    top: 0;
+    left: 0.75rem;
+    right: 0.75rem;
+    height: 1px;
+    background: var(--border);
+    pointer-events: none;
+    transition: opacity 0.14s ease;
+  }
+
+  /* An open or keyboard-focused paper reads as a slip lifted off the stack,
+     so the two hairlines that border it are suppressed — the same rule the
+     desktop list follows in 07-library-chrome.css. */
+  /* A row that is open (or on its way) is a slip pulled out of the stack:
+     the hairlines that border it step aside rather than ruling across the
+     action's colour. */
+  .lib-card-swipe-shell[data-swipe]::before,
+  .lib-card-swipe-shell[data-swipe] + .lib-card-swipe-shell::before,
+  .lib-card-swipe-shell:has(> .lib-card-swipe-track > .lib-card--selected)::before,
+  .lib-card-swipe-shell:has(> .lib-card-swipe-track > .lib-card--focused)::before,
+  .lib-card-swipe-shell:has(> .lib-card-swipe-track > .lib-card--selected) + .lib-card-swipe-shell::before,
+  .lib-card-swipe-shell:has(> .lib-card-swipe-track > .lib-card--focused) + .lib-card-swipe-shell::before {
+    opacity: 0;
+  }
+
+  .lib-card-swipe-track {
+    position: relative;
+    /* The finger drags the whole track; only the release is animated. */
+    transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  /* While the finger is down the row follows it frame by frame, so any
+     transition here would be chasing the frame before it. */
+  .lib-card-swipe-track.is-swiping {
+    transition: none;
+    will-change: transform;
+  }
+
+  /* Vertical scrolling stays the browser's; horizontal is ours. Without
+     this the list would fight the gesture on every diagonal. */
+  .lib-card-swipe-track > .lib-card {
+    touch-action: pan-y;
+  }
+
+  /* A row under the finger is normally pressed in (12-mobile.css). Mid-swipe
+     it is being dragged, not pressed, and a row that shrinks while it slides
+     reads as two gestures at once. */
+  .lib-card-swipe-track.is-swiping > .lib-card:active {
+    transform: none;
+  }
+
+  .lib-card-swipe-actions {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    /* Exactly one row-width, which is as far as a full swipe can travel, so
+       the colour always reaches the edge of the screen and never runs out
+       from under the row. */
+    width: 100%;
+    display: flex;
+    align-items: center;
+    font-family: var(--font-body);
+  }
+
+  /* Pulled right: the flag. Pulled left: the menu. Amber is the app's one
+     interactive voice, so it goes to the action the gesture performs; the
+     menu is deliberately quieter than the thing it opens. */
+  .lib-card-swipe-actions--leading {
+    right: 100%;
+    justify-content: flex-end;
+    background: var(--accent);
+    color: var(--accent-on);
+  }
+
+  .lib-card-swipe-actions--trailing {
+    left: 100%;
+    justify-content: flex-start;
+    background: var(--text-secondary);
+    color: var(--bg);
+  }
+
+  /* In the dark palette the same recipe would invert into a bright panel, and
+     a menu is not what should be the brightest thing on the screen. It takes
+     the palette's next surface up instead: present, and still quieter than
+     the amber on the other edge. */
+  :root.theme-dark .lib-card-swipe-actions--trailing {
+    background: var(--surface-hover);
+    color: var(--text);
+  }
+
+  /* Past the full-swipe threshold the action is already decided: the tray
+     says so before the finger lifts. */
+  .lib-card-swipe-shell.is-armed .lib-card-swipe-actions--leading {
+    background: var(--accent-hover);
+  }
+
+  .lib-card-swipe-action {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.2rem;
+    width: var(--row-swipe-w);
+    min-height: var(--tap-min);
+    padding: 0.25rem 0.15rem;
+    font-size: var(--fs-3xs);
+    font-weight: 600;
+    line-height: 1.1;
+    letter-spacing: 0.01em;
+    text-align: center;
+    transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+    /* The label is what you see; the hit area below it is what you press. */
+    pointer-events: none;
+  }
+
+  .lib-card-swipe-shell.is-armed .lib-card-swipe-action {
+    transform: scale(1.08);
+  }
+
+  .lib-card-swipe-action svg {
+    width: 19px;
+    height: 19px;
+    flex: 0 0 auto;
+  }
+
+  /* The whole revealed strip is the target, not just the 88px label — the
+     same way a mail action is tappable across everything it has uncovered. */
+  .lib-card-swipe-hit {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Press feedback on the revealed action, which the label has to carry:
+     the hit area itself is transparent. */
+  .lib-card-swipe-hit:active + .lib-card-swipe-action {
+    opacity: 0.72;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .lib-card-swipe-track,
+    .lib-card-swipe-action {
+      transition: none;
+    }
+  }
+}
+
+@media (pointer: coarse) {
+  /* While a finger is on a sheet, the sheet follows it: no transition, or
+     every frame of the drag would be chasing the one before it. The hook sets
+     this class for the length of the gesture. */
+  .sheet-dragging {
+    transition: none !important;
+    animation: none !important;
+    will-change: transform;
+  }
+
+  /* A sheet mid-drag must not also be scrolling its own body, and the pull
+     must not reach the page behind it (Chrome's pull-to-refresh lands there). */
+  .sheet-dragging,
+  .sheet-dragging * {
+    overscroll-behavior: contain;
+  }
+}
+
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  /* The desktop rail does not exist on a phone. Bootstrap instead lives near
+     the Ask entry point, keeping the same low-pressure status language. */
+  .workspace-bootstrap--mobile {
+    margin: 0.25rem 0 1.25rem;
+    padding: 0.8rem;
+  }
+
+  .workspace-bootstrap--mobile .workspace-bootstrap__row {
+    min-height: 2.75rem;
+    padding-block: 0.625rem;
+  }
+
+  .workspace-bootstrap--mobile .workspace-bootstrap__action,
+  .workspace-bootstrap--mobile .workspace-bootstrap__actions button {
+    min-height: 2rem;
+    padding: 0.25rem 0;
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   2. NAVIGATION SCREENS  (MobileScreen / MobileMenu)
+   ══════════════════════════════════════════════════════════════ */
+
+.mscreen-layer {
+  display: none;
+}
+
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  .mscreen-layer {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-mobile-layer);
+  }
+
+  .mscreen-backdrop {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: calc(var(--tabbar-h) + var(--safe-bottom));
+    left: 0;
+    background: var(--overlay-backdrop);
+    animation: mscreen-fade 0.18s ease-out;
+  }
+
+  /* The screen stops above the tab bar rather than covering it. A tab bar you
+     can still see is what tells you this is a layer of the app and not a
+     different place — and it keeps Library one tap away from inside the menu,
+     instead of two (dismiss, then tap). */
+  .mscreen {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: calc(var(--tabbar-h) + var(--safe-bottom));
+    top: max(var(--safe-top), 2.5rem);
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+    border-top-left-radius: var(--radius-xl);
+    border-top-right-radius: var(--radius-xl);
+    border-top: 1px solid var(--border);
+    box-shadow: var(--shadow-sheet);
+    overflow: hidden;
+    animation: mscreen-up 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .mscreen__grab {
+    flex-shrink: 0;
+    width: 40px;
+    height: 4px;
+    margin: 0.5rem auto 0;
+    border-radius: 2px;
+    background: var(--text-tertiary);
+    opacity: 0.35;
+  }
+
+  .mscreen__bar {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    flex-shrink: 0;
+    padding: 0.375rem 0.5rem 0.5rem;
+  }
+
+  .mscreen__title {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0;
+    text-align: center;
+    font-size: var(--fs-lg);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .mscreen__bar-spacer,
+  .mscreen__bar-end {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    min-width: var(--tap-min);
+    justify-content: flex-end;
+  }
+
+  .mscreen__back,
+  .mscreen__close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--tap-min);
+    height: var(--tap-min);
+    padding: 0;
+    border: none;
+    border-radius: var(--radius-full);
+    background: transparent;
+    color: var(--text-secondary);
+    cursor: pointer;
+  }
+  .mscreen__back svg,
+  .mscreen__close svg {
+    width: 20px;
+    height: 20px;
+  }
+  .mscreen__back:active,
+  .mscreen__close:active {
+    background: var(--surface-hover);
+  }
+
+  .mscreen__body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    padding: 0 0.875rem 1.5rem;
+  }
+
+  .mscreen__footer {
+    flex-shrink: 0;
+    padding: 0.625rem 1rem;
+    border-top: 1px solid var(--border);
+    background: var(--bg-subtle);
+  }
+
+  /* The menu is navigation, so the bar above it stays on screen with its own
+     tab lit — this is a layer of the app, not a modal that replaced it. */
+  body:has(.mscreen-layer) .mobile-tabbar {
+    display: grid;
+    z-index: calc(var(--z-mobile-layer) + 1);
+  }
+}
+
+@keyframes mscreen-up {
+  from { transform: translateY(3%); opacity: 0.4; }
+  to   { transform: translateY(0);  opacity: 1; }
+}
+
+@keyframes mscreen-fade {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mscreen,
+  .mscreen-backdrop { animation: none; }
+}
+
+/* ── The menu's own furniture ────────────────────────────────── */
+
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  .maccount {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    width: 100%;
+    margin: 0.25rem 0 0.875rem;
+    padding: 0.75rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    text-align: left;
+    cursor: pointer;
+  }
+  .maccount:active { background: var(--surface-hover); }
+
+  .maccount__avatar {
+    flex-shrink: 0;
+    width: 40px;
+    height: 40px;
+    border-radius: var(--radius-full);
+    object-fit: cover;
+  }
+  .maccount__avatar--initials {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--selected-bg);
+    color: var(--text-secondary);
+    font-weight: 600;
+    font-size: var(--fs-lg);
+  }
+  .maccount__text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+  .maccount__name {
+    font-size: var(--fs-md);
+    font-weight: 600;
+    color: var(--text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .maccount__email {
+    font-size: var(--fs-xs);
+    color: var(--text-tertiary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .mquick {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem;
+    margin-bottom: 1.25rem;
+  }
+  .mquick__btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 3rem;
+    padding: 0 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    color: var(--text);
+    font-size: var(--fs-sm);
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .mquick__btn svg { width: 18px; height: 18px; }
+  .mquick__btn:active { background: var(--surface-hover); }
+  .mquick__btn--primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-on);
+  }
+  .mquick__btn--primary:active { background: var(--accent-hover); }
+
+  .mgroup {
+    margin-bottom: 1.25rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+  }
+  .mgroup__title {
+    margin: 0;
+    padding: 0.625rem 0.875rem 0.375rem;
+    font-family: var(--font-body);
+    font-size: var(--fs-3xs);
+    font-weight: 600;
+    color: var(--text-tertiary);
+  }
+
+  .mrow {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    width: 100%;
+    min-height: 3.25rem;
+    padding: 0 0.875rem;
+    border: none;
+    border-top: 1px solid var(--border-subtle);
+    background: transparent;
+    color: var(--text);
+    font-size: var(--fs-md);
+    text-align: left;
+    cursor: pointer;
+  }
+  .mrow:active { background: var(--surface-hover); }
+  .mrow--static { cursor: default; }
+  .mrow--danger { color: var(--danger); }
+
+  .mrow__icon {
+    flex-shrink: 0;
+    display: inline-flex;
+    color: var(--text-secondary);
+  }
+  .mrow__icon svg { width: 20px; height: 20px; }
+  .mrow__label { flex: 1 1 auto; min-width: 0; }
+  .mrow__value {
+    flex-shrink: 0;
+    font-family: var(--font-body); font-variant-numeric: tabular-nums;
+    font-size: var(--fs-xs);
+    color: var(--text-tertiary);
+  }
+  .mrow__badge {
+    flex-shrink: 0;
+    min-width: 1.25rem;
+    padding: 0 0.375rem;
+    border-radius: var(--radius-full);
+    background: var(--text);
+    color: var(--bg);
+    font-size: var(--fs-2xs);
+    font-weight: 700;
+    text-align: center;
+    line-height: 1.25rem;
+  }
+  .mrow__chevron {
+    flex-shrink: 0;
+    width: 18px;
+    height: 18px;
+    color: var(--text-tertiary);
+  }
+  .mrow--static .mrow__chevron { display: none; }
+
+  .msignout {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 3rem;
+    margin-bottom: 0.5rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    color: var(--danger);
+    font-size: var(--fs-sm);
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .msignout svg { width: 18px; height: 18px; }
+  .msignout:active { background: var(--danger-muted); }
+
+  /* ── Chats ── */
+  .mchats {
+    list-style: none;
+    margin: 0.25rem 0 0;
+    padding: 0;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+  }
+  .mchats__item {
+    display: flex;
+    align-items: stretch;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .mchats__item:last-child { border-bottom: none; }
+  .mchats__open {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 3.25rem;
+    padding: 0.5rem 0 0.5rem 0.875rem;
+    border: none;
+    background: transparent;
+    color: var(--text);
+    text-align: left;
+    cursor: pointer;
+  }
+  .mchats__open:active { background: var(--surface-hover); }
+  .mchats__query {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: var(--fs-md);
+    line-height: var(--lh-snug);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .mchats__time {
+    flex-shrink: 0;
+    font-family: var(--font-body); font-variant-numeric: tabular-nums;
+    font-size: var(--fs-2xs);
+    color: var(--text-tertiary);
+  }
+  .mchats__delete {
+    flex: 0 0 var(--tap-min);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: none;
+    background: transparent;
+    color: var(--text-tertiary);
+    cursor: pointer;
+  }
+  .mchats__delete svg { width: 17px; height: 17px; }
+  .mchats__delete:active { color: var(--danger); background: var(--danger-muted); }
+
+  .mempty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 3rem 1rem;
+    text-align: center;
+  }
+  .mempty__title { font-size: var(--fs-lg); font-weight: 600; }
+  .mempty__hint { font-size: var(--fs-sm); color: var(--text-tertiary); margin-bottom: 0.75rem; }
+  .mempty .mquick__btn { padding: 0 1.5rem; }
+
+  /* The inbox feed and the collection tree were built for a 272px panel; in a
+     screen they get the width, and rows get a thumb's worth of height. */
+  .minbox {
+    margin-top: 0.25rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+  }
+  .minbox .inbox-item { min-height: 3.25rem; }
+  .minbox .inbox-filters { position: static; background: var(--surface); padding: 0.5rem 0.5rem 0.25rem; }
+  .minbox__actions {
+    display: flex;
+    justify-content: flex-end;
+    padding: 0.375rem 0.5rem 0;
+  }
+  .minbox__actions:empty { display: none; }
+  .minbox__actions .inbox-panel__clear {
+    min-height: 2.25rem;
+    padding: 0 0.75rem;
+    font-size: var(--fs-xs);
+  }
+  .minbox .inbox-group__label {
+    position: static;
+    padding: 0.5rem 0.875rem 0.25rem;
+  }
+
+  .mcollections {
+    margin-top: 0.25rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 0.375rem 0.25rem;
+  }
+  .mcollections .ctree__row { min-height: var(--tap-min); }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   3. TAB BAR — the app's spine
+   ══════════════════════════════════════════════════════════════ */
+
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  .mobile-tabbar {
+    /* Over the navigation screens (9300) so it is never the layer that gets
+       covered; the sheets themselves stop above it. */
+    z-index: 9400;
+    background: color-mix(in srgb, var(--chrome) 92%, transparent);
+    border-top: 1px solid var(--border);
+  }
+
+  .mobile-tabbar__tab {
+    position: relative;
+    gap: 0.25rem;
+    padding: 0.375rem 0.25rem 0.3125rem;
+  }
+
+  /* The active tab is marked by the icon sitting in a tinted capsule rather
+     than by colour alone — at 22px, an orange glyph and a grey one are the
+     same shape, and the difference is gone the moment the screen is in
+     sunlight or the reader does not see colour. */
+  .mobile-tabbar__icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 26px;
+    border-radius: var(--radius-full);
+    transition: background-color 0.14s ease-out;
+  }
+  .mobile-tabbar__icon svg {
+    width: 21px;
+    height: 21px;
+  }
+  .mobile-tabbar__tab--active .mobile-tabbar__icon {
+    background: var(--accent-muted);
+  }
+  .mobile-tabbar__label {
+    font-size: 0.6875rem;
+    font-weight: 600;
+  }
+  .mobile-tabbar__tab--active .mobile-tabbar__label {
+    font-weight: 700;
+  }
+
+  .mobile-tabbar__dot {
+    position: absolute;
+    top: 0.25rem;
+    right: calc(50% - 0.75rem);
+    width: 7px;
+    height: 7px;
+    border-radius: var(--radius-full);
+    background: var(--accent);
+    box-shadow: 0 0 0 2px var(--chrome);
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   4. THE PAPER, AS A SHEET
+   ══════════════════════════════════════════════════════════════
+
+   The detail pane was a desktop side panel folded into a bottom sheet: a
+   fixed header carrying the title, the byline, the venue, the facts, the
+   filing chips, the action row and the tabs — some 380px of it — with the
+   abstract and the summary reading through a 200px slot underneath. Scrolling
+   moved the one part that was already legible and left the eight rows of
+   chrome above it exactly where they were.
+
+   Here the sheet is one scrolling column. Everything about the paper scrolls
+   away with it, and two rows stay: the bar you close it from, and the tabs.
+   That is the whole of what has to be reachable at any moment, and it costs
+   ~96px instead of 380.  */
+
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  .doc-summary-pane--drop {
+    /* A strip of the list stays visible above the sheet: it is what says the
+       paper is a layer over the shelf you were on, and it is a second way
+       back for a thumb that does not want to reach the bar. */
+    top: max(var(--safe-top), 2.25rem);
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    height: auto;
+    max-height: none;
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+    border-top: 1px solid var(--border);
+    border-left: none;
+    box-shadow: var(--shadow-sheet);
+    /* A band at the top that belongs to the grab handle and nothing else —
+       without it the handle lands on whatever the sheet's first row happens
+       to be (the paper's bar, the reference panel's title). */
+    padding: 1rem 0 0;
+    overflow: hidden;
+    animation: sheetSlideUp 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  /* Where the sheet draws a real handle (it has to be a real element to be
+     grabbable), the pseudo-element that used to draw one would be a second.
+     Panes without one — the author sheet — keep the drawn handle. */
+  .doc-summary-pane:has(.doc-sheet-grab)::before {
+    content: none;
+  }
+
+  .doc-sheet-grab {
+    position: absolute;
+    /* The padding is the target and the width is the bar, so this one box is
+       measured content-box while everything else in the app is border-box. */
+    box-sizing: content-box;
+    top: 0.5rem;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 40px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--text-tertiary);
+    opacity: 0.35;
+    /* Wide invisible target: the gesture starts here, and 4px of visible bar
+       is not something a thumb can be asked to find. */
+    padding: 0.75rem 3rem;
+    background-clip: content-box;
+    z-index: 6;
+  }
+
+  /* One scroller for the whole paper. */
+  .doc-summary-pane--drop .doc-summary-pane__paper {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* …except while the PDF is open, which is its own scrolling surface and
+     must keep the height the sheet gives it. */
+  .doc-summary-pane--drop .doc-summary-pane__paper:has(.doc-summary-pane-body--pdf) {
+    overflow: hidden;
+  }
+  .doc-summary-pane--drop .doc-summary-pane-body--pdf {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  /* ── The bar ───────────────────────────────────────────────── */
+  .doc-summary-pane--drop .doc-pane-navbar {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    height: var(--docbar-h, 2.75rem);
+    min-height: var(--docbar-h, 2.75rem);
+    padding: 0 0.75rem 0 0.25rem;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  /* The way out belongs under the thumb that opened the sheet, at the left
+     edge where a back control lives on every other screen of the app. Where
+     you are in the shelf, and the two steps along it, take the right. */
+  .doc-summary-pane--drop .doc-pane-navbar__actions {
+    order: -1;
+  }
+  .doc-summary-pane--drop .doc-pane-navbtn,
+  .doc-summary-pane--drop .doc-pane-close-btn {
+    width: var(--tap-min);
+    height: var(--tap-min);
+    border-radius: var(--radius-full);
+  }
+  .doc-summary-pane--drop .doc-pane-navbtn svg,
+  .doc-summary-pane--drop .doc-pane-close-btn svg {
+    width: 18px;
+    height: 18px;
+  }
+  .doc-summary-pane--drop .doc-pane-navbar__pos {
+    font-size: var(--fs-xs);
+  }
+
+  /* ── Identity block ────────────────────────────────────────── */
+  .doc-summary-pane--drop .doc-summary-pane-header {
+    padding-top: 0.875rem;
+  }
+  .doc-summary-pane--drop .doc-pane-edit-title,
+  .doc-summary-pane--drop .doc-pane-edit-title .doc-pane-edit-value {
+    font-size: var(--fs-xl);
+    line-height: var(--lh-tight);
+  }
+
+  /* ── Actions: their own row, in the flow ───────────────────── */
+  .doc-pane-actionbar {
+    padding: 0.75rem 1.25rem 0.25rem;
+  }
+  .doc-pane-actionbar .doc-pane-toolbar {
+    gap: 0.5rem;
+  }
+  .doc-pane-actionbar .doc-pane-toolbar-btn {
+    flex: 1 1 0;
+    justify-content: center;
+    min-height: var(--tap-min);
+    border-radius: var(--radius-md);
+    font-size: var(--fs-sm);
+  }
+  .doc-pane-actionbar .doc-pane-toolbar-btn svg {
+    width: 16px;
+    height: 16px;
+  }
+  .doc-pane-actionbar .doc-pane-cite-wrapper {
+    display: flex;
+    flex: 1 1 0;
+  }
+  .doc-pane-actionbar .doc-pane-cite-wrapper .doc-pane-toolbar-btn {
+    width: 100%;
+  }
+  .doc-pane-actionbar .doc-pane-overflow-wrapper,
+  .doc-pane-actionbar .doc-pane-toolbar-btn--overflow {
+    flex: 0 0 var(--tap-min);
+    width: var(--tap-min);
+  }
+
+  /* ── Tabs: the second sticky row, and the only one ─────────── */
+  .doc-summary-pane--drop .doc-pane-tabbar {
+    position: sticky;
+    top: var(--docbar-h, 2.75rem);
+    z-index: 4;
+    flex-direction: row;
+    align-items: stretch;
+    padding: 0 0.75rem;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+  }
+  .doc-summary-pane--drop .doc-summary-pane-tabs {
+    gap: 0;
+  }
+  .doc-summary-pane--drop .doc-summary-tab {
+    flex: 1 1 0;
+    justify-content: center;
+    min-height: var(--tap-min);
+    font-size: var(--fs-sm);
+  }
+
+  /* ── Body: in the flow, not a window of its own ────────────── */
+  .doc-summary-pane--drop .doc-summary-pane-body {
+    flex: 0 0 auto;
+    overflow: visible;
+    padding: 1rem 1.25rem calc(2.5rem + var(--safe-bottom));
+  }
+  /* The PDF is the exception to the rule above: it is its own scrolling
+     surface and takes the height the sheet has left, rather than sitting in
+     the sheet's scroll at whatever height it happens to render at. Stated
+     again here because the `flex: 0 0 auto` above is the same specificity and
+     comes first. */
+  .doc-summary-pane--drop .doc-summary-pane-body--pdf {
+    flex: 1 1 auto;
+    min-height: 0;
+    padding: 0;
+    overflow: hidden;
+  }
+
+  /* The prose measure is a desktop cap — on a 390px screen it only leaves the
+     right-hand third of the column empty. */
+  .doc-summary-pane--drop .doc-summary-text,
+  .doc-summary-pane--drop .doc-pane-abstract__text,
+  .doc-summary-pane--drop .doc-summary-pane-content li {
+    max-width: none;
+  }
+
+  /* The sub-panels (references, cited by, author) are the same sheet one step
+     deeper, so they scroll the same way. */
+  .doc-summary-pane--drop .doc-pane-subpanel,
+  .doc-summary-pane--drop .library-author-pane__scroll {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   5. DIALOGS BECOME SHEETS
+   ══════════════════════════════════════════════════════════════
+
+   Every dialog in the app is a sheet on a phone: it comes up from the bottom,
+   it fills the width, and a swipe down throws it away. The handle is what says
+   so — a dialog with no handle that still moves under the thumb is a surprise,
+   and one with a handle that does not move is a lie. */
+
+.sheet-grab {
+  display: none;
+}
+
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  .sheet-grab {
+    display: block;
+    box-sizing: content-box;
+    flex-shrink: 0;
+    width: 40px;
+    height: 4px;
+    margin: 0 auto;
+    padding: 0.625rem 3rem;
+    border-radius: 2px;
+    background: var(--text-tertiary);
+    background-clip: content-box;
+    opacity: 0.35;
+  }
+
+  /* The shared sheet geometry: anchored to the bottom edge, never taller than
+     the screen, and clear of the home indicator. */
+  .move-collection-dialog,
+  .refetch-meta-dialog,
+  .share-dialog,
+  .paper-chat-modal,
+  .error-modal,
+  .zotero-help__panel,
+  .upload-dialog {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    top: auto;
+    width: 100%;
+    max-width: none;
+    max-height: 88dvh;
+    margin: 0;
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+    border-left: none;
+    border-right: none;
+    border-bottom: none;
+    padding-bottom: var(--safe-bottom);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    animation: sheetSlideUp 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  /* The upload dialog carries its own scrolling body, so the shell must not
+     scroll as well — two scrollers in one sheet fight each other. */
+  .upload-dialog {
+    --ud-pb: var(--safe-bottom);
+    --ud-safe: var(--safe-bottom);
+    height: 92dvh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* On the phone the modal body is the one scroll surface. The opened "Add
+     to" picker must NOT keep its own inner scroll here — a small scroll box
+     nested inside the sheet swallows the finger's scroll. Let the tree grow to
+     its natural height and hand scrolling to the sheet body. */
+  .upload-dialog .upload-v2__tree {
+    max-height: none;
+    overflow: visible;
+  }
+
+  /* Trim the dropzone so the whole flow — destination, dropzone, link — fits
+     the sheet with less scrolling. */
+  .upload-dialog .upload-v2__dropzone:not(.upload-v2__dropzone--slim) {
+    min-height: 96px;
+    padding: 1.5rem 1.25rem;
+  }
+
+  /* Backdrops centre their dialog by default, which on a bottom-anchored
+     sheet leaves it floating with a gap under it. */
+  .move-collection-backdrop,
+  .refetch-meta-backdrop,
+  .share-dialog-backdrop,
+  .paper-chat-backdrop,
+  .error-modal-backdrop,
+  .upload-dialog-backdrop {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  /* Every dialog's own close control gets a thumb-sized target. */
+  .move-collection-dialog__close,
+  .refetch-meta-dialog__close,
+  .share-dialog__close,
+  .upload-v2__close-btn {
+    width: var(--tap-min);
+    height: var(--tap-min);
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   6. ASK — a composer, not a hero
+
+   The screen is two parts: a scroll of starting points (candidate
+   questions, recent chats) and a dock pinned above the tab bar and the
+   keyboard. The dock holds one card — chips for what is picked, the
+   question, and a foot with the sources button, the thinking switch and
+   send — so everything about the question being asked sits in one place,
+   under the thumb, the way the desktop composer keeps it in one card.
+   ══════════════════════════════════════════════════════════════ */
+
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  .ask-screen {
+    position: fixed;
+    inset: 0;
+    /* Above the tab bar, and above the keyboard when the browser does not
+       resize the page for us (see useKeyboardInset). */
+    bottom: calc(var(--tabbar-h) + var(--safe-bottom) + var(--kb-inset, 0px));
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+  }
+
+  .ask-screen__scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: calc(1.25rem + var(--safe-top, 0px)) max(1rem, var(--safe-right, 0px)) 1rem max(1rem, var(--safe-left, 0px));
+  }
+
+  .ask-screen__head {
+    padding: 0.25rem 0 1.25rem;
+  }
+  /* The mark over the title; five quick taps spin it (SpinningMark.tsx). */
+  .ask-screen__mark {
+    margin: 0 0 0.75rem -2px;
+  }
+  .ask-screen__mark .spinning-mark__svg {
+    width: 36px;
+    height: 36px;
+  }
+  .ask-screen__title {
+    margin: 0 0 0.25rem;
+    font-size: var(--fs-xl);
+    font-weight: 600;
+    letter-spacing: -0.015em;
+  }
+  .ask-screen__sub {
+    margin: 0;
+    font-size: var(--fs-sm);
+    line-height: var(--lh-snug);
+    color: var(--text-tertiary);
+  }
+
+  /* ── Section heads ── */
+  .ask-section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    min-height: 2rem;
+    margin-bottom: 0.25rem;
+  }
+  .ask-suggest__label,
+  .ask-section-head__label {
+    margin: 0;
+    font-family: var(--font-body);
+    font-size: var(--fs-3xs);
+    font-weight: 600;
+    color: var(--text-tertiary);
+  }
+  .ask-section-head__more {
+    min-height: var(--tap-min);
+    margin-right: -0.5rem;
+    padding: 0 0.5rem;
+    border: none;
+    background: none;
+    color: var(--accent-text);
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  /* ── Candidate questions ──
+     Typing on a phone is expensive, so the library's own questions are one
+     tap each. A grouped list rather than a stack of cards: four questions
+     read as one block of choices, and take two thirds of the height. */
+  .ask-suggest {
+    display: flex;
+    flex-direction: column;
+    margin-bottom: 1.5rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    overflow: hidden;
+  }
+  .ask-suggest__label {
+    padding: 0.75rem 0.875rem 0.25rem;
+  }
+  .ask-suggest__item {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    width: 100%;
+    min-height: var(--tap-min);
+    padding: 0.6875rem 0.875rem;
+    border: none;
+    border-top: 1px solid var(--border-subtle);
+    background: none;
+    color: var(--text);
+    font-size: var(--fs-sm);
+    line-height: var(--lh-snug);
+    text-align: left;
+    cursor: pointer;
+  }
+  .ask-suggest__label + .ask-suggest__item { border-top: none; }
+  .ask-suggest__item:active { background: var(--surface-hover); }
+  .ask-suggest__text { flex: 1 1 auto; min-width: 0; }
+  .ask-suggest__item svg {
+    flex-shrink: 0;
+    width: 16px;
+    height: 16px;
+    color: var(--text-secondary);
+  }
+
+  /* ── Recent ──
+     A shortcut back into a conversation, not the chat list: three rows and
+     a way to the full list, which is a screen of its own in the menu. */
+  .ask-recent {
+    margin-bottom: 0.5rem;
+  }
+  .ask-recent__list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .ask-recent__item {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    width: 100%;
+    min-height: var(--tap-min);
+    padding: 0.5rem 0.125rem;
+    border: none;
+    border-bottom: 1px solid var(--border-subtle);
+    background: none;
+    color: var(--text-secondary);
+    font-size: var(--fs-sm);
+    text-align: left;
+    cursor: pointer;
+  }
+  .ask-recent__list li:last-child .ask-recent__item { border-bottom: none; }
+  .ask-recent__item:active { color: var(--text); }
+  .ask-recent__item svg {
+    flex-shrink: 0;
+    width: 15px;
+    height: 15px;
+    color: var(--text-tertiary);
+  }
+  .ask-recent__text {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ask-recent__time {
+    flex-shrink: 0;
+    font-family: var(--font-body); font-variant-numeric: tabular-nums;
+    font-size: var(--fs-3xs);
+    color: var(--text-tertiary);
+  }
+
+  /* Setup help sits after the things you came to do, not ahead of them. */
+  .ask-screen .workspace-bootstrap--mobile {
+    margin: 1.25rem 0 0.25rem;
+  }
+
+  /* ── Empty library ── */
+  .ask-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 1.75rem 1.25rem;
+    border: 1px dashed var(--border);
+    border-radius: var(--radius-lg);
+    text-align: center;
+  }
+  .ask-empty__icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    margin-bottom: 0.25rem;
+    border-radius: var(--radius-full);
+    background: var(--accent-muted);
+    color: var(--text-secondary);
+  }
+  .ask-empty__icon svg { width: 20px; height: 20px; }
+  .ask-empty__title {
+    margin: 0;
+    font-size: var(--fs-md);
+    font-weight: 600;
+  }
+  .ask-empty__body {
+    margin: 0 0 0.75rem;
+    font-size: var(--fs-sm);
+    line-height: var(--lh-snug);
+    color: var(--text-tertiary);
+  }
+  .ask-empty__cta {
+    width: 100%;
+    min-height: 3rem;
+    border: none;
+    border-radius: var(--radius-lg);
+    background: var(--accent);
+    color: var(--accent-on);
+    font-size: var(--fs-md);
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  /* ── The dock ── */
+  .ask-dock {
+    flex-shrink: 0;
+    padding: 0.5rem max(0.625rem, var(--safe-right, 0px)) 0.625rem max(0.625rem, var(--safe-left, 0px));
+    border-top: 1px solid var(--border);
+    background: var(--chrome);
+  }
+
+  .ask-dock__hint {
+    margin: 0 0.25rem 0.5rem;
+    font-size: var(--fs-xs);
+    line-height: var(--lh-snug);
+    color: var(--text-secondary);
+    animation: mscreen-fade 0.15s ease-out;
+  }
+
+  /* "Focus on": sources the question seems to be about, one tap each. */
+  .ask-focus {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    margin: 0 -0.625rem 0.5rem;
+    padding: 0 0.625rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .ask-focus::-webkit-scrollbar { display: none; }
+  .ask-focus__label {
+    flex-shrink: 0;
+    font-size: var(--fs-2xs);
+    font-weight: 600;
+    color: var(--text-tertiary);
+  }
+  .ask-focus__chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    flex-shrink: 0;
+    max-width: 14rem;
+    height: var(--ctl-md, 2rem);
+    padding: 0 0.625rem;
+    border: 1px dashed var(--accent);
+    border-radius: var(--radius-full);
+    background: var(--accent-subtle);
+    color: var(--accent-text);
+    font-size: var(--fs-xs);
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .ask-focus__chip span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ask-focus__chip svg { flex-shrink: 0; }
+
+  /* ── The composer card ── */
+  .ask-composer {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--border);
+    border-radius: 1.25rem;
+    background: var(--surface);
+    transition: border-color 0.12s ease-out, box-shadow 0.12s ease-out;
+  }
+  /* The ring follows the question field, not every button in the card. */
+  .ask-composer:has(.ask-composer__input:focus) {
+    border-color: var(--field-focus);
+    box-shadow: 0 0 0 3px var(--field-ring);
+  }
+  .ask-composer--disabled { opacity: 0.7; }
+
+  .ask-composer__chips {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    margin: 0;
+    padding: 0.5rem 0.5rem 0;
+    list-style: none;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .ask-composer__chips::-webkit-scrollbar { display: none; }
+
+  .ask-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3125rem;
+    flex-shrink: 0;
+    max-width: 13rem;
+    height: 1.875rem;
+    padding: 0 0 0 0.625rem;
+    border-radius: var(--radius-full);
+    background: var(--accent-muted);
+    color: var(--text);
+    font-size: var(--fs-xs);
+    font-weight: 500;
+  }
+  .ask-tag__icon {
+    display: inline-flex;
+    flex-shrink: 0;
+    color: var(--text-tertiary);
+  }
+  .ask-tag__icon svg { width: 13px; height: 13px; }
+  .ask-tag__label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* The drawn × is small; the target is the full height of the chip and
+     wider than it looks. */
+  .ask-tag__remove {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 2rem;
+    height: 100%;
+    margin-left: -0.125rem;
+    border: none;
+    border-radius: 0 var(--radius-full) var(--radius-full) 0;
+    background: none;
+    color: var(--text-tertiary);
+    cursor: pointer;
+  }
+  .ask-tag__remove:active { color: var(--text); }
+  .ask-tag-clear {
+    height: 1.875rem;
+    padding: 0 0.5rem;
+    border: none;
+    background: none;
+    color: var(--text-tertiary);
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .ask-composer__input {
+    display: block;
+    width: 100%;
+    min-height: 2.875rem;
+    max-height: 160px;
+    padding: 0.75rem 0.875rem 0.25rem;
+    border: none;
+    background: transparent;
+    color: var(--text);
+    /* 16px, or Safari zooms the page in on focus and never zooms back. */
+    font-size: 16px;
+    line-height: 1.4;
+    resize: none;
+    overflow-y: auto;
+  }
+  .ask-composer__input:focus { outline: none; }
+  .ask-composer__input::placeholder { color: var(--text-tertiary); }
+
+  .ask-composer__foot {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.25rem 0.375rem 0.375rem;
+  }
+
+  /* What the question is asked about, and the way to change it. */
+  .ask-sources {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    flex: 0 1 auto;
+    min-width: 0;
+    height: 2.25rem;
+    padding: 0 0.625rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-full);
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: var(--fs-xs);
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .ask-sources > svg:first-child { flex-shrink: 0; width: 14px; height: 14px; }
+  .ask-sources--scoped {
+    border-color: var(--accent);
+    color: var(--accent-text);
+  }
+  .ask-sources__label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ask-sources__count {
+    flex-shrink: 0;
+    font-family: var(--font-body); font-variant-numeric: tabular-nums;
+    font-size: var(--fs-3xs);
+    color: var(--text-tertiary);
+  }
+  .ask-sources__caret { flex-shrink: 0; width: 12px; height: 12px; opacity: 0.7; }
+  .ask-sources:disabled { opacity: 0.5; cursor: default; }
+
+  /* Extended thinking: a labelled switch, so its state reads at a glance. */
+  .ask-think {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4375rem;
+    flex-shrink: 0;
+    height: var(--tap-min);
+    margin-left: auto;
+    padding: 0 0.5rem;
+    border: none;
+    background: none;
+    color: var(--text-tertiary);
+    font-size: var(--fs-xs);
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .ask-think--on { color: var(--text-secondary); }
+  .ask-think__switch {
+    position: relative;
+    flex-shrink: 0;
+    width: 1.875rem;
+    height: 1.125rem;
+    border-radius: var(--radius-full);
+    background: color-mix(in srgb, var(--text-tertiary) 55%, transparent);
+    transition: background-color 0.15s ease-out;
+  }
+  .ask-think__knob {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: calc(1.125rem - 4px);
+    height: calc(1.125rem - 4px);
+    border-radius: var(--radius-full);
+    background: #fff;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+    transition: transform 0.15s ease-out;
+  }
+  .ask-think--on .ask-think__switch { background: var(--text); }
+  .ask-think--on .ask-think__knob { transform: translateX(0.75rem); }
+  .ask-think:disabled { opacity: 0.5; cursor: default; }
+
+  .ask-composer__send {
+    flex: 0 0 2.5rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    border: none;
+    border-radius: var(--radius-full);
+    background: var(--accent);
+    color: var(--accent-on);
+    cursor: pointer;
+    transition: background-color 0.12s ease-out, color 0.12s ease-out;
+  }
+  .ask-composer__send svg { width: 19px; height: 19px; }
+  .ask-composer__send:disabled {
+    background: var(--border);
+    color: var(--text-tertiary);
+    cursor: default;
+  }
+
+  /* ── Scope sheet ── */
+  .ask-scope-layer {
+    position: fixed;
+    inset: 0;
+    z-index: 9300;
+  }
+  .ask-scope {
+    position: fixed;
+    left: 0;
+    right: 0;
+    /* Rides on top of the keyboard while the search field is in use. */
+    bottom: var(--kb-inset, 0px);
+    display: flex;
+    flex-direction: column;
+    /* A fixed height, so the sheet does not jump as a search narrows the
+       list under it. */
+    height: min(82dvh, calc(100dvh - var(--kb-inset, 0px) - 1.5rem));
+    padding-bottom: var(--safe-bottom);
+    background: var(--bg);
+    border-top: 1px solid var(--border);
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+    box-shadow: var(--shadow-sheet);
+    animation: sheetSlideUp 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .ask-scope__head {
+    padding: 0 1rem 0.625rem;
+  }
+  .ask-scope__title {
+    margin: 0;
+    font-size: var(--fs-lg);
+    font-weight: 600;
+  }
+  .ask-scope__sub {
+    margin: 0.125rem 0 0;
+    font-size: var(--fs-xs);
+    color: var(--text-tertiary);
+  }
+
+  .ask-scope__search {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0 0.75rem 0.5rem;
+    padding: 0 0.25rem 0 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+  }
+  .ask-scope__search:focus-within {
+    border-color: var(--field-focus);
+    box-shadow: 0 0 0 3px var(--field-ring);
+  }
+  .ask-scope__search > svg {
+    flex-shrink: 0;
+    width: 16px;
+    height: 16px;
+    color: var(--text-tertiary);
+  }
+  .ask-scope__search-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: var(--tap-min);
+    border: none;
+    background: none;
+    color: var(--text);
+    font-size: 16px;
+    -webkit-appearance: none;
+    appearance: none;
+  }
+  .ask-scope__search-input:focus { outline: none; }
+  .ask-scope__search-input::-webkit-search-cancel-button { display: none; }
+  .ask-scope__search-clear {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 2.25rem;
+    height: 2.25rem;
+    border: none;
+    background: none;
+    color: var(--text-tertiary);
+    cursor: pointer;
+  }
+  .ask-scope__search-clear svg { width: 15px; height: 15px; }
+
+  .ask-scope__body {
+    flex: 1 1 auto;
+    min-height: 0;
+    margin: 0;
+    padding: 0 0.5rem 0.75rem;
+    list-style: none;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .ask-scope__section {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.875rem 0.5rem 0.25rem;
+    font-family: var(--font-body);
+    font-size: var(--fs-3xs);
+    font-weight: 600;
+    color: var(--text-tertiary);
+  }
+  .ask-scope__section-note {
+    font-family: var(--font-body);
+    font-weight: 400;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+  .ask-scope__empty {
+    padding: 2rem 1rem;
+    font-size: var(--fs-sm);
+    text-align: center;
+    color: var(--text-tertiary);
+  }
+
+  .ask-scope__item {
+    display: flex;
+    align-items: center;
+  }
+  /* The caret is its own target, so opening a collection never picks it. */
+  .ask-scope__caret {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 2.25rem;
+    height: 3rem;
+    margin-right: -0.5rem;
+    border: none;
+    background: none;
+    color: var(--text-tertiary);
+    cursor: pointer;
+  }
+  .ask-scope__caret svg { width: 13px; height: 13px; transition: transform 0.15s ease-out; }
+  .ask-scope__caret.is-open svg { transform: rotate(90deg); }
+  /* In a tree with carets, a collection without one lines up with those
+     that have one. */
+  .ask-scope__item--indent > .ask-scope__row:first-child { margin-left: 1.75rem; }
+
+  .ask-scope__row {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 3rem;
+    padding: 0.375rem 0.625rem;
+    border: none;
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--text);
+    font-size: var(--fs-md);
+    text-align: left;
+    cursor: pointer;
+  }
+  .ask-scope__row--all { width: 100%; }
+  .ask-scope__row:active { background: var(--surface-hover); }
+  .ask-scope__row.is-on { background: var(--accent-muted); }
+  .ask-scope__row.is-implied { color: var(--text-tertiary); cursor: default; }
+  .ask-scope__icon {
+    display: inline-flex;
+    flex-shrink: 0;
+    color: var(--text-tertiary);
+  }
+  .ask-scope__icon svg { width: 16px; height: 16px; }
+  .ask-scope__text {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .ask-scope__name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* A paper's title is the part you recognise it by: two lines, not one. */
+  .ask-scope__name--doc {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    white-space: normal;
+    font-size: var(--fs-sm);
+    line-height: var(--lh-snug);
+  }
+  .ask-scope__name mark {
+    background: none;
+    color: var(--accent-text);
+    font-weight: 600;
+  }
+  .ask-scope__meta {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--fs-2xs);
+    color: var(--text-tertiary);
+  }
+  .ask-scope__count {
+    flex-shrink: 0;
+    font-family: var(--font-body); font-variant-numeric: tabular-nums;
+    font-size: var(--fs-2xs);
+    color: var(--text-tertiary);
+  }
+  .ask-scope__tick {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 1.25rem;
+    height: 1.25rem;
+    border: 1.5px solid var(--border);
+    border-radius: var(--radius-sm);
+    color: var(--accent-on);
+  }
+  .ask-scope__tick svg { width: 12px; height: 12px; }
+  .ask-scope__tick.is-on {
+    border-color: var(--text);
+    background: var(--text);
+  }
+  .ask-scope__tick.is-implied {
+    border-color: var(--border);
+    background: var(--border);
+    color: var(--text-tertiary);
+  }
+
+  .ask-scope__foot {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.625rem 0.75rem;
+    border-top: 1px solid var(--border);
+  }
+  .ask-scope__clear {
+    min-height: var(--tap-min);
+    padding: 0 1rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: none;
+    color: var(--text-secondary);
+    font-size: var(--fs-sm);
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .ask-scope__clear:disabled { opacity: 0.45; cursor: default; }
+  .ask-scope__done {
+    flex: 1 1 auto;
+    min-height: var(--tap-min);
+    padding: 0 1rem;
+    border: none;
+    border-radius: var(--radius-lg);
+    background: var(--accent);
+    color: var(--accent-on);
+    font-size: var(--fs-sm);
+    font-weight: 600;
+    cursor: pointer;
+  }
+}
+
+/* The narrowest phones say "Thinking" and drop the library count, rather
+   than squeezing the sources button down to nothing. */
+.ask-think__label--short { display: none; }
+@media (max-width: 374.98px) {
+  .ask-think__label--full {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap;
+  }
+  .ask-think__label--short { display: inline; }
+  .ask-sources__count { display: none; }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   7. MENUS BECOME SHEETS
+   ══════════════════════════════════════════════════════════════
+
+   A menu anchored to its trigger is a cursor idea: it opens next to a point
+   the mouse is already at. A thumb is not at a point — it is at the bottom of
+   the screen, and it covers whatever it taps. So on a phone these open from
+   the bottom edge instead, at full width, with rows a finger can hit. */
+
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  .doc-pane-overflow-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-mobile-backdrop);
+    background: var(--overlay-backdrop);
+    animation: mscreen-fade 0.15s ease-out;
+  }
+
+  .cite-popover {
+    position: fixed;
+    top: auto;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    max-height: 78dvh;
+    margin: 0;
+    padding: 0 0.5rem calc(var(--safe-bottom) + 0.5rem);
+    border: none;
+    border-top: 1px solid var(--border);
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+    box-shadow: var(--shadow-sheet);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    z-index: var(--z-mobile-sheet);
+    animation: sheetSlideUp 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  /* The cite sheet: tabs wide enough to hit, and the citation itself legible
+     rather than set in the 12px it uses inside a 360px popover. */
+  .cite-popover__tab {
+    flex: 1 1 0;
+    min-height: var(--tap-min);
+    font-size: var(--fs-sm);
+  }
+  .cite-popover__text,
+  .cite-popover__body {
+    font-size: var(--fs-sm);
+  }
+  .cite-popover__footer button,
+  .cite-popover__footer a {
+    min-height: var(--tap-min);
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   8. NOTES, HIGHLIGHTS AND THE PDF INSIDE THE SHEET
+   ══════════════════════════════════════════════════════════════ */
+
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  /* Eleven formatting controls in a non-wrapping row measure wider than the
+     screen, so the last of them (the ordered list) was cut in half by the
+     right edge with no way to reach it. The row scrolls sideways instead,
+     sticks under the tabs while the note is written, and its buttons are
+     sized for a finger. */
+  .doc-summary-pane--drop .notes-toolbar {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding: 0.25rem 0.5rem;
+    border-radius: var(--radius-md);
+  }
+  .doc-summary-pane--drop .notes-toolbar::-webkit-scrollbar { display: none; }
+  .doc-summary-pane--drop .notes-toolbar > * { flex-shrink: 0; }
+  .doc-summary-pane--drop .notes-toolbar-btn {
+    min-width: 2.25rem;
+    height: 2.25rem;
+    font-size: var(--fs-sm);
+  }
+
+  /* The editor is in the sheet's own scroll now, so it needs a height of its
+     own — `height: 100%` of an auto-height parent is nothing to write in. */
+  .doc-summary-pane--drop .notes-editor-container {
+    height: auto;
+  }
+  .doc-summary-pane--drop .notes-editor-content {
+    min-height: 40vh;
+    padding: 0.875rem 0.25rem;
+    overflow: visible;
+  }
+
+  /* Highlights: rows a thumb can hit, and the jump-to-page control with them. */
+  .doc-summary-pane--drop .doc-highlight-item {
+    padding: 0.75rem 0.25rem;
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   9. ODDS AND ENDS THE SMALL SCREEN CANNOT AFFORD
+   ══════════════════════════════════════════════════════════════ */
+
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  /* Four rows of explanation above the ledger it explains. */
+  .discover-picker__lede-detail {
+    display: none;
+  }
+
+  /* The tab a screen belongs to stays lit while that screen is open, so the
+     bar still says where you are rather than where you last navigated. */
+  body:has(.mscreen-layer:not(:has(.mscreen--inbox))) .mobile-tabbar__tab:last-child,
+  body:has(.mscreen--inbox) .mobile-tabbar__tab:nth-last-child(2) {
+    color: var(--accent-text);
+  }
+  body:has(.mscreen-layer:not(:has(.mscreen--inbox))) .mobile-tabbar__tab:last-child .mobile-tabbar__icon,
+  body:has(.mscreen--inbox) .mobile-tabbar__tab:nth-last-child(2) .mobile-tabbar__icon {
+    background: var(--accent-muted);
+  }
+}
+
+/* One instruction, two devices. Default to the pointer wording: a browser
+   that reports neither still has a cursor more often than not. */
+.touch-verb {
+  display: none;
+}
+@media (pointer: coarse) {
+  .pointer-verb { display: none; }
+  .touch-verb { display: inline; }
+}
+
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  /* The row's context menu, opened by holding the row (see useLongPress).
+     Anchored to the bottom edge rather than to the finger, which is covering
+     the place the menu would otherwise open. */
+  .ctx-menu__backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 9199;
+    background: var(--overlay-backdrop);
+    animation: mscreen-fade 0.15s ease-out;
+  }
+
+}
+
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  /* The tab bar stays under the navigation screens because those are a layer
+     of the app. A sheet that is a *decision* — a menu, a citation, a set of
+     actions on one paper — owns the screen until it is answered, so the bar
+     steps out of the way rather than clipping its last row. */
+  body:has(.ctx-menu__backdrop) .mobile-tabbar,
+  body:has(.doc-pane-overflow-backdrop) .mobile-tabbar,
+  body:has(.ctree-menu__backdrop) .mobile-tabbar,
+  body:has(.cite-popover) .mobile-tabbar,
+  body:has(.ask-scope-layer) .mobile-tabbar {
+    display: none;
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   10. DISCOVERY, AS THREE PHONE SCREENS
+   ══════════════════════════════════════════════════════════════
+
+   Discovery is two lists and a paper: pick a collection, read what cites it,
+   open one. On a cursor each of those is two things side by side — the ledger
+   beside the citation map, the feed beside the detail column, a block of
+   identity above the abstract's own scroll. Folded into one column they came
+   out as a band of unreadable specks above the list the reader came for, a
+   toolbar clipped off at the right edge, and a paper that could not be
+   scrolled at all.
+
+   Here each is the one thing it is: a list you tap, a list you tap, and a
+   sheet you push away. The map is not narrowed on a phone, it is not
+   rendered — see DiscoverCollectionPicker, which also spares the phone the
+   request for every paper in the library that drew it.  */
+
+/* ── Step one: choosing a collection ──────────────────────────── */
+
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  /* With no second column there is no grid, no 108rem cap and no page
+     gutter: the ledger *is* the screen. A list of eight names held off both
+     edges by 1.5rem reads as a card that failed to fill; flush to the bezel
+     it reads as a list, which is what it is. */
+  .discover-picker {
+    display: block;
+    max-width: none;
+    padding: 0 0 calc(var(--tabbar-h) + var(--safe-bottom) + 1.5rem);
+    overflow: visible;
+  }
+  .discover-picker__ledger {
+    display: block;
+    overflow: visible;
+    padding-bottom: 0;
+  }
+
+  /* The column's `gap` was carrying the spacing between the head, the status
+     line and the list. Block layout has none, so each states its own.
+
+     Both run edge to edge like the list under them, so the page has one text
+     edge rather than a heading indented by whatever gutter the shell around
+     it happens to carry. */
+  .discover-picker__head,
+  .discover-picker__status {
+    width: 100vw;
+    margin-inline: calc(50% - 50vw);
+  }
+  .discover-picker__head {
+    max-width: none;
+    padding: 1.1rem max(1rem, var(--safe-right)) 0.85rem max(1rem, var(--safe-left));
+  }
+  .discover-picker__title {
+    margin-bottom: 0.3rem;
+    font-size: var(--fs-2xl);
+  }
+  /* Two lines of status on this width, so the spinner sits on the first of
+     them rather than centred against both. */
+  .discover-picker__status {
+    align-items: flex-start;
+    /* The desktop rule pulls this line up into the column's gap; there is no
+       gap here to be pulled into. */
+    margin-block: 0;
+    padding: 0 max(1rem, var(--safe-right)) 0.75rem max(1rem, var(--safe-left));
+  }
+  .discover-picker__status .spinner {
+    margin-top: 0.25rem;
+  }
+}
+
+/* ── Step two: the feed ───────────────────────────────────────── */
+
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  /* The page's gutter goes to the rows themselves (below), so the list, the
+     toolbar and the heading all run to the same edges. The tail clears the
+     tab bar: a paginator under the last row is not something to reach past a
+     bar for. */
+  .discover-page {
+    gap: 0.5rem;
+    padding: 0 0 calc(var(--tabbar-h) + var(--safe-bottom) + 1rem);
+  }
+
+  /* The sticky block holds the toolbar and nothing else here: the heading is
+     rendered above it (see DiscoverFeed), because the two together are some
+     400px of an 844px screen and a sticky block is sticky as a whole. What
+     stays is what a reader reaches back up for. */
+  .discover-sticky-controls {
+    padding-top: 0.5rem;
+    padding-bottom: 0.55rem;
+  }
+
+  /* The toolbar is the library's phone toolbar (see PhoneToolbar): a field, a
+     sheet trigger, and a line of what is on.
+
+     `.lib-actions` has to be a cluster again here. 11-read-later-and-admin.css
+     dissolves it for the *desktop* discovery bar — where the end cluster is a
+     sort menu that reflows better as a toolbar item of its own — and that rule
+     is written with a `:not()`, so this one is compounded to outrank it rather
+     than to merely follow it.
+
+     The field's basis is the library's 6rem for the same reason: a flex line
+     breaks on hypothetical sizes, and a text input's intrinsic width is about
+     twenty characters, which is the whole row before the button is measured. */
+  .lib-filterbar--top.lib-filterbar--discover .lib-actions {
+    display: flex;
+    order: 2;
+    margin-left: 0;
+    gap: 0.25rem;
+  }
+  .lib-filterbar--top.lib-filterbar--discover .lib-actions > * {
+    order: 0;
+  }
+  .lib-filterbar--top.lib-filterbar--discover .lib-searchbar__input-wrap--signature {
+    flex: 1 1 6rem;
+  }
+
+  /* The ranking's status is a word at the end of that line, not a row of its
+     own: the list underneath is ordered and readable the whole time it runs. */
+  .lib-applied .discover-rank-slot {
+    margin-left: 0.25rem;
+  }
+
+  /* The list of papers already answered for takes the width it is given: a
+     44rem measure on a 390px screen is only a cap that never binds. */
+  .discover-handled {
+    max-width: none;
+    margin-bottom: 0.25rem;
+  }
+
+  /* ── The rows ──────────────────────────────────────────────── */
+
+  /* Full-bleed, like every other list on the phone: the row's surface and its
+     press state reach the bezel, the text keeps the gutter. A rounded hover
+     fill on a touch screen is a state nothing can enter. */
+  .discover-ref-list {
+    width: 100vw;
+    margin-inline: calc(50% - 50vw);
+  }
+  .discover-ref-row {
+    border-radius: 0;
+    padding: 0.85rem max(1rem, var(--safe-right)) 0.85rem max(1rem, var(--safe-left));
+  }
+  .discover-ref-row + .discover-ref-row::before {
+    left: max(1rem, var(--safe-left));
+    right: 0;
+  }
+  .discover-ref-row--selectable:active {
+    background: var(--chrome-hover);
+  }
+  /* Three lines of title before the ellipsis rather than two: a phone's
+     column is half as wide, so the same title takes twice the lines. */
+  .discover-ref-row__title {
+    -webkit-line-clamp: 3;
+    font-size: var(--fs-md);
+  }
+  /* Two lines of byline rather than one ellipsised one: five names on a phone
+     is one line of initials and a "…", which names nobody. */
+  .discover-ref-row__authors {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    white-space: normal;
+    text-overflow: clip;
+  }
+  .discover-ref-row__rail {
+    width: 100%;
+    gap: 0.5rem;
+  }
+  .discover-ref-row__rail-top {
+    width: 100%;
+    gap: 0.5rem;
+  }
+
+  /* The footnote about where the feed comes from, and the paginator above it,
+     keep the text gutter the full-bleed rows gave up. */
+  .discover-brief,
+  .discover-paginator,
+  .discover-empty {
+    margin-inline: max(1rem, var(--safe-left)) max(1rem, var(--safe-right));
+  }
+}
+
+/* ── Step three: the paper ────────────────────────────────────── */
+
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  /* The pane could not be scrolled at all here. The sheet clips (it has to —
+     that is what makes it a sheet), the desktop pane hands its scroll to the
+     body inside it, and the phone rules had already told that body to flow
+     into the sheet's own scroll. Neither was scrolling, so an abstract past
+     the fold was simply unreachable.
+
+     The scroll is the paper's own column now (`.doc-summary-pane__paper`,
+     added in DiscoverDetailPane), which is the same element the library's
+     sheet scrolls — so both papers in this app scroll the same way, and the
+     title, byline and reference line scroll away with the abstract instead of
+     holding a third of the screen. */
+  .discover-detail-pane--sheet .discover-detail-head {
+    padding-top: 0.4rem;
+  }
+  .discover-detail-pane--sheet .discover-detail-title {
+    font-size: var(--fs-xl);
+  }
+  /* A 32px × on a 20px baseline is the one control every sheet needs to be
+     able to hit. */
+  .discover-detail-pane--sheet .doc-pane-close-btn {
+    width: var(--tap-min);
+    height: var(--tap-min);
+    margin: -0.35rem -0.6rem 0 0;
+    border-radius: var(--radius-full);
+    flex-shrink: 0;
+  }
+  .discover-detail-pane--sheet .doc-pane-close-btn svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  /* The decision does not scroll away: it is the sheet's bottom edge, which
+     is where the thumb holding the phone already is. Above the safe area, and
+     above nothing else — the tab bar hides itself while any detail pane is
+     open (12-mobile.css). */
+  .discover-detail-actions--bar {
+    flex-shrink: 0;
+    gap: 0.5rem 0.75rem;
+    padding: 0.7rem max(1rem, var(--safe-left)) calc(0.7rem + var(--safe-bottom)) max(1rem, var(--safe-right));
+    border-top: 1px solid var(--border);
+    border-bottom: none;
+    box-shadow: 0 -6px 20px rgba(0, 0, 0, 0.12);
+  }
+  /* "Add to library" takes the room: it is the thing the page is
+     recommending, and a 90px button on a 390px bar is a suggestion the
+     surface is not making. */
+  .discover-detail-actions--bar .discover-import-btn,
+  .discover-detail-actions--bar .discover-import-badge {
+    flex: 1 1 auto;
+    justify-content: center;
+    min-height: var(--tap-min);
+  }
+  .discover-detail-actions--bar .discover-detail-dismiss {
+    flex: 0 0 auto;
+    min-height: var(--tap-min);
+    padding-inline: 0.9rem;
+    border-radius: var(--radius-md);
+  }
+  /* The two links are reference material, not the decision, so they drop to a
+     line of their own under it rather than competing for the bar. */
+  .discover-detail-actions--bar .discover-detail-actions__links {
+    flex: 1 1 100%;
+    justify-content: flex-start;
+    margin-left: 0;
+    gap: 1.25rem;
+  }
+  .discover-detail-actions--bar .discover-detail-link {
+    min-height: 2rem;
+    display: inline-flex;
+    align-items: center;
+    font-size: var(--fs-sm);
+  }
+
+  /* The prose measure is a desktop cap; on a 390px screen it only leaves the
+     right-hand third of the column empty. */
+  .discover-detail-pane--sheet .discover-detail-prose,
+  .discover-detail-pane--sheet .discover-detail-overlap__item {
+    max-width: none;
+  }
+  .discover-detail-pane--sheet .discover-detail-body {
+    padding-bottom: 1.5rem;
+  }
+}
+
+/* ── Swiping a paper that is not in the library yet ─────────────────
+   Discovery's cards and Watching's, inside PaperSwipeShell. They wear the
+   library picks' trays (lib-pick-swipe); this only gives the card what the
+   library's rows get from `.lib-card-swipe-track > .lib-card`: the vertical
+   scroll stays the browser's, the surface is opaque so the tray beside it
+   never shows through, and the list's hairline is the card's own border. */
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  .paper-swipe > .lib-card-swipe-track > .dsc-card {
+    touch-action: pan-y;
+    background: var(--bg);
+  }
+  .paper-swipe > .lib-card-swipe-track > .dsc-card--selected {
+    background: color-mix(in srgb, var(--accent) 9%, var(--bg));
+  }
+  .paper-swipe + .paper-swipe::before { display: none; }
+  .lib-card-swipe-track.is-swiping > .dsc-card:active { background: var(--bg); }
+}
+
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  /* Discover's dot is Watching's news, in Watching's colour. */
+  .mobile-tabbar__dot--discover { background: var(--accent2); }
+}
+
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  /* Storage, as the menu's last group: the meter with the group's padding. */
+  .mstorage { padding: 0.75rem 0.875rem; }
+}

@@ -1,0 +1,987 @@
+package refimport
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"github.com/Jumpst3r/amberglow/backend/staging"
+	"io"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/Jumpst3r/amberglow/backend/bibgen"
+	"github.com/Jumpst3r/amberglow/backend/blob"
+	"github.com/Jumpst3r/amberglow/backend/db"
+	"github.com/Jumpst3r/amberglow/backend/jobs"
+	"github.com/Jumpst3r/amberglow/backend/logging"
+	"github.com/Jumpst3r/amberglow/backend/oafetch"
+	"github.com/Jumpst3r/amberglow/backend/parserexec"
+	"github.com/Jumpst3r/amberglow/backend/rag"
+	"github.com/Jumpst3r/amberglow/backend/safearchive"
+)
+
+const (
+	pollInterval        = 2 * time.Second
+	maintenanceInterval = 30 * time.Second
+	staleClaimTimeout   = 30 * time.Minute
+)
+
+var running sync.Once
+
+// StartWorker is idempotent; safe to call from main even if init already ran.
+func StartWorker() {
+	running.Do(func() {
+		logging.Infof("[refimport-worker] starting")
+		logging.GoForever("refimport.pollLoop", func() { pollLoop() })
+		logging.GoForever("refimport.maintenanceLoop", func() { maintenanceLoop() })
+	})
+}
+
+func pollLoop() {
+	host, _ := os.Hostname()
+	if host == "" {
+		host = "worker"
+	}
+	pid := strconv.Itoa(os.Getpid())
+	claimID := host + "-" + pid + "-refimport"
+
+	for {
+		items, err := db.ClaimRefImportBatch(1, claimID)
+		if err != nil {
+			logging.Errorf("[refimport-worker] claim: %v", err)
+			time.Sleep(pollInterval)
+			continue
+		}
+		if len(items) == 0 {
+			time.Sleep(pollInterval)
+			continue
+		}
+		processImport(items[0])
+	}
+}
+
+func maintenanceLoop() {
+	for {
+		time.Sleep(maintenanceInterval)
+		if n, err := db.ReclaimStaleRefImport(staleClaimTimeout); err != nil {
+			logging.Errorf("[refimport-worker] reclaim stale: %v", err)
+		} else if n > 0 {
+			logging.Infof("[refimport-worker] reclaimed %d stale claim(s)", n)
+		}
+	}
+}
+
+// processImport drives one refimport job through its full lifecycle:
+// parse → match → (pause for user resolution) → import. The worker keeps
+// the queue row in place across the awaiting_review pause so a second
+// claim picks the same job up again after the user posts resolutions.
+func processImport(item db.RefImportQueueItem) {
+	defer recoverImport(item.JobID)
+	row, err := db.GetJobByID(item.JobID)
+	if err != nil || row == nil {
+		logging.Errorf("[refimport-worker] job %s not found: %v", item.JobID, err)
+		_ = db.DeleteRefImportItem(item.JobID)
+		return
+	}
+	if row.Type != JobType {
+		logging.Infof("[refimport-worker] job %s wrong type %q", item.JobID, row.Type)
+		_ = db.DeleteRefImportItem(item.JobID)
+		return
+	}
+	if jobs.IsTerminalStatus(row.Status) || row.Status == "abandoned" {
+		// Cancelled, possibly while held for review: nothing more to do but
+		// clear its queue row and staged files.
+		_ = db.DeleteRefImportItem(item.JobID)
+		cleanupUpload(item)
+		return
+	}
+	job := jobs.R.GetByID(item.JobID)
+	if job == nil {
+		job = jobs.R.Restore(*row)
+	}
+
+	stage := strFromExtra(row.Extra, "stage")
+	switch stage {
+	case "awaiting_review":
+		// Returning from a pause — confirm the user has finished resolving
+		// before doing any more work.
+		unresolved, err := db.CountUnresolvedRefImportEntries(item.JobID)
+		if err != nil {
+			logging.Errorf("[refimport-worker] count unresolved %s: %v", item.JobID, err)
+			_ = db.ReleaseRefImportClaim(item.JobID)
+			return
+		}
+		if unresolved > 0 {
+			// Not ready yet: hold it until the next resolution arrives.
+			_ = db.HoldRefImport(item.JobID)
+			return
+		}
+		runImporting(item, row, job)
+		return
+	default:
+		runParseAndMatch(item, row, job)
+	}
+}
+
+// runParseAndMatch handles the first half of the lifecycle: stage upload,
+// parse, run dedup, persist refimport_entries. Pauses on awaiting_review
+// when any entry has matches; otherwise continues straight to importing.
+func runParseAndMatch(item db.RefImportQueueItem, row *db.JobRow, job *jobs.Job) {
+	job.SetStatus("running")
+	job.SetExtra("stage", "loading")
+
+	uploadPath, cleanupTemp, err := stageUploadLocally(item, row.Extra)
+	if cleanupTemp != nil {
+		defer cleanupTemp()
+	}
+	if err != nil {
+		failAndCleanup(item, job, fmt.Errorf("load upload: %w", err))
+		return
+	}
+
+	pdfsRoot, cleanupPDFs, err := stagePDFsArchive(item, row.Extra)
+	if cleanupPDFs != nil {
+		defer cleanupPDFs()
+	}
+	if err != nil {
+		logging.Warnf("[refimport-worker] pdfs archive (job %s): %v — continuing without local PDFs", item.JobID, err)
+		pdfsRoot = ""
+	}
+
+	raw, err := os.ReadFile(uploadPath)
+	if err != nil {
+		failAndCleanup(item, job, fmt.Errorf("read upload: %w", err))
+		return
+	}
+
+	job.SetExtra("stage", "parsing")
+	ext := strings.ToLower(strFromExtra(row.Extra, "ext"))
+	if ext == "" {
+		ext = strings.ToLower(filepath.Ext(uploadPath))
+	}
+
+	var entries []RefEntry
+	switch ext {
+	case ".bib", ".bibtex":
+		entries = ParseBibtex(string(raw))
+	case ".ris":
+		entries = ParseRIS(string(raw))
+	case ".json":
+		parsed, err := ParseCSLJSON(string(raw))
+		if err != nil {
+			failAndCleanup(item, job, jobs.Public("this .json file is not a CSL-JSON export", nil))
+			return
+		}
+		entries = parsed
+	default:
+		failAndCleanup(item, job, jobs.Public(fmt.Sprintf("unsupported file type %q", ext), nil))
+		return
+	}
+	if len(entries) == 0 {
+		failAndCleanup(item, job, jobs.Public("no entries could be read from this file", nil))
+		return
+	}
+
+	job.SetExtra("total_items", len(entries))
+	job.SetExtra("stage", "matching")
+
+	conflicts := 0
+	for i, e := range entries {
+		// If we have a local PDF candidate, compute its hash so the
+		// content-hash dedup signal can fire.
+		contentHash := ""
+		if e.AttachmentPath != "" && pdfsRoot != "" {
+			if p := resolveAttachment(pdfsRoot, e.AttachmentPath); p != "" {
+				if h, err := hashFileSHA256(p); err == nil {
+					contentHash = h
+				}
+			}
+		}
+		matches, err := FindDuplicates(e, contentHash, row.UserID)
+		if err != nil {
+			logging.Errorf("[refimport-worker] dedup entry %d (job %s): %v", i, item.JobID, err)
+		}
+		parsedJSON, _ := json.Marshal(e)
+		entryID, err := db.InsertRefImportEntry(item.JobID, i, parsedJSON)
+		if err != nil {
+			logging.Errorf("[refimport-worker] insert entry %d (job %s): %v", i, item.JobID, err)
+			continue
+		}
+		if len(matches) > 0 {
+			matchesJSON, _ := json.Marshal(matches)
+			if err := db.SetRefImportEntryMatches(entryID, matchesJSON); err != nil {
+				logging.Errorf("[refimport-worker] set matches %s: %v", entryID, err)
+			}
+			conflicts++
+		}
+		job.SetProgress(i+1, len(entries), "")
+	}
+
+	if conflicts > 0 {
+		job.SetExtra("stage", "awaiting_review")
+		job.SetExtra("conflict_count", conflicts)
+		job.PersistExtra()
+		// Hold the row until the owner resolves the conflicts; the resolve
+		// handler releases it and the next pickup re-enters processImport
+		// via the awaiting_review branch.
+		_ = db.HoldRefImport(item.JobID)
+		logging.Infof("[refimport-worker] job %s paused: %d conflict(s) need review", item.JobID, conflicts)
+		return
+	}
+
+	// No conflicts — proceed straight to importing.
+	runImporting(item, row, job)
+}
+
+// runImporting walks every entry, applies the user's resolution, and
+// dispatches imports through the rag pipeline. Always runs on a freshly
+// re-claimed job so we hold the lock for the whole import phase.
+func runImporting(item db.RefImportQueueItem, row *db.JobRow, job *jobs.Job) {
+	defer func() {
+		if err := db.DeleteRefImportItem(item.JobID); err != nil {
+			logging.Errorf("[refimport-worker] delete queue row %s: %v", item.JobID, err)
+		}
+		cleanupUpload(item)
+	}()
+
+	pdfsRoot, cleanupPDFs, err := stagePDFsArchive(item, row.Extra)
+	if cleanupPDFs != nil {
+		defer cleanupPDFs()
+	}
+	if err != nil {
+		logging.Warnf("[refimport-worker] pdfs archive (job %s): %v — continuing without local PDFs", item.JobID, err)
+		pdfsRoot = ""
+	}
+
+	job.SetExtra("stage", "importing")
+
+	rows, err := db.ListRefImportEntriesByJob(item.JobID)
+	if err != nil {
+		failAndCleanup(item, job, fmt.Errorf("list entries: %w", err))
+		return
+	}
+
+	collectionName := strFromExtra(row.Extra, "collection")
+	collectionID := strFromExtra(row.Extra, "collection_id")
+	userID := row.UserID
+	userName := strFromExtra(row.Extra, "user_name")
+	autoFetch := boolFromExtra(row.Extra, "auto_fetch")
+
+	// One budget for the whole import: entries are handed to the ingestion
+	// pipeline faster than they come out of it, so the storage limit has to be
+	// applied against what this import has already committed as well as
+	// against what is recorded against the account.
+	budget := db.NewStorageBudget(userID)
+
+	imported, skipped, replaced, merged, failed := 0, 0, 0, 0, 0
+	var errStrs []string
+	apnd := func(s string) {
+		if len(errStrs) < 50 {
+			errStrs = append(errStrs, s)
+		}
+	}
+	// Every log line about this import carries job_id, job_type and
+	// user_ref, so one filter on job_id shows the whole run.
+	logCtx := logging.Ctx(job.Context(context.Background()))
+	// entryFailed records one entry that could not be imported. The job's
+	// own errors list is capped at 50 for the UI and the entry row is only in
+	// the database, so this log line is the one complete record of every
+	// failure and why.
+	entryFailed := func(e db.RefImportEntry, resolution, title string, err error) {
+		failed++
+		if title != "" {
+			apnd(fmt.Sprintf("%s: %v", title, err))
+		} else {
+			apnd(fmt.Sprintf("entry %d: %v", e.EntryIndex, err))
+		}
+		logCtx.Errorf("[refimport-worker] job %s entry %d (%s) %q failed: %v",
+			item.JobID, e.EntryIndex, resolution, title, err)
+		if dbErr := db.MarkRefImportEntryDone(e.ID, "failed", "", err.Error()); dbErr != nil {
+			logCtx.Errorf("[refimport-worker] job %s entry %d: record failure: %v", item.JobID, e.EntryIndex, dbErr)
+		}
+	}
+
+	for i, e := range rows {
+		var entry RefEntry
+		if err := json.Unmarshal(e.Parsed, &entry); err != nil {
+			entryFailed(e, "parse", "", fmt.Errorf("parse: %w", err))
+			continue
+		}
+
+		resolution := ""
+		if e.Resolution.Valid {
+			resolution = e.Resolution.String
+		}
+		// "skip" is also the implicit choice when the user never resolved
+		// the entry but it had no matches; new entries always run "import".
+		hasMatches := len(e.Matches) > 0
+		if !hasMatches {
+			resolution = "import"
+		}
+
+		switch resolution {
+		case "skip":
+			skipped++
+			_ = db.MarkRefImportEntryDone(e.ID, "skipped", "", "")
+		case "replace":
+			docID, err := importEntry(entry, pdfsRoot, autoFetch, userID, userName, collectionName, collectionID, budget)
+			if err != nil {
+				entryFailed(e, resolution, entry.Title, err)
+				continue
+			}
+			// Delete the existing matched documents (only after the new
+			// one is queued — keeps blast radius small if anything fails).
+			deleteMatchedDocs(e.Matches, userID)
+			replaced++
+			_ = db.MarkRefImportEntryDone(e.ID, "imported", docID, "")
+		case "merge":
+			if err := mergeIntoExisting(entry, e); err != nil {
+				entryFailed(e, resolution, entry.Title, err)
+				continue
+			}
+			merged++
+			_ = db.MarkRefImportEntryDone(e.ID, "imported", "", "")
+		case "keep_both", "import":
+			docID, err := importEntry(entry, pdfsRoot, autoFetch, userID, userName, collectionName, collectionID, budget)
+			if err != nil {
+				entryFailed(e, resolution, entry.Title, err)
+				continue
+			}
+			imported++
+			_ = db.MarkRefImportEntryDone(e.ID, "imported", docID, "")
+		default:
+			// Treat unresolved-but-with-matches entries as skip for safety.
+			skipped++
+			_ = db.MarkRefImportEntryDone(e.ID, "skipped", "", "no resolution")
+		}
+
+		job.SetProgress(i+1, len(rows), "")
+		persistCounters(job, len(rows), imported, skipped, replaced, merged, failed, errStrs)
+	}
+
+	job.SetExtra("stage", "completed")
+	job.PersistExtra()
+	job.Complete("completed")
+	done := logCtx.Infof
+	if failed > 0 {
+		done = logCtx.Warnf
+	}
+	done("[refimport-worker] job %s done: total=%d imported=%d skipped=%d replaced=%d merged=%d failed=%d",
+		item.JobID, len(rows), imported, skipped, replaced, merged, failed)
+}
+
+// importEntry stages a PDF (from the upload, or via auto-fetch) and hands
+// it off to the existing rag pipeline. Returns the new document ID.
+// When no PDF can be obtained we still create a metadata-only document
+// row so the user sees the entry in their library; the standard pipeline
+// is skipped because there is nothing to chunk.
+func importEntry(e RefEntry, pdfsRoot string, autoFetch bool, userID, userName, collectionName, collectionID string, budget *db.StorageBudget) (string, error) {
+	pdfPath := ""
+	if e.AttachmentPath != "" && pdfsRoot != "" {
+		pdfPath = resolveAttachment(pdfsRoot, e.AttachmentPath)
+	}
+	if pdfPath == "" && autoFetch {
+		if p := tryFetchPDF(e); p != "" {
+			pdfPath = p
+			defer os.Remove(pdfPath)
+		}
+	}
+
+	// The row goes in first, with everything the file says about the paper,
+	// so it cites and exports at once and the metadata is not lost: written
+	// after the PDF job was submitted, it used to land before the pipeline
+	// had created the row and update nothing. A PDF is then ingested into
+	// this same row.
+	docID, colID, colPath, err := insertMetadataOnlyDoc(e, userID, userName, collectionName, collectionID)
+	if err != nil {
+		return "", err
+	}
+	// The row went in hidden (ImportStateWriting) and is whole now. A paper
+	// with a PDF on its way shows at once, marked as such; one without is
+	// shown once its enrichment has filled it in.
+	settle := func(state string) {
+		if err := db.SetDocumentImportState(docID, state); err != nil {
+			logging.Errorf("[refimport-worker] settle import state of %s: %v", docID, err)
+		}
+	}
+	if pdfPath == "" {
+		rag.EnrichReference(docID, userID)
+		settle("")
+		return docID, nil
+	}
+	// Before the job is submitted, so a quick ingest's attach (which clears
+	// the mark) cannot land first and be overwritten.
+	settle(db.ImportStatePDFPending)
+	if err := dispatchWithPDF(docID, e, pdfPath, userID, userName, colPath, colID, budget); err != nil {
+		// The paper stays as a reference; the PDF can be attached later.
+		logging.Warnf("[refimport-worker] doc %s kept without its PDF: %v", docID, err)
+		settle("")
+		rag.EnrichReference(docID, userID)
+	}
+	return docID, nil
+}
+
+func dispatchWithPDF(docID string, e RefEntry, pdfPath, userID, userName, collectionPath, collectionID string, budget *db.StorageBudget) error {
+	contentHash, err := hashFileSHA256(pdfPath)
+	if err != nil {
+		return fmt.Errorf("hash: %w", err)
+	}
+	if existing, err := db.FindDocumentByHashAndUser(contentHash, userID); err == nil && existing != nil && existing.ID != docID {
+		return fmt.Errorf("that PDF is already in the library as another paper")
+	}
+	// Charged before the PDF is staged and uploaded — a paper that will not
+	// fit is not worth copying twice to find that out.
+	if fi, statErr := os.Stat(pdfPath); statErr == nil {
+		if err := budget.Reserve(fi.Size()); err != nil {
+			return err
+		}
+	}
+	uploadDir := filepath.Join(os.TempDir(), "techno-rag-uploads")
+	if err := staging.EnsureDir(uploadDir); err != nil {
+		return fmt.Errorf("prepare upload dir: %w", err)
+	}
+	stagedPath := filepath.Join(uploadDir, uuid.New().String()+".pdf")
+	if err := copyFile(pdfPath, stagedPath); err != nil {
+		return fmt.Errorf("stage pdf: %w", err)
+	}
+
+	blobName := ""
+	if blob.Enabled() {
+		blobName = blob.BlobName(docID)
+		if err := blob.UploadFromFile(blobName, stagedPath); err != nil {
+			logging.Warnf("[refimport-worker] blob upload doc %s: %v; falling back to file_path", docID, err)
+			blobName = ""
+		}
+	}
+
+	meta := rag.Metadata{
+		DocID:           docID,
+		FileName:        pickFileName(e, pdfPath),
+		Description:     e.Title,
+		Authors:         e.AuthorsString(),
+		UserName:        userName,
+		UserID:          userID,
+		PageCount:       countPDFPagesQuick(stagedPath),
+		IsResearchPaper: looksLikeResearchPaper(e),
+		Collection:      collectionPath,
+		CollectionID:    collectionID,
+		ContentHash:     contentHash,
+		BlobName:        blobName,
+		ImportedVia:     "refimport",
+		AttachExisting:  true,
+	}
+	if _, err := rag.SubmitJob(stagedPath, meta); err != nil {
+		os.Remove(stagedPath)
+		return fmt.Errorf("submit job: %w", err)
+	}
+	return nil
+}
+
+func insertMetadataOnlyDoc(e RefEntry, userID, userName, collectionName, collectionID string) (docID, colID, colPath string, err error) {
+	docID = uuid.New().String()
+	doc := &db.Document{
+		ID:              docID,
+		FileName:        sanitizeFileName(firstNonEmpty(e.Title, "untitled")) + ".bib",
+		Description:     e.Title,
+		Authors:         e.AuthorsString(),
+		UserName:        userName,
+		UserID:          userID,
+		IsResearchPaper: looksLikeResearchPaper(e),
+		Collection:      collectionName,
+		SourceURL:       e.URL,
+		ImportedVia:     "refimport",
+		// Out of the library list until every field below is written.
+		ImportState: db.ImportStateWriting,
+	}
+	if err := db.InsertDocument(doc); err != nil {
+		return "", "", "", err
+	}
+	colPath = collectionName
+	// A reference with no PDF still belongs to the collection it was imported
+	// into: every collection-scoped read — the library, the counts, a share —
+	// works from collection_id, so a row with only the name is a paper filed
+	// nowhere.
+	if collectionID == "" && collectionName != "" {
+		if id, err := db.EnsureCollection(userID, collectionName); err == nil {
+			collectionID = id
+		}
+	}
+	if collectionID != "" {
+		_ = db.SyncDocumentCollectionID(docID, collectionID)
+		// Store the collection's full path, which is what the library filters
+		// on: the name that came in may be a leaf, and a paper labelled with a
+		// leaf falls out of every view above it.
+		if path, err := db.CollectionPath(collectionID); err == nil && path != "" {
+			colPath = path
+			if path != collectionName {
+				_ = db.UpdateDocumentFields(docID, map[string]string{"collection": path})
+			}
+		}
+	}
+	applyEntryMetadata(docID, e)
+	// Keywords become tags, as they would have been in the tool they came from.
+	var tagIDs []string
+	for _, name := range e.Tags {
+		if t, err := db.GetOrCreateTag(userID, name, ""); err == nil && t != nil {
+			tagIDs = append(tagIDs, t.ID)
+		}
+	}
+	if len(tagIDs) > 0 {
+		if err := db.SetDocumentTags(docID, tagIDs); err != nil {
+			logging.Errorf("[refimport-worker] tag doc %s: %v", docID, err)
+		}
+	}
+	// Keep the entry's own cite key, so the reader's LaTeX keeps resolving.
+	// One another paper here already holds is left for the exporter.
+	if k := strings.TrimSpace(e.CitationKey); k != "" && bibgen.ValidCitationKey(k) {
+		if _, err := db.ClaimCitationKey(docID, userID, k); err != nil && !errors.Is(err, db.ErrCitationKeyTaken) {
+			logging.Errorf("[refimport-worker] citation key on %s: %v", docID, err)
+		}
+	}
+	return docID, collectionID, colPath, nil
+}
+
+// applyEntryMetadata writes the bibliographic fields parsed from the .bib
+// or .ris into the documents row. Reuses UpdateDocumentFields so we only
+// touch columns we actually have values for.
+func applyEntryMetadata(docID string, e RefEntry) {
+	fields := map[string]string{}
+	if e.Title != "" {
+		fields["description"] = e.Title
+	}
+	if a := e.AuthorsString(); a != "" {
+		fields["authors"] = a
+	}
+	if e.Year != "" {
+		fields["pub_year"] = e.Year
+	}
+	if e.Venue != "" {
+		fields["venue"] = e.Venue
+	}
+	if e.DOI != "" {
+		fields["doi"] = strings.ToLower(e.DOI)
+	}
+	if e.Abstract != "" {
+		fields["abstract"] = e.Abstract
+	}
+	if e.Publisher != "" {
+		fields["publisher"] = e.Publisher
+	}
+	if e.Volume != "" {
+		fields["volume"] = e.Volume
+	}
+	if e.Number != "" {
+		fields["number"] = e.Number
+	}
+	if e.Pages != "" {
+		fields["pages"] = e.Pages
+	}
+	if e.ItemType != "" {
+		if err := db.SetDocumentItemType(docID, e.ItemType); err != nil {
+			logging.Errorf("[refimport-worker] set item type doc %s: %v", docID, err)
+		}
+		if db.IsWebItemType(e.ItemType) {
+			if v := bibgen.NormalizeAccessDate(e.AccessDate); v != "" {
+				fields["access_date"] = v
+			}
+		}
+	}
+	if len(fields) == 0 {
+		return
+	}
+	if err := db.UpdateDocumentFields(docID, fields); err != nil {
+		logging.Errorf("[refimport-worker] apply metadata doc %s: %v", docID, err)
+	}
+	if e.RawBibtex != "" {
+		// Reuse the existing helper so the venue_type / bibtex_url / raw
+		// blob round-trip stays consistent with DBLP-fetched entries.
+		meta := db.BibtexMeta{
+			Title:     e.Title,
+			VenueType: e.VenueType,
+			Venue:     e.Venue,
+			PubYear:   e.Year,
+			Pages:     e.Pages,
+			Volume:    e.Volume,
+			Number:    e.Number,
+			Publisher: e.Publisher,
+			DOI:       strings.ToLower(e.DOI),
+		}
+		if err := db.SetDocumentBibtexMeta(docID, meta, e.RawBibtex); err != nil {
+			logging.Errorf("[refimport-worker] set bibtex meta doc %s: %v", docID, err)
+		}
+	}
+}
+
+// mergeIntoExisting applies the user's per-field choices to the existing
+// document. e.ResolvedFields carries the chosen value for each field; we
+// only touch columns that appear in the resolution payload.
+func mergeIntoExisting(_ RefEntry, e db.RefImportEntry) error {
+	if len(e.Matches) == 0 || len(e.ResolvedFields) == 0 {
+		return errors.New("merge requested but no matches or fields provided")
+	}
+	var matches []DuplicateMatch
+	if err := json.Unmarshal(e.Matches, &matches); err != nil {
+		return fmt.Errorf("unmarshal matches: %w", err)
+	}
+	if len(matches) == 0 {
+		return errors.New("no match to merge into")
+	}
+	target := matches[0].DocumentID
+
+	var fields map[string]string
+	if err := json.Unmarshal(e.ResolvedFields, &fields); err != nil {
+		return fmt.Errorf("unmarshal resolved fields: %w", err)
+	}
+	if len(fields) == 0 {
+		return nil
+	}
+	return db.UpdateDocumentFields(target, fields)
+}
+
+// deleteMatchedDocs retires the documents a "replace" resolution supersedes.
+//
+// They go to the trash rather than being purged: the user chose to replace a
+// paper they already had, and if the replacement turns out to be the worse copy
+// — a preprint over the published version, an import with thinner metadata —
+// the original is still there, with its highlights and notes, for thirty days.
+func deleteMatchedDocs(matchesRaw json.RawMessage, userID string) {
+	if len(matchesRaw) == 0 {
+		return
+	}
+	var matches []DuplicateMatch
+	if err := json.Unmarshal(matchesRaw, &matches); err != nil {
+		return
+	}
+	for _, m := range matches {
+		if err := db.SoftDeleteDocument(m.DocumentID, userID); err != nil {
+			logging.Errorf("[refimport-worker] trash matched doc %s: %v", m.DocumentID, err)
+		}
+	}
+}
+
+// tryFetchPDF downloads an open-access PDF for the entry through the shared
+// fetcher the Discover page uses: arXiv when the entry names an arXiv id or
+// URL, otherwise Unpaywall by DOI. Returns the path to a temp file on success,
+// or "" when there is none to be had.
+func tryFetchPDF(e RefEntry) string {
+	id := e.ArxivID
+	if id == "" && strings.Contains(e.URL, "arxiv.org") {
+		id = arxivIDFromURL(e.URL)
+	}
+	path, _ := oafetch.Fetch(context.Background(), e.DOI, id, true)
+	return path
+}
+
+func arxivIDFromURL(u string) string {
+	u = strings.TrimSpace(u)
+	if u == "" {
+		return ""
+	}
+	// Strip prefix variants and any trailing version (`v1`, `v2`, ...).
+	for _, p := range []string{"https://arxiv.org/abs/", "http://arxiv.org/abs/", "https://arxiv.org/pdf/", "http://arxiv.org/pdf/"} {
+		if strings.HasPrefix(u, p) {
+			u = strings.TrimPrefix(u, p)
+			break
+		}
+	}
+	u = strings.TrimSuffix(u, ".pdf")
+	if i := strings.IndexByte(u, '?'); i >= 0 {
+		u = u[:i]
+	}
+	if i := strings.LastIndexByte(u, 'v'); i > 0 {
+		// Trim version suffix when the trailing token is "v" + digits.
+		tail := u[i+1:]
+		allDigits := tail != ""
+		for _, r := range tail {
+			if r < '0' || r > '9' {
+				allDigits = false
+				break
+			}
+		}
+		if allDigits {
+			u = u[:i]
+		}
+	}
+	return u
+}
+
+// ── Helpers (mostly mirrors of zotero/worker.go) ─────────────────────────
+
+func failAndCleanup(item db.RefImportQueueItem, job *jobs.Job, err error) {
+	job.SetExtra("stage", "failed")
+	job.PersistExtra()
+	job.Fail(err)
+	if dbErr := db.DeleteRefImportItem(item.JobID); dbErr != nil {
+		logging.Errorf("[refimport-worker] delete queue row %s: %v", item.JobID, dbErr)
+	}
+	cleanupUpload(item)
+}
+
+func persistCounters(job *jobs.Job, total, imported, skipped, replaced, merged, failed int, errStrs []string) {
+	job.SetExtraLocal("total_items", total)
+	job.SetExtraLocal("imported", imported)
+	job.SetExtraLocal("skipped", skipped)
+	job.SetExtraLocal("replaced", replaced)
+	job.SetExtraLocal("merged", merged)
+	job.SetExtraLocal("failed", failed)
+	if errStrs != nil {
+		job.SetExtraLocal("errors", errStrs)
+	}
+	job.PersistExtra()
+}
+
+func stageUploadLocally(item db.RefImportQueueItem, extra map[string]any) (string, func(), error) {
+	if item.BlobName != "" && blob.Enabled() {
+		ext := strFromExtra(extra, "ext")
+		if ext == "" {
+			ext = filepath.Ext(item.BlobName)
+		}
+		f, err := staging.CreateTemp("techno-rag-refimport-*" + ext)
+		if err != nil {
+			return "", nil, fmt.Errorf("create temp: %w", err)
+		}
+		copyErr := blob.DownloadToFile(item.BlobName, f, blob.WorkerDownloadTimeout)
+		closeErr := f.Close()
+		if copyErr != nil {
+			os.Remove(f.Name())
+			return "", nil, copyErr
+		}
+		if closeErr != nil {
+			os.Remove(f.Name())
+			return "", nil, fmt.Errorf("close temp: %w", closeErr)
+		}
+		path := f.Name()
+		return path, func() { os.Remove(path) }, nil
+	}
+	if item.FilePath == "" {
+		return "", nil, errors.New("no upload location recorded")
+	}
+	return item.FilePath, nil, nil
+}
+
+// stagePDFsArchive returns a directory containing any PDFs the user
+// uploaded alongside the .bib/.ris file. Returns ("", nil, nil) when no
+// archive was attached, in which case the worker imports without local
+// PDFs (auto-fetch may still pull them).
+func stagePDFsArchive(item db.RefImportQueueItem, _ map[string]any) (string, func(), error) {
+	if item.PDFsBlob == "" && item.PDFsPath == "" {
+		return "", nil, nil
+	}
+	zipPath := item.PDFsPath
+	cleanups := []func(){}
+	if item.PDFsBlob != "" && blob.Enabled() {
+		f, err := staging.CreateTemp("techno-rag-refimport-pdfs-*.zip")
+		if err != nil {
+			return "", nil, err
+		}
+		copyErr := blob.DownloadToFile(item.PDFsBlob, f, blob.WorkerDownloadTimeout)
+		f.Close()
+		if copyErr != nil {
+			os.Remove(f.Name())
+			return "", nil, copyErr
+		}
+		zipPath = f.Name()
+		cleanups = append(cleanups, func() { os.Remove(zipPath) })
+	}
+	if zipPath == "" {
+		return "", nil, nil
+	}
+	dest := zipPath + ".extracted"
+	if err := safearchive.Extract(zipPath, dest, refImportArchiveLimits); err != nil {
+		for _, c := range cleanups {
+			c()
+		}
+		return "", nil, err
+	}
+	cleanups = append(cleanups, func() { os.RemoveAll(dest) })
+	return dest, func() {
+		for _, c := range cleanups {
+			c()
+		}
+	}, nil
+}
+
+func cleanupUpload(item db.RefImportQueueItem) {
+	if item.BlobName != "" {
+		if err := blob.DeletePDF(item.BlobName); err != nil {
+			logging.Errorf("[refimport-worker] cleanup blob %s: %v", item.BlobName, err)
+		}
+	}
+	if item.FilePath != "" {
+		if err := os.Remove(item.FilePath); err != nil && !os.IsNotExist(err) {
+			logging.Errorf("[refimport-worker] cleanup file %s: %v", item.FilePath, err)
+		}
+	}
+	if item.PDFsBlob != "" {
+		_ = blob.DeletePDF(item.PDFsBlob)
+	}
+	if item.PDFsPath != "" {
+		_ = os.Remove(item.PDFsPath)
+	}
+}
+
+func resolveAttachment(root, rel string) string {
+	rel = strings.TrimSpace(rel)
+	if rel == "" {
+		return ""
+	}
+	// Try the path as-given (relative to root) and just the basename.
+	candidates := []string{rel, filepath.Base(rel)}
+	for _, c := range candidates {
+		p := safeJoin(root, c)
+		if p == "" {
+			continue
+		}
+		if _, err := os.Stat(p); err == nil {
+			return p
+		}
+	}
+	// Walk for a basename match — handles the common case where Mendeley
+	// records absolute paths the worker cannot reproduce.
+	target := filepath.Base(rel)
+	var found string
+	_ = filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
+		if err != nil || info == nil || info.IsDir() {
+			return nil
+		}
+		if strings.EqualFold(info.Name(), target) && found == "" {
+			found = path
+		}
+		return nil
+	})
+	return found
+}
+
+func strFromExtra(extra map[string]any, key string) string {
+	v, _ := extra[key].(string)
+	return v
+}
+
+func boolFromExtra(extra map[string]any, key string) bool {
+	v, _ := extra[key].(bool)
+	return v
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, v := range values {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+func looksLikeResearchPaper(e RefEntry) bool {
+	// A typed entry says itself whether an index may hold it. A report may
+	// (an academic technical report is in DBLP), so it is judged as before.
+	if e.ItemType != "" && e.ItemType != "report" {
+		return db.IsPaperItemType(e.ItemType)
+	}
+	switch strings.ToLower(e.VenueType) {
+	case "journal", "conference", "thesis", "report", "preprint":
+		return true
+	}
+	return e.Venue != "" || e.DOI != ""
+}
+
+func pickFileName(e RefEntry, pdfPath string) string {
+	base := filepath.Base(pdfPath)
+	if base != "" && base != "." {
+		// Mendeley/Zotero often name PDFs after authors; keep that when
+		// present, otherwise fall back to the entry's title.
+		return base
+	}
+	if e.Title != "" {
+		return sanitizeFileName(e.Title) + ".pdf"
+	}
+	return base
+}
+
+func sanitizeFileName(s string) string {
+	out := make([]rune, 0, len(s))
+	for _, r := range s {
+		switch r {
+		case '/', '\\', ':', '*', '?', '"', '<', '>', '|', 0:
+			out = append(out, '_')
+		default:
+			out = append(out, r)
+		}
+	}
+	trimmed := strings.TrimSpace(string(out))
+	if len(trimmed) > 180 {
+		trimmed = trimmed[:180]
+	}
+	return trimmed
+}
+
+func hashFileSHA256(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+func copyFile(src, dst string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.Create(dst)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		out.Close()
+		return err
+	}
+	return out.Close()
+}
+
+// safeJoin resolves a path named inside the citation file against the
+// extraction root. Returns "" when the path escapes.
+func safeJoin(root, rel string) string {
+	return safearchive.SafeJoin(root, rel)
+}
+
+// refImportArchiveLimits bound the optional companion-PDF zip. Same total
+// budget as the Zotero path; the entry count stays at the default because a
+// citation file's companion PDFs are one file per reference.
+var refImportArchiveLimits = safearchive.DefaultLimits
+
+func countPDFPagesQuick(path string) int {
+	return parserexec.PDFPageCount(context.Background(), path)
+}
+
+// recoverImport turns a panic during an import into a failed job instead of a
+// dead worker loop, and drops the queue row so the same file is not claimed
+// and crashed on again.
+func recoverImport(jobID string) {
+	r := recover()
+	if r == nil {
+		return
+	}
+	ctx := logging.WithJob(context.Background(), jobID, JobType)
+	logging.LogPanic(ctx, "refimport.processImport", r)
+	if job := jobs.R.GetByID(jobID); job != nil {
+		jobs.R.FailJob(job, "internal error while importing")
+	}
+	if err := db.DeleteRefImportItem(jobID); err != nil {
+		logging.Ctx(ctx).Errorf("[refimport-worker] delete queue row %s after panic: %v", jobID, err)
+	}
+}

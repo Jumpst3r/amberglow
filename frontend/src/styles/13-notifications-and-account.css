@@ -1,0 +1,612 @@
+/* Notification inbox and the sidebar account menu.
+   See src/styles/README.md. */
+
+/* ══════════════════════════════════════════════════════════════
+   Inbox trigger — a glyph on the app's icon rail
+
+   The rail is 56px wide and every section on it is a bare icon, so the
+   unread count is a dot on the bell and a number in the accessible name.
+   ══════════════════════════════════════════════════════════════ */
+
+.inbox-trigger__icon {
+  position: relative;
+  display: flex;
+  flex-shrink: 0;
+}
+
+.inbox-dot {
+  position: absolute;
+  top: -1px;
+  right: -1px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  /* Rides the rail's own plane, so the dot reads as sitting on the bell
+     rather than punched through it. */
+  border: 1.5px solid var(--rail);
+}
+
+/* ══════════════════════════════════════════════════════════════
+   Inbox panel
+   ══════════════════════════════════════════════════════════════ */
+
+/* A full-viewport layer that does not swallow clicks: the panel inside it
+   takes pointer events, everything else falls through to the page, and the
+   outside-click handler in React closes the panel. */
+.inbox-panel-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 9998;
+  pointer-events: none;
+}
+
+.inbox-panel {
+  position: fixed;
+  left: var(--inbox-left, 60px);
+  top: var(--inbox-top, 16px);
+  bottom: var(--inbox-bottom, auto);
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  width: min(400px, calc(100vw - 2rem));
+  max-height: min(560px, calc(100vh - 2rem), var(--inbox-max-h, 100vh));
+  max-height: min(560px, calc(100dvh - 2rem), var(--inbox-max-h, 100dvh));
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+  animation: menu-rise var(--dur-1) var(--ease-out) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .inbox-panel { animation: none; }
+}
+
+.inbox-panel__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.75rem 0.875rem;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.inbox-panel__title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.inbox-panel__badge {
+  padding: 0.0625rem 0.4375rem;
+  border-radius: var(--radius-full);
+  background: var(--selected-bg);
+  color: var(--text);
+  font-size: var(--fs-3xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* "Clear all" sits beside the close button; the title keeps the left edge. */
+.inbox-panel__clear {
+  margin-left: auto;
+  padding: 0.25rem 0.5rem;
+  background: none;
+  border: none;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition: color var(--dur-1), background var(--dur-1);
+}
+
+.inbox-panel__clear:hover {
+  color: var(--text);
+  background: var(--bg-hover);
+}
+
+.inbox-panel__header .inbox-panel__clear + .inbox-panel__close {
+  margin-left: -0.25rem;
+}
+
+.inbox-panel__close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ctl-sm);
+  height: var(--ctl-sm);
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: var(--radius-sm);
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition: color var(--dur-1), background var(--dur-1);
+}
+
+.inbox-panel__close svg {
+  width: 14px;
+  height: 14px;
+}
+
+.inbox-panel__close:hover {
+  color: var(--text);
+  background: var(--bg-hover);
+}
+
+.inbox-panel__body {
+  overflow-y: auto;
+  padding: 0 0.25rem 0.5rem;
+}
+
+.inbox-panel__state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 2rem 1.25rem;
+  text-align: center;
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+}
+
+.inbox-panel__state p {
+  margin: 0;
+}
+
+.inbox-panel__state-hint {
+  color: var(--text-tertiary);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-snug);
+}
+
+.inbox-panel__retry {
+  padding: 0.3125rem 0.75rem;
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  color: var(--text-secondary);
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  cursor: pointer;
+  transition: background var(--dur-1), color var(--dur-1);
+}
+
+.inbox-panel__retry:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+/* ── Source colours ───────────────────────────────────────────
+   Each entry speaks in the hue of the section it came from, the same ones the
+   app uses everywhere else: Watching violet, Discovery teal, the library
+   amber. Alerts take the danger red; account news stays neutral. Every rule
+   below reads --src*, so a source is one block here. */
+.inbox-item--watching,
+.inbox-filter--watching {
+  --src:       var(--accent3);
+  --src-text:  var(--accent3-text);
+  --src-muted: var(--accent3-muted);
+}
+.inbox-item--discovery,
+.inbox-filter--discovery {
+  --src:       var(--accent2);
+  --src-text:  var(--accent2-text);
+  --src-muted: var(--accent2-muted);
+}
+.inbox-item--library,
+.inbox-filter--activity {
+  --src:       var(--accent);
+  --src-text:  var(--accent-text);
+  --src-muted: var(--accent-muted);
+}
+.inbox-item--alert {
+  --src:       var(--danger);
+  --src-text:  var(--danger);
+  --src-muted: var(--danger-muted);
+}
+.inbox-item--account {
+  --src:       var(--text-tertiary);
+  --src-text:  var(--text-secondary);
+  --src-muted: var(--bg-secondary);
+}
+
+/* ── Filters ─────────────────────────────────────────────────── */
+.inbox-filters {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  gap: 0.25rem;
+  padding: 0.5rem 0.5rem 0.375rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  background: var(--bg);
+}
+.inbox-filters::-webkit-scrollbar { display: none; }
+
+.inbox-filter {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  height: var(--ctl-sm);
+  padding: 0 0.75rem;
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background var(--dur-1), color var(--dur-1), border-color var(--dur-1);
+}
+.inbox-filter:hover { background: var(--bg-hover); color: var(--text); }
+.inbox-filter:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+
+.inbox-filter--on {
+  border-color: var(--src, var(--text));
+  background: var(--src-muted, var(--bg-secondary));
+  color: var(--src-text, var(--text));
+}
+.inbox-filter--all.inbox-filter--on {
+  border-color: var(--text-secondary);
+  color: var(--text);
+}
+
+/* ── Day groups ──────────────────────────────────────────────── */
+.inbox-group + .inbox-group { margin-top: 0.25rem; }
+
+.inbox-group__label {
+  margin: 0;
+  padding: 0.625rem 0.75rem 0.3125rem;
+  font-family: var(--font-body);
+  font-size: var(--fs-3xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+.inbox-group__list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+/* ── One entry ───────────────────────────────────────────────── */
+.inbox-item {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6875rem;
+  padding: 0.625rem 1.5rem 0.625rem 0.75rem;
+  border-radius: var(--radius-md);
+  text-decoration: none;
+  color: inherit;
+  transition: background var(--dur-1);
+}
+
+.inbox-item:hover { background: var(--bg-hover); }
+.inbox-item:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+
+/* Unread: one dot in the source's colour. */
+.inbox-item__unread {
+  position: absolute;
+  top: 50%;
+  right: 0.625rem;
+  width: 7px;
+  height: 7px;
+  margin-top: -3.5px;
+  border-radius: 50%;
+  background: var(--src);
+}
+
+.inbox-item__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  flex-shrink: 0;
+  border-radius: var(--radius-md);
+  background: var(--src-muted);
+  color: var(--src-text);
+}
+
+.inbox-item__icon svg {
+  width: 15px;
+  height: 15px;
+}
+
+.inbox-item__body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  flex: 1;
+  min-width: 0;
+}
+
+/* Where it came from, on one line: SOURCE · context ······ time */
+.inbox-item__eyebrow {
+  display: flex;
+  align-items: baseline;
+  gap: 0.375rem;
+  min-width: 0;
+  font-size: var(--fs-3xs);
+  line-height: var(--lh-snug);
+  color: var(--text-tertiary);
+}
+
+.inbox-item__source {
+  flex-shrink: 0;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--src-text);
+}
+
+.inbox-item__context {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-secondary);
+}
+.inbox-item__context::before {
+  content: "·";
+  margin-right: 0.375rem;
+  color: var(--text-tertiary);
+}
+
+.inbox-item__time {
+  flex-shrink: 0;
+  margin-left: auto;
+  padding-left: 0.5rem;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.inbox-item__headline {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  line-height: var(--lh-tight);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.inbox-item--unread .inbox-item__headline {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.inbox-item__detail {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+  overflow: hidden;
+  font-size: var(--fs-2xs);
+  line-height: var(--lh-snug);
+  color: var(--text-tertiary);
+  overflow-wrap: anywhere;
+}
+
+/* ══════════════════════════════════════════════════════════════
+   Account menu — the sidebar's bottom row expands into this
+   ══════════════════════════════════════════════════════════════ */
+
+.account-menu {
+  position: fixed;
+  z-index: 9999;
+  width: 232px;
+  padding: 0.25rem;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  animation: menu-rise var(--dur-1) var(--ease-out) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .account-menu { animation: none; }
+}
+
+.account-menu__identity {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  padding: 0.5rem 0.625rem 0.375rem;
+  min-width: 0;
+}
+
+.account-menu__name {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-menu__email {
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-menu__sep {
+  height: 1px;
+  margin: 0.25rem 0.375rem;
+  background: var(--border);
+}
+
+.account-menu__label {
+  padding: 0.375rem 0.625rem 0.1875rem;
+  font-family: var(--font-body);
+  font-size: var(--fs-3xs);
+  font-weight: 600;
+  color: var(--text-tertiary);
+}
+
+/* Count of accounts waiting for approval, on the Dashboard entry. The dot on
+ * the avatar outside says only "something is waiting"; this names how many and
+ * sits on the row that goes to the page which can clear it. Mirrors
+ * the panel's rows, which is the only place there is room to say it. */
+.account-menu__count {
+  margin-left: auto;
+  min-width: 1.125rem;
+  padding: 0 0.375rem;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  color: var(--accent-on);
+  font-family: var(--font-body); font-variant-numeric: tabular-nums;
+  font-size: var(--fs-3xs);
+  font-weight: 700;
+  line-height: 1.125rem;
+  text-align: center;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.account-menu__item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.4375rem 0.625rem;
+  background: none;
+  border: none;
+  border-radius: var(--radius-md);
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--text-secondary);
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background var(--dur-1), color var(--dur-1);
+}
+
+.account-menu__item svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  opacity: 0.75;
+}
+
+.account-menu__item:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.account-menu__item:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.account-menu__item--danger:hover {
+  background: var(--danger-muted);
+  color: var(--danger);
+}
+
+/* Theme is a cycling control, not a destination, so it keeps its toggle
+   button and sits in a row rather than becoming three menu items. */
+.account-menu__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.125rem 0.375rem 0.125rem 0.625rem;
+}
+
+.account-menu__row-label {
+  /* The row has no leading glyph of its own (the toggle at the far end is
+     the icon), so its label is set on the same text column as the items
+     around it — icon width plus gap — rather than out in the icon gutter. */
+  padding-left: calc(14px + 0.5rem);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+/* ══════════════════════════════════════════════════════════════
+   Phone layer
+   ══════════════════════════════════════════════════════════════ */
+
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  /* The panel anchors to a trigger inside the drawer, which is off-screen on
+     a phone — so it becomes a bottom sheet above the tab bar instead. */
+  .inbox-panel-layer {
+    pointer-events: auto;
+    background: var(--overlay-backdrop);
+    z-index: var(--z-mobile-layer);
+  }
+
+  .inbox-panel {
+    left: 0;
+    right: 0;
+    top: auto;
+    bottom: 0;
+    width: auto;
+    max-height: 80dvh;
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+    border-left: none;
+    border-right: none;
+    border-bottom: none;
+    padding-bottom: var(--safe-bottom);
+    animation: inbox-sheet-in 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  @keyframes inbox-sheet-in {
+    from { transform: translateY(100%); }
+    to   { transform: translateY(0); }
+  }
+
+  .inbox-panel__header {
+    padding: 0.875rem 1rem;
+  }
+
+  .inbox-item {
+    padding: 0.75rem 1.625rem 0.75rem 0.75rem;
+  }
+
+  /* The account menu opens from the drawer, which is itself at z-index 200. */
+  .account-menu {
+    z-index: var(--z-mobile-layer);
+    width: min(260px, calc(100vw - 2rem));
+  }
+
+  /* Unread marker on the tab bar's inbox tab. */
+  .mobile-tabbar__dot {
+    position: absolute;
+    top: -2px;
+    right: -3px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--accent);
+    border: 1.5px solid var(--chrome);
+  }
+
+  .mobile-tabbar__tab .mobile-tabbar__icon {
+    position: relative;
+  }
+}

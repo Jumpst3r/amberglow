@@ -1,0 +1,1445 @@
+/* App shell, sidebar, conversation list, theme toggle.
+   Split out of App.css; see src/styles/README.md. */
+
+/* ══════════════════════════════════════════════════════════════
+   Amberglow — App Styles
+   Aesthetic: Terminal Precision — warm amber on dark surfaces,
+   monospace accents, clean utilitarian layout
+   ══════════════════════════════════════════════════════════════ */
+
+/* Hide KaTeX MathML accessibility layer (prevents duplicate plain-text rendering) */
+.katex-mathml { display: none !important; }
+
+/* Suppress the global focus-visible outline on elements that already have
+   custom focus indicators (accent borders, ring shadows, etc.) */
+input:focus-visible,
+textarea:focus-visible,
+.sidebar-search-input:focus-visible,
+.sidebar-rename-input:focus-visible,
+.pending-field:focus-visible,
+.inline-edit-input:focus-visible {
+  outline: none;
+}
+
+/* ── App shell ────────────────────────────────────────────── */
+.app {
+  min-height: 100vh;
+  min-height: 100dvh;
+  position: relative;
+}
+
+/* ── Pin toggle button ─────────────────────────────────────── */
+.sidebar-pin-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: var(--text-tertiary);
+  cursor: pointer;
+  flex-shrink: 0;
+  opacity: 0;
+  transition: opacity var(--dur-1), color var(--dur-1), background var(--dur-1), border-color var(--dur-1);
+}
+
+.sidebar-pin-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.conversation-sidebar.expanded .sidebar-pin-btn,
+.conversation-sidebar:focus-within .sidebar-pin-btn,
+.sidebar-panel:hover .sidebar-pin-btn,
+.sidebar-pin-btn:focus-visible {
+  opacity: 1;
+}
+
+.sidebar-pin-btn:hover {
+  color: var(--text);
+  background: var(--hover-bg);
+  border-color: var(--border);
+}
+
+.sidebar-pin-btn.active {
+  color: var(--text-secondary);
+}
+
+/* ── Empty state for history (#3) ──────────────────────────── */
+.sidebar-empty-state {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 2rem 1rem;
+  color: var(--text-tertiary);
+  font-size: var(--fs-sm);
+  text-align: center;
+}
+
+.sidebar-empty-state svg {
+  width: 28px;
+  height: 28px;
+  opacity: 0.4;
+}
+
+/* ── Workspace bootstrap ───────────────────────────────────── */
+/* A status panel for research workflows, deliberately not a gamified tour.
+   It uses the same compact mono labels and quiet dividers as the collection
+   tree it precedes. */
+.workspace-bootstrap {
+  flex: none;
+  margin: 0.375rem 0.5rem;
+  padding: 0.5rem 0.4375rem; /* + 8px margin + 1px border = the panel title's 16px inset */
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+}
+
+.workspace-bootstrap--collapsed {
+  padding-top: 0.375rem;
+  padding-bottom: 0.375rem;
+}
+
+.workspace-bootstrap__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.workspace-bootstrap__title {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  gap: 0.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  font-family: var(--font-body);
+  font-size: var(--fs-3xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+
+.workspace-bootstrap__chevron {
+  width: 12px;
+  height: 12px;
+  color: var(--text-tertiary);
+  transition: transform var(--dur-1) ease;
+}
+
+.workspace-bootstrap--collapsed .workspace-bootstrap__chevron { transform: rotate(-90deg); }
+
+.workspace-bootstrap__hide {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-tertiary);
+  font: inherit;
+  font-size: var(--fs-3xs);
+  cursor: pointer;
+}
+
+.workspace-bootstrap__hide:hover,
+.workspace-bootstrap__title:hover { color: var(--text); }
+
+.workspace-bootstrap__intro,
+.workspace-bootstrap__summary,
+.workspace-bootstrap__hint {
+  margin: 0.25rem 0 0;
+  color: var(--text-tertiary);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-snug);
+}
+
+.workspace-bootstrap__summary {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.workspace-bootstrap__summary--action {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--fs-xs);
+  text-align: left;
+  color: var(--text);
+  cursor: pointer;
+}
+.workspace-bootstrap__summary--action:hover { text-decoration: underline; }
+
+.workspace-bootstrap__rows {
+  display: flex;
+  flex-direction: column;
+  margin-top: 0.5rem;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.workspace-bootstrap__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.workspace-bootstrap__row-copy {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.workspace-bootstrap__label {
+  color: var(--text-secondary);
+  font-family: var(--font-body);
+  font-size: var(--fs-3xs);
+  font-weight: 600;
+}
+
+.workspace-bootstrap__status {
+  overflow: hidden;
+  color: var(--text);
+  font-size: var(--fs-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-bootstrap__row--optional .workspace-bootstrap__status { color: var(--text-secondary); }
+
+.workspace-bootstrap__action,
+.workspace-bootstrap__actions button {
+  flex: 0 0 auto;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  padding: 0 0 1px;
+  background: none;
+  color: var(--accent-text);
+  font: inherit;
+  font-size: var(--fs-xs);
+  cursor: pointer;
+}
+
+.workspace-bootstrap__actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.workspace-bootstrap__action:hover,
+.workspace-bootstrap__actions button:hover { color: var(--text); border-bottom-color: var(--text-tertiary); }
+
+.workspace-bootstrap__profile {
+  display: block;
+  width: 100%;
+  margin-top: 0.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-tertiary);
+  font: inherit;
+  font-size: var(--fs-xs);
+  text-align: left;
+  cursor: pointer;
+}
+
+.workspace-bootstrap__profile:hover { color: var(--text); }
+
+/* ── Time group labels (#4) ────────────────────────────────── */
+.sidebar-group {
+  list-style: none;
+}
+
+/* The heading is the control: a whole month of history folds away behind it,
+   and it sticks to the top of the scroller so you always know which stretch of
+   time you are reading. */
+.sidebar-group-label {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  width: 100%;
+  padding: 0.5rem 0.5rem 0.25rem;
+  font-family: var(--font-body);
+  font-size: var(--fs-3xs);
+  font-weight: 600;
+  color: var(--text-tertiary);
+  background: var(--chrome);
+  border: 0;
+  cursor: pointer;
+  text-align: left;
+  transition: color var(--dur-1);
+}
+
+.sidebar-group-label:hover {
+  color: var(--text-secondary);
+}
+
+.sidebar-group-label:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+  border-radius: var(--radius-sm);
+}
+
+.sidebar-group-chevron {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  opacity: 0.65;
+  transition: transform var(--dur-1);
+}
+
+.sidebar-group-label.collapsed .sidebar-group-chevron {
+  transform: rotate(-90deg);
+}
+
+.sidebar-group-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The count is the reason the group is worth folding, so it travels with it. */
+.sidebar-group-count {
+  margin-left: auto;
+  font-family: var(--font-body);
+  font-size: var(--fs-3xs);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  color: var(--text-tertiary);
+  opacity: 0.7;
+}
+
+/* Each group shows a slice; the rest is one click away rather than a hundred
+   rows of scroll between one heading and the next. */
+.sidebar-group-more {
+  display: block;
+  width: calc(100% - 1rem);
+  margin: 0.125rem 0.5rem 0.25rem;
+  padding: 0.25rem 0.5rem;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--text-tertiary);
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  text-align: left;
+  cursor: pointer;
+  transition: color var(--dur-1), background var(--dur-1);
+}
+
+.sidebar-group-more:hover {
+  color: var(--text);
+  background: var(--hover-bg);
+}
+
+.sidebar-group-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* ── Theme toggle ────────────────────────────────────────────── */
+.theme-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  color: var(--text-secondary);
+  cursor: pointer;
+  padding: 0;
+  transition: color var(--dur-1), background var(--dur-1), border-color var(--dur-1);
+}
+
+.theme-toggle:hover {
+  color: var(--text);
+  background: var(--hover-bg);
+  border-color: var(--border);
+}
+
+.theme-toggle svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* ══════════════════════════════════════════════════════════════
+   The sidebar: an icon rail, and the panel beside it
+   ──────────────────────────────────────────────────────────────
+   The rail owns the app's sections and is always on screen at its
+   full width — there is no collapsed state to read a one-letter row
+   in. The panel beside it shows one section at a time, full height,
+   and is what slides away when the rail is unpinned. Collections and
+   chat history used to share one column and both got half a list;
+   each now gets the whole of it.
+   ══════════════════════════════════════════════════════════════ */
+.conversation-sidebar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: var(--rail-w);
+  background: var(--rail);
+  z-index: 40;
+  display: flex;
+  align-items: stretch;
+  overflow: hidden;
+  transition: width var(--dur-2) var(--ease-std);
+}
+
+.conversation-sidebar.expanded,
+.conversation-sidebar:focus-within {
+  width: var(--sidebar-w);
+  transition: width var(--dur-2) var(--ease-std);
+}
+
+/* Unpinned and opened over the page, the panel is a flyout: it casts a
+   shadow and draws its edge, so it reads as lifted over the library rather
+   than as the library's own layout having broken. Pinned, it is part of the
+   page and stays flat. */
+.conversation-sidebar:not(.pinned).expanded,
+.conversation-sidebar:not(.pinned):focus-within {
+  border-right: 1px solid var(--border);
+  box-shadow: 4px 0 6px -2px rgba(0, 0, 0, 0.06), 18px 0 40px -6px rgba(0, 0, 0, 0.2);
+}
+:root.theme-dark .conversation-sidebar:not(.pinned).expanded,
+:root.theme-dark .conversation-sidebar:not(.pinned):focus-within {
+  box-shadow: 4px 0 6px -2px rgba(0, 0, 0, 0.3), 18px 0 40px -6px rgba(0, 0, 0, 0.65);
+}
+
+/* ── The rail ──────────────────────────────────────────────── */
+.sidebar-rail {
+  width: var(--rail-w);
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.75rem 0;
+  background: var(--rail);
+  border-right: 1px solid var(--border);
+}
+
+/* The mark, in the corner. Drawn in ink with the glow in the brand amber
+   (BrandMark), on no plate: it is the logo, not a control, and it sits on the
+   rail's own plane. It still answers a pointer, since it is the way home. */
+.sidebar-rail__brand {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  color: var(--text);
+  border-radius: var(--radius-lg);
+  transition: background var(--dur-1);
+}
+
+.sidebar-rail__brand-mark {
+  width: 28px;
+  height: 28px;
+  transition: transform var(--dur-2) var(--ease-out);
+}
+
+.sidebar-rail__brand:hover { background: var(--hover-bg); }
+.sidebar-rail__brand:hover .sidebar-rail__brand-mark { transform: translateY(-1px); }
+.sidebar-rail__brand:active .sidebar-rail__brand-mark { transform: scale(0.94); }
+
+.sidebar-rail__brand:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Asking is the app's first verb, so it gets the raised frame no other rail
+   button has. Drawn in ink: the one amber shape at the top of the rail is
+   the mark's glow, and the amber active icon below says which section. */
+.sidebar-rail__new {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  margin-top: 0.5rem;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+  box-shadow: var(--shadow-sm);
+  transition: background var(--dur-1), border-color var(--dur-1), transform var(--dur-1);
+}
+
+.sidebar-rail__new svg { width: 17px; height: 17px; }
+.sidebar-rail__new:hover {
+  background: var(--surface-hover);
+  border-color: var(--text-tertiary);
+}
+.sidebar-rail__new:active { transform: scale(0.94); }
+
+.sidebar-rail__new:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.sidebar-rail__group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  margin-top: 0.625rem;
+}
+
+.sidebar-rail__btn {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-lg);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background var(--dur-1), color var(--dur-1);
+}
+
+.sidebar-rail__btn svg,
+.sidebar-rail__icon {
+  width: 18px;
+  height: 18px;
+}
+
+.sidebar-rail__btn:hover {
+  background: var(--chrome-hover);
+  color: var(--text);
+}
+
+.sidebar-rail__btn.active {
+  background: var(--selected-bg);
+  color: var(--text);
+}
+
+/* The Library's rail icon is chosen in ink, like any rail button; Discovery
+   (25) and Watching (29) light theirs in their own hue. */
+
+.sidebar-rail__btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.sidebar-rail__foot {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.sidebar-rail__account {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  transition: box-shadow var(--dur-1);
+}
+
+.sidebar-rail__account:hover,
+.sidebar-rail__account.active {
+  box-shadow: 0 0 0 2px var(--accent-muted);
+}
+
+.sidebar-rail__account:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* ── The panel ─────────────────────────────────────────────── */
+.sidebar-panel {
+  width: var(--panel-w);
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--panel);
+  border-right: 1px solid var(--border);
+  transition: opacity var(--dur-2);
+}
+
+/* Clipped away by the rail's width when it is closed; faded rather than cut,
+   so the columns do not flash past each other on the way out. */
+.conversation-sidebar:not(.expanded):not(:focus-within) .sidebar-panel {
+  opacity: 0;
+}
+
+/* The wordmark row: level with the rail's mark (the rail's 0.75rem top pad
+   and its 36px button), so mark and name read as one lockup when the panel
+   is open. Wordmark per brand/README.md: lowercase, DM Sans 650, -0.035em. */
+.sidebar-panel__brand-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: none;
+  height: 36px;
+  margin-top: 0.75rem;
+  /* The wordmark starts on the panel's text edge, the line "Library" and
+     "Collections" already share. */
+  padding: 0 0.625rem 0 1rem;
+}
+
+.sidebar-panel__wordmark {
+  font-family: var(--font-display);
+  font-size: 1.1875rem;
+  font-weight: 650;
+  letter-spacing: -0.035em;
+  line-height: 1;
+  color: var(--text);
+  white-space: nowrap;
+  /* Optical: DM Sans' x-height sits low beside the mark's tall ribbon. */
+  padding-bottom: 2px;
+}
+
+.sidebar-panel__brand-row .sidebar-pin-btn { margin-left: auto; }
+
+/* Under the wordmark the section title sits a step closer: the two are one
+   header, the brand above the place. */
+.sidebar-panel__brand-row + .sidebar-panel__title-row { padding-top: 0.625rem; }
+
+.sidebar-panel__title-row {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  flex: none;
+  padding: 0.875rem 0.625rem 0.5rem 1rem;
+}
+
+.sidebar-panel__title {
+  font-family: var(--font-body);
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.sidebar-panel__count {
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-tertiary);
+}
+
+.sidebar-panel__title-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+  align-self: center;
+}
+
+.sidebar-panel__body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* What the section adds up to. The account row used to sit here; with that on
+   the rail, the footer holds context instead. */
+.sidebar-panel__foot {
+  flex: none;
+  padding: 0.625rem 1rem;
+  border-top: 1px solid var(--border);
+}
+
+.sidebar-panel__foot-line {
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-tertiary);
+}
+
+.sidebar-panel__state {
+  padding: 0.5rem 1rem;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-snug);
+  color: var(--text-tertiary);
+}
+
+.sidebar-panel__retry {
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  color: var(--accent-text);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* A tree row that navigates rather than opening a shelf — same row, drawn as
+   the button it is. */
+.ctree__row--button {
+  appearance: none;
+  border: none;
+  background: transparent;
+  font-family: inherit;
+  font-size: var(--fs-sm);
+  text-align: left;
+}
+
+.sidebar-search-count {
+  display: block;
+  padding: 0.25rem 0.25rem 0;
+  font-family: var(--font-body);
+  font-size: var(--fs-3xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-tertiary);
+}
+
+.sidebar-select-toggle {
+  font-family: var(--font-body);
+  font-size: var(--fs-3xs);
+  font-weight: 600;
+  color: var(--text-tertiary);
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0.25rem 0.625rem;
+  cursor: pointer;
+  transition: color var(--dur-1), border-color var(--dur-1), background var(--dur-1);
+}
+
+.sidebar-select-toggle:hover {
+  color: var(--text-secondary);
+  border-color: var(--text-tertiary);
+}
+
+.sidebar-select-toggle.active {
+  color: var(--text);
+  border-color: var(--border-strong);
+  background: var(--selected-bg);
+}
+
+/* ── Select bar & custom checkbox ─────────────────────────── */
+.sidebar-select-bar {
+  padding: 0 0.75rem 0.5rem;
+}
+
+.sidebar-select-all {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+  cursor: pointer;
+  user-select: none;
+}
+
+.sidebar-custom-check {
+  width: 16px;
+  height: 16px;
+  border-radius: var(--radius-xs);
+  border: 1.5px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background var(--dur-1), border-color var(--dur-1);
+}
+
+.sidebar-custom-check svg {
+  width: 11px;
+  height: 11px;
+  stroke: #fff;
+}
+
+.sidebar-custom-check.checked {
+  background: var(--text);
+  border-color: var(--text);
+}
+
+/* ── Conversation list ────────────────────────────────────── */
+.sidebar-list {
+  list-style: none;
+  margin: 0;
+  /* Same 6px inset and radius as the library tree's rows, so switching
+     sections does not shift the highlighted row. */
+  padding: 0 0.375rem;
+  overflow-y: auto;
+  flex: 1;
+}
+
+.sidebar-item-wrapper {
+  position: relative;
+  border-radius: var(--radius-sm);
+  margin-bottom: 1px;
+}
+
+.sidebar-item-wrapper.selected {
+  background: var(--accent-subtle);
+}
+
+/* One row, one line. The stacked title-over-timestamp layout gave every
+   conversation the height of a paragraph, so thirty of them filled the rail
+   twice over; the time moved onto the same line, where the group heading above
+   already says roughly when. */
+.sidebar-conversation-item {
+  /* Holds the failed-chat dot, which hangs in the left padding — outside the
+     title's clipping box. */
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 2rem;
+  padding: 0.25rem 2.25rem 0.25rem 0.625rem;
+  border-radius: var(--radius-sm);
+  text-decoration: none;
+  color: var(--text-secondary);
+  transition: background var(--dur-1), color var(--dur-1);
+}
+
+.sidebar-conversation-item:hover {
+  background: var(--hover-bg);
+  color: var(--text);
+}
+
+/* The chat you are in: chosen in ink, like a shelf in the library. */
+.sidebar-conversation-item.active {
+  background: var(--selected-bg);
+  color: var(--text);
+}
+
+.sidebar-conversation-selectable {
+  cursor: pointer;
+  user-select: none;
+}
+
+.sidebar-item-text {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  overflow: hidden;
+  min-width: 0;
+  flex: 1;
+}
+
+.sidebar-item-query {
+  font-size: var(--fs-sm);
+  font-weight: 400;
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+/* Only the conversation you are in is emphasised — with every row set in
+   medium, nothing stood out and the column read as a wall. */
+.sidebar-conversation-item.active .sidebar-item-query {
+  font-weight: 600;
+}
+
+/* The row is a flex container (it may carry an error dot), and `text-overflow`
+   has no effect on a flex container's anonymous text. The title needs to be a
+   block of its own to ellipsise — without this it was clipped mid-word. */
+.sidebar-item-query__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Hung in the row's left padding rather than set inline, so a failed chat's
+   title starts on the same edge as every other title in the list. */
+.sidebar-error-dot {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  margin-top: -3px;
+  border-radius: 50%;
+  background: var(--danger);
+}
+
+/* Sits at the end of the row and steps aside for the ⋯ menu on hover, so the
+   two never crowd the same corner. */
+.sidebar-item-time {
+  flex-shrink: 0;
+  font-size: var(--fs-3xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-tertiary);
+  font-family: var(--font-body);
+  opacity: 0.75;
+  transition: opacity var(--dur-1);
+}
+
+/* The open conversation keeps its ⋯ visible, so its timestamp yields the slot
+   for good rather than the two sharing one corner. */
+.sidebar-item-wrapper:hover .sidebar-item-time,
+.sidebar-item-wrapper:has(.sidebar-conversation-item.active) .sidebar-item-time {
+  opacity: 0;
+}
+
+@media (hover: none) {
+  /* No hover, so nothing takes the slot back — keep the time visible. */
+  .sidebar-item-wrapper:hover .sidebar-item-time { opacity: 0.75; }
+}
+
+/* ── Three-dot menu ───────────────────────────────────────── */
+.sidebar-menu-anchor {
+  position: absolute;
+  right: 0.375rem;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.sidebar-menu-trigger {
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: var(--text-tertiary);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--dur-1), color var(--dur-1), background var(--dur-1), border-color var(--dur-1);
+}
+
+.sidebar-menu-trigger svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* Show on hover, when menu is open, on focus, and on active conversation */
+.sidebar-item-wrapper:hover .sidebar-menu-trigger,
+.sidebar-menu-trigger.visible,
+.sidebar-menu-trigger:focus-visible,
+.sidebar-conversation-item.active ~ .sidebar-menu-anchor .sidebar-menu-trigger {
+  opacity: 1;
+}
+
+/* Touch devices: always show the trigger */
+@media (hover: none) {
+  .sidebar-menu-trigger {
+    opacity: 1;
+  }
+}
+
+.sidebar-menu-trigger:hover,
+.sidebar-menu-trigger.visible {
+  color: var(--text);
+  background: var(--bg);
+  border-color: var(--border);
+}
+
+
+/* ── Dropdown ─────────────────────────────────────────────── */
+.sidebar-dropdown {
+  position: fixed;
+  min-width: 160px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  z-index: 9999;
+  padding: 4px;
+  animation: menu-in var(--dur-1) var(--ease-out) both;
+}
+
+.sidebar-dropdown-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.4375rem 0.625rem;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--text-secondary);
+  background: none;
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background var(--dur-1), color var(--dur-1);
+  text-align: left;
+}
+
+.sidebar-dropdown-item svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.sidebar-dropdown-item:hover {
+  background: var(--hover-bg);
+  color: var(--text);
+}
+
+.sidebar-dropdown-item--danger {
+  color: var(--danger);
+}
+
+.sidebar-dropdown-item--danger:hover {
+  background: var(--danger-muted);
+  color: var(--danger);
+}
+
+.sidebar-dropdown-item--danger.confirm {
+  background: var(--danger);
+  color: var(--danger-on);
+}
+
+.sidebar-dropdown-sep {
+  height: 1px;
+  background: var(--border);
+  margin: 4px 0.625rem;
+}
+
+/* ── Rename inline input ──────────────────────────────────── */
+.sidebar-rename-row {
+  padding: 0.375rem 0.5rem;
+}
+
+.sidebar-rename-input {
+  width: 100%;
+  padding: 0.375rem 0.5rem;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--text);
+  background: var(--bg);
+  border: 1.5px solid var(--accent);
+  border-radius: var(--radius-sm);
+  outline: none;
+  font-family: inherit;
+}
+
+/* ── Bulk delete bar ──────────────────────────────────────── */
+.sidebar-bulk-bar {
+  padding: 0.75rem;
+  border-top: 1px solid var(--border);
+}
+
+.sidebar-bulk-delete-btn {
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--danger-on);
+  background: var(--danger);
+  border: none;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: background var(--dur-1), transform var(--dur-1);
+}
+
+.sidebar-bulk-delete-btn:hover {
+  filter: brightness(1.1);
+}
+
+.sidebar-bulk-delete-btn.confirm {
+  background: color-mix(in srgb, var(--danger) 85%, #000);
+}
+
+
+/* ── Conversation search ──────────────────────────────────── */
+.sidebar-search-row {
+  padding: 0 0.5rem 0.5rem;
+}
+
+.sidebar-search-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.sidebar-search-icon {
+  position: absolute;
+  left: 0.5rem;
+  width: 13px;
+  height: 13px;
+  color: var(--text-tertiary);
+  pointer-events: none;
+  flex-shrink: 0;
+}
+
+.sidebar-search-input {
+  width: 100%;
+  padding: 0.3125rem 1.75rem 0.3125rem 1.875rem;
+  font-size: var(--fs-sm);
+  font-family: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  outline: none;
+  transition: border-color var(--dur-1), background var(--dur-1);
+}
+
+.sidebar-search-input::placeholder {
+  color: var(--text-tertiary);
+}
+
+.sidebar-search-input:focus {
+  border-color: var(--field-focus);
+  background: var(--bg);
+}
+
+.sidebar-search-clear {
+  position: absolute;
+  right: 0.375rem;
+  width: 18px;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: none;
+  border-radius: var(--radius-sm);
+  color: var(--text-tertiary);
+  cursor: pointer;
+  padding: 0;
+  transition: color var(--dur-1);
+}
+
+.sidebar-search-clear:hover {
+  color: var(--text);
+}
+
+.sidebar-search-clear svg {
+  width: 11px;
+  height: 11px;
+}
+
+.sidebar-search-empty {
+  padding: 0.75rem;
+  font-size: var(--fs-sm);
+  color: var(--text-tertiary);
+  text-align: center;
+  list-style: none;
+}
+
+/* Hide search row when sidebar is collapsed (search is inside history section which collapses) */
+/* Hide empty state when collapsed */
+/* ── Sidebar avatar (static image replacing UserAvatar) ──── */
+.sidebar-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+  border: 1.5px solid var(--border);
+  transition: border-color var(--dur-1);
+}
+
+/* Accounts waiting for approval, shown to admins only.
+ *
+ * Rides the Admin button on the rail, which is on screen on every route and
+ * in every state — the old console-only queue was invisible until an admin
+ * went looking for it. The exact count lives on the Users row of the Admin
+ * panel; out here a dot is enough to say "go look". Matches the inbox dot in
+ * 13-notifications-and-account.css. */
+.sidebar-account__badge {
+  position: absolute;
+  top: -1px;
+  right: -1px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 1.5px solid var(--rail);
+  pointer-events: none;
+}
+
+/* Visually hidden, still announced: the dot itself carries no text. */
+.sidebar-account__badge-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Fallback when the identity provider returned no picture. */
+.sidebar-avatar--initials {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--selected-bg);
+  color: var(--text-secondary);
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  line-height: 1;
+  user-select: none;
+}
+.sidebar-avatar:hover {
+  border-color: var(--border-strong);
+}
+
+/* ── Undo-delete toast ───────────────────────────────────── */
+.sidebar-undo-toast {
+  position: absolute;
+  bottom: 0.75rem;
+  left: 0.75rem;
+  right: 0.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0.625rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+  box-shadow: var(--shadow-md);
+  animation: sidebar-toast-in var(--dur-2) ease-out;
+  z-index: 10;
+}
+
+.sidebar-undo-toast__btn {
+  all: unset;
+  cursor: pointer;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--accent-text);
+  padding: 0.25rem 0.5rem;
+  border-radius: var(--radius-sm);
+  transition: background var(--dur-1);
+  white-space: nowrap;
+}
+.sidebar-undo-toast__btn:hover {
+  background: var(--accent-muted);
+}
+.sidebar-undo-toast__btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+@keyframes sidebar-toast-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* ── Phones ───────────────────────────────────────────────────────
+   The sidebar is not rendered below 768px at all — its work is done by the
+   bottom tab bar and the navigation screens behind it (MobileMenu). What is
+   left here is what the shell itself still needs at that width: the content
+   column clears the status bar and fills the screen. */
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  .app-content {
+    padding-top: var(--safe-top);
+    min-height: 100dvh;
+  }
+}
+
+/* ── Storage meter ────────────────────────────────────────
+   The last row of the panel, under whichever section is open: the limit is on
+   the account, not on the shelf. Sized like the panel footer it sits beside,
+   so it reads as chrome rather than as content. */
+.storage-meter {
+  flex: none;
+  padding: 0.625rem 1rem 0.75rem;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.storage-meter__line {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.storage-meter__label {
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  color: var(--text-tertiary);
+}
+
+.storage-meter__figures {
+  margin-left: auto;
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.storage-meter__track {
+  height: 5px;
+  border-radius: var(--radius-full);
+  background: var(--chrome-hover);
+  overflow: hidden;
+}
+
+.storage-meter__fill {
+  height: 100%;
+  border-radius: inherit;
+  /* Teal at rest so the amber of "nearly full" is a change of state rather
+     than the same accent the rest of the chrome is already painted in. */
+  background: var(--accent2);
+  /* Reads as filling up rather than jumping when a paper lands. */
+  transition: width var(--dur-3) ease-out, background-color var(--dur-2);
+}
+
+/* Nearly full, then full. Colour alone does not carry it — the note under the
+   bar says the same thing in words. */
+.storage-meter--warning .storage-meter__fill {
+  background: var(--accent);
+}
+
+.storage-meter--full .storage-meter__fill {
+  background: var(--danger);
+}
+
+.storage-meter__note {
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  line-height: var(--lh-snug);
+  color: var(--text-tertiary);
+}
+
+/* Only the state line turns red. The trash hint under it is the way out, not
+   part of the alarm. */
+.storage-meter--full .storage-meter__note:first-of-type {
+  color: var(--danger);
+}
+
+/* ── App content shift when sidebar is open ──────────────── */
+.app-content {
+  min-height: 100vh;
+  min-height: 100dvh;
+  margin-left: 0;
+  transition: margin-left var(--dur-2) var(--ease-std);
+}
+
+/* Shift content when sidebar exists (logged-in) */
+.conversation-sidebar ~ .app-content {
+  margin-left: var(--rail-w);
+}
+
+/* Shift content when sidebar is pinned */
+.conversation-sidebar.pinned ~ .app-content {
+  margin-left: var(--sidebar-w);
+}
+
+/* ── Error boundary fallback ───────────────────────────────────
+   Shown in place of a panel (or the whole library route) that threw
+   while rendering, so one bad response never blanks the app. */
+.error-boundary {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 2.5rem 1.5rem;
+  text-align: center;
+  color: var(--text-secondary);
+  font-family: var(--font-body);
+}
+.error-boundary--page { min-height: 60vh; justify-content: center; }
+.error-boundary__title { margin: 0; font-size: var(--fs-md); font-weight: 600; color: var(--text); }
+.error-boundary__body { margin: 0; font-size: var(--fs-xs); max-width: 32rem; }
+.error-boundary__ref { margin: 0; font-size: var(--fs-xs); color: var(--text-secondary); }
+.error-boundary__ref code { font-family: var(--font-mono); user-select: all; }
+.error-boundary__actions { display: flex; gap: 0.5rem; margin-top: 0.5rem; }
+.error-boundary__btn {
+  height: var(--ctl-md);
+  padding: 0 0.875rem;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--accent);
+  color: var(--accent-on);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+.error-boundary__btn--quiet { background: transparent; color: var(--text-secondary); border-color: var(--border); }
+.error-boundary__btn:hover { filter: brightness(1.05); }
+
+/* ── Answers still being written ─────────────────────────── */
+.sidebar-pending {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sidebar-pending__item {
+  cursor: default;
+}
+
+a.sidebar-pending__item {
+  cursor: pointer;
+}
+
+.sidebar-pending__dot {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  margin-right: 0.5rem;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: sidebarPendingPulse 1.4s ease-in-out infinite;
+}
+
+/* The pulsing amber dot already says it is live; the word stays quiet. */
+.sidebar-pending__item .sidebar-item-time {
+  color: var(--text-secondary);
+  opacity: 1;
+}
+
+@keyframes sidebarPendingPulse {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: 0.35; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-pending__dot { animation: none; }
+}
+
+/* Floating banners/toasts centre on the content area, not the window. Cookie
+   notices are deliberately excluded: they belong to the whole app. */
+@media (min-width: 768px) {
+  :root:has(.conversation-sidebar ~ .app-content) { --content-left: var(--rail-w); }
+  :root:has(.conversation-sidebar.pinned ~ .app-content) { --content-left: var(--sidebar-w); }
+}

@@ -1,0 +1,2087 @@
+/* Discovery's desktop workspace: the collection picker and one collection's
+   feed, on anything with a pointer. See src/styles/README.md.
+
+   Both screens used to be laid out on their own terms — a ledger of large
+   figures beside a bare canvas, then a column of four-line cards with a pane
+   that came and went — and next to the library they read as a different
+   application. Here they are built from the library's parts instead: the same
+   bar across the top on the same material, the same scope line and column
+   heads pinned over the same one-line rows, and the same sheet on the right
+   for whatever is open.
+
+   The phone renders different components, so the desktop rules need no
+   fencing off by width. Its own rows — the collection lines and the feed's
+   cards — are at the end of this file; the page shells they sit in
+   (`.discover-picker`, `.discover-page`) are still in 05-discovery.css and
+   16-mobile-app.css. */
+
+/* ── The workspace ──────────────────────────────────────────────
+   A fixed-height page whose panes own their scroll, so the bar and the heads
+   stay where they are and only rows travel. */
+.dsc {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* The host is only `min-height: 100vh`, so it grows with its content and the
+   page's own height would scroll the document instead of its panes. */
+.console-content-full:has(> .dsc) {
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+/* ── The bar ────────────────────────────────────────────────────
+   The library's toolbar band, measure for measure, so moving between the two
+   sections does not move the top of the window. */
+.dsc-bar {
+  position: relative;
+  z-index: 5;
+  flex-shrink: 0;
+  padding: 0.875rem 1.5rem 0.75rem;
+  background: var(--chrome);
+  border-bottom: 1px solid var(--border);
+}
+
+.dsc-bar .discover-verdict-error {
+  margin: 0;
+  padding-bottom: 0.25rem;
+}
+
+/* Handled papers open under the bar rather than inside it: a list that pushed
+   the whole table down when it opened moved every row the reader was looking
+   at, to show them papers they had already dealt with. */
+.dsc-pop {
+  position: absolute;
+  top: calc(100% - 0.375rem);
+  left: 1.5rem;
+  z-index: 20;
+  width: min(36rem, calc(100% - 3rem));
+}
+
+.dsc-pop .discover-handled {
+  max-width: none;
+  max-height: min(24rem, 60vh);
+  margin: 0;
+  overflow-y: auto;
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dsc-pop { animation: dscPopIn var(--dur-1) var(--ease-out); }
+}
+
+@keyframes dscPopIn {
+  from { opacity: 0; transform: translateY(-0.25rem); }
+  to   { opacity: 1; transform: none; }
+}
+
+/* ── Feed: list and sheet ───────────────────────────────────────── */
+.dsc-body {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  /* The sheet's share of the workspace: the library's own numbers. */
+  --dsc-detail-w: clamp(24rem, 40%, 38rem);
+}
+
+.dsc-list {
+  --dsc-gutter: 1.5rem;
+  --dsc-scope-h: var(--ctl-xl);
+  --dsc-head-h: var(--ctl-sm);
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* With a paper open the table gives the sheet its width instead of running
+   underneath it. The title column's left edge and every row's height stay
+   where they were; the column fitter, which measures the table, lets the
+   least load-bearing columns go. */
+.dsc--detail-open .dsc-list {
+  padding-right: var(--dsc-detail-w);
+}
+
+/* The scope line: which collection this is, pinned over the heads. */
+.dsc-scope {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: var(--dsc-scope-h);
+  padding: 0 calc(var(--dsc-gutter) + 0.45rem);
+  background: var(--chrome);
+}
+
+.dsc-scope__crumbs {
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.dsc-scope__parent {
+  max-width: 12rem;
+  padding: 0.125rem 0.25rem;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dsc-scope__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The second half of the count is the first thing to go when the line is
+   short: "37 papers" still answers the question on its own. */
+.dsc-scope .lib-scopebar__meta {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@container (max-width: 30rem) {
+  .dsc-scope__sub { display: none; }
+}
+
+.dsc-table {
+  container-type: inline-size;
+}
+
+/* ── Column heads ───────────────────────────────────────────────
+   The lower half of the header band. Heads and rows share one track list
+   (`--dsc-cols`, computed in DiscoverTable from the table's measured width). */
+.dsc-thead {
+  position: sticky;
+  top: var(--dsc-scope-h);
+  z-index: 2;
+  display: grid;
+  grid-template-columns: var(--dsc-cols);
+  align-items: center;
+  gap: 0 0.875rem;
+  height: var(--dsc-head-h);
+  padding: 0 calc(var(--dsc-gutter) + 0.75rem);
+  background: var(--chrome);
+  border-bottom: 1px solid var(--border);
+}
+
+.dsc-th {
+  min-width: 0;
+  font-family: var(--font-body);
+  font-size: var(--fs-3xs);
+  font-weight: 600;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+/* Heads over right-aligned figures align right with them. */
+.dsc-th--rank,
+.dsc-th--year,
+.dsc-th--cited,
+.dsc-th--match,
+.dsc-th--overlap,
+.dsc-th--num {
+  display: flex;
+  justify-content: flex-end;
+  text-align: right;
+}
+
+.dsc-th--rank .lib-th__btn,
+.dsc-th--year .lib-th__btn,
+.dsc-th--cited .lib-th__btn,
+.dsc-th--match .lib-th__btn,
+.dsc-th--overlap .lib-th__btn {
+  margin-left: auto;
+  margin-right: -0.25rem;
+  /* Arrow before the label, so the label's last letter lines up with the
+     figures' last digit whether or not the arrow is showing — as the
+     library's own numeric heads do. */
+  flex-direction: row-reverse;
+}
+
+/* ── Rows ───────────────────────────────────────────────────────
+   One line, on shared column edges, with the fill carrying every state. The
+   geometry never changes with the state: a selected row is the same height
+   and the same indent as the row it was a moment ago, which is what lets the
+   reader click down the list without anything moving under the pointer. */
+.dsc-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--dsc-cols);
+  align-items: center;
+  gap: 0 0.875rem;
+  min-height: 2.125rem;
+  padding: 0.25rem calc(var(--dsc-gutter) + 0.75rem);
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+  outline: none;
+  scroll-margin-block: calc(var(--dsc-scope-h) + var(--dsc-head-h)) 1.25rem;
+  transition: background var(--dur-1);
+}
+
+.dsc-row:hover {
+  background: var(--hover-bg);
+}
+
+.dsc-row--focused {
+  background: color-mix(in srgb, var(--text) 4%, var(--surface));
+}
+
+.dsc-row--selected,
+.dsc-row--selected:hover {
+  background: var(--selected-bg);
+}
+
+/* The open paper's marker: a rule down the row's leading edge, as the library
+   marks its own — in discovery's teal (Watching's violet inside .wch). */
+.dsc-row--selected::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: 3px;
+  background: var(--accent2);
+}
+
+.dsc-row:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+/* The open row is marked by its fill and edge rule, as on click. */
+.dsc-row--selected:focus-visible {
+  outline: none;
+}
+
+.dsc-row--skeleton {
+  cursor: default;
+  pointer-events: none;
+}
+
+.dsc-row--skeleton .skeleton-line {
+  height: 0.7em;
+  margin: 0;
+}
+
+.dsc-cell {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+}
+
+.dsc-cell--rank {
+  justify-content: flex-end;
+  font-size: var(--fs-2xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-tertiary);
+}
+
+.dsc-row__title {
+  min-width: 0;
+  font-size: var(--fs-md);
+  font-weight: 500;
+  line-height: var(--lh-tight);
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dsc-row__title--untitled {
+  font-style: italic;
+  font-weight: 400;
+  color: var(--text-tertiary);
+}
+
+/* A paper already sent to the library stays in its place and steps back. */
+.dsc-row--imported .dsc-row__title {
+  color: var(--text-secondary);
+}
+
+.dsc-cell--title > :not(.dsc-row__title) {
+  flex-shrink: 0;
+}
+
+/* The assistant singled this one out. Its sentence is the tooltip here and
+   the first thing in the pane. */
+.dsc-row__pick,
+.dsc-row__new,
+.dsc-row__lane,
+.dsc-row__queued {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  height: 1.125rem;
+  padding: 0 0.375rem;
+  border-radius: var(--radius-full);
+  font-size: var(--fs-3xs);
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.dsc-row__pick {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent-text);
+}
+
+.dsc-row__queued {
+  background: var(--success-muted);
+  color: var(--success);
+}
+
+/* Which lane brought a paper in, when it is not "cites this collection". */
+.dsc-row__lane {
+  background: color-mix(in srgb, var(--text-secondary) 12%, transparent);
+  color: var(--text-secondary);
+}
+
+/* Arrived since the reader's previous visit to this collection. */
+.dsc-row__new {
+  background: var(--accent-muted);
+  color: var(--accent-text);
+}
+
+.dsc-cell--authors,
+.dsc-cell--venue {
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+}
+
+.dsc-row__clip {
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dsc-cell--year,
+.dsc-cell--cited,
+.dsc-cell--match,
+.dsc-cell--overlap {
+  justify-content: flex-end;
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
+/* The one figure only this list has, so it carries the weight the library
+   gives its citation count. */
+.dsc-cell--overlap {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.dsc-cell--actions {
+  justify-content: flex-end;
+}
+
+.dsc-row__hide {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ctl-xs);
+  height: var(--ctl-xs);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--dur-1), color var(--dur-1), background var(--dur-1);
+}
+
+.dsc-row__hide svg {
+  width: 12px;
+  height: 12px;
+}
+
+.dsc-row:hover .dsc-row__hide,
+.dsc-row--focused .dsc-row__hide,
+.dsc-row--selected .dsc-row__hide,
+.dsc-row__hide:focus-visible {
+  opacity: 1;
+}
+
+.dsc-row__hide:hover {
+  background: var(--chrome-hover);
+  color: var(--text);
+}
+
+.dsc-row__hide:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+/* What follows the rows sits on the rows' own inset. */
+.dsc-table .discover-brief {
+  padding: 1rem calc(var(--dsc-gutter) + 0.75rem) 2rem;
+}
+
+.dsc-table .discover-empty {
+  margin: 3rem auto;
+}
+
+/* ── The open paper ─────────────────────────────────────────────
+   A sheet over the workspace's right edge, sized like the library's. It
+   slides in once, when the first paper is opened; from there it is the same
+   element for every paper, so choosing another row turns its contents over
+   and moves nothing. */
+.dsc-detail {
+  position: absolute;
+  inset-block: 0;
+  right: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  width: var(--dsc-detail-w);
+  max-width: 100%;
+  overflow: hidden;
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+  box-shadow: -14px 0 34px -12px rgba(0, 0, 0, 0.28);
+}
+
+:root.theme-dark .dsc-detail {
+  box-shadow: -14px 0 34px -10px rgba(0, 0, 0, 0.7);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dsc-detail { animation: dscSheetIn var(--dur-2) var(--ease-out); }
+}
+
+@keyframes dscSheetIn {
+  from { transform: translateX(1.5rem); opacity: 0; }
+  to   { transform: none; opacity: 1; }
+}
+
+.dsc-detail .discover-detail-pane {
+  border-left: none;
+}
+
+/* The strip above the title carries the close button, so the head starts
+   directly under it. */
+.dsc-detail .discover-detail-head {
+  padding-top: 0.25rem;
+}
+
+/* ── The picker ─────────────────────────────────────────────────
+   Collections on the left as a table, the citation map on the right. */
+.dsc-bar--home {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  /* The feed's bar holds a row of controls; this one holds a heading, and is
+     held to the same height so the band does not jump between the two. */
+  min-height: calc(var(--ctl-lg) + 2.125rem + 1px);
+}
+
+.dsc-home__heading {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+/* The way back to the library view the reader came from. */
+.dsc-home__back {
+  align-self: center;
+  flex-shrink: 0;
+  gap: 0.375rem;
+  background: transparent;
+  color: var(--text-secondary);
+}
+.dsc-home__back:hover { color: var(--text); }
+
+.dsc-home__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+
+.dsc-home__lede {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dsc-home__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+  margin: 0;
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.dsc-home__status--muted {
+  color: var(--text-tertiary);
+}
+
+/* The map is the page; the collections are in the sidebar. */
+.dsc-home__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+}
+
+.dsc-home__foot {
+  max-width: 46ch;
+  margin: 0;
+  padding: 1rem 1.5rem 1.5rem;
+  font-size: var(--fs-2xs);
+  line-height: var(--lh-snug);
+  color: var(--text-tertiary);
+}
+
+/* ── The map's pane ─────────────────────────────────────────────
+   The canvas carries all of its own drawing; the pane gives it ground to
+   stand on (a faint dot grid, so an empty stretch of it reads as a surface
+   rather than as a hole in the page), a name, and a key to its two kinds of
+   dot. The labels float over the canvas and pass every pointer event through
+   to it. */
+.dsc-map {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background-color: var(--bg);
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--text) 10%, transparent) 1px, transparent 1px);
+  background-size: 1.5rem 1.5rem;
+  background-position: 0.75rem 0.75rem;
+}
+
+.dsc-map .paper-map {
+  flex: 1;
+}
+
+.dsc-map__head {
+  /* In the flow, above the canvas, so the drawing is framed in the space
+     that is actually free rather than under its own controls. */
+  position: relative;
+  z-index: 3;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.625rem 1.25rem 0.25rem;
+}
+
+.dsc-map__row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.375rem 1rem;
+  min-height: var(--ctl-sm);
+}
+
+.dsc-map__title {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.dsc-map__legend {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-2xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-tertiary);
+}
+
+.dsc-map__legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  white-space: nowrap;
+}
+
+.dsc-map__swatches {
+  display: inline-flex;
+}
+
+.dsc-map__swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px var(--bg);
+}
+
+.dsc-map__swatches .dsc-map__swatch + .dsc-map__swatch {
+  margin-left: -2px;
+}
+
+.dsc-map__swatch--outside {
+  background: var(--text-tertiary);
+  opacity: 0.6;
+}
+
+.dsc-map__hint {
+  /* In the flow, like the head: the canvas is exactly the free space. */
+  position: relative;
+  z-index: 1;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  margin: 0;
+  padding: 0.25rem 1.25rem 0.625rem;
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+}
+
+/* ── The map's controls ─────────────────────────────────────────
+   Everything here sits on the canvas rather than beside it, so each control
+   carries its own ground: without one, a field or a chip is text laid across
+   whatever dots happen to be under it. */
+.dsc-map__tools {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin-left: auto;
+}
+
+.dsc-map__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.125rem 0.375rem;
+  margin: -0.125rem -0.375rem;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.dsc-map__toggle:hover { color: var(--text); background: var(--chrome-hover); }
+.dsc-map__toggle[aria-pressed="false"] { text-decoration: line-through; opacity: 0.7; }
+
+.dsc-map__search {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.dsc-map__search-icon {
+  position: absolute;
+  left: 0.5rem;
+  display: inline-flex;
+  color: var(--text-tertiary);
+  pointer-events: none;
+}
+.dsc-map__search-icon svg { width: 13px; height: 13px; }
+
+.dsc-map__search-input {
+  width: 13rem;
+  height: var(--ctl-sm);
+  padding: 0 0.5rem 0 1.625rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  font: inherit;
+  font-size: var(--fs-xs);
+  color: var(--text);
+}
+.dsc-map__search-input::placeholder { color: var(--text-tertiary); }
+.dsc-map__search-input:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -1px;
+  border-color: transparent;
+}
+
+.dsc-map__results {
+  position: absolute;
+  top: calc(100% + 0.25rem);
+  right: 0;
+  z-index: 4;
+  width: 22rem;
+  max-width: 70vw;
+  margin: 0;
+  padding: 0.25rem;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  box-shadow: var(--shadow-md);
+}
+
+.dsc-map__results-empty {
+  padding: 0.375rem 0.5rem;
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+}
+
+.dsc-map__result,
+.dsc-mapcard__paper {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: var(--ctl-sm);
+  padding: 0.25rem 0.5rem;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  font: inherit;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-tight);
+  text-align: left;
+  color: var(--text);
+  cursor: pointer;
+}
+.dsc-map__result:hover,
+.dsc-map__result.is-cursor,
+.dsc-mapcard__paper:hover { background: var(--chrome-hover); }
+.dsc-mapcard__paper:focus-visible,
+.dsc-map__seg-btn:focus-visible,
+.dsc-map__chip:focus-visible,
+.dsc-map__icon-btn:focus-visible,
+.dsc-map__toggle:focus-visible,
+.dsc-mapcard__close:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.dsc-map__result-title,
+.dsc-mapcard__paper-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dsc-map__result-year,
+.dsc-mapcard__paper-year {
+  flex: none;
+  font-size: var(--fs-3xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-tertiary);
+}
+
+/* A paper's dot wherever it is named off the canvas, drawn the way the
+   canvas draws it: collection colour, grey for a citer, hollow for a
+   reference the library leans on. */
+.dsc-mapdot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-tertiary);
+}
+.dsc-mapdot--citer { opacity: 0.65; }
+.dsc-mapdot--foundation {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--text-tertiary);
+}
+
+.dsc-map__seg {
+  display: inline-flex;
+  height: var(--ctl-sm);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  overflow: hidden;
+}
+
+.dsc-map__seg-btn {
+  padding: 0 0.625rem;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.dsc-map__seg-btn + .dsc-map__seg-btn { border-left: 1px solid var(--border); }
+.dsc-map__seg-btn:hover { background: var(--chrome-hover); color: var(--text); }
+.dsc-map__seg-btn[aria-pressed="true"] {
+  background: var(--selected-bg);
+  color: var(--text);
+}
+
+.dsc-map__icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ctl-sm);
+  height: var(--ctl-sm);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.dsc-map__icon-btn:hover { background: var(--chrome-hover); color: var(--text); }
+
+.dsc-map__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+.dsc-map__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  height: 1.5rem;
+  padding: 0 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--bg);
+  font: inherit;
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.dsc-map__chip:hover { color: var(--text); background: var(--chrome-hover); }
+.dsc-map__chip[aria-pressed="true"] {
+  border-color: transparent;
+  background: var(--selected-bg);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
+.dsc-map__chip-n {
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+  opacity: 0.75;
+}
+
+/* The key to the marks that are not self-evident. Colour is explained by
+   the table beside the map; size, hollow and ring are explained here. */
+.dsc-map__key {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.875rem;
+}
+.dsc-map__key > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  white-space: nowrap;
+}
+
+.dsc-map__key-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-tertiary);
+  opacity: 0.7;
+}
+.dsc-map__key-dot--big { width: 11px; height: 11px; }
+.dsc-map__key-dot--hollow {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--text-tertiary);
+}
+.dsc-map__key-dot--pick {
+  opacity: 1;
+  box-shadow: 0 0 0 1.5px var(--bg), 0 0 0 3px var(--accent);
+  margin-inline: 3px;
+}
+
+/* ── The selected paper's card ──────────────────────────────────
+   Parked on the map's right edge, under the controls and above the key. It
+   is the one opaque thing on the canvas, so it is kept narrow: the paper it
+   describes and that paper's neighbours are what the reader is looking at,
+   and they are on the canvas beside it. */
+.dsc-mapcard {
+  position: absolute;
+  top: 5.25rem;
+  right: 1rem;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  width: min(19rem, calc(100% - 2rem));
+  height: fit-content;
+  max-height: calc(100% - 8rem);
+  padding: 0.75rem 0.875rem 0.875rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  box-shadow: var(--shadow-md);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dsc-mapcard { animation: dscPopIn var(--dur-1) var(--ease-out); }
+}
+
+.dsc-mapcard__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.375rem;
+}
+
+.dsc-mapcard__kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+  font-size: var(--fs-3xs);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text-secondary);
+}
+
+.dsc-mapcard__close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin: -0.25rem -0.375rem -0.25rem 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+.dsc-mapcard__close:hover { background: var(--chrome-hover); color: var(--text); }
+.dsc-mapcard__close svg { width: 13px; height: 13px; }
+
+.dsc-mapcard__title {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  line-height: var(--lh-tight);
+  color: var(--text);
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.dsc-mapcard__byline,
+.dsc-mapcard__meta {
+  margin: 0.25rem 0 0;
+  font-size: var(--fs-2xs);
+  line-height: var(--lh-tight);
+  color: var(--text-secondary);
+}
+.dsc-mapcard__byline {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.dsc-mapcard__meta { color: var(--text-tertiary); }
+
+.dsc-mapcard__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  margin-top: 0.625rem;
+}
+
+.dsc-mapcard__btn {
+  display: inline-flex;
+  align-items: center;
+  height: var(--ctl-sm);
+  padding: 0 0.625rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  font: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text);
+  text-decoration: none;
+  cursor: pointer;
+}
+.dsc-mapcard__btn:hover { background: var(--chrome-hover); }
+.dsc-mapcard__btn:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+.dsc-mapcard__btn--primary {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--accent-on);
+}
+.dsc-mapcard__btn--primary:hover { background: var(--accent-hover); }
+
+.dsc-mapcard__note {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+}
+
+.dsc-mapcard__body {
+  min-height: 0;
+  margin: 0.75rem -0.5rem 0;
+  padding: 0 0.5rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.dsc-mapcard__body section + section { margin-top: 0.75rem; }
+
+.dsc-mapcard__h {
+  display: flex;
+  align-items: baseline;
+  gap: 0.375rem;
+  margin: 0 0 0.125rem;
+  font-family: var(--font-body);
+  font-size: var(--fs-3xs);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text-secondary);
+}
+.dsc-mapcard__h span { font-weight: 400; font-variant-numeric: tabular-nums; color: var(--text-tertiary); }
+.dsc-mapcard__h em { margin-left: auto; font-style: normal; font-weight: 400; color: var(--text-tertiary); }
+
+.dsc-mapcard__list {
+  margin: 0 -0.5rem;
+  padding: 0;
+  list-style: none;
+}
+.dsc-mapcard > .dsc-mapcard__list {
+  margin-top: 0.5rem;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.dsc-mapcard__more { margin-top: 0.25rem; }
+
+/* ── Filtering, and selecting several ───────────────────────────
+   The filter sheet hangs off its button, over the canvas, like the search
+   results beside it. It is a sheet of small controls rather than a dialog:
+   the map answers as each one moves, so there is nothing to confirm. */
+.dsc-map__text-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  height: var(--ctl-sm);
+  padding: 0 0.625rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  font: inherit;
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.dsc-map__text-btn svg { width: 13px; height: 13px; }
+.dsc-map__text-btn:hover { background: var(--chrome-hover); color: var(--text); }
+.dsc-map__text-btn:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+.dsc-map__text-btn.is-active {
+  border-color: transparent;
+  background: var(--selected-bg);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
+.dsc-mapfilter { position: relative; }
+
+.dsc-mapfilter__pop {
+  position: absolute;
+  top: calc(100% + 0.25rem);
+  right: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: 19rem;
+  max-width: 80vw;
+  max-height: min(70vh, 32rem);
+  padding: 0.75rem 0.875rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  box-shadow: var(--shadow-md);
+}
+
+.dsc-mapfilter__group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+.dsc-mapfilter__group legend {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+  margin-bottom: 0.375rem;
+  padding: 0;
+  font-size: var(--fs-3xs);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text-secondary);
+}
+.dsc-mapfilter__group output {
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-tertiary);
+}
+
+/* A two-way switch is as wide as its two labels, not as the sheet. */
+.dsc-mapfilter__group .dsc-map__seg { align-self: flex-start; }
+
+.dsc-mapfilter__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+.dsc-map__chip:disabled { opacity: 0.45; cursor: default; }
+.dsc-map__chip:disabled:hover { background: var(--bg); color: var(--text-secondary); }
+
+.dsc-mapfilter__range {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+}
+.dsc-mapfilter__range > span:not(.sr-only) { flex: none; width: 2.25rem; }
+.dsc-mapfilter__range input {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--text);
+}
+
+.dsc-mapfilter__check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: var(--fs-xs);
+  color: var(--text);
+  cursor: pointer;
+}
+.dsc-mapfilter__check input { accent-color: var(--text); margin: 0; }
+.dsc-mapfilter__check .dsc-map__chip-n { margin-left: auto; color: var(--text-tertiary); }
+
+.dsc-mapfilter__note {
+  margin: 0;
+  font-size: var(--fs-3xs);
+  color: var(--text-tertiary);
+}
+
+.dsc-mapfilter__foot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-top: 0.625rem;
+  border-top: 1px solid var(--border);
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+}
+
+/* The rectangle a shift-drag sweeps out. */
+.paper-map__lasso {
+  position: absolute;
+  z-index: 2;
+  border: 1px solid var(--accent);
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  pointer-events: none;
+}
+
+.paper-map__canvas:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+/* How to select several, said once and quietly, where the key to the marks
+   already is. */
+.dsc-map__keys { opacity: 0.8; }
+
+/* An author's name on a card: text until pointed at, then plainly a control. */
+.dsc-mapcard__author {
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 30%, transparent);
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.dsc-mapcard__author:hover { color: var(--text); text-decoration-color: currentColor; }
+.dsc-mapcard__author:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; border-radius: 2px; }
+
+/* The pairs of collections a bridge can join. */
+.dsc-mapcard__pairs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-top: 0.5rem;
+}
+.dsc-mapcard__pairs .dsc-map__chip { max-width: 100%; }
+.dsc-mapcard__pairs .dsc-map__swatch + .dsc-map__swatch { margin-left: -0.5rem; }
+
+/* A selected paper in a selection of several: its row, and the way out. */
+.dsc-mapcard__picked {
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+}
+.dsc-mapcard__picked .dsc-mapcard__paper { flex: 1; min-width: 0; }
+.dsc-mapcard__picked .dsc-mapcard__close { margin: 0; }
+
+.dsc-mapcard__expand {
+  gap: 0.375rem;
+  margin-top: 0.5rem;
+}
+.dsc-mapcard__expand:disabled { opacity: 0.7; cursor: progress; }
+
+/* ── The map inside a feed ──────────────────────────────────────
+   A band between the bar and the table, showing the same papers the table
+   lists. It does not scroll with the table: pointing at a row is only worth
+   something if the dot it lights is still on screen. */
+.dsc-feedmap {
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+  height: clamp(17rem, 40vh, 27rem);
+  border-bottom: 1px solid var(--border);
+}
+.dsc-feedmap .dsc-map { flex: 1; }
+.dsc-feedmap .paper-map__canvas { min-height: 0; }
+.dsc-feedmap .dsc-mapcard { top: 4.75rem; max-height: calc(100% - 7.25rem); }
+
+.dsc-home__error { margin: 0; padding: 0.5rem 1.5rem; }
+
+.dsc-maptoggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  height: var(--ctl-sm);
+  margin-left: auto;
+  padding: 0 0.625rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  /* On the surface, like the filter pills beside it. With no fill the border
+     vanished into the light theme's tinted bar and showed only in dark. */
+  background: var(--surface);
+  font: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.dsc-maptoggle:hover { background: var(--chrome-hover); color: var(--text); }
+.dsc-maptoggle:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+.dsc-maptoggle[aria-pressed="true"] {
+  border-color: transparent;
+  background: var(--selected-bg);
+  color: var(--text);
+}
+
+/* ══ The phone ══════════════════════════════════════════════════
+   The same two screens, in the shape the library's phone list has: a bar
+   with the field in it, a scope line under it, and rows that run to the
+   bezel with the text on the page's gutter. */
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  /* The count of papers already answered for. Quieter than the filter
+     button's badge beside it: that one says something is narrowing the list,
+     this one only says how much is behind the button. */
+  .lib-filter-btn__badge.dsc-handled-badge {
+    background: var(--bg-subtle);
+    color: var(--text-secondary);
+    box-shadow: 0 0 0 1px var(--border);
+  }
+
+  /* ── The scope line ──────────────────────────────────────────
+     Name and count on the left, the sort order on the right as the way into
+     the sheet. It scrolls away with the rows; the bar above it stays. */
+  .dsc-pscope {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 2.75rem;
+    padding: 0.25rem max(1rem, var(--safe-right)) 0.25rem max(1rem, var(--safe-left));
+    border-bottom: 1px solid var(--border-subtle, var(--border));
+  }
+
+  .dsc-pscope__title {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: var(--fs-xl);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--text);
+  }
+
+  .dsc-pscope__dot {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+  }
+
+  .dsc-pscope__label {
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .dsc-pscope__count {
+    flex: none;
+    padding: 0.125rem 0.5rem;
+    border-radius: var(--radius-full);
+    background: var(--bg-subtle);
+    font-size: var(--fs-xs);
+    font-variant-numeric: tabular-nums;
+    color: var(--text-tertiary);
+    white-space: nowrap;
+  }
+
+  .dsc-pscope__sort {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    flex: none;
+    min-height: var(--tap-min);
+    margin: -0.25rem -0.5rem -0.25rem auto;
+    padding: 0 0.5rem;
+    border: 0;
+    background: none;
+    color: var(--text-secondary);
+    font-family: var(--font-body);
+    font-size: var(--fs-sm);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .dsc-pscope__sort svg { flex: none; color: var(--text-tertiary); }
+  .dsc-pscope__sort:active { color: var(--text); }
+
+  /* The scope line carries the list's top edge now, so the page's own gap
+     between the bar and the rows would only be a band of nothing. */
+  .discover-page { gap: 0; }
+  .discover-page .discover-sticky-controls { margin-bottom: 0; }
+
+  /* ── Cards ───────────────────────────────────────────────────
+     Title, one line of who and where, the assistant's sentence when there is
+     one, then why the paper is on this list. The hide control keeps the
+     corner the library gives its bookmark. */
+  .dsc-card {
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    gap: 0.25rem;
+    padding: 0.8rem 0 0.8rem max(1rem, var(--safe-left));
+    border-bottom: 1px solid var(--border-subtle, var(--border));
+    outline: none;
+  }
+
+  .dsc-card:active {
+    background: var(--chrome-hover);
+  }
+
+  .dsc-card--selected {
+    background: color-mix(in srgb, var(--accent) 9%, transparent);
+  }
+
+  .dsc-card:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+  }
+
+  .dsc-card__body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .dsc-card__title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    margin: 0;
+    overflow: hidden;
+    font-size: var(--fs-md);
+    font-weight: 600;
+    line-height: var(--lh-tight);
+    color: var(--text);
+  }
+
+  .dsc-card__title--untitled {
+    font-style: italic;
+    font-weight: 400;
+    color: var(--text-tertiary);
+  }
+
+  .dsc-card--imported .dsc-card__title {
+    color: var(--text-secondary);
+  }
+
+  .dsc-card__byline {
+    margin: 0;
+    font-size: var(--fs-sm);
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .dsc-card__why {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    margin: 0;
+    overflow: hidden;
+    font-size: var(--fs-sm);
+    line-height: var(--lh-snug);
+    color: var(--text-secondary);
+  }
+
+  .dsc-card__tags {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.5rem;
+    margin: 0.125rem 0 0;
+    font-size: var(--fs-xs);
+    color: var(--text-tertiary);
+  }
+
+  .dsc-card__cites {
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--accent2-text);
+    white-space: nowrap;
+  }
+
+  .dsc-card__hide {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: var(--tap-min);
+    height: var(--tap-min);
+    margin: -0.625rem max(0.125rem, var(--safe-right)) 0 0;
+    padding: 0;
+    border: none;
+    border-radius: var(--radius-full);
+    background: none;
+    color: var(--text-tertiary);
+  }
+
+  .dsc-card__hide svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  .dsc-card__hide:active {
+    background: var(--chrome-hover);
+    color: var(--text);
+  }
+
+  /* The end of the list keeps the text gutter the full-bleed cards gave up,
+     and clears the tab bar. */
+  .discover-page .lib-list-end {
+    margin-inline: max(1rem, var(--safe-left)) max(1rem, var(--safe-right));
+  }
+}
+
+/* ── Discovery's own colour ─────────────────────────────────────
+   The workspace keeps the library's layout — same bar, same heads, same rows —
+   so nothing has to be relearned. What it must not keep is the library's
+   look: two sections that are pixel-for-pixel alike leave a reader unsure
+   which one they are in. So discovery carries its own hue. Inside it the
+   chrome cools toward teal and the interactive accent (hover, selection,
+   focus, the pick marker) is teal instead of the app's amber; a teal rule
+   runs along the top of the bar, and the section's compass mark leads its
+   heading and the crumb back out. Everything is re-pointed through tokens,
+   so the rules above need no changes and both themes follow. */
+.dsc,
+.discover-page,
+.discover-picker {
+  --chrome:        var(--discover-chrome);
+  --chrome-hover:  var(--discover-chrome-hover);
+}
+
+/* The sidebar's Discovery panel keeps the sidebar's own planes; only its
+   accent turns. */
+.dsc,
+.discover-page,
+.discover-picker,
+.ctree--discover {
+  --accent:        var(--accent2);
+  --accent-hover:  var(--accent2-hover);
+  --accent-muted:  var(--accent2-muted);
+  --accent-subtle: var(--accent2-subtle);
+  --accent-text:   var(--accent2-text);
+  --accent-bg:     var(--accent2-muted);
+  --ring:          var(--accent2-ring);
+  --focus:         var(--accent2-text);
+}
+
+/* Discovery's rows have no ⋯ menu, but their counts share the column the
+   library's do: reserve the same slot its shelves reserve. */
+.ctree--discover .ctree__list .ctree__row {
+  padding-right: calc(0.375rem + var(--ctl-sm) + 0.25rem);
+}
+
+@media (hover: none) {
+  .ctree--discover .ctree__list .ctree__row { padding-right: calc(0.375rem + 1.75rem + 0.25rem); }
+}
+
+/* The rail's compass is lit in the section's colour while you are in it. */
+.sidebar-rail__btn--discover.active {
+  color: var(--accent2-text);
+  background: var(--accent2-muted);
+}
+
+.dsc-bar {
+  box-shadow: inset 0 2px 0 var(--accent2);
+}
+
+/* The compass: the rail's Discovery icon, at the head of the section. */
+.dsc-mark {
+  flex-shrink: 0;
+  width: 1.125em;
+  height: 1.125em;
+  color: var(--accent2-text);
+}
+
+.dsc-home__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  align-self: center;
+}
+
+.dsc-home__heading {
+  align-items: center;
+}
+
+/* The crumb back out reads as the section's name, not as one more link. */
+.dsc-scope .dsc-scope__home {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-weight: 600;
+  color: var(--accent2-text);
+}
+
+.dsc-scope .dsc-scope__home .dsc-mark {
+  width: 0.9375rem;
+  height: 0.9375rem;
+}
+
+.discover-picker__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* ── A paper's abstract and details, opened inside its map card ── */
+.dsc-mapcard__details {
+  margin-bottom: 0.875rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--border);
+}
+.dsc-mapcard__details > .dsc-mapcard__meta:first-child { margin: 0 0 0.5rem; }
+.dsc-mapcard__details .dsc-mapcard__h { margin-bottom: 0.25rem; }
+.dsc-mapcard__abstract {
+  margin: 0;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-relaxed, 1.55);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.dsc-mapcard__details .discover-detail-abstract-loading { padding: 0.25rem 0; }
+.dsc-mapcard__topics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-top: 0.625rem;
+}
+.dsc-mapcard__topic {
+  padding: 0.125rem 0.4375rem;
+  border-radius: var(--radius-pill, 999px);
+  background: var(--bg-subtle);
+  font-size: var(--fs-3xs);
+  color: var(--text-secondary);
+}
+.dsc-mapcard__links {
+  display: flex;
+  gap: 0.875rem;
+  margin: 0.625rem 0 0;
+  font-size: var(--fs-2xs);
+}
+.dsc-mapcard__links a { color: var(--accent); text-decoration: none; }
+.dsc-mapcard__links a:hover { text-decoration: underline; }
+
+/* ── Subject match column ──────────────────────────────────────────── */
+.dsc-match {
+  position: relative;
+  display: inline-block;
+  width: 2.75rem;
+  height: 0.3125rem;
+  border-radius: var(--radius-full);
+  background: var(--bg-subtle);
+  box-shadow: inset 0 0 0 1px var(--border);
+  overflow: hidden;
+  vertical-align: middle;
+}
+
+.dsc-match__fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: var(--text-tertiary);
+  opacity: 0.85;
+}
+
+/* ── The way over to the watching page ─────────────────────────────── */
+/* Beside the map toggle, which it pushes right with it. */
+.dsc-watchtoggle + .dsc-maptoggle { margin-left: 0.375rem; }
+
+
+
+/* ── The Discover tab on a phone (DiscoverPhoneShell) ───────────────
+   One screen of papers. The title and the Sources button scroll away; the
+   chips (All, Watching, each collection with papers waiting) stay at the top
+   while the papers scroll. A chip's number is what is new in it: teal for a
+   collection, Watching's violet for Watching. Watching re-points the teal
+   accent at its violet for everything inside it, chips included, so the
+   chips read discovery's teal from here, where it is still teal. */
+:root {
+  --dsc-chip-new: var(--accent2);
+  --dsc-chip-new-on: var(--accent2-on);
+}
+
+.dsc-ph {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 1rem max(1rem, var(--safe-right)) 0.25rem max(1rem, var(--safe-left));
+}
+
+.dsc-ph__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-2xl);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+
+.dsc-ph__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: var(--tap-min);
+  padding: 0 0.875rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--text-secondary);
+  -webkit-tap-highlight-color: transparent;
+}
+.dsc-ph__btn:active { background: var(--surface-hover); }
+.dsc-ph__btn:focus-visible { outline: 2px solid var(--accent2); outline-offset: 2px; }
+
+.dsc-chips-wrap {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+}
+
+.dsc-chips {
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.625rem max(1rem, var(--safe-right)) 0.625rem max(1rem, var(--safe-left));
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.dsc-chips::-webkit-scrollbar { display: none; }
+
+.dsc-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4375rem;
+  flex: none;
+  max-width: 15rem;
+  min-height: 2.25rem;
+  padding: 0 0.875rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--text);
+  white-space: nowrap;
+  -webkit-tap-highlight-color: transparent;
+  transition: background var(--dur-1), color var(--dur-1), border-color var(--dur-1);
+}
+.dsc-chip:active { background: var(--surface-hover); }
+.dsc-chip:focus-visible { outline: 2px solid var(--accent2); outline-offset: 2px; }
+
+.dsc-chip--on,
+.dsc-chip--on:active {
+  background: var(--text);
+  border-color: var(--text);
+  color: var(--bg);
+}
+
+.dsc-chip__dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  flex: none;
+  border-radius: 50%;
+}
+
+.dsc-chip__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dsc-chip__new {
+  min-width: 1.25rem;
+  padding: 0 0.375rem;
+  border-radius: var(--radius-full);
+  background: var(--dsc-chip-new);
+  color: var(--dsc-chip-new-on);
+  font-size: var(--fs-3xs);
+  font-weight: 700;
+  line-height: 1.25rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.dsc-chip--watch .dsc-chip__new {
+  background: var(--accent3);
+  color: var(--accent3-on);
+}
+
+/* ── The front page ("All", DiscoverDigest) ─────────────────────────
+   Sections of a few cards each: Watching's new papers, then one per
+   collection. The head names the source and leads to all of it. */
+.dsc-digest { padding-bottom: 1.5rem; }
+
+.dsc-dsec { margin-top: 0.75rem; }
+.dsc-dsec + .dsc-dsec { margin-top: 1.25rem; }
+
+.dsc-dsec__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: var(--tap-min);
+  padding: 0 max(1rem, var(--safe-right)) 0 max(1rem, var(--safe-left));
+}
+
+.dsc-dsec__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-lg);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+
+.dsc-dsec__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dsc-dsec__dot {
+  width: 0.625rem;
+  height: 0.625rem;
+  flex: none;
+  border-radius: 50%;
+}
+
+.dsc-dsec__icon {
+  display: inline-grid;
+  place-items: center;
+  width: 1.375rem;
+  height: 1.375rem;
+  flex: none;
+  border-radius: 50%;
+  background: var(--accent3-muted);
+  color: var(--accent3-text);
+}
+
+.dsc-dsec__new {
+  flex: none;
+  padding: 0 0.5rem;
+  border-radius: var(--radius-full);
+  background: var(--accent2-muted);
+  color: var(--accent2-text);
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  line-height: 1.375rem;
+  letter-spacing: 0;
+}
+
+.dsc-dsec__more {
+  flex: none;
+  min-height: var(--tap-min);
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--accent2-text);
+  -webkit-tap-highlight-color: transparent;
+}
+.dsc-dsec--watch .dsc-dsec__more { color: var(--accent3-text); }
+.dsc-dsec__more:active { opacity: 0.7; }
+
+.dsc-dsec__empty,
+.dsc-digest__foot {
+  margin: 0.5rem max(1rem, var(--safe-right)) 0 max(1rem, var(--safe-left));
+  font-size: var(--fs-sm);
+  color: var(--text-tertiary);
+}
+.dsc-digest__foot {
+  margin-top: 1.5rem;
+  text-align: center;
+}
+
+/* ── Sources (DiscoverSourcesSheet) ─────────────────────────────────
+   The collections with their counts, and Watching's topics and authors,
+   as a sheet over the papers. */
+.dsc-src__tabs { margin: 0 1rem 0.5rem; }
+.dsc-src__tabcount {
+  margin-left: 0.375rem;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.6;
+}
+.dsc-src__body { padding-top: 0; }
+
+.dsc-src__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dsc-src__row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 3.5rem;
+  padding: 0.5rem 0;
+  border: 0;
+  border-bottom: 1px solid var(--border-subtle, var(--border));
+  background: none;
+  font-family: var(--font-body);
+  text-align: left;
+  color: var(--text);
+  -webkit-tap-highlight-color: transparent;
+}
+button.dsc-src__row:active { background: var(--surface-hover); }
+.dsc-src__row--dim .dsc-src__name { color: var(--text-secondary); }
+
+.dsc-src__dot {
+  width: 0.625rem;
+  height: 0.625rem;
+  flex: none;
+  border-radius: 50%;
+}
+
+.dsc-src__text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.dsc-src__name {
+  font-size: var(--fs-md);
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dsc-src__meta {
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+}
+
+.dsc-src__fig {
+  flex: none;
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+.dsc-src__fig--new {
+  font-weight: 600;
+  color: var(--accent2-text);
+}
+
+.dsc-src__wch { margin: 0 -1rem; }
+
+.dsc-src__add {
+  display: block;
+  width: calc(100% - 2rem);
+  min-height: var(--tap-min);
+  margin: 0.75rem 1rem 0.25rem;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-md);
+  background: none;
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--accent3-text);
+}
+
+.dsc-src__empty {
+  margin: 1rem 0;
+  font-size: var(--fs-sm);
+  color: var(--text-tertiary);
+}
+.dsc-src__wch .dsc-src__empty { margin: 1rem; }
+
+/* A paper whose import was just asked for from the list. */
+.dsc-card__adding { opacity: 0.75; }
+
+/* ── A collection's feed on a phone: the field and the meta line ──────
+   Under the Discover tab's head (whose chips are what stays): the search
+   field, then a line with the count, what is new, the way to Watching, the
+   order and the sort-and-filter button. Both scroll away with the rows. */
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  .dsc-psearch {
+    padding: 0.625rem max(0.875rem, var(--safe-right)) 0.25rem max(0.875rem, var(--safe-left));
+  }
+
+  .dsc-pmeta {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 2.75rem;
+    padding: 0 max(1rem, var(--safe-right)) 0 max(1rem, var(--safe-left));
+    border-bottom: 1px solid var(--border-subtle, var(--border));
+    font-size: var(--fs-sm);
+  }
+
+  .dsc-pmeta__new {
+    display: inline-flex;
+    align-items: center;
+    flex: none;
+    font-weight: 600;
+    color: var(--accent-text);
+    white-space: nowrap;
+  }
+  .dsc-pmeta__new .wch-card__dot { margin-bottom: 0; }
+
+  .dsc-pmeta__watch {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    min-width: 0;
+    min-height: var(--tap-min);
+    padding: 0;
+    border: 0;
+    background: none;
+    font-family: var(--font-body);
+    font-size: var(--fs-sm);
+    font-weight: 500;
+    color: var(--accent3-text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .dsc-pmeta__watch svg { flex: none; }
+  .dsc-pmeta__watch:active { opacity: 0.7; }
+
+  .dsc-pmeta__count {
+    flex: none;
+    font-weight: 600;
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .dsc-pmeta__watch-plus { font-weight: 700; }
+
+  .dsc-pmeta .dsc-pscope__sort { margin-left: auto; }
+  .dsc-pmeta__filter { flex: none; }
+
+  /* The papers already answered for open under the meta line, full width. */
+  .discover-page > .discover-handled {
+    margin: 0.5rem max(0.875rem, var(--safe-left)) 0.25rem;
+  }
+}

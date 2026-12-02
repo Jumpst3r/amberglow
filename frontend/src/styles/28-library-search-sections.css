@@ -1,0 +1,458 @@
+/* ── The rest of a library search ──────────────────────────────
+   Under the papers a query found: the authors whose names match and the
+   reader's matching notes and highlights. Each section opens on a labelled
+   rule, then a grid of cards: one per person, and one per paper holding the
+   passages found in it. */
+
+.lib-xsearch {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.5rem 0 1.5rem;
+}
+
+.lib-xsearch__section {
+  display: flex;
+  flex-direction: column;
+}
+
+/* The separator: a label, a count, and a hairline running to the edge. */
+.lib-xsearch__rule {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 1rem 0.125rem 0.625rem;
+  scroll-margin-top: 3rem;
+}
+
+.lib-xsearch__rule-title {
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.lib-xsearch__rule-count {
+  font-family: var(--font-body);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+}
+
+.lib-xsearch__rule-line {
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+  min-width: 1rem;
+}
+
+.lib-xsearch__rule-more {
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  color: var(--accent-text);
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.lib-xsearch__rule-more:hover { text-decoration: underline; }
+
+/* What the query matched, wherever it is shown: in a name, in a note. */
+.lib-xsearch mark {
+  background: color-mix(in srgb, var(--accent) 24%, transparent);
+  color: inherit;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 24%, transparent);
+}
+
+/* ── Authors: a card per person ─────────────────────────────── */
+.lib-xsearch__people {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  gap: 0.625rem;
+}
+
+.lib-xsearch__person {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  transition: border-color var(--dur-1), box-shadow var(--dur-1);
+}
+.lib-xsearch__person:hover {
+  border-color: color-mix(in srgb, var(--text-tertiary) 55%, var(--border));
+  box-shadow: var(--shadow-sm);
+}
+.lib-xsearch__person:has(.lib-xsearch__person-name:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.lib-xsearch__avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: var(--radius-full);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text-secondary);
+  user-select: none;
+}
+.lib-xsearch__person--followed .lib-xsearch__avatar {
+  background: var(--accent-muted);
+  border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+  color: var(--accent-text);
+}
+
+.lib-xsearch__person-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.lib-xsearch__person-head {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+}
+
+/* The card's own target. Its hit area is the whole card; the ORCID link,
+   the paper count and Follow are raised above it. */
+.lib-xsearch__person-name {
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: var(--fs-md);
+  font-weight: 500;
+  line-height: var(--lh-tight);
+  color: var(--text);
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.lib-xsearch__person-name::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.lib-xsearch__person-name:focus-visible { outline: none; }
+
+.lib-xsearch__orcid,
+.lib-xsearch__person-papers,
+.lib-xsearch__follow {
+  position: relative;
+  z-index: 1;
+}
+
+.lib-xsearch__orcid {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: #a6ce39; /* ORCID's own green: the mark is recognised by it */
+  border-radius: var(--radius-full);
+  opacity: 0.85;
+  transition: opacity var(--dur-1);
+}
+.lib-xsearch__orcid:hover { opacity: 1; }
+.lib-xsearch__orcid:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+.lib-xsearch__person-affil {
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lib-xsearch__person-unknown { color: var(--text-tertiary); }
+
+.lib-xsearch__person-foot {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.375rem;
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.lib-xsearch__person-years { white-space: nowrap; }
+
+.lib-xsearch__person-papers {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  height: var(--ctl-xs);
+  padding: 0 0.5rem;
+  border: none;
+  border-radius: var(--radius-full);
+  background: var(--bg-subtle);
+  font: inherit;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--dur-1), color var(--dur-1);
+}
+.lib-xsearch__person-papers strong { font-weight: 600; color: var(--text); }
+.lib-xsearch__person-papers:hover { background: var(--hover-bg); color: var(--text); }
+.lib-xsearch__person-papers:hover strong { color: inherit; }
+.lib-xsearch__person-papers:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+
+/* Waiting on the identity lookup: a quiet bar where the text will be. */
+.lib-xsearch__placeholder {
+  display: inline-block;
+  width: 70%;
+  max-width: 10rem;
+  height: 0.625rem;
+  border-radius: var(--radius-xs);
+  background: var(--border);
+  animation: lib-xsearch-pulse 1.2s ease-in-out infinite;
+  vertical-align: middle;
+}
+@keyframes lib-xsearch-pulse { 50% { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) {
+  .lib-xsearch__placeholder { animation: none; }
+}
+
+/* ── Notes and highlights: a card per paper ─────────────────── */
+.lib-xsearch__papers {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 30rem), 1fr));
+  align-items: start;
+  gap: 0.625rem;
+}
+
+.lib-xsearch__paper {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+/* Which paper: its title and byline, and the way into it. */
+.lib-xsearch__paper-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+  padding: 0.625rem 0.75rem;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-subtle);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--dur-1);
+}
+.lib-xsearch__paper-head:hover { background: var(--surface-hover); }
+.lib-xsearch__paper-head:hover .lib-xsearch__paper-title { text-decoration: underline; }
+.lib-xsearch__paper-head:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+
+.lib-xsearch__paper-title {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  line-height: var(--lh-tight);
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lib-xsearch__paper-byline {
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lib-xsearch__hits {
+  list-style: none;
+  margin: 0;
+  padding: 0.25rem;
+  display: flex;
+  flex-direction: column;
+}
+
+.lib-xsearch__hit {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  border-radius: var(--radius-md);
+  transition: background var(--dur-1);
+}
+.lib-xsearch__hit:hover { background: var(--surface-hover); }
+
+/* One passage: where it is on the left, what it says beside it. */
+.lib-xsearch__hit-main {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 3.75rem minmax(0, 1fr);
+  align-items: start;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0.5rem 2.25rem 0.5rem 0.5rem;
+  border: none;
+  border-radius: inherit;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.lib-xsearch__hit-main:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+
+.lib-xsearch__where {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  /* Sits on the quote's first line. */
+  min-height: calc(var(--fs-sm) * 1.5);
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+.lib-xsearch__hit:hover .lib-xsearch__where { color: var(--text-secondary); }
+
+.lib-xsearch__swatch {
+  flex-shrink: 0;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin: 0 0.15625rem;
+  border-radius: var(--radius-full);
+}
+
+.lib-xsearch__hit-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.lib-xsearch__quote {
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  color: var(--text);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+/* A highlight reads as it does on the page: the words under the marker, in
+   the colour the reader chose. The matched terms inside it are set heavier
+   instead of tinted, so two tints never stack. */
+.lib-xsearch__marker {
+  padding: 0.0625rem 0.125rem;
+  border-radius: 2px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.lib-xsearch__marker mark {
+  background: none;
+  box-shadow: none;
+  font-weight: 700;
+}
+
+/* The reader's own comment on a highlight, hung under it. */
+.lib-xsearch__comment {
+  padding-left: 0.5rem;
+  border-left: 2px solid var(--border);
+  font-size: var(--fs-xs);
+  line-height: 1.45;
+  color: var(--text-secondary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.lib-xsearch__copy {
+  position: absolute;
+  top: 0.375rem;
+  right: 0.375rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ctl-sm);
+  height: var(--ctl-sm);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition: background var(--dur-1), color var(--dur-1), opacity var(--dur-1);
+}
+.lib-xsearch__copy:hover { background: var(--border); color: var(--text); }
+.lib-xsearch__copy:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.lib-xsearch__copy--done { color: var(--success); }
+
+@media (hover: hover) {
+  .lib-xsearch__copy { opacity: 0; }
+  .lib-xsearch__hit:hover .lib-xsearch__copy,
+  .lib-xsearch__copy:focus-visible,
+  .lib-xsearch__copy--done { opacity: 1; }
+}
+
+/* ── Follow ─────────────────────────────────────────────────── */
+.lib-xsearch__action {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3125rem;
+  height: var(--ctl-sm);
+  padding: 0 0.625rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--dur-1), border-color var(--dur-1), color var(--dur-1), opacity var(--dur-1);
+}
+.lib-xsearch__action:hover:not(:disabled) { border-color: var(--text-tertiary); color: var(--text); }
+.lib-xsearch__action:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.lib-xsearch__action:disabled { opacity: 0.45; cursor: default; }
+.lib-xsearch__action--on {
+  border-color: var(--border-strong);
+  background: var(--selected-bg);
+  color: var(--text);
+}
+.lib-xsearch__action--error { border-color: var(--danger); }
+
+/* A narrow list column (detail pane open, or a phone): the passage's
+   location moves above its text, so the words get the full width. */
+@container (max-width: 420px) {
+  .lib-xsearch__hit-main { grid-template-columns: minmax(0, 1fr); gap: 0.125rem; }
+  .lib-xsearch__where { min-height: 0; }
+}
+@media (max-width: 640px) {
+  .lib-xsearch__action { height: var(--ctl-md); }
+  .lib-xsearch__person-papers { height: var(--ctl-sm); }
+}

@@ -1,0 +1,548 @@
+package llm
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"math/rand/v2"
+	"net/http"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/Jumpst3r/amberglow/backend/aiprovider"
+	"github.com/Jumpst3r/amberglow/backend/aiusage"
+	"github.com/Jumpst3r/amberglow/backend/logging"
+	"github.com/Jumpst3r/amberglow/backend/reqmetrics"
+	"github.com/Jumpst3r/amberglow/backend/tracing"
+)
+
+var (
+	// chat is the chat-completions API (see package aiprovider).
+	chat            aiprovider.API
+	deploymentLight string
+	deploymentHeavy string
+	httpClient      *http.Client
+)
+
+// Init reads the chat model configuration (package aiprovider).
+func Init() {
+	cfg, err := aiprovider.Load()
+	if err != nil {
+		logging.Fatalf("LLM: %v", err)
+	}
+	chat = cfg.Chat
+	deploymentLight = cfg.LightModel
+	deploymentHeavy = cfg.HeavyModel
+
+	logging.Infof("LLM configured: api=%s, light=%s, heavy=%s", chat.Name, deploymentLight, deploymentHeavy)
+
+	httpClient = tracing.TracedHTTPClient()
+	// Record each round trip for the admin upstream-API metrics, chaining
+	// ahead of the existing tracing transport.
+	httpClient.Transport = reqmetrics.Transport(chat.Name, httpClient.Transport)
+	// Outermost hop: the API's own auth transport, when it has one (the hosted
+	// service stamps an Entra ID token there).
+	if chat.WrapTransport != nil {
+		t, err := chat.WrapTransport(httpClient.Transport)
+		if err != nil {
+			logging.Fatalf("LLM: %v", err)
+		}
+		httpClient.Transport = t
+	}
+}
+
+// Message represents a chat message.
+type Message struct {
+	Role    string `json:"role"`
+	Content string `json:"content"`
+}
+
+// Usage contains token usage information.
+type Usage struct {
+	PromptTokens     int `json:"prompt_tokens"`
+	CompletionTokens int `json:"completion_tokens"`
+	TotalTokens      int `json:"total_tokens"`
+	// PromptTokensDetails splits PromptTokens by prompt-cache meter. GPT-5.6
+	// Standard deployments report cache reads (cached_tokens) and cache
+	// writes (cache_write_tokens); both are subsets of PromptTokens.
+	PromptTokensDetails *PromptTokensDetails `json:"prompt_tokens_details,omitempty"`
+}
+
+type PromptTokensDetails struct {
+	CachedTokens     int `json:"cached_tokens"`
+	CacheWriteTokens int `json:"cache_write_tokens"`
+}
+
+// usageEvent is the ledger entry for one chat completion's usage.
+func usageEvent(deployment string, u Usage) aiusage.Event {
+	e := aiusage.Event{
+		Provider: chat.Name, Model: deployment,
+		InputTokens: int64(u.PromptTokens), OutputTokens: int64(u.CompletionTokens),
+		TotalTokens: int64(u.TotalTokens),
+	}
+	if d := u.PromptTokensDetails; d != nil {
+		e.CachedTokens, e.CacheWriteTokens = int64(d.CachedTokens), int64(d.CacheWriteTokens)
+	}
+	return e
+}
+
+type chatRequest struct {
+	// Model is set for APIs that name the model in the body (OpenAI).
+	Model           string          `json:"model,omitempty"`
+	Messages        []Message       `json:"messages"`
+	Temperature     float64         `json:"temperature,omitempty"`
+	ReasoningEffort string          `json:"reasoning_effort,omitempty"`
+	ResponseFormat  json.RawMessage `json:"response_format,omitempty"`
+
+	// retries is how many more times a call is made after a transient
+	// failure (see WithRetries). Never sent.
+	retries int
+}
+
+// Option configures a chat completion request.
+type Option func(*chatRequest)
+
+// WithReasoningEffort sets the reasoning_effort parameter (e.g. "minimal", "low", "medium", "high").
+func WithReasoningEffort(effort string) Option {
+	return func(r *chatRequest) {
+		r.ReasoningEffort = effort
+	}
+}
+
+// WithResponseFormat sets the response_format field (e.g. a json_schema object).
+// Pass a pre-marshaled JSON value.
+func WithResponseFormat(format json.RawMessage) Option {
+	return func(r *chatRequest) {
+		r.ResponseFormat = format
+	}
+}
+
+// WithRetries makes a call try again, up to n more times, when the chat API is
+// momentarily unable to answer: a rate limit (429), a server error (500, 502,
+// 503, 504) or a connection that failed. The wait honours Retry-After, else
+// backs off exponentially, and never outlasts the context. Off by default:
+// an interactive caller may rather fail fast than wait.
+func WithRetries(n int) Option {
+	return func(r *chatRequest) {
+		r.retries = n
+	}
+}
+
+type chatResponse struct {
+	Choices []struct {
+		Message struct {
+			Content string `json:"content"`
+		} `json:"message"`
+		FinishReason string `json:"finish_reason"`
+	} `json:"choices"`
+	Usage *Usage `json:"usage"`
+	Error *struct {
+		Message string `json:"message"`
+	} `json:"error"`
+}
+
+// DeploymentName returns the configured deployment for a model tier ("light"
+// or "heavy"). Callers record it alongside generated output so a cached result
+// can be traced back to the model that produced it.
+func DeploymentName(model string) string {
+	if model == "light" {
+		return deploymentLight
+	}
+	return deploymentHeavy
+}
+
+// ChatCompletionWithModel sends messages to the chat model using either the light
+// or heavy model based on the model string ("light" or "heavy"). Defaults to
+// the heavy model if the value is not recognised.
+func ChatCompletionWithModel(ctx context.Context, messages []Message, model string, opts ...Option) (string, Usage, error) {
+	if model == "light" {
+		return chatCompletionWithDeployment(ctx, messages, deploymentLight, opts...)
+	}
+	return chatCompletionWithDeployment(ctx, messages, deploymentHeavy, opts...)
+}
+
+// ChatCompletionStreamWithModel returns a streaming channel using either the
+// light or heavy deployment based on the model string. Defaults to heavy.
+func ChatCompletionStreamWithModel(ctx context.Context, messages []Message, model string, opts ...Option) (<-chan StreamDelta, <-chan Usage) {
+	deployment := deploymentHeavy
+	if model == "light" {
+		deployment = deploymentLight
+	}
+	return chatCompletionStreamWithDeployment(ctx, messages, deployment, opts...)
+}
+
+// ChatCompletion sends messages to the chat model using the light model.
+// The HTTP call is automatically traced by the tracing middleware,
+// which captures prompts, completions, token usage, and model info.
+func ChatCompletion(ctx context.Context, messages []Message, opts ...Option) (string, Usage, error) {
+	return chatCompletionWithDeployment(ctx, messages, deploymentLight, opts...)
+}
+
+// ChatCompletionHeavy sends messages to the chat model using the heavy model.
+// Use this for complex reasoning tasks that require more capability.
+func ChatCompletionHeavy(ctx context.Context, messages []Message, opts ...Option) (string, Usage, error) {
+	return chatCompletionWithDeployment(ctx, messages, deploymentHeavy, opts...)
+}
+
+func chatCompletionWithDeployment(ctx context.Context, messages []Message, deployment string, opts ...Option) (string, Usage, error) {
+	url := chat.URL("chat/completions", deployment)
+
+	chatReq := chatRequest{Messages: messages}
+	if chat.ModelInBody {
+		chatReq.Model = deployment
+	}
+	for _, opt := range opts {
+		opt(&chatReq)
+	}
+
+	requested := chatReq.ReasoningEffort
+	chatReq.ReasoningEffort = supportedReasoningEffort(deployment, requested)
+
+	status, respBody, err := postChatRetrying(ctx, url, chatReq)
+	if err != nil {
+		return "", Usage{}, err
+	}
+	// A refused effort is retried with the next one in its fallback chain
+	// (see effortFallbacks), and finally without the field.
+	for chatReq.ReasoningEffort != "" && reasoningEffortRejected(status, respBody) {
+		markReasoningEffortUnsupported(deployment, chatReq.ReasoningEffort)
+		chatReq.ReasoningEffort = supportedReasoningEffort(deployment, requested)
+		status, respBody, err = postChatRetrying(ctx, url, chatReq)
+		if err != nil {
+			return "", Usage{}, err
+		}
+	}
+
+	if status != http.StatusOK {
+		return "", Usage{}, fmt.Errorf("chat API returned %d: %s", status, string(respBody))
+	}
+
+	var result chatResponse
+	if err := json.Unmarshal(respBody, &result); err != nil {
+		return "", Usage{}, fmt.Errorf("unmarshal response: %w", err)
+	}
+	if result.Error != nil {
+		return "", Usage{}, fmt.Errorf("chat API error: %s", result.Error.Message)
+	}
+	if len(result.Choices) == 0 {
+		return "", Usage{}, fmt.Errorf("no choices in response")
+	}
+
+	usage := Usage{}
+	if result.Usage != nil {
+		usage = *result.Usage
+	}
+	aiusage.Record(ctx, usageEvent(deployment, usage))
+
+	// An answer cut off at the token limit is not the JSON the schema asked
+	// for; say so rather than leave the caller a parse error to puzzle over.
+	if len(chatReq.ResponseFormat) > 0 && result.Choices[0].FinishReason == "length" {
+		return "", usage, ErrTruncated
+	}
+
+	return result.Choices[0].Message.Content, usage, nil
+}
+
+// ErrTruncated is returned for a structured (response_format) answer the model
+// stopped before finishing, because it ran out of tokens.
+var ErrTruncated = errors.New("the model's answer was cut off at its token limit")
+
+// Backoff bounds for WithRetries. Variables so tests can shorten them.
+var (
+	retryBaseDelay = 2 * time.Second
+	retryMaxDelay  = 30 * time.Second
+)
+
+// retryableStatus reports whether a status is worth asking again for.
+func retryableStatus(status int) bool {
+	switch status {
+	case http.StatusTooManyRequests, http.StatusInternalServerError, http.StatusBadGateway,
+		http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+		return true
+	}
+	return false
+}
+
+// retryDelay is how long to wait before attempt n+1 (n counts from 0): what
+// the server asked for in Retry-After / retry-after-ms when it said, else an
+// exponential backoff with jitter. Both are capped at retryMaxDelay.
+func retryDelay(n int, header http.Header) time.Duration {
+	if header != nil {
+		if ms, err := strconv.Atoi(strings.TrimSpace(header.Get("retry-after-ms"))); err == nil && ms > 0 {
+			return min(time.Duration(ms)*time.Millisecond, retryMaxDelay)
+		}
+		if s, err := strconv.Atoi(strings.TrimSpace(header.Get("Retry-After"))); err == nil && s > 0 {
+			return min(time.Duration(s)*time.Second, retryMaxDelay)
+		}
+	}
+	d := retryBaseDelay << n
+	d += time.Duration(rand.Int64N(int64(d)/2 + 1))
+	return min(d, retryMaxDelay)
+}
+
+// postChatRetrying is postChat, tried again on a transient failure as many
+// times as the request's WithRetries allows.
+func postChatRetrying(ctx context.Context, url string, req chatRequest) (int, []byte, error) {
+	for attempt := 0; ; attempt++ {
+		status, body, header, err := postChatHeader(ctx, url, req)
+		retryable := (err != nil && ctx.Err() == nil) || (err == nil && retryableStatus(status))
+		if !retryable || attempt >= req.retries {
+			return status, body, err
+		}
+		wait := retryDelay(attempt, header)
+		if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) < wait {
+			// No time left to wait and ask again: the answer we have stands.
+			return status, body, err
+		}
+		logging.Ctx(ctx).Warnf("llm: attempt %d failed (status %d, err %v); retrying in %s", attempt+1, status, err, wait)
+		select {
+		case <-ctx.Done():
+			return status, body, err
+		case <-time.After(wait):
+		}
+	}
+}
+
+// sendChat marshals payload and POSTs it to the chat completions route. The caller owns the returned response body.
+func sendChat(ctx context.Context, url string, payload any) (*http.Response, error) {
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return nil, fmt.Errorf("marshal request: %w", err)
+	}
+
+	httpReq, err := http.NewRequestWithContext(ctx, "POST", url, bytes.NewReader(body))
+	if err != nil {
+		return nil, fmt.Errorf("create request: %w", err)
+	}
+	httpReq.Header.Set("Content-Type", "application/json")
+	if chat.Authorize != nil {
+		chat.Authorize(httpReq)
+	}
+
+	resp, err := httpClient.Do(httpReq)
+	if err != nil {
+		return nil, fmt.Errorf("http request: %w", err)
+	}
+	return resp, nil
+}
+
+// postChatHeader is sendChat for the non-streaming callers: it reads and
+// closes the body, returning the status and headers alongside it so the caller
+// can inspect an error payload (and its retry hints) without leaking the
+// connection.
+func postChatHeader(ctx context.Context, url string, payload any) (int, []byte, http.Header, error) {
+	resp, err := sendChat(ctx, url, payload)
+	if err != nil {
+		return 0, nil, nil, err
+	}
+	defer resp.Body.Close()
+
+	respBody, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return 0, nil, resp.Header, fmt.Errorf("read response: %w", err)
+	}
+	return resp.StatusCode, respBody, resp.Header, nil
+}
+
+// reasoningEffortRejected reports whether an error response is the deployment
+// refusing the reasoning_effort parameter rather than a real failure. Chat-tuned
+// deployments (the gpt-*-chat variants) and the small non-reasoning models do
+// not accept the field, so a request carrying it comes back 400 instead of
+// being served with the field ignored. Retrying without it is strictly better
+// than dropping the call: the answer is just not reasoning-boosted.
+func reasoningEffortRejected(status int, body []byte) bool {
+	if status != http.StatusBadRequest {
+		return false
+	}
+	s := string(body)
+	if !strings.Contains(s, "reasoning_effort") {
+		return false
+	}
+	for _, marker := range []string{
+		"Unrecognized request argument",
+		"Unknown parameter",
+		"unsupported_parameter",
+		"unsupported_value",
+		"is not supported with this model",
+		"does not support",
+	} {
+		if strings.Contains(s, marker) {
+			return true
+		}
+	}
+	return false
+}
+
+// reasoningEffortUnsupported remembers each (deployment, effort) pair the
+// service has refused. A deployment's answer to that does not change while the
+// process runs, so asking again on every request only buys a failed round trip
+// ahead of the real one — on the answer call, that is latency the reader waits
+// through before the first token.
+var reasoningEffortUnsupported sync.Map
+
+func reasoningEffortKey(deployment, effort string) string {
+	return deployment + "\x00" + effort
+}
+
+// effortFallbacks is what to send instead of an effort a deployment refuses,
+// in order. The lowest settings changed names across model generations (GPT-5
+// takes "minimal", GPT-5.1 and later "none"), and both mean "answer with next
+// to no reasoning". Dropping the field instead would hand the request the
+// deployment's default effort — the slow setting the caller asked to avoid.
+var effortFallbacks = map[string][]string{
+	"none":    {"minimal", "low"},
+	"minimal": {"none", "low"},
+}
+
+// supportedReasoningEffort returns effort, or the first of its fallbacks this
+// deployment is not known to refuse, or "" when it refuses them all.
+func supportedReasoningEffort(deployment, effort string) string {
+	if effort == "" {
+		return ""
+	}
+	for _, e := range append([]string{effort}, effortFallbacks[effort]...) {
+		if _, refused := reasoningEffortUnsupported.Load(reasoningEffortKey(deployment, e)); !refused {
+			return e
+		}
+	}
+	return ""
+}
+
+// markReasoningEffortUnsupported records the refusal and logs it once per
+// (deployment, effort) instead of once per request.
+func markReasoningEffortUnsupported(deployment, effort string) {
+	if _, seen := reasoningEffortUnsupported.LoadOrStore(reasoningEffortKey(deployment, effort), struct{}{}); seen {
+		return
+	}
+	logging.Warnf("LLM: deployment %s rejected reasoning_effort=%q (api %s); sending requests without it from now on",
+		deployment, effort, chat.Name)
+}
+
+// StreamDelta represents a single chunk from a streaming chat completion.
+type StreamDelta struct {
+	Content string // partial token text
+	Done    bool   // true when the stream ended (data: [DONE])
+	Err     error  // non-nil on error
+}
+
+type chatStreamRequest struct {
+	Model           string             `json:"model,omitempty"`
+	Messages        []Message          `json:"messages"`
+	Temperature     float64            `json:"temperature,omitempty"`
+	ReasoningEffort string             `json:"reasoning_effort,omitempty"`
+	ResponseFormat  json.RawMessage    `json:"response_format,omitempty"`
+	Stream          bool               `json:"stream"`
+	StreamOptions   *streamOptionsBody `json:"stream_options,omitempty"`
+}
+
+type streamOptionsBody struct {
+	IncludeUsage bool `json:"include_usage"`
+}
+
+type streamChunkResponse struct {
+	Choices []struct {
+		Delta struct {
+			Content string `json:"content"`
+		} `json:"delta"`
+		FinishReason *string `json:"finish_reason"`
+	} `json:"choices"`
+	Usage *Usage `json:"usage"`
+}
+
+// chatCompletionStreamWithDeployment is the internal streaming implementation that
+// targets a specific model (an Azure deployment, on the hosted service).
+func chatCompletionStreamWithDeployment(ctx context.Context, messages []Message, deployment string, opts ...Option) (<-chan StreamDelta, <-chan Usage) {
+	deltaCh := make(chan StreamDelta, 64)
+	usageCh := make(chan Usage, 1)
+
+	go func() {
+		defer logging.Recover(ctx, "llm.chatCompletionStreamWithDeployment")
+		defer close(deltaCh)
+		defer close(usageCh)
+
+		url := chat.URL("chat/completions", deployment)
+
+		baseReq := chatRequest{Messages: messages}
+		if chat.ModelInBody {
+			baseReq.Model = deployment
+		}
+		for _, opt := range opts {
+			opt(&baseReq)
+		}
+		requested := baseReq.ReasoningEffort
+		streamReq := chatStreamRequest{
+			Model:           baseReq.Model,
+			Messages:        baseReq.Messages,
+			Temperature:     baseReq.Temperature,
+			ReasoningEffort: supportedReasoningEffort(deployment, requested),
+			ResponseFormat:  baseReq.ResponseFormat,
+			Stream:          true,
+			StreamOptions:   &streamOptionsBody{IncludeUsage: true},
+		}
+		resp, err := sendChat(ctx, url, streamReq)
+		if err != nil {
+			deltaCh <- StreamDelta{Err: err}
+			return
+		}
+		for resp.StatusCode != http.StatusOK && streamReq.ReasoningEffort != "" {
+			respBody, _ := io.ReadAll(resp.Body)
+			resp.Body.Close()
+			if !reasoningEffortRejected(resp.StatusCode, respBody) {
+				deltaCh <- StreamDelta{Err: fmt.Errorf("chat API returned %d: %s", resp.StatusCode, string(respBody))}
+				return
+			}
+			markReasoningEffortUnsupported(deployment, streamReq.ReasoningEffort)
+			streamReq.ReasoningEffort = supportedReasoningEffort(deployment, requested)
+			resp, err = sendChat(ctx, url, streamReq)
+			if err != nil {
+				deltaCh <- StreamDelta{Err: err}
+				return
+			}
+		}
+		defer resp.Body.Close()
+
+		if resp.StatusCode != http.StatusOK {
+			respBody, _ := io.ReadAll(resp.Body)
+			deltaCh <- StreamDelta{Err: fmt.Errorf("chat API returned %d: %s", resp.StatusCode, string(respBody))}
+			return
+		}
+
+		scanner := bufio.NewScanner(resp.Body)
+		// Increase the scanner buffer to 1 MiB to handle large SSE lines from
+		// structured JSON completions that may exceed the default 64 KiB limit.
+		scanner.Buffer(make([]byte, 1024*1024), 1024*1024)
+		for scanner.Scan() {
+			line := scanner.Text()
+			if !strings.HasPrefix(line, "data: ") {
+				continue
+			}
+			payload := strings.TrimPrefix(line, "data: ")
+			if payload == "[DONE]" {
+				deltaCh <- StreamDelta{Done: true}
+				return
+			}
+			var chunk streamChunkResponse
+			if err := json.Unmarshal([]byte(payload), &chunk); err != nil {
+				continue
+			}
+			if len(chunk.Choices) > 0 && chunk.Choices[0].Delta.Content != "" {
+				deltaCh <- StreamDelta{Content: chunk.Choices[0].Delta.Content}
+			}
+			if chunk.Usage != nil {
+				aiusage.Record(ctx, usageEvent(deployment, *chunk.Usage))
+				usageCh <- *chunk.Usage
+			}
+		}
+		if err := scanner.Err(); err != nil {
+			deltaCh <- StreamDelta{Err: fmt.Errorf("reading stream: %w", err)}
+		}
+	}()
+
+	return deltaCh, usageCh
+}

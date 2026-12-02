@@ -1,0 +1,43 @@
+/*
+  Strict-Transport-Security: max-age=63072000; includeSubDomains; preload
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: SAMEORIGIN
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self' blob:; worker-src 'self' blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+
+# Vite content-hashes every file under /assets, so a given URL never changes
+# content. Without this Pages serves them max-age=0 and every visit
+# revalidates each chunk against the edge.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# The CSL styles sit under the commit they were built from
+# (vite-plugin-csl-styles.ts), so a URL never changes content here either.
+/csl/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# The Word add-in and Google Docs add-on pages are framed by Word on the web
+# and by an Apps Script sidebar, so they are the two pages that may be framed,
+# and only by those hosts. The Word pages (the pane, its sign-in dialog and
+# the ribbon commands page) also load Office.js from Microsoft's CDN, which
+# Office requires.
+/addins/word/
+  ! X-Frame-Options
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; script-src 'self' https://appsforoffice.microsoft.com https://ajax.aspnetcdn.com; connect-src 'self' https://*.microsoft.com https://*.office.com https://*.officeapps.live.com; frame-ancestors 'self' https://*.officeapps.live.com https://*.office.com https://*.office365.com https://*.microsoft365.com https://*.cloud.microsoft https://*.sharepoint.com https://*.outlook.com
+
+/addins/word/connect/
+  ! X-Frame-Options
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; script-src 'self' https://appsforoffice.microsoft.com https://ajax.aspnetcdn.com; connect-src 'self' https://*.microsoft.com https://*.office.com https://*.officeapps.live.com; frame-ancestors 'self' https://*.officeapps.live.com https://*.office.com https://*.office365.com https://*.microsoft365.com https://*.cloud.microsoft https://*.sharepoint.com https://*.outlook.com
+
+/addins/word/commands/
+  ! X-Frame-Options
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; script-src 'self' https://appsforoffice.microsoft.com https://ajax.aspnetcdn.com; connect-src 'self' https://*.microsoft.com https://*.office.com https://*.officeapps.live.com; frame-ancestors 'self' https://*.officeapps.live.com https://*.office.com https://*.office365.com https://*.microsoft365.com https://*.cloud.microsoft https://*.sharepoint.com https://*.outlook.com
+
+/addins/gdocs/
+  ! X-Frame-Options
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; script-src 'self'; connect-src 'self'; frame-ancestors https://docs.google.com https://*.googleusercontent.com

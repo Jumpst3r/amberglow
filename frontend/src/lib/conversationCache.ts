@@ -1,0 +1,46 @@
+import { authFetch } from "./authFetch";
+import type { ConversationData } from "../types/conversation";
+
+/**
+ * Saved conversations fetched ahead of a click. Hovering a chat in the sidebar
+ * starts the request, so by the time the click lands the page usually renders
+ * at once instead of showing its skeleton. Entries are short-lived: a saved
+ * conversation only changes when renamed, and a stale title for a few seconds
+ * is harmless.
+ */
+const TTL_MS = 30_000;
+const MAX_ENTRIES = 20;
+
+interface Entry { at: number; promise: Promise<ConversationData | null> }
+const cache = new Map<string, Entry>();
+
+function load(id: string): Promise<ConversationData | null> {
+  return authFetch(`/api/conversation/${encodeURIComponent(id)}`, { credentials: "include" })
+    .then((res) => (res.ok ? (res.json() as Promise<ConversationData>) : null))
+    .catch(() => null);
+}
+
+/** Start fetching a conversation, if it is not already fresh in the cache. */
+export function prefetchConversation(id: string): void {
+  const hit = cache.get(id);
+  if (hit && Date.now() - hit.at < TTL_MS) return;
+  const promise = load(id);
+  cache.set(id, { at: Date.now(), promise });
+  // A miss (null) is not worth remembering: the next attempt should ask again.
+  promise.then((d) => { if (!d) cache.delete(id); });
+  if (cache.size > MAX_ENTRIES) {
+    const oldest = cache.keys().next().value;
+    if (oldest !== undefined) cache.delete(oldest);
+  }
+}
+
+/** The conversation, from the cache when it is fresh, else from the server. */
+export function getConversation(id: string): Promise<ConversationData | null> {
+  const hit = cache.get(id);
+  if (hit && Date.now() - hit.at < TTL_MS) return hit.promise;
+  return load(id);
+}
+
+export function forgetConversation(id: string): void {
+  cache.delete(id);
+}

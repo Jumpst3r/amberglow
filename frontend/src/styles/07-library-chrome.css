@@ -1,0 +1,3380 @@
+/* Collections bar, filters, sort, toolbar, menus.
+   Split out of App.css; see src/styles/README.md. */
+
+/* ── Collections bar ─────────────────────────────────────────── */
+
+.lib-collections-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.875rem;
+}
+
+.lib-collection-chip {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-subtle);
+  overflow: hidden;
+  transition: border-color var(--dur-1), background var(--dur-1), color var(--dur-1);
+}
+
+.lib-collection-chip--active {
+  border-color: currentColor;
+}
+
+.lib-collection-chip__btn {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem 0.625rem;
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: inherit;
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  transition: background var(--dur-1);
+}
+
+.lib-collection-chip__btn:hover {
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}
+
+.lib-collection-chip__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.lib-collection-chip__name {
+  font-weight: 500;
+  color: var(--text);
+}
+
+.lib-collection-chip--active .lib-collection-chip__name {
+  color: inherit;
+}
+
+.lib-collection-chip__count {
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+  font-weight: 400;
+}
+
+.lib-collection-chip--active .lib-collection-chip__count {
+  color: inherit;
+  opacity: 0.75;
+}
+
+.lib-collection-chip__export {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem 0.5rem;
+  border-left: 1px solid var(--border);
+  color: var(--text-tertiary);
+  text-decoration: none;
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+  transition: background var(--dur-1), color var(--dur-1);
+}
+
+.lib-collection-chip__export:hover {
+  background: var(--hover-bg);
+  color: var(--text);
+}
+
+.lib-collection-chip__share {
+  display: flex;
+  align-items: center;
+  padding: 0.25rem 0.375rem;
+  border: none;
+  border-left: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition: background var(--dur-1), color var(--dur-1);
+}
+.lib-collection-chip__share:hover {
+  background: var(--hover-bg);
+  color: var(--text);
+}
+
+.lib-collection-chip--shared {
+  border-style: dashed;
+}
+.lib-collection-chip__shared-icon {
+  display: flex;
+  align-items: center;
+  color: var(--text-tertiary);
+  flex-shrink: 0;
+}
+.lib-collection-chip--shared .lib-collection-chip__shared-icon {
+  color: currentColor;
+}
+.lib-collection-chip__perm {
+  display: flex;
+  align-items: center;
+  color: var(--text-tertiary);
+  flex-shrink: 0;
+  opacity: 0.7;
+}
+.lib-collection-chip--shared.lib-collection-chip--active .lib-collection-chip__perm {
+  color: currentColor;
+  opacity: 0.8;
+}
+.lib-collection-chip__leave {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 0.25rem;
+  border: none;
+  background: none;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition: color var(--dur-1);
+  border-left: 1px dashed var(--border);
+  margin-left: -0.125rem;
+}
+.lib-collection-chip__leave:hover {
+  color: var(--danger);
+}
+.lib-collection-chip__leave-confirm {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0 0.375rem;
+  border-left: 1px solid var(--border);
+  margin-left: -0.125rem;
+}
+.lib-collection-chip__leave-yes,
+.lib-collection-chip__leave-cancel {
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  padding: 0.125rem 0.375rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background var(--dur-1), color var(--dur-1);
+}
+.lib-collection-chip__leave-yes {
+  border-color: var(--danger);
+  color: var(--danger);
+  background: transparent;
+}
+.lib-collection-chip__leave-yes:hover {
+  background: var(--danger);
+  color: var(--danger-on);
+}
+.lib-collection-chip__leave-cancel {
+  border-color: var(--border);
+  color: var(--text-secondary);
+  background: transparent;
+}
+.lib-collection-chip__leave-cancel:hover {
+  background: var(--bg-subtle);
+  color: var(--text);
+}
+.lib-collections-bar__divider {
+  display: flex;
+  align-items: center;
+  font-size: var(--fs-3xs);
+  font-weight: 600;
+  font-family: var(--font-body);
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  padding: 0 0.25rem;
+  opacity: 0.7;
+}
+
+/* ── Share Dialog ──────────────────────────────────────────────── */
+
+.share-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  background: var(--overlay-backdrop);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: dialog-backdrop-in var(--dur-1) ease-out;
+}
+.share-dialog {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  width: 90%;
+  max-width: 480px;
+  max-height: 80vh;
+  overflow-y: auto;
+  padding: 1.75rem;
+  box-shadow: var(--shadow-xl);
+  animation: dialog-pop-in var(--dur-2) ease-out;
+}
+.share-dialog__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 1rem;
+}
+.share-dialog__header h3 {
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  font-family: var(--font-body);
+  color: var(--text);
+}
+.share-dialog__close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ctl-sm);
+  height: var(--ctl-sm);
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  border-radius: var(--radius-md);
+  transition: background var(--dur-1);
+}
+.share-dialog__close:hover { background: var(--bg-hover); }
+
+/* What the link actually covers, above the controls that make one: a share
+   reaches the collections nested inside this one, and that is worth reading
+   before the link exists rather than after it has been sent. */
+.share-dialog__scope {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.375rem;
+  margin: 0 0 1rem;
+  padding: 0.5rem 0.625rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-snug);
+}
+
+.share-dialog__scope svg {
+  flex-shrink: 0;
+  margin-top: 0.125rem;
+  color: var(--text-tertiary);
+}
+
+.share-dialog__section {
+  margin-bottom: 1rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--border);
+}
+.share-dialog__section:last-of-type { border-bottom: none; }
+
+.share-dialog__label {
+  display: block;
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  font-family: var(--font-body);
+  color: var(--text-tertiary);
+  margin-bottom: 0.5rem;
+}
+.share-dialog__perm-row {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+.share-dialog__perm-btn {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  padding: 0.5rem 0.875rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+  font-family: var(--font-body);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background var(--dur-1), color var(--dur-1), border-color var(--dur-1);
+}
+.share-dialog__perm-btn:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+  border-color: var(--text-tertiary);
+}
+.share-dialog__perm-btn--active {
+  border-color: var(--border-strong);
+  background: var(--selected-bg);
+  color: var(--text);
+  font-weight: 600;
+}
+.share-dialog__generate-btn {
+  width: 100%;
+  padding: 0.5rem 0.875rem;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--accent);
+  color: var(--accent-on);
+  font-size: var(--fs-sm);
+  font-family: var(--font-body);
+  font-weight: 600;
+  cursor: pointer;
+  transition: filter var(--dur-1);
+}
+.share-dialog__generate-btn:hover { filter: brightness(1.1); }
+
+.share-dialog__expiry-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0.875rem 0 0.75rem;
+  cursor: pointer;
+}
+.share-dialog__expiry-row input {
+  margin-top: 0.125rem;
+  flex-shrink: 0;
+}
+.share-dialog__expiry-label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.share-dialog__expiry-hint {
+  font-weight: 400;
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+}
+
+.share-dialog__sub-label {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  font-family: var(--font-body);
+  color: var(--text-tertiary);
+  margin: 0.875rem 0 0.375rem;
+}
+.share-dialog__optional {
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--text-tertiary);
+  opacity: 0.7;
+}
+.share-dialog__picker-count {
+  margin-left: auto;
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--text-tertiary);
+}
+.share-dialog__note-input {
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  color: var(--text);
+  font-family: inherit;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-snug);
+  resize: vertical;
+  outline: none;
+  transition: border-color var(--dur-1), box-shadow var(--dur-1);
+}
+.share-dialog__note-input:focus {
+  border-color: var(--field-focus);
+  box-shadow: 0 0 0 2px var(--field-ring);
+}
+.share-dialog__picker {
+  display: flex;
+  flex-direction: column;
+  max-height: 168px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+}
+.share-dialog__picker-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.375rem 0.625rem;
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+  cursor: pointer;
+  border-bottom: 1px solid var(--border);
+  transition: background var(--dur-1), color var(--dur-1);
+}
+.share-dialog__picker-item:last-child { border-bottom: none; }
+.share-dialog__picker-item:hover { background: var(--surface-hover); }
+.share-dialog__picker-item--on { color: var(--text); }
+.share-dialog__picker-item--disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.share-dialog__picker-item--disabled:hover { background: transparent; }
+.share-dialog__picker-item input { accent-color: var(--text); flex-shrink: 0; }
+.share-dialog__picker-title {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.share-dialog__picker-year {
+  flex-shrink: 0;
+  font-family: var(--font-body); font-variant-numeric: tabular-nums;
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+}
+
+.share-dialog__url-row {
+  display: flex;
+  gap: 0.375rem;
+  margin-top: 0.75rem;
+}
+.share-dialog__url-input {
+  flex: 1;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  outline: none;
+  transition: border-color var(--dur-1), box-shadow var(--dur-1);
+}
+.share-dialog__url-input:focus {
+  border-color: var(--field-focus);
+  box-shadow: 0 0 0 2px var(--field-ring);
+}
+.share-dialog__copy-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+  font-family: var(--font-body);
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background var(--dur-1), color var(--dur-1), border-color var(--dur-1);
+}
+.share-dialog__copy-btn:hover { background: var(--surface-hover); color: var(--text); border-color: var(--text-tertiary); }
+
+.share-dialog__list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+.share-dialog__link-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.375rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  font-size: var(--fs-sm);
+}
+.share-dialog__link-item--revoked { opacity: 0.5; }
+.share-dialog__link-perm {
+  font-weight: 500;
+  font-size: var(--fs-xs);
+}
+.share-dialog__link-date {
+  flex: 1;
+  color: var(--text-tertiary);
+  font-size: var(--fs-xs);
+}
+.share-dialog__revoke-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: var(--fs-xs);
+  font-family: var(--font-body);
+  cursor: pointer;
+  transition: background var(--dur-1), color var(--dur-1), border-color var(--dur-1);
+}
+.share-dialog__revoke-btn:hover { background: var(--danger-muted); color: var(--danger); border-color: color-mix(in srgb, var(--danger) 30%, transparent); }
+.share-dialog__revoked-badge {
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+  font-style: italic;
+}
+.share-dialog__link-expiry {
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+.share-dialog__link-expiry--expired {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.share-dialog__member-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.375rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  font-size: var(--fs-sm);
+}
+.share-dialog__member-info {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  flex: 1;
+  min-width: 0;
+}
+.share-dialog__avatar {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  object-fit: cover;
+}
+.share-dialog__avatar--placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+.share-dialog__member-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.share-dialog__member-perm {
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+.share-dialog__remove-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: var(--fs-xs);
+  font-family: var(--font-body);
+  cursor: pointer;
+  transition: background var(--dur-1), color var(--dur-1), border-color var(--dur-1);
+}
+.share-dialog__remove-btn:hover { background: var(--danger-muted); color: var(--danger); border-color: color-mix(in srgb, var(--danger) 30%, transparent); }
+
+.share-dialog__revoked-details { margin-top: 0.5rem; }
+.share-dialog__revoked-details summary { cursor: pointer; }
+.share-dialog__loading {
+  display: flex;
+  justify-content: center;
+  padding: 1rem;
+}
+
+/* ── Share Accept Page ──────────────────────────────────────────── */
+
+/* ── Share Landing Page (unauthenticated share link view) ────── */
+
+.share-landing-page {
+  min-height: 100vh;
+  min-height: 100dvh;
+  animation: landing-fade-up 0.5s var(--ease-out) both;
+}
+
+/* Top nav */
+.share-landing__nav {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  padding: 1.25rem 2rem;
+  z-index: 1;
+}
+
+.share-landing__nav-logo {
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--text-secondary);
+  text-decoration: none;
+  transition: color var(--dur-1);
+}
+.share-landing__nav-logo:hover { color: var(--text); }
+
+.share-landing-hero {
+  position: relative;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 5rem 2rem 4rem;
+}
+
+.share-landing-hero__inner {
+  position: relative;
+  max-width: 560px;
+  margin: 0 auto;
+  text-align: center;
+}
+
+/* Collection name */
+.share-landing__title {
+  font-family: var(--font-body);
+  font-size: clamp(var(--fs-2xl), 5vw, var(--fs-4xl));
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--text);
+  letter-spacing: -0.03em;
+  margin-bottom: 0.75rem;
+}
+
+/* Subtitle (replaces stats cards) */
+.share-landing__subtitle {
+  font-size: var(--fs-lg);
+  line-height: var(--lh-normal);
+  color: var(--text-secondary);
+  margin-bottom: 2rem;
+}
+.share-landing__subtitle strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* Team avatars */
+.share-landing__team {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.625rem;
+  margin-bottom: 2rem;
+}
+
+.share-landing__team-label {
+  font-size: var(--fs-sm);
+  color: var(--text-tertiary);
+}
+
+.share-landing__team-avatars {
+  display: flex;
+  align-items: center;
+}
+
+.share-landing__team-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2px solid var(--bg);
+  margin-left: -6px;
+  object-fit: cover;
+}
+
+.share-landing__team-avatar:first-child {
+  margin-left: 0;
+}
+
+/* Description */
+.share-landing__desc {
+  font-size: var(--fs-md);
+  line-height: var(--lh-prose);
+  color: var(--text-secondary);
+  max-width: 440px;
+  margin: 0 auto 2rem;
+}
+
+/* Document preview cards */
+.share-landing__docs {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-width: 480px;
+  margin: 0 auto 2rem;
+}
+
+.share-landing__doc-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.875rem 1rem;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  text-align: left;
+}
+
+.share-landing__doc-card-icon {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+  margin-top: 2px;
+  opacity: 0.7;
+}
+
+.share-landing__doc-card-body {
+  min-width: 0;
+}
+
+.share-landing__doc-card-title {
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--text);
+  line-height: var(--lh-tight);
+  margin-bottom: 0.25rem;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.share-landing__doc-card-authors {
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+  line-height: var(--lh-snug);
+  margin-bottom: 0.125rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.share-landing__doc-card-meta {
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+  letter-spacing: 0.02em;
+}
+
+.share-landing__docs-more {
+  text-align: center;
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+  padding: 0.375rem 0;
+  letter-spacing: 0.02em;
+}
+
+/* CTA section */
+.share-landing__actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.share-landing__actions .landing-cta {
+  cursor: pointer;
+  border: none;
+}
+
+/* Privacy note */
+.share-landing__privacy {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+  line-height: var(--lh-snug);
+}
+.share-landing__privacy svg {
+  flex-shrink: 0;
+  opacity: 0.6;
+}
+
+/* Powered-by footer */
+.share-landing__powered {
+  margin-top: 3rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+}
+
+.share-landing__powered-logo {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--text-secondary);
+}
+
+.share-landing__powered-sep {
+  color: var(--border);
+}
+
+/* Loading & error states */
+.share-landing {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 2rem;
+}
+
+.share-landing__loading {
+  text-align: center;
+}
+
+.share-landing__error {
+  text-align: center;
+  max-width: 400px;
+}
+
+.share-landing__error-icon {
+  color: var(--danger);
+  margin-bottom: 1rem;
+}
+
+.share-landing__error h2 {
+  margin-bottom: 0.5rem;
+}
+
+.share-landing__error p {
+  color: var(--text-secondary);
+}
+
+.share-landing__error-hint {
+  font-size: var(--fs-sm);
+  color: var(--text-tertiary);
+  margin-top: 0.5rem;
+}
+
+.share-landing__error-btn {
+  display: inline-block;
+  margin-top: 1.25rem;
+  padding: 0.5rem 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  color: var(--text);
+  font-size: var(--fs-md);
+  text-decoration: none;
+  cursor: pointer;
+  transition: background var(--dur-1);
+}
+.share-landing__error-btn:hover { background: var(--bg-hover); }
+
+/* Responsive */
+@media (max-width: 640px) {
+  .share-landing__nav {
+    padding: 1rem 1.25rem;
+  }
+
+  .share-landing-hero {
+    padding: 4rem 1.25rem 3rem;
+  }
+
+  .share-landing__powered {
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+
+  .share-landing__powered-sep {
+    display: none;
+  }
+
+  .share-landing__privacy {
+    text-align: left;
+    max-width: 280px;
+  }
+}
+
+/* ── Share Accept (authenticated) ──────────────────────────────── */
+
+.share-accept {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 60vh;
+  padding: 2rem;
+}
+.main.share-accept-page::before { display: none; }
+.share-accept__loading,
+.share-accept__success,
+.share-accept__error {
+  text-align: center;
+  max-width: 400px;
+}
+.share-accept__loading p,
+.share-accept__success p,
+.share-accept__error p {
+  color: var(--text-secondary);
+  margin-top: 0.5rem;
+}
+.share-accept__icon {
+  margin-bottom: 1rem;
+  color: var(--text-secondary);
+}
+.share-accept__icon--error { color: var(--danger); }
+.share-accept__redirect {
+  font-size: var(--fs-sm);
+  color: var(--text-tertiary);
+  margin-top: 0.75rem;
+}
+.share-accept__btn {
+  margin-top: 1rem;
+  padding: 0.5rem 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  color: var(--text);
+  font-size: var(--fs-md);
+  cursor: pointer;
+  transition: background var(--dur-1);
+  text-decoration: none;
+}
+.share-accept__btn:hover { background: var(--bg-hover); }
+.share-accept__btn--primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-on);
+}
+.share-accept__btn--primary:hover {
+  background: var(--accent-hover);
+}
+.share-accept__actions {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+}
+.share-accept__actions .share-accept__btn { margin-top: 1rem; }
+.share-accept__btn--quiet {
+  color: var(--text-secondary);
+  background: transparent;
+  border-color: transparent;
+  border-bottom-color: var(--border);
+  border-radius: 0;
+}
+
+/* ── Shared Collection Chat ──────────────────────────────────── */
+
+.shared-collection-chat {
+  margin-top: 1rem;
+}
+.shared-collection-chat__form {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+.shared-collection-chat__input {
+  flex: 1;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text-primary);
+  font-size: var(--fs-sm);
+  outline: none;
+  transition: border-color var(--dur-1);
+}
+.shared-collection-chat__input:focus {
+  border-color: var(--field-focus);
+}
+.shared-collection-chat__btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ctl-md);
+  height: var(--ctl-md);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background var(--dur-1), color var(--dur-1);
+  flex-shrink: 0;
+}
+.shared-collection-chat__btn:hover:not(:disabled) {
+  background: var(--hover-bg);
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+.shared-collection-chat__btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* ── Activity Feed ─────────────────────────────────────────────── */
+
+.activity-feed {
+  margin-top: 1rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-subtle);
+}
+.activity-feed__title {
+  margin: 0 0 0.5rem;
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  font-family: var(--font-body);
+  color: var(--text-tertiary);
+}
+.activity-feed__list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+.activity-feed__item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.375rem 0;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-snug);
+}
+.activity-feed__item:last-child { border-bottom: none; }
+.activity-feed__avatar {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  object-fit: cover;
+  margin-top: 1px;
+}
+.activity-feed__avatar--placeholder {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+.activity-feed__content {
+  flex: 1;
+  min-width: 0;
+}
+.activity-feed__name {
+  font-weight: 600;
+  color: var(--text);
+}
+.activity-feed__action {
+  color: var(--text-secondary);
+}
+.activity-feed__time {
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.activity-feed__empty {
+  font-size: var(--fs-sm);
+  color: var(--text-tertiary);
+  text-align: center;
+  padding: 0.5rem;
+}
+.activity-feed__loading {
+  display: flex;
+  justify-content: center;
+  padding: 1rem;
+}
+.activity-feed__more {
+  display: block;
+  width: 100%;
+  margin-top: 0.5rem;
+  padding: 0.375rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--fs-xs);
+  cursor: pointer;
+  transition: background var(--dur-1);
+}
+.activity-feed__more:hover { background: var(--bg-hover); }
+
+/* ── Search + filter bar ─────────────────────────────────────── */
+
+/* ── Combined filter bar (search + tabs + sort) ─────────────── */
+.lib-filterbar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0;
+  flex-wrap: wrap;
+}
+
+/* The filter bar proper: search, then one pill per facet, then the view
+   controls. One row, one control language — the disclosure panel it replaces
+   kept half the filters off-screen behind a funnel glyph. */
+.lib-filterbar--top {
+  /* One height for every control in the row — search field, facet pills, sort,
+     select, upload. Mismatched heights are what made the old row read as
+     several toolbars pushed together. */
+  --lib-control-h: var(--ctl-lg);
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  row-gap: 0.5rem;
+  margin-bottom: 0;
+}
+
+/* Two designed lines rather than one crowded one: the search field and the
+   view controls share the first, the facets own the second. Four active facets
+   plus search plus the controls need ~1425px to sit on one line — more than the
+   list column has in most windows — so a single line would mean the pills
+   truncating, or the controls wrapping into a stranded right-aligned row. */
+
+.lib-filterbar--top .lib-searchbar__input-wrap--signature,
+.lib-filterbar--top .lib-facet__trigger,
+.lib-filterbar--top .lib-facets__reset,
+.lib-filterbar--top .lib-sort__trigger,
+.lib-filterbar--top .lib-select-toggle,
+.lib-filterbar--top .lib-topbar-icon-btn,
+.lib-filterbar--top .lib-upload-btn {
+  height: var(--lib-control-h);
+}
+
+.lib-filterbar--top .lib-searchbar__input-wrap--signature {
+  padding-block: 0;
+}
+
+.lib-filterbar--top .lib-topbar-icon-btn {
+  width: var(--lib-control-h);
+}
+
+/* Nothing in the view-control cluster may shrink below its label — a squeezed
+   sort trigger spills its text over its neighbour instead of clipping. */
+.lib-filterbar--top .lib-actions > * { flex-shrink: 0; }
+
+@media (max-width: 720px) {
+  .lib-filterbar--top { flex-wrap: wrap; }
+}
+
+.lib-tab-menu {
+  position: absolute;
+  top: calc(100% + 0.375rem);
+  right: 0;
+  min-width: 11rem;
+  padding: 0.25rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  animation: menu-in var(--dur-1) var(--ease-out) both;
+}
+
+:root.theme-dark .lib-tab-menu {
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+}
+
+/* The ⋯ menu carries the keyboard legend, whose rows set a pair of keycaps
+   opposite a label. It is absolutely positioned inside a 36px button, so
+   shrink-to-fit hands it the min-content width and every label wraps mid-
+   phrase; the only thing holding it open was `.lib-tab-menu`'s min-width, and
+   any value written for it has to be re-guessed whenever the type changes.
+   Size it to its content instead, capped so a long export label cannot walk it
+   off the toolbar. It sits after .lib-tab-menu because the two selectors carry
+   the same specificity and the later one wins. */
+.lib-overflow__menu {
+  width: max-content;
+  max-width: min(20rem, calc(100vw - 1rem));
+}
+
+/* Portaled to <body> with fixed coords (set inline) so the menu escapes the
+   rail's own clip. Raised above the sticky toolbar, and capped in height with
+   its own scroll so a long "Move into…" list stays on screen. */
+.lib-tab-menu--portal {
+  z-index: 260;
+  max-width: min(20rem, calc(100vw - 1rem));
+  max-height: min(70vh, calc(100vh - 1rem));
+  max-height: min(70vh, calc(100dvh - 1rem));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.lib-tab-menu__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: var(--ctl-md);
+  padding: 0 0.625rem;
+  line-height: var(--lh-snug);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background var(--dur-1), color var(--dur-1);
+}
+
+.lib-tab-menu__item:hover,
+.lib-tab-menu__item:focus-visible {
+  background: var(--bg-subtle);
+  color: var(--text);
+  outline: none;
+}
+
+/* One glyph size for every menu. The icons are drawn at 13, 14 and 16px by
+   the components that pass them in, so the paper menu's rows sat on a wider
+   gutter than the collection menu's and labels in the two never lined up. */
+.lib-tab-menu__item > svg:not(.lib-export-menu__chevron) {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+/* ── Export format submenu ─────────────────────────────────── */
+/* Sits inside the collection / library overflow menus. Expands in place
+   rather than flying out, so it works the same on touch and on desktop. */
+
+.lib-export-menu {
+  display: flex;
+  flex-direction: column;
+}
+
+.lib-export-menu > .lib-tab-menu__item {
+  width: 100%;
+  justify-content: flex-start;
+}
+
+.lib-export-menu__chevron {
+  margin-left: auto;
+  flex-shrink: 0;
+  transition: transform var(--dur-1) ease;
+}
+
+.lib-export-menu__chevron--open {
+  transform: rotate(90deg);
+}
+
+.lib-export-menu__list {
+  display: flex;
+  flex-direction: column;
+  margin: 0.125rem 0 0.25rem 0.5rem;
+  padding-left: 0.5rem;
+  border-left: 1px solid var(--border);
+}
+
+.lib-export-menu__item {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  min-height: var(--ctl-md);
+  padding: 0 0.5rem;
+  line-height: var(--lh-snug);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  text-decoration: none;
+  transition: background var(--dur-1), color var(--dur-1);
+}
+
+.lib-export-menu__item:hover,
+.lib-export-menu__item:focus-visible {
+  background: var(--bg-subtle);
+  color: var(--text);
+  outline: none;
+}
+
+/* The styled reference lists are rendered in the browser, so they are buttons
+   rather than download links; they read the same as the links above. */
+button.lib-export-menu__item {
+  width: 100%;
+  border: none;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+button.lib-export-menu__item:disabled {
+  cursor: progress;
+}
+button.lib-export-menu__item:disabled:not([aria-busy="true"]) {
+  opacity: 0.55;
+}
+
+.lib-export-menu__divider {
+  height: 1px;
+  margin: 0.25rem 0.5rem;
+  background: var(--border);
+}
+
+.lib-export-menu__label {
+  font-weight: 500;
+}
+
+.lib-export-menu__hint {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--text-tertiary);
+  font-size: var(--fs-2xs);
+  white-space: nowrap;
+}
+.lib-export-menu__hint--error {
+  color: var(--danger);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lib-export-menu__chevron { transition: none; }
+}
+
+/* Destructive items are red at rest in every menu, not only on hover: the
+   paper menu did this and the collection menu did not. */
+.lib-tab-menu__item--danger {
+  color: var(--danger);
+}
+.lib-tab-menu__item--danger:hover,
+.lib-tab-menu__item--danger:focus-visible {
+  background: color-mix(in srgb, var(--danger) 8%, var(--bg-subtle));
+  color: var(--danger);
+}
+
+/* "Move into…" opens in place, like the export submenu above: a flyout would
+   have to escape a portaled menu that is already escaping a scrolling strip. */
+.lib-tab-menu__submenu {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  padding: 0.25rem 0;
+  /* Ruled on both sides: the list of destinations runs to whatever length the
+     library has, and without a rule under it the last collection in the list
+     reads as another command of the menu rather than the end of a list. */
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 0.125rem;
+  max-height: 14rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.lib-tab-menu__submenu-label {
+  padding: 0.25rem 0.625rem;
+  color: var(--text-tertiary);
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.lib-tab-menu__error {
+  padding: 0.25rem 0.625rem;
+  color: var(--danger);
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+}
+
+.lib-tab-menu__confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.5rem 0.625rem;
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+}
+
+.lib-tab-menu__confirm-msg {
+  color: var(--text-secondary);
+}
+
+.lib-tab-menu__confirm-row {
+  display: flex;
+  gap: 0.375rem;
+  justify-content: flex-end;
+}
+
+.lib-tab-menu__confirm-yes,
+.lib-tab-menu__confirm-cancel {
+  padding: 0.25rem 0.625rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  cursor: pointer;
+  background: transparent;
+  color: var(--text);
+  transition: background var(--dur-1), border-color var(--dur-1), color var(--dur-1);
+}
+
+.lib-tab-menu__confirm-yes {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.lib-tab-menu__confirm-yes:hover {
+  background: var(--danger);
+  color: var(--danger-on);
+}
+
+.lib-tab-menu__confirm-cancel:hover {
+  background: var(--bg-subtle);
+}
+
+/* A collection's colour, as a dot. The library's own tab strip is gone — the
+   tree in the sidebar draws its own rows — but the discovery feed still marks a
+   collection with one. */
+.lib-filter-tab__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.lib-searchbar__input-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 180px;
+  max-width: 280px;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  transition: border-color var(--dur-1), box-shadow var(--dur-1);
+}
+
+.lib-searchbar__input-wrap:focus-within {
+  border-color: var(--field-focus);
+  box-shadow: 0 0 0 3px var(--field-ring);
+}
+
+/* Signature variant: a prominent search that grows with the row but stays
+   capped so the full-bleed toolbar reads as [count][search] … [actions]
+   rather than one field stretched the whole width. */
+.lib-searchbar__input-wrap--signature {
+  flex: 1 1 18rem;
+  min-width: 9rem;
+  max-width: 32rem;
+  padding: 0.5rem 0.875rem;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+}
+
+.lib-searchbar__icon {
+  color: var(--text-tertiary);
+  display: flex;
+  flex-shrink: 0;
+}
+
+.lib-searchbar__input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+
+.lib-searchbar__input::placeholder {
+  color: var(--text-tertiary);
+}
+
+/* WebKit draws its own clear "✕" inside type="search". We render one of our
+   own, styled to the field, so the native decoration only ever shows up as a
+   second cross sitting next to it. */
+.lib-searchbar__input::-webkit-search-cancel-button,
+.lib-searchbar__input::-webkit-search-decoration,
+.lib-searchbar__input::-webkit-search-results-button,
+.lib-searchbar__input::-webkit-search-results-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.lib-searchbar__clear {
+  display: flex;
+  align-items: center;
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: var(--text-tertiary);
+  padding: 0;
+}
+
+.lib-searchbar__clear:hover {
+  color: var(--text);
+}
+
+/* Discoverable "/" focus shortcut, shown while the field is empty. */
+.lib-searchbar__kbd {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  line-height: 1;
+  color: var(--text-tertiary);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0.125rem 0.375rem;
+}
+
+/* ── Sort: chip-language trigger + listbox popover ───────────── */
+
+.lib-sort {
+  position: relative;
+  display: inline-flex;
+}
+
+.lib-sort__trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem 0.5rem 0.25rem 0.75rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-full);
+  background: none;
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--dur-1), border-color var(--dur-1), color var(--dur-1);
+}
+
+.lib-sort__trigger:hover {
+  background: var(--chrome-hover);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.lib-sort__trigger--open {
+  background: var(--chrome-hover);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+/* The sort glyph exists for the phone toolbar, where the trigger drops its
+   label to fit beside the facet strip. With the label present it would only
+   repeat what the words already say. */
+.lib-sort__icon {
+  display: none;
+}
+
+.lib-sort__chevron {
+  color: var(--text-tertiary);
+  transition: transform var(--dur-1) ease-out;
+}
+
+.lib-sort__trigger--open .lib-sort__chevron {
+  transform: rotate(180deg);
+}
+
+.lib-sort__menu {
+  position: absolute;
+  top: calc(100% + 0.375rem);
+  right: 0;
+  min-width: 11rem;
+  margin: 0;
+  padding: 0.25rem;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+:root.theme-dark .lib-sort__menu {
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+}
+
+.lib-sort__option {
+  min-height: var(--ctl-md);
+  padding: 0 0.625rem;
+  line-height: var(--lh-snug);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background var(--dur-1), color var(--dur-1);
+}
+
+.lib-sort__option:hover {
+  background: var(--bg-subtle);
+  color: var(--text);
+}
+
+.lib-sort__option--selected {
+  color: var(--text);
+  background: var(--selected-bg);
+  font-weight: 600;
+}
+
+/* ── Facets: one pill per filter, each opening a listbox ─────────
+   Tags, year, venue and metadata all speak this one language, so the bar
+   states what it is filtering by without opening anything, and an active
+   facet carries its own value instead of a badge you have to decode. */
+
+.lib-facets {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+/* The count is the result of the filters, so it sits with them, at the far end
+   of their line. */
+.lib-facets > .lib-filterbar__count {
+  margin-left: auto;
+  padding-right: 0;
+}
+
+.lib-facets > * { flex-shrink: 0; }
+
+.lib-facet {
+  position: relative;
+  display: inline-flex;
+}
+
+.lib-facet__trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  height: var(--ctl-lg);
+  padding: 0 0.5rem 0 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--dur-1), border-color var(--dur-1), color var(--dur-1), box-shadow var(--dur-1);
+}
+
+.lib-facet__trigger:hover {
+  border-color: var(--text-tertiary);
+  color: var(--text);
+}
+
+.lib-facet__trigger--open {
+  border-color: var(--accent);
+  color: var(--text);
+  box-shadow: 0 0 0 3px var(--ring);
+}
+
+/* Carrying a value is the state worth painting: tinted fill, accent text,
+   and the value itself spelled out after a hairline. */
+.lib-facet__trigger--active {
+  background: var(--selected-bg);
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.lib-facet__trigger--active:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.lib-facet__icon {
+  display: inline-flex;
+  color: var(--text-tertiary);
+}
+
+.lib-facet__trigger--active .lib-facet__icon { color: inherit; }
+
+.lib-facet__sep {
+  width: 1px;
+  height: 0.875rem;
+  background: currentColor;
+  opacity: 0.3;
+}
+
+.lib-facet__value {
+  max-width: 14ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+
+.lib-facet__badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.15rem;
+  padding: 0 0.25rem;
+  border-radius: var(--radius-full);
+  background: var(--selected-bg);
+  color: var(--text);
+  font-family: var(--font-body); font-variant-numeric: tabular-nums;
+  font-size: var(--fs-3xs);
+  font-weight: 700;
+  line-height: 1.15rem;
+}
+
+.lib-facet__chevron {
+  color: var(--text-tertiary);
+  transition: transform var(--dur-1) ease-out;
+}
+
+.lib-facet__trigger--active .lib-facet__chevron { color: inherit; }
+.lib-facet__trigger--open .lib-facet__chevron { transform: rotate(180deg); }
+
+/* Clears every facet at once. A quiet text button, not a fifth pill — it is
+   an escape hatch, not a filter. */
+.lib-facets__reset {
+  padding: 0 0.5rem;
+  height: 2.125rem;
+  border: none;
+  border-radius: var(--radius-md);
+  background: none;
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  color: var(--text-tertiary);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color var(--dur-1), background var(--dur-1);
+}
+
+.lib-facets__reset:hover {
+  background: var(--chrome-hover);
+  color: var(--text);
+}
+
+/* ── Facet popover ──────────────────────────────────────────── */
+
+.lib-facet__menu {
+  position: absolute;
+  top: calc(100% + 0.375rem);
+  left: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 15rem;
+  max-width: min(20rem, calc(100vw - 1rem));
+  padding: 0.25rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+  animation: menu-in var(--dur-1) var(--ease-out) both;
+}
+
+:root.theme-dark .lib-facet__menu {
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+}
+
+.lib-facet__search {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.375rem 0.5rem;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  color: var(--text-tertiary);
+}
+
+.lib-facet__search input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: none;
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+
+.lib-facet__caption {
+  margin: 0.125rem 0.5rem 0;
+  font-family: var(--font-body);
+  font-size: var(--fs-3xs);
+  font-weight: 600;
+  color: var(--text-tertiary);
+}
+
+.lib-facet__list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  max-height: 17rem;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+
+.lib-facet__option {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: var(--ctl-md);
+  padding: 0 0.5rem;
+  line-height: var(--lh-snug);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background var(--dur-1), color var(--dur-1);
+}
+
+.lib-facet__option:hover {
+  background: var(--bg-subtle);
+  color: var(--text);
+}
+
+.lib-facet__option:focus-visible {
+  outline: none;
+  background: var(--bg-subtle);
+  color: var(--text);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.lib-facet__option--selected {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.lib-facet__check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  flex-shrink: 0;
+  color: var(--text);
+}
+
+.lib-facet__dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.lib-facet__option-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lib-facet__count {
+  font-family: var(--font-body); font-variant-numeric: tabular-nums;
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+  flex-shrink: 0;
+  /* Centred, the smaller figure sat a pixel above the label's baseline. */
+  transform: translateY(1px);
+}
+
+/* More rows below the fold: fade the last one out, so a list cut at a row
+   boundary does not read as the end of the list. */
+.lib-facet__list--more {
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 2rem), transparent);
+}
+
+/* A row that would return nothing is still selectable — the library changes —
+   but it should not compete with the rows that would. */
+.lib-facet__option--empty { opacity: 0.5; }
+
+.lib-facet__empty {
+  padding: 0.75rem 0.5rem;
+  font-size: var(--fs-sm);
+  color: var(--text-tertiary);
+  text-align: center;
+}
+
+.lib-facet__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.375rem 0.5rem 0.125rem;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.lib-facet__foot-count {
+  font-family: var(--font-body); font-variant-numeric: tabular-nums;
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+}
+
+.lib-facet__foot-clear {
+  border: none;
+  background: none;
+  padding: 0;
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  color: var(--accent-text);
+  cursor: pointer;
+}
+
+.lib-facet__foot-clear:hover { text-decoration: underline; }
+
+/* ── Card list ───────────────────────────────────────────────── */
+
+.lib-card-list {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0; /* rows sit flush; the hairline between them does the separating */
+  margin-top: 1rem;
+}
+
+/* No decorative header wash here. A document list is a working surface, not a
+   hero: the section label and count establish the top of the list, and amber
+   stays reserved for interaction (per the design system's one-voice rule). */
+
+/* ── Section grouping ──────────────────────────────────────── */
+.lib-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.lib-section + .lib-section {
+  margin-top: 1.75rem;
+}
+
+/* Read later is a labelled section; its rows carry a faint tint of their
+   own (see .lib-card--readlater). */
+
+.lib-section-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem 0 0.5rem;
+}
+
+.lib-section-header--plain {
+  padding: 0.5rem 0.125rem 0.5rem;
+}
+
+.lib-section-header__bookmark {
+  color: var(--text-tertiary);
+  flex-shrink: 0;
+}
+
+/* Section label: body face, sentence case. */
+.lib-section-header__title {
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.lib-section-header--plain .lib-section-header__title {
+  color: var(--text-tertiary);
+  display: inline-flex;
+  align-items: center;
+}
+
+/* The count says how many papers are in the section; the heading leads on
+   weight. */
+.lib-section-header__count {
+  font-family: var(--font-body); font-variant-numeric: tabular-nums;
+  font-size: var(--fs-2xs);
+  font-weight: 400;
+  color: var(--text-tertiary);
+}
+
+.lib-section-header--plain .lib-section-header__count {
+  color: var(--text-tertiary);
+}
+
+.lib-section-header__viewall {
+  margin-left: auto;
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  color: var(--accent-text);
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+  opacity: 0.75;
+  transition: opacity var(--dur-1);
+}
+
+.lib-section-header__viewall:hover {
+  opacity: 1;
+}
+
+/* ── Document row (soft rounded list item) ─────────────────────
+   Flat at rest (no border, no divider); on hover/focus/selection a small
+   rounded fill lifts the row off the page. Columns are top-aligned so the
+   title and the collection chip share the first line. */
+.lib-card {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-md);
+  padding: 0.75rem 0.75rem;
+  cursor: pointer;
+  transition: background var(--dur-1) var(--ease-out),
+              box-shadow var(--dur-2) var(--ease-out);
+  user-select: none;
+  -webkit-user-select: none;
+  /* Keyboard navigation scrolls the cursor row into view; without this the
+     row lands flush against the sticky toolbar. */
+  scroll-margin: 0.75rem 0 1.25rem;
+}
+
+/* Read-later rows are marked by the filled bookmark alone. The accent wash
+   they used to carry was the same treatment as hover, focus and the open
+   row, so a read-later row looked like a stuck selection (the phone dropped
+   it for that reason). */
+
+.lib-card:hover {
+  background: var(--hover-bg);
+}
+
+/* Keyboard-focused row (j/k navigation): accent tint + an inset, full-perimeter
+   ring. A ring, never a side stripe — selection is already carried by the
+   muted-accent fill and amber title below. */
+.lib-card--focused {
+  background: color-mix(in srgb, var(--accent) 7%, var(--bg-subtle));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+
+/* The open paper reads as a slip lifted off the stack and tied to the detail
+   pane: muted-accent fill, a hairline accent ring, and the system's hover-lift
+   shadow. Shadow here is a state signal (an interacted, selected row), not
+   decoration on a resting surface, so it holds to the flat-by-default rule. */
+.lib-card--selected {
+  background: var(--selected-bg);
+  box-shadow: inset 0 0 0 1px var(--border-strong),
+              var(--shadow-sm);
+}
+
+/* ── Ledger hairlines between rows ─────────────────────────────
+   Rows now sit flush; a 1px warm-stone hairline marks each boundary so the
+   list reads as discrete records at rest instead of one block of text. The
+   line is a pseudo (no layout shift) inset to the content, so the rounded
+   hover/selected fill can sit cleanly on top of it. Both hairlines bordering
+   an active row are suppressed, so a hovered or open paper reads as a slip
+   lifted off the stack. Full-width hairline only — never a side stripe. */
+.lib-card + .lib-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0.75rem;
+  right: 0.75rem;
+  height: 1px;
+  background: var(--border);
+  pointer-events: none;
+  transition: opacity var(--dur-1) ease;
+}
+
+/* Suppress the active row's own top hairline and the next row's top hairline
+   (which forms the active row's bottom edge) so the lifted slip has clean,
+   uninterrupted rounded edges. */
+.lib-card:hover::before,
+.lib-card--focused::before,
+.lib-card--selected::before,
+.lib-card:hover + .lib-card::before,
+.lib-card--focused + .lib-card::before,
+.lib-card--selected + .lib-card::before {
+  opacity: 0;
+}
+
+/* ── Card body (left, stretches) ────────────────────────────── */
+.lib-card__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+/* ── Card meta line (venue · year · citations, then tags) ──────
+   The bibliographic facts sit under the authors on the title's left edge,
+   on one wrapping line. */
+.lib-card__meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.375rem;
+  min-width: 0;
+  margin-top: 0.0625rem;
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+}
+
+.lib-card__facts {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 0.375rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.lib-card__meta-dot {
+  color: var(--text-tertiary);
+  font-size: var(--fs-xs);
+  opacity: 0.7;
+}
+
+/* Cited-by count. Quiet by default — it is a scanning aid, not a score. */
+.lib-card__cites {
+  color: inherit;
+  white-space: nowrap;
+}
+
+.lib-card__cites b {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* No title and no bibliographic facts: the row's meta line would otherwise be
+   empty, which reads as a failed import rather than an unfinished one. */
+.lib-card__needs-details {
+  font-family: var(--font-body);
+  font-size: var(--fs-3xs);
+  font-weight: 600;
+  color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 10%, transparent);
+  border-radius: var(--radius-full);
+  padding: 0.0625rem 0.5rem;
+  white-space: nowrap;
+}
+
+/* ── Card right rail (one line, pinned to the title) ──────────
+   Collection chip + actions + chevron. Fixed to the title's first line so
+   the column holds one position all the way down the list. */
+.lib-card__rail {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  flex-shrink: 0;
+  /* A fixed column, not a shrink-to-fit cluster. Right-aligning the chips put
+     every collection label at a different x — "PSI" and "LLM Privacy
+     Redaction" started ten characters apart — so the colour key never read as
+     a column. Fixed width, left-aligned label, chevron on the right edge. */
+  /* Fixed on a wide list, proportional on a narrow one: a flat 10.5rem took
+     nearly a third of the row once the detail pane claimed 40% of the
+     window. */
+  width: min(10.5rem, 24%);
+  text-align: left;
+}
+
+.lib-card__rail-top {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 1.35rem;
+}
+
+.lib-card__chevron {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+  color: var(--text-tertiary);
+  opacity: 0;
+  transform: translateX(-4px);
+  transition: opacity var(--dur-1) ease, transform var(--dur-2) var(--ease-out);
+  flex-shrink: 0;
+}
+
+.lib-card:hover .lib-card__chevron,
+.lib-card--focused .lib-card__chevron {
+  opacity: 0.6;
+  transform: translateX(0);
+}
+
+/* On the open row the chevron settles into the accent, reinforcing the tie to
+   the detail pane it points toward. */
+.lib-card--selected .lib-card__chevron {
+  opacity: 0.9;
+  transform: translateX(0);
+  color: var(--text);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lib-card__chevron { transition: opacity var(--dur-1) ease; transform: none; }
+}
+
+/* Legacy top/badges kept for processing card compat */
+.lib-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.375rem;
+  flex-wrap: wrap;
+}
+
+.lib-card__badges {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  flex-wrap: wrap;
+}
+
+.lib-card__type-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.125rem 0.5rem;
+  border-radius: var(--radius-full);
+  font-family: var(--font-body);
+  font-size: var(--fs-3xs);
+  font-weight: 600;
+}
+
+.lib-card__type-badge--journal {
+  background: color-mix(in srgb, var(--venue-journal) 12%, transparent);
+  color: var(--venue-journal);
+}
+
+.lib-card__type-badge--conference {
+  background: color-mix(in srgb, var(--venue-conference) 12%, transparent);
+  color: var(--venue-conference);
+}
+
+/* Year and venue are bibliographic metadata, not machine-adjacent structure,
+   so they stay in the interface sans (DM Sans) — mono is reserved for the
+   structural layer (collection tags, brand, CTA) per the Mono Signal Rule. */
+.lib-card__year {
+  color: inherit;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.lib-card__venue {
+  color: inherit;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  /* The venue is the widest fact and the least load-bearing, so it yields
+     first: it shrinks and clips before the year or the citation count wrap
+     to a second line. */
+  min-width: 0;
+  flex: 0 1 auto;
+  max-width: 34rem;
+}
+
+
+/* Citation count badge shown on each library card */
+.lib-card__citation-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-family: var(--font-body); font-variant-numeric: tabular-nums;
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+  color: var(--text-tertiary);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  padding: 0.125rem 0.5rem;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.lib-card__citation-badge svg {
+  flex-shrink: 0;
+  opacity: 0.6;
+}
+.lib-card__citation-badge--zero {
+  opacity: 0.45;
+}
+
+/* "Citations" refresh button in library header */
+.lib-citation-refresh-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem 0.75rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  cursor: pointer;
+  transition: color var(--dur-1), border-color var(--dur-1), background var(--dur-1);
+  white-space: nowrap;
+}
+.lib-citation-refresh-btn:hover:not(:disabled) {
+  color: var(--text);
+  border-color: var(--border-strong);
+  background: var(--hover-bg);
+}
+.lib-citation-refresh-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.lib-card__top-right {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  flex-shrink: 0;
+}
+
+/* Readlater btn in row right — subtle, shows on hover */
+.lib-card__shared-icon {
+  display: flex;
+  align-items: center;
+  color: var(--text-tertiary);
+  cursor: help;
+  transition: color var(--dur-1);
+}
+.lib-card:hover .lib-card__shared-icon {
+  color: var(--text-secondary);
+}
+
+/* Collection tag: a quiet topic marker, not a saturated pill. The color lives
+   in a small leading dot; the label stays muted mono so a long list of rows
+   doesn't turn the right rail into a band of colored chips. The name carries
+   the meaning, so the color is a secondary cue, never the only one. */
+.lib-card__collection {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+  flex: 1;
+  font-family: var(--font-body);
+  font-size: var(--fs-3xs);
+  font-weight: 600;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+.lib-card__collection-label,
+.lib-card__tag-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Regular weight. A shelf where every title is semibold has no emphasis
+   left to spend: the eye reads a wall of equally loud lines and the one row
+   that matters cannot be picked out of it. Regular is the resting state, and
+   bold means something (see --new). */
+.lib-card__title {
+  font-family: var(--font-display);
+  font-size: var(--fs-md);
+  font-weight: 450;
+  color: var(--text);
+  line-height: var(--lh-tight);
+  letter-spacing: -0.011em;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  transition: color var(--dur-1);
+  /* Balanced wrapping keeps a two-line title from leaving one orphan word. */
+  text-wrap: pretty;
+}
+
+/* The open paper is marked by its row's fill (and, in the table, an accent
+   edge), not by a link-coloured title. */
+.lib-card--selected .lib-card__title {
+  color: var(--text);
+}
+
+/* Untitled document: no extracted title, so the row shows its filename. Render
+   it as a quiet machine string (mono, muted, lighter) so it reads as "pending
+   metadata", not a real title or a parse failure. The amber "Needs details"
+   cue in the meta row carries the actionable signal. */
+/* A file name standing in for a missing title: the body face in italics, the
+   same on every layout. (Monospace made it look like a different kind of row,
+   and the phone still showed it after the table had dropped it.) */
+.lib-card__title--untitled {
+  font-family: var(--font-body);
+  font-style: italic;
+  font-weight: 500;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-tight);
+  letter-spacing: 0;
+  color: var(--text-secondary);
+}
+
+.lib-card--selected .lib-card__title--untitled {
+  color: var(--text-secondary);
+}
+
+/* Never opened. Bold is the whole marker — it needs no width, holds at any
+   density, survives every column layout, and is the convention an unread
+   thing has carried since the first mail client. This replaced a green "NEW"
+   pill that sat beside the title and competed with the amber match badge for
+   the same corner of the row. */
+.lib-card__title--new {
+  font-weight: 700;
+  color: var(--text);
+}
+
+.lib-card__authors {
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── Move-to-collection modal ─────────────────────────────── */
+.move-collection-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  background: var(--overlay-backdrop);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: dialog-backdrop-in var(--dur-1) ease-out;
+}
+
+.move-collection-dialog {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  width: 90%;
+  max-width: 400px;
+  max-height: 80vh;
+  overflow-y: auto;
+  padding: 1.5rem;
+  box-shadow: var(--shadow-xl);
+  animation: dialog-pop-in var(--dur-2) ease-out;
+  outline: none;
+}
+
+.move-collection-dialog__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.75rem;
+}
+
+/* Set in the body face like the share dialog beside it: the title, the
+   paper's name and the collection names are prose, not data. The current-
+   collection badge stays mono to match the same chip in the detail pane. */
+.move-collection-dialog__header h3 {
+  font-family: var(--font-body);
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  color: var(--text);
+  margin: 0;
+}
+
+.move-collection-dialog__close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ctl-sm);
+  height: var(--ctl-sm);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition: background var(--dur-1), color var(--dur-1);
+}
+
+.move-collection-dialog__close:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.move-collection-dialog__doc-name {
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+  margin: 0 0 0.75rem 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.move-collection-dialog__current {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin-bottom: 0.75rem;
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+}
+
+.move-collection-dialog__current-label {
+  white-space: nowrap;
+}
+
+.move-collection-dialog__current-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.125rem 0.375rem;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--col, var(--border));
+  background: var(--col-bg, var(--bg-subtle));
+  color: var(--col, var(--text-secondary));
+  font-family: var(--font-body); font-variant-numeric: tabular-nums;
+  font-size: var(--fs-2xs);
+}
+
+.move-collection-dialog__list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 0.75rem;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.move-collection-dialog__item {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  width: 100%;
+  padding: 0.375rem 0.5rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+  cursor: pointer;
+  text-align: left;
+  transition: background var(--dur-1), border-color var(--dur-1), color var(--dur-1);
+}
+
+.move-collection-dialog__item:hover {
+  background: var(--bg-subtle);
+  color: var(--text);
+}
+
+.move-collection-dialog__item--selected {
+  background: var(--col-bg, var(--bg-subtle));
+  border-color: var(--col, var(--accent));
+  color: var(--col, var(--accent));
+}
+
+.move-collection-dialog__item--uncategorized {
+  color: var(--text-tertiary);
+  font-style: italic;
+}
+
+.move-collection-dialog__item-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.move-collection-dialog__item-check {
+  flex-shrink: 0;
+  color: var(--col, var(--accent));
+}
+
+.move-collection-dialog__new {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-bottom: 0.75rem;
+}
+
+.move-collection-dialog__new-label {
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+}
+
+/* Says how to file into a nested collection: the field accepts a path. */
+.move-collection-dialog__new-hint {
+  margin: 0.125rem 0 0.375rem;
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+}
+
+.move-collection-dialog__new-hint code {
+  font-family: var(--font-mono);
+  font-size: inherit;
+}
+
+.move-collection-dialog__input {
+  width: 100%;
+  padding: 0.5rem 0.625rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  outline: none;
+  box-sizing: border-box;
+  transition: border-color var(--dur-1);
+}
+
+.move-collection-dialog__input:focus {
+  border-color: var(--field-focus);
+}
+
+.move-collection-dialog__error {
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  color: var(--danger);
+  margin: 0 0 0.5rem 0;
+}
+
+.move-collection-dialog__actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.move-collection-dialog__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.375rem 0.875rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  transition: background var(--dur-1), border-color var(--dur-1), color var(--dur-1);
+}
+
+.move-collection-dialog__btn--cancel {
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.move-collection-dialog__btn--cancel:hover {
+  background: var(--bg-subtle);
+  color: var(--text);
+}
+
+.move-collection-dialog__btn--move {
+  background: var(--accent);
+  color: var(--accent-on);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+
+.move-collection-dialog__btn--move:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+
+.move-collection-dialog__btn--move:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* ══════════════════════════════════════════════════════════════
+   Library toolbar — desktop
+   ══════════════════════════════════════════════════════════════
+
+   A desktop is not a wide phone. It has a pointer that can reach any control
+   in one move, so the controls are in the open: the query on the left, the
+   facets beside it, the result of both plus the actions on the right. The
+   phone toolbar (`.lib-filterbar--library` above) keeps its single sheet
+   trigger and is a different component tree, not this one at a smaller size.
+
+   The row reflows on the *container*, not the viewport: a pinned sidebar takes
+   200-odd pixels out of the library's width, and a viewport media query cannot
+   see that. Below the threshold the facets take a line of their own rather
+   than squeezing the search field or stranding the actions. */
+
+/* The container is the toolbar itself, not the sticky bar around it. The bar
+   also hosts the share dialog, whose backdrop is `position: fixed; inset: 0`,
+   and on a phone the "..." menu, which is fixed too — and a container makes its
+   element a containing block for fixed descendants, which would pin both to
+   the toolbar instead of the viewport. Nothing inside `.lib-toolbar` is fixed:
+   its popovers are absolute against their own relatively-positioned wrappers,
+   and the collection menus are portaled to <body>. */
+.lib-toolbar {
+  container: libbar / inline-size;
+  --lib-control-h: var(--ctl-lg);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  row-gap: 0.5rem;
+  padding-bottom: 0.5rem;
+}
+
+/* One height for every control in the row. Mismatched heights are what made
+   the old bar read as several toolbars pushed together.
+
+   The sort trigger and the ranking status are discovery's, which wears this
+   same toolbar; the library keeps its sort order inside the overflow menu. */
+.lib-toolbar .lib-searchbar__input-wrap--signature,
+.lib-toolbar .lib-facet__trigger,
+.lib-toolbar .lib-facets__reset,
+.lib-toolbar .lib-select-toggle,
+.lib-toolbar .lib-sort__trigger,
+.lib-toolbar .discover-rank-status,
+.lib-toolbar .lib-topbar-icon-btn,
+.lib-toolbar .lib-upload-btn {
+  height: var(--lib-control-h);
+}
+
+.lib-toolbar .lib-searchbar__input-wrap--signature {
+  flex: 1 1 14rem;
+  min-width: 12rem;
+  max-width: 26rem;
+  padding-block: 0;
+}
+
+/* One corner radius and one height for every control in the toolbar row.
+   Chips elsewhere (tags, the scope chip) keep their pill: those are labels,
+   not controls. */
+.lib-toolbar .lib-searchbar__input-wrap--signature,
+.lib-toolbar .lib-facet__trigger,
+.lib-toolbar .lib-sort__trigger,
+.lib-toolbar .lib-facets__reset {
+  border-radius: var(--radius-md);
+}
+
+.lib-toolbar .lib-topbar-icon-btn {
+  width: var(--lib-control-h);
+}
+
+/* Selection mode keeps the search field in the familiar first slot, then
+   treats its controls as one contextual action group. The group is allowed to
+   take the remaining width so its destructive actions settle at the edge of
+   the same bar instead of becoming a detached panel below it. */
+/* Same height as the resting toolbar, so entering selection mode moves
+   nothing below it. */
+.lib-toolbar--selection {
+  padding-bottom: 0.5rem;
+}
+
+.lib-toolbar__selection {
+  display: flex;
+  align-items: center;
+  flex: 1 1 34rem;
+  min-width: 0;
+  gap: 0.375rem;
+  flex-wrap: nowrap;
+}
+
+.lib-toolbar--selection .lib-bulk-bar__hint {
+  margin-left: 0.25rem;
+}
+
+.lib-toolbar--selection .lib-bulk-bar__actions {
+  flex-wrap: nowrap;
+}
+
+/* In selection mode the field refines the set but is not the task, so it
+   gives its width to the actions and the whole mode stays on one row. */
+.lib-toolbar--selection .lib-searchbar__input-wrap--signature {
+  flex: 0 1 15rem;
+  min-width: 10rem;
+}
+
+/* ── The open shelf, as a chip beside the search field ──────────
+   The breadcrumb over the list says where you are; this says what is cutting
+   the list down, in the row where every other cut is made — and takes itself
+   off in one click. Tinted in the collection's own colour, the same one the
+   sidebar's tree and the row bars use. */
+.lib-scope-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  flex: none;
+  max-width: 14rem;
+  height: var(--lib-control-h);
+  padding: 0 0.625rem;
+  border: 1px solid color-mix(in srgb, var(--scope-col, var(--accent)) 28%, transparent);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--scope-col, var(--accent)) 12%, transparent);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--dur-1), border-color var(--dur-1);
+}
+
+.lib-scope-chip:hover {
+  background: color-mix(in srgb, var(--scope-col, var(--accent)) 20%, transparent);
+}
+
+.lib-scope-chip:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.lib-scope-chip__dot {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--scope-col, var(--accent));
+}
+
+.lib-scope-chip__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lib-scope-chip svg {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  color: var(--text-secondary);
+}
+
+.lib-scope-chip:hover svg { color: var(--text); }
+
+.lib-toolbar__facets {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* The count is the result of the filters, so it stays with them — at the far
+   end of their group, whether that group is sharing the first line or has
+   wrapped to a line of its own. */
+.lib-toolbar__facets > .lib-filterbar__count {
+  margin-left: auto;
+  padding-right: 0;
+}
+
+.lib-toolbar__end {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+/* Nothing in the action cluster may shrink below its label — a squeezed
+   button spills its text over its neighbour instead of clipping. */
+.lib-toolbar__end > * { flex-shrink: 0; }
+
+/* Hairline between "what the filters left" and "what you can do about it".
+   Quieter than a gap: it says the two groups are different without spending
+   another 12px of row on saying so. */
+.lib-toolbar__rule {
+  width: 1px;
+  height: 1.15rem;
+  background: var(--border);
+  flex-shrink: 0;
+  margin-inline: 0.125rem;
+}
+
+/* Below this the row cannot hold search + facets + labelled actions. The
+   library's actions give up their words first (Organize and Select become
+   icons, named by their tooltips), so the facets stay on the search line:
+   pushing them to a line of their own left Tags and Year alone on a second
+   row under a squeezed search field. Discovery's toolbar has no labels to
+   shed, so its facets still take their own line here. */
+@container libbar (max-width: 780px) {
+  .lib-toolbar:not(.lib-toolbar--discover) .lib-organize-btn__label,
+  .lib-toolbar:not(.lib-toolbar--discover) .lib-select-toggle__label {
+    display: none;
+  }
+  .lib-toolbar:not(.lib-toolbar--discover) .lib-organize-btn,
+  .lib-toolbar:not(.lib-toolbar--discover) .lib-select-toggle {
+    width: var(--ctl-md);
+    padding: 0;
+    justify-content: center;
+  }
+
+  .lib-toolbar--discover .lib-toolbar__facets {
+    order: 3;
+    flex-basis: 100%;
+  }
+  .lib-toolbar--discover .lib-searchbar__input-wrap--signature {
+    max-width: none;
+  }
+}
+
+/* Narrower still: the actions keep the count company on the second line and
+   the search field owns the first, rather than the two fighting over it. */
+@container libbar (max-width: 640px) {
+  .lib-toolbar .lib-searchbar__input-wrap--signature {
+    flex-basis: 100%;
+    max-width: none;
+  }
+  .lib-toolbar__end { order: 2; }
+  .lib-toolbar__facets { order: 3; }
+}
+
+@container libbar (max-width: 840px) {
+  .lib-toolbar--selection .lib-searchbar__input-wrap--signature {
+    flex-basis: 100%;
+    max-width: none;
+  }
+  .lib-toolbar__selection {
+    flex-basis: 100%;
+  }
+  .lib-toolbar--selection .lib-bulk-bar__hint { display: none; }
+}
+
+/* Discovery's end cluster is a sort control and a status word, not the
+   library's select / columns / upload. Giving that a line of its own leaves a
+   nearly empty row with a hairline stranded in it, so here the facets and the
+   actions share the second line and the rule stands down. */
+@container libbar (max-width: 640px) {
+  .lib-toolbar--discover .lib-toolbar__facets {
+    order: 2;
+    flex: 1 1 auto;
+  }
+  .lib-toolbar--discover .lib-toolbar__end { order: 3; }
+  .lib-toolbar--discover .lib-toolbar__rule { display: none; }
+}
+
+/* Full-text search is still running. A hairline spinner inside the field: the
+   list is already usable, so the wait must not cost a line of chrome. */
+.lib-searchbar__busy {
+  flex-shrink: 0;
+  width: 0.85rem;
+  height: 0.85rem;
+  border-width: 1.5px;
+}
+
+/* ── Column chooser ──────────────────────────────────────────
+   The same listbox popover as the facets, so the toolbar has one popover
+   shape rather than two. It anchors to its right edge — it sits at the end of
+   the row, where a left-anchored menu would hang off the window. */
+
+.lib-facet__menu--right {
+  left: auto;
+  right: 0;
+}
+
+/* Square, like the overflow button it sits next to — the trigger carries the
+   table glyph and nothing else. */
+.lib-columns__trigger {
+  justify-content: center;
+  width: var(--lib-control-h, var(--ctl-lg));
+  padding: 0;
+  /* An icon button, drawn like the ⋯ beside it: at rest it has no fill and no
+     frame. Borrowing the filter chips' white, framed look made it read as a
+     pressed toggle, and made the cluster of view controls look like three
+     different kinds of thing. */
+  border-color: transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+}
+
+.lib-columns__trigger:hover,
+.lib-columns__trigger.lib-facet__trigger--open {
+  background: var(--chrome-hover);
+  border-color: var(--border);
+  color: var(--text);
+  box-shadow: none;
+}
+
+/* Title is not a choice, so its row is inert: checked, greyed, unfocusable. */
+.lib-facet__option--locked {
+  color: var(--text-tertiary);
+  cursor: default;
+}
+
+.lib-facet__option--locked:hover {
+  background: none;
+}
+
+/* A column that is on but has no room. Named on its own row so the menu never
+   looks like it forgot what the reader asked for. */
+.lib-columns__squeezed {
+  margin-left: auto;
+  font-family: var(--font-body);
+  font-size: var(--fs-3xs);
+  font-weight: 600;
+  color: var(--text-tertiary);
+}
+
+.lib-columns__note {
+  margin: 0.125rem 0.375rem 0.25rem;
+  font-size: var(--fs-2xs);
+  line-height: var(--lh-snug);
+  color: var(--text-tertiary);
+}
+
+/* ── Sort, inside the overflow menu ──────────────────────────
+   The desktop sorts by clicking a column header. This is the route to a field
+   whose column is switched off — a secondary path, so it lives in the menu
+   rather than taking a pill in the row. */
+
+.lib-overflow__group {
+  display: flex;
+  flex-direction: column;
+  padding-top: 0.25rem;
+  margin-top: 0.25rem;
+  border-top: 1px solid var(--border);
+}
+
+.lib-overflow__group-title {
+  padding: 0.25rem 0.625rem 0.25rem;
+  font-family: var(--font-body);
+  font-size: var(--fs-3xs);
+  font-weight: 600;
+  color: var(--text-tertiary);
+}
+
+/* The check sits in the same 14px column, at the same gap, as an item's
+   icon, so every label in a menu starts on one line. */
+.lib-tab-menu__radio {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 0.875rem;
+  flex-shrink: 0;
+  color: var(--text);
+}
+
+.lib-tab-menu__item--on {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* The note is prose and is meant to wrap. Give it a measure of its own: with
+   the menu sized to its content, an unconstrained sentence here would set the
+   menu's width and push it to the cap. */
+.lib-overflow__shortcuts-note {
+  margin: 0.375rem 0 0;
+  max-width: 15rem;
+  font-size: var(--fs-3xs);
+  line-height: var(--lh-snug);
+  color: var(--text-tertiary);
+}
+
+/* Full-text search is unavailable. A caveat on the field, not a banner: the
+   list is still matching on everything the browser itself can see. */
+.lib-searchbar__warn {
+  display: flex;
+  flex-shrink: 0;
+  color: var(--danger);
+  cursor: help;
+}
+/* ── Library assistant: consequential, review-first batch work ───────── */
+/* The toolbar's actions (Organize, Select, columns, ⋯) are one family of
+   quiet buttons: no border at rest, a fill and border on hover. Only the
+   filters to their left wear a border at rest. Organize alone had one. */
+.lib-organize-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  height: var(--ctl-md);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  border-radius: var(--radius-md);
+  padding: 0 0.625rem;
+  font: inherit;
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.lib-organize-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.lib-organize-btn:disabled:hover { background: transparent; color: var(--text-secondary); }
+/* The count is the useful half of the label, so the name is what gives way
+   first on a narrow toolbar. */
+.lib-organize-btn__label { overflow: hidden; max-width: 13rem; text-overflow: ellipsis; }
+.lib-organize-btn:hover { background: var(--chrome-hover); border-color: var(--border); color: var(--text); }
+.lib-organize-btn:active { transform: translateY(1px); }
+/* Papers are waiting on a shelf: the label steps up to full ink and the icon
+   carries the small amber dot the rail uses for "something needs you". */
+.lib-organize-btn--due { color: var(--text); font-weight: 500; }
+.lib-organize-btn--due > svg { overflow: visible; }
+.lib-organize-btn--due { position: relative; }
+.lib-organize-btn--due::before {
+  content: "";
+  position: absolute;
+  top: 0.4rem;
+  left: 1.3rem;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--chrome);
+}
+
+/* ── Overleaf link panel ───────────────────────────────────── */
+/* Expands under its row in the export submenu, in the same indented column. */
+
+.lib-overleaf {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  padding: 0.375rem 0.5rem 0.5rem;
+  max-width: 22rem;
+}
+
+.lib-overleaf__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.lib-overleaf__url {
+  flex: 1 1 10rem;
+  min-width: 0;
+  height: var(--ctl-md);
+  padding: 0 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  color: var(--text);
+  font-family: var(--font-mono, monospace);
+  font-size: var(--fs-2xs);
+}
+
+.lib-overleaf__text {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-2xs);
+  line-height: var(--lh-snug);
+}
+.lib-overleaf__text--muted {
+  color: var(--text-tertiary);
+}
+.lib-overleaf__text code {
+  font-size: inherit;
+}
+
+.lib-overleaf__btn {
+  height: var(--ctl-md);
+  padding: 0 0.625rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-secondary);
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  cursor: pointer;
+}
+.lib-overleaf__btn:hover:not(:disabled) {
+  background: var(--bg-subtle);
+  color: var(--text);
+}
+.lib-overleaf__btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.lib-overleaf__btn--primary {
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+/* ── Selection bar: Cite / Tag / More ────────────────────────────────────── */
+.bulk-actions {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+.lib-bulk-bar__btn--active {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+.bulk-actions__panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 60;
+  width: 17rem;
+  max-height: min(70vh, 32rem);
+  overflow-y: auto;
+  padding: 0.375rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+}
+.bulk-actions__section {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.bulk-actions__section + .bulk-actions__section {
+  margin-top: 0.375rem;
+  padding-top: 0.375rem;
+  border-top: 1px solid var(--border);
+}
+.bulk-actions__heading {
+  padding: 0.25rem 0.5rem 0.375rem;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text-tertiary);
+}
+.bulk-actions__row {
+  display: flex;
+  align-items: stretch;
+}
+.bulk-actions__row .bulk-actions__item { flex: 1; }
+.bulk-actions__item,
+.bulk-actions__aside,
+.bulk-actions__tag {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: var(--ctl-md);
+  padding: 0 0.5rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.bulk-actions__aside { color: var(--text-tertiary); }
+.bulk-actions__item:hover:not(:disabled),
+.bulk-actions__aside:hover:not(:disabled),
+.bulk-actions__tag:hover:not(:disabled),
+.bulk-actions__item:focus-visible,
+.bulk-actions__aside:focus-visible,
+.bulk-actions__tag:focus-visible {
+  background: var(--bg-subtle);
+  color: var(--text);
+  outline: none;
+}
+.bulk-actions__item:disabled,
+.bulk-actions__aside:disabled,
+.bulk-actions__tag:disabled { opacity: 0.55; cursor: progress; }
+.bulk-actions__label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bulk-actions__hint { font-size: var(--fs-xs); color: var(--text-tertiary); white-space: nowrap; }
+.bulk-actions__divider { height: 1px; margin: 0.25rem 0; background: var(--border); }
+.bulk-actions__empty { margin: 0; padding: 0.25rem 0.5rem; font-size: var(--fs-xs); color: var(--text-tertiary); }
+.bulk-actions__tags { display: flex; flex-direction: column; gap: 1px; }
+.bulk-actions__tag-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1rem;
+  height: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  font-size: var(--fs-3xs);
+  line-height: 1;
+  color: var(--text);
+}
+.bulk-actions__tag--all .bulk-actions__tag-check,
+.bulk-actions__tag--some .bulk-actions__tag-check { border-color: var(--accent); }
+.bulk-actions__tag-dot { width: 0.5rem; height: 0.5rem; border-radius: 50%; flex: none; }
+.bulk-actions__new-tag {
+  display: flex;
+  gap: 0.375rem;
+  padding: 0.375rem 0.25rem 0.125rem;
+}
+.bulk-actions__new-tag input {
+  flex: 1 1 0;
+  min-width: 0;
+  height: var(--ctl-md);
+  padding: 0 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+}
+.bulk-actions__new-tag button {
+  height: var(--ctl-md);
+  padding: 0 0.75rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--accent);
+  color: var(--accent-on);
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+.bulk-actions__new-tag button:disabled { background: var(--bg-subtle); color: var(--text-tertiary); cursor: default; }
+.bulk-actions__status {
+  margin: 0.375rem 0.5rem 0.125rem;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-snug);
+  color: var(--text-secondary);
+}
+.bulk-actions__status--error { color: var(--danger); }
+
+/* Phone: the selection actions dock along the bottom of the screen; "More"
+   is the dock's fifth cell and opens everything above as a sheet. */
+.bulk-actions--phone { display: contents; }
+.lib-bulk-dock .lib-bulk-bar__actions:has(.bulk-actions--phone) { grid-template-columns: repeat(5, 1fr); }
+.bulk-actions__backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 240;
+  background: rgba(0, 0, 0, 0.3);
+}
+.bulk-actions__panel--sheet {
+  position: fixed;
+  top: auto;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 241;
+  width: auto;
+  max-height: 75vh;
+  padding: 0.5rem 0.75rem calc(0.75rem + var(--safe-bottom, 0px));
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+}
+.bulk-actions__panel--sheet .bulk-actions__item,
+.bulk-actions__panel--sheet .bulk-actions__aside,
+.bulk-actions__panel--sheet .bulk-actions__tag { min-height: var(--tap-min, 44px); }
+
+/* A label never wraps inside its button: "Ask about 2" on three lines reads as
+   three buttons. When the bar runs short of room on a desktop, Cite and Tag
+   give up their labels first (their icons and tooltips carry them). */
+.lib-bulk-bar__btn { white-space: nowrap; }
+@media (min-width: 768px) and (max-width: 1599.98px) {
+  .bulk-actions .lib-bulk-bar__label { display: none; }
+  .bulk-actions .lib-bulk-bar__btn { padding: 0 0.5rem; }
+}
+/* The count is inline-flex, which drops the space between the number and
+   "selected"; a gap puts it back. */
+.lib-bulk-bar__count { gap: 0.3em; }

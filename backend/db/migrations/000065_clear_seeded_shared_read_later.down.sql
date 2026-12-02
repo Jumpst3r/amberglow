@@ -1,0 +1,2 @@
+-- The deleted rows were automatic legacy assignments and cannot be restored
+-- without reintroducing the unwanted behavior.

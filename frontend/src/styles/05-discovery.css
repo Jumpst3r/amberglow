@@ -1,0 +1,2067 @@
+/* Discover page, citation graph, author pages.
+   Split out of App.css; see src/styles/README.md. */
+
+/* ── Discover page (revamped citations) ──────────────────────── */
+
+.discover-page {
+  display: flex;
+  flex-direction: column;
+  /* The list starts a rhythm below the toolbar, matching the library's
+     `.lib-card-list` margin. The split layout sets this to 0 — there each
+     column pays its own padding. */
+  gap: 1rem;
+  padding: 0 1.5rem 1.5rem;
+  flex: 1;
+  min-height: 0;
+}
+
+.discover-sticky-controls {
+  margin-bottom: 0.25rem;
+}
+
+.discover-section {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+/* A centred, self-contained empty state rather than a full-width dashed banner
+   pinned to the top of an otherwise blank column. */
+.discover-empty {
+  max-width: 46ch;
+  margin: 2.5rem auto;
+  padding: 1.75rem 1.5rem;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-normal);
+  text-align: center;
+}
+.discover-empty p { margin: 0 0 0.375rem; }
+.discover-empty-hint { font-size: var(--fs-xs); color: var(--text-tertiary); }
+
+/* Open-access badges */
+.discover-oa-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.125rem 0.5rem;
+  font-size: var(--fs-3xs);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  border-radius: var(--radius-full);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.discover-oa-badge--arxiv {
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  border: 1px solid var(--border);
+}
+.discover-oa-badge--biorxiv {
+  background: var(--accent2-muted);
+  color: var(--accent2-text);
+  border: 1px solid color-mix(in srgb, var(--accent2) 22%, transparent);
+}
+
+/* Import button */
+.discover-import-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.375rem 0.75rem;
+  font-size: var(--fs-xs);
+  font-family: inherit;
+  font-weight: 500;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--selected-bg);
+  color: var(--text);
+  cursor: pointer;
+  transition: background var(--dur-1), color var(--dur-1);
+}
+.discover-import-btn:hover:not(:disabled) {
+  background: var(--hover-bg);
+  color: var(--text);
+}
+.discover-import-btn--loading {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+.discover-import-btn svg { flex-shrink: 0; }
+
+/* The detail pane's primary action. Inline in a list the button is one option
+   among a row's several, so it stays a tinted outline; in the pane it is the
+   thing the pane exists for, and it is filled and set at the primary control
+   height to say so. */
+.discover-import-btn--primary {
+  height: var(--ctl-lg);
+  padding: 0 1rem;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  background: var(--accent);
+  color: var(--accent-on);
+}
+.discover-import-btn--primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+  color: var(--accent-on);
+}
+
+.discover-import-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.375rem 0.75rem;
+  font-size: var(--fs-2xs);
+  font-family: inherit;
+  font-weight: 500;
+  border-radius: var(--radius-sm);
+}
+.discover-import-badge--done {
+  background: var(--success-muted);
+  color: var(--success);
+  border: 1px solid color-mix(in srgb, var(--success) 25%, transparent);
+}
+.discover-import-badge--dup {
+  background: var(--bg-subtle);
+  color: var(--text-tertiary);
+  border: 1px solid var(--border);
+}
+.discover-import-badge--err {
+  background: var(--danger-muted);
+  color: var(--danger);
+  border: 1px solid color-mix(in srgb, var(--danger) 22%, transparent);
+}
+
+/* Import error inline recovery */
+/* A paper the server may not fetch: where to get it, and why. */
+.discover-import-manual {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.375rem;
+}
+.discover-import-manual__hint {
+  margin: 0;
+  font-size: var(--fs-xs, 0.75rem);
+  line-height: 1.45;
+  color: var(--text-tertiary);
+}
+.discover-import-manual__row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.discover-import-manual__hint--err { color: var(--danger); }
+.discover-import-retry:disabled { opacity: 0.6; cursor: default; }
+
+.discover-import-err {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.discover-import-retry {
+  font-size: var(--fs-xs);
+  font-family: inherit;
+  font-weight: 500;
+  color: var(--accent-text);
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  transition: text-decoration-color var(--dur-1);
+}
+
+.discover-import-retry:hover {
+  text-decoration-color: currentColor;
+}
+
+/* Reference list (compact ranked layout for Most-cited section) */
+.discover-ref-list {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
+/* ── Discover paper row ────────────────────────────────────────
+   A slim scan row aligned with the library list (.lib-card): flat at rest, rows
+   separated by an inset hairline rather than a full-bleed border, with a rounded
+   accent-tinted lift on hover. The left body leads (title, authors, year·venue);
+   the right rail carries the one scanning signal (overlap / cites count). Import
+   is offered on the detail pane the row opens, never inline, so the row stays a
+   quiet record and the rail hugs its content like the library's. */
+.discover-ref-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1.75rem minmax(0, 1fr) auto;
+  gap: 0.875rem;
+  align-items: start;
+  padding: 0.625rem 0.75rem;
+  background: transparent;
+  border-radius: var(--radius-md);
+  transition: background var(--dur-1) var(--ease-out), opacity var(--dur-2);
+}
+
+/* Inset hairline between rows — never a full-bleed border, never a side stripe.
+   A pseudo so the rounded hover fill can sit cleanly on top of it. */
+.discover-ref-row + .discover-ref-row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0.7rem;
+  right: 0.7rem;
+  height: 1px;
+  background: var(--border);
+  pointer-events: none;
+  transition: opacity var(--dur-1) ease;
+}
+
+.discover-ref-row:hover {
+  background: var(--hover-bg);
+}
+
+/* Suppress the active row's own hairline and the next row's, so the lifted slip
+   reads with clean rounded edges. */
+.discover-ref-row:hover::before,
+.discover-ref-row:focus-within::before,
+.discover-ref-row--selected::before,
+.discover-ref-row:hover + .discover-ref-row::before,
+.discover-ref-row:focus-within + .discover-ref-row::before,
+.discover-ref-row--selected + .discover-ref-row::before {
+  opacity: 0;
+}
+
+/* Bibliography rows (papers-by-author) carry no relevance rank: drop the rank
+   column, the body leads, the rail stays. */
+.discover-ref-row--norank {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.discover-ref-row--imported {
+  opacity: 0.6;
+}
+
+.discover-ref-row__rank {
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+  padding-top: 0.125rem;
+  text-align: right;
+}
+
+/* ── Body (left, leads) ── */
+.discover-ref-row__body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+/* Title matches .lib-card__title so a paper reads the same on both surfaces. */
+.discover-ref-row__title {
+  font-family: var(--font-display);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--text);
+  margin: 0;
+  line-height: var(--lh-tight);
+  letter-spacing: -0.011em;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.discover-ref-row__authors {
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Bibliographic line (year · venue) lives in the body, under the authors, so a
+   long venue truncates against the body's flexible width instead of blowing out
+   the right rail and collapsing the title (the rail keeps status + actions). */
+.discover-ref-row__bib {
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+  margin: 0.0625rem 0 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── Right rail (status over meta, mirroring .lib-card__rail) ── */
+.discover-ref-row__rail {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.375rem;
+  min-width: 0;
+  text-align: right;
+}
+
+.discover-ref-row__rail-top {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 1.25rem;
+}
+
+.discover-ref-row__count {
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0.125rem 0.5rem;
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+
+/* A verdict the server refused. It sits under the toolbar rather than over the
+   feed: the feed is unchanged and still readable, and this is a note about the
+   one thing that did not happen. */
+.discover-verdict-error {
+  margin: 0.375rem 0 0;
+  font-size: var(--fs-xs);
+  color: var(--danger);
+}
+
+.discover-undo__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 32ch;
+}
+
+/* ── The papers already answered for ─────────────────────────────
+   Opens from the toolbar and pushes the feed down rather than covering it: a
+   reader taking a paper back should not lose sight of the list it is coming
+   back to. */
+.discover-handled {
+  /* A list of a handful of titles, sized to them. Stretched across a 1400px
+     toolbar it read as a system banner, with "Restore" a screen away from the
+     paper it restores. */
+  max-width: 44rem;
+  margin-top: 0.5rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+}
+
+.discover-handled__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.375rem;
+}
+
+.discover-handled__title {
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  font-family: var(--font-body);
+  color: var(--text-tertiary);
+}
+
+.discover-handled__note {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+}
+
+.discover-handled__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 13rem;
+  overflow-y: auto;
+}
+
+.discover-handled__item {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding: 0.25rem 0;
+  font-size: var(--fs-xs);
+}
+
+.discover-handled__item + .discover-handled__item {
+  border-top: 1px solid var(--border);
+}
+
+/* Which of the two answers this was. Set in the mono face at the smallest
+   size, so a column of them reads as a margin note beside the titles rather
+   than as a row of badges competing with them. */
+.discover-handled__state {
+  font-family: var(--font-body);
+  font-size: var(--fs-3xs);
+  font-weight: 600;
+  color: var(--text-tertiary);
+  flex-shrink: 0;
+  width: 3.4rem;
+}
+
+.discover-handled__state--saved {
+  color: var(--accent2-text);
+}
+
+.discover-handled__label {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.discover-handled__restore {
+  flex-shrink: 0;
+  border: none;
+  background: none;
+  padding: 0;
+  font-size: var(--fs-xs);
+  color: var(--text);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.discover-handled__restore:hover { color: var(--text); }
+
+/* Pagination control */
+.discover-paginator {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding-top: 0.625rem;
+}
+
+.discover-paginator__count {
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  margin-right: 0.25rem;
+}
+
+.discover-paginator__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: var(--fs-md);
+  cursor: pointer;
+  transition: background var(--dur-1), color var(--dur-1), border-color var(--dur-1);
+}
+
+.discover-paginator__btn:hover:not(:disabled) {
+  background: var(--bg-subtle);
+  color: var(--text);
+  border-color: var(--text-tertiary);
+}
+
+.discover-paginator__btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* External paper links */
+.discover-link-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.375rem 0.75rem;
+  font-size: var(--fs-xs);
+  font-family: inherit;
+  font-weight: 500;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  text-decoration: none;
+  transition: background var(--dur-1), color var(--dur-1), border-color var(--dur-1);
+}
+.discover-link-btn:hover {
+  background: var(--bg-subtle);
+  color: var(--text);
+  border-color: var(--text-tertiary);
+}
+
+/* Shared focus-visible for discover-page controls */
+.discover-import-btn:focus-visible,
+.discover-link-btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* ── Collection pills (multi-select) ────────────────────────── */
+
+.collection-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  width: 100%;
+  margin-top: 0.375rem;
+  padding: 0 0.25rem;
+  box-sizing: border-box;
+}
+
+/* ── Extended thinking toggle + options row ───────────────── */
+.search-options {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  width: 100%;
+  margin-top: 0.125rem;
+  padding: 0 0.25rem;
+  box-sizing: border-box;
+}
+
+.search-options__hint {
+  flex: 1;
+  min-width: 12rem;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-snug);
+  color: var(--text-tertiary);
+}
+
+.thinking-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0.375rem 0.25rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  font-size: var(--fs-sm);
+  font-family: var(--font-body);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background var(--dur-1), border-color var(--dur-1), color var(--dur-1);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.thinking-toggle:hover {
+  border-color: var(--text-tertiary);
+  color: var(--text);
+}
+
+.thinking-toggle--on {
+  border-color: var(--border-strong);
+  background: var(--selected-bg);
+  color: var(--text);
+}
+
+.thinking-toggle svg {
+  flex-shrink: 0;
+  opacity: 0.65;
+  transition: opacity var(--dur-1);
+}
+
+.thinking-toggle--on svg {
+  opacity: 1;
+}
+
+.thinking-toggle__label {
+  font-weight: 500;
+}
+
+/* Switch track + knob: transform-only motion, no layout animation. */
+.thinking-toggle__switch {
+  position: relative;
+  width: 1.75rem;
+  height: 1rem;
+  border-radius: var(--radius-full);
+  background: var(--border);
+  transition: background var(--dur-2) ease;
+  flex-shrink: 0;
+}
+
+.thinking-toggle--on .thinking-toggle__switch {
+  background: var(--text);
+}
+
+.thinking-toggle__knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(28, 25, 23, 0.28);
+  transition: transform var(--dur-2) var(--ease-out);
+}
+
+.thinking-toggle--on .thinking-toggle__knob {
+  transform: translateX(0.75rem);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .thinking-toggle__switch,
+  .thinking-toggle__knob {
+    transition: none;
+  }
+}
+
+.collection-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  height: var(--ctl-sm);
+  padding: 0 0.625rem;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-full);
+  background: transparent;
+  font-size: var(--fs-xs);
+  font-family: var(--font-body);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background var(--dur-1), border-color var(--dur-1), color var(--dur-1);
+  white-space: nowrap;
+}
+
+.collection-pill:hover {
+  background: var(--hover-bg);
+  border-color: var(--text-tertiary);
+  color: var(--text);
+}
+
+.collection-pill--active {
+  font-weight: 600;
+}
+
+/* The collection's colour at rest — a dot, not the whole outline. */
+.collection-pill__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.collection-pill__check {
+  flex-shrink: 0;
+}
+
+.collection-pill--shared {
+  border-style: dashed;
+}
+
+.collection-pill__shared-icon {
+  flex-shrink: 0;
+  opacity: 0.7;
+}
+
+.collection-pill--shared.collection-pill--active .collection-pill__shared-icon {
+  opacity: 1;
+}
+
+/* ══════════════════════════════════════════════════════════════
+   Unified Library View
+   ══════════════════════════════════════════════════════════════ */
+
+.library-unified {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 0 1.5rem 1.5rem;
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+}
+
+/* ── Master-detail split (wide) ───────────────────────────────
+   Above ~1040px of container width the page becomes a fixed-height
+   two-column workspace: a reading-width list on the left, the document
+   detail docked on the right. Each column scrolls independently beneath
+   the full-bleed toolbar, so chrome stays put while content moves. The
+   old viewport cap is gone — the right column absorbs the width instead
+   of stranding the list in a centered band. */
+.library-unified--split {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+  padding-bottom: 0;
+}
+
+/* The split view only scrolls its inner columns if the chain above it is
+   pinned to the viewport. `.console-content-full` is merely `min-height: 100vh`,
+   so it grows with content and the library's `flex: 1` (flex-basis: 0%) defeats
+   its own `height: 100vh` — the whole document scrolls instead. Pin the host to
+   the viewport in split mode so the list and detail columns own their scroll.
+   Scoped to `--split`; the narrow (drawer) layout must keep paging normally. */
+.console-content-full:has(> .library-unified--split) {
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.library-unified--split .lib-sticky-controls {
+  position: static; /* it's the flex header now; the body scrolls beneath it */
+}
+
+/* ── First-run (empty desk) ───────────────────────────────────
+   No documents, nothing importing: the hero owns the full canvas.
+   No master-detail split, no second empty pane, and the toolbar is
+   suppressed (its zones render nothing), and the first-run block sits at
+   the top left of the list column. */
+.library-unified--firstrun {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+  padding-bottom: 0;
+}
+.console-content-full:has(> .library-unified--firstrun) {
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+}
+.library-unified--firstrun .lib-sticky-controls {
+  display: none; /* zones are gated off; drop the empty bar entirely */
+}
+.library-unified--firstrun .library-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  /* Stretch, not center: a centred column grows to its content's height, so
+     its overflow-y never engages and a hero taller than the viewport (any
+     phone) was clipped top and bottom with no way to scroll to either end. */
+  align-items: stretch;
+}
+.library-unified--firstrun .library-list-col {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  overflow-y: auto;
+}
+/* The column left-aligns its first-run content, which shrink-wrapped any
+   empty state (the trash, for one) against the left edge instead of
+   centring it. */
+.library-unified--firstrun .library-list-col > .library-empty {
+  align-self: stretch;
+}
+/* The phone tab bar floats over the bottom of the screen: leave room so the
+   last option can scroll clear of it. */
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  .library-unified--firstrun .library-list-col {
+    padding-bottom: calc(4rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* Non-split: the wrapper is transparent so the list flows in the column
+   exactly as before. Split: it becomes the canvas the detail sheet slides
+   over, so the sheet is positioned against the library rather than the
+   window — the app rail and the library toolbar stay where they are. */
+.library-body {
+  display: contents;
+}
+
+.library-unified--split .library-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  margin: 0 -1.5rem; /* span the page padding; the list re-insets itself */
+}
+
+.library-list-col {
+  min-width: 0;
+}
+
+/* The list keeps the whole workspace whether or not a paper is open. The
+   detail used to take 40% of it away and give it back on close, which moved
+   every row under the pointer twice per paper — on a wide display the shelf
+   you were reading re-flowed around the thing you opened. It is a sheet over
+   the list now, so opening one moves nothing.
+
+   With the width no longer changing, the cards sit on one scannable measure
+   instead of stretching toward a table; the table layout opts out (see
+   08-library-cards.css), where width is exactly what turns rows into
+   information. */
+.library-unified--split .library-list-col {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 1.5rem;
+}
+
+.library-unified--split .library-list-col > * {
+  max-width: 940px;
+  margin-inline: auto;
+}
+
+/* ── The library's header band ────────────────────────────────
+   On a desktop the list owns its scroll, and what sits above it is furniture:
+   the scope line (which shelf is this, how many papers) and the column heads.
+   Both pin to the top of this box, on the toolbar's own material, so the top
+   of the window is one continuous piece of chrome and the only thing that
+   travels is the rows.
+
+   Before this only the column heads were pinned. The scope line scrolled away
+   with the rows, which left a band of bare canvas between a toolbar that does
+   not move and a header that does not move — and took the answer to "which
+   shelf am I on" off the screen first, which is the one thing a list of
+   thousands of papers cannot afford.
+
+   The strips are stacked by hand, so each has to state its height rather than
+   arrive at one through padding. Both come off the control ladder. */
+.library-unified--table.library-unified--split .library-list-col {
+  --lib-scope-h: var(--ctl-xl);
+  --lib-head-h: var(--ctl-sm);
+  /* The band bleeds to the pane's edges; the rows re-inset themselves. */
+  --lib-gutter: 1.5rem;
+}
+
+/* Selection mode replaces the scope line with its own bar, so the strip below
+   moves up to the top of the box rather than pinning itself 40px down and
+   leaving a band of canvas for the rows to disappear into. */
+.library-unified--table.library-unified--split .library-list-col:not(:has(> .lib-scopebar)) {
+  --lib-scope-h: 0px;
+}
+
+/* Chrome with content beneath it casts a shadow; chrome with the top of the
+   list against it does not. The toolbar's own `is-stuck` cannot answer this
+   on a desktop — it is the flex header there and never sticks — so the signal
+   comes from the box that actually scrolls. */
+.library-unified--table.library-unified--split .library-list-col--scrolled .lib-table__head {
+  border-bottom-color: color-mix(in srgb, var(--text) 18%, var(--border));
+  box-shadow: 0 6px 12px -9px rgba(0, 0, 0, 0.5);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .library-unified--table.library-unified--split .lib-table__head {
+    transition: box-shadow var(--dur-2) ease-out, border-color var(--dur-2) ease-out;
+  }
+}
+
+/* ── Document detail sheet ────────────────────────────────────
+   Around 40% of the workspace, but never wider than the reading column inside
+   it can fill and never narrower than its own toolbar needs.
+
+   `--lib-detail-w` is set only once the reader has dragged the sheet's edge: a
+   chosen width is a number of pixels, and it outranks the share-of-window
+   default from then on (LibraryPage clamps it so the list keeps a working
+   strip beside it).
+
+   Closed, the sheet parks off the right edge. `visibility: hidden` is what
+   takes it out of the tab order and the screen-reader tree while it is parked
+   — a transform alone leaves an off-screen pane you can still tab into. */
+.library-detail-col {
+  position: absolute;
+  inset-block: 0;
+  right: 0;
+  z-index: 4;
+  width: var(--lib-detail-w, clamp(24rem, 40%, 38rem));
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+  box-shadow: -14px 0 34px -12px rgba(0, 0, 0, 0.28);
+  transform: translateX(100%);
+  visibility: hidden;
+}
+
+.library-detail-col--open {
+  transform: none;
+  visibility: visible;
+}
+
+/* Elevation has to come from the shadow in dark mode too, where the sheet and
+   the list behind it are close in value. */
+:root.theme-dark .library-detail-col {
+  box-shadow: -14px 0 34px -10px rgba(0, 0, 0, 0.7);
+}
+
+/* The sheet slides in and out; `visibility` is transitioned rather than
+   toggled so the exit is seen instead of snapped away. */
+@media (prefers-reduced-motion: no-preference) {
+  .library-detail-col {
+    transition: transform var(--dur-2) var(--ease-out),
+                visibility var(--dur-2);
+  }
+}
+
+/* ── Sheet resize edge ────────────────────────────────────────
+   A 9px grab area along the inside of the sheet's leading border — inside,
+   because the sheet clips its own overflow and a straddling handle would lose
+   half its target to that. The 1px rule the reader sees is the sheet's border;
+   the grip lights up only once the edge is reached for. Nothing interactive
+   sits in that band: the pane's own gutter is wider than it. */
+.library-resizer {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: 9px;
+  z-index: 1;
+  cursor: col-resize;
+  touch-action: none;
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+
+.library-resizer__grip {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: 2px;
+  background: transparent;
+  transition: background var(--dur-1);
+}
+
+.library-resizer:hover .library-resizer__grip,
+.library-resizer:active .library-resizer__grip {
+  background: var(--text-tertiary);
+}
+
+.library-resizer:focus-visible {
+  outline: none;
+}
+
+.library-resizer:focus-visible .library-resizer__grip {
+  background: var(--text-tertiary);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+/* Dragging: no easing on the sheet, or it lags a pixel behind the pointer. */
+.library-detail-col:has(.library-resizer:active) {
+  transition: none;
+}
+
+@media (hover: none) {
+  /* Nothing to drag with a finger — the pane is a drawer at these widths
+     anyway, and a 9px target is not a touch target. */
+  .library-resizer { display: none; }
+}
+
+/* Slim windows (no split): full-bleed chrome bar, but the controls and the
+   list share one centered reading column so they line up. The detail is not
+   docked here — it drops in over the list on click (see --drop below). */
+.library-unified:not(.library-unified--split) .lib-filterbar--top,
+.library-unified:not(.library-unified--split) .lib-scopebar,
+.library-unified:not(.library-unified--split) .lib-card-list {
+  max-width: 820px;
+  margin-inline: auto;
+}
+
+/* Author papers occupy the side-pane slot; the panel scrolls within the pane
+   shell (docked column or slide-over drawer) while the library list stays put. */
+.library-author-pane__scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Split: the author papers take over the detail column in place, replacing the
+   paper detail (which stays mounted but hidden, so returning is instant). A
+   short fade-and-rise masks the gap before the Crossref results land. */
+.library-author-pane--docked {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  animation: authorPaneIn var(--dur-2) var(--ease-out);
+}
+
+.library-author-pane--closing {
+  animation: authorPaneOut var(--dur-2) ease-in forwards;
+}
+
+@keyframes authorPaneIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes authorPaneOut {
+  from { opacity: 1; transform: translateY(0); }
+  to   { opacity: 0; transform: translateY(6px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .library-author-pane--docked,
+  .library-author-pane--closing { animation: none; }
+}
+
+/* The paper detail fills the sheet; hidden (but kept mounted) while author
+   discovery is taking over the same space. */
+.library-detail-col__detail {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.library-detail-col__detail--hidden {
+  display: none;
+}
+
+/* Docked detail: the sheet around it supplies the surface, the elevation and
+   the slide, so the pane itself renders flat inside it. */
+.doc-summary-pane--docked {
+  position: static;
+  width: 100%;
+  max-width: none;
+  height: auto;
+  flex: 1;
+  min-height: 0;
+  border-left: none;
+  box-shadow: none;
+  animation: none;
+  z-index: auto;
+}
+
+/* Idle detail column, used by discovery's docked split (see DiscoverFeed):
+   quiet, no card, scholarly. The library's own detail is a sheet that is only
+   ever mounted with a paper in it, so it has no idle state of its own. */
+.library-detail-empty {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  padding: 2rem;
+  text-align: center;
+}
+
+.library-detail-empty__mark {
+  color: var(--text-tertiary);
+  opacity: 0.55;
+  margin-bottom: 0.375rem;
+}
+
+.library-detail-empty__title {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.library-detail-empty__hint {
+  margin: 0;
+  max-width: 26ch;
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-snug);
+  color: var(--text-tertiary);
+}
+
+/* ── Sticky controls wrapper ─────────────────────────────────── */
+/* Flat at rest. The shadow is a state signal (scrolled past, not styled-in). */
+.lib-sticky-controls {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: var(--chrome);
+  margin: 0 -1.5rem 0;
+  padding: 0.875rem 1.5rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+  box-shadow: 0 0 0 rgba(0, 0, 0, 0);
+  transition: box-shadow var(--dur-2) ease-out, border-color var(--dur-2) ease-out;
+}
+
+.lib-sticky-controls.is-stuck {
+  box-shadow: var(--shadow-md);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lib-sticky-controls { transition: none; }
+}
+
+/* Document count, leads the filter row as a results kicker.
+   Stacked in a single grid cell with a hidden twin carrying the unfiltered
+   label, so the column is always as wide as its widest state. Sizing it to
+   the live text instead would shrink it the moment a query narrows the list
+   ("116 documents" → "3 of 116") and slide the search field left on every
+   keystroke. */
+.lib-filterbar__count {
+  display: grid;
+  grid-template-areas: "count";
+  align-items: center;
+  justify-items: start;
+  font-family: var(--font-body); font-variant-numeric: tabular-nums;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  padding: 0 0.25rem 0 0.125rem;
+  flex-shrink: 0;
+}
+
+.lib-filterbar__count > * {
+  grid-area: count;
+}
+
+/* Reserves width only — never painted, never read out. */
+.lib-filterbar__count-ghost {
+  visibility: hidden;
+}
+
+/* ── Right-aligned action cluster inside .lib-filterbar ─────── */
+.lib-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+/* Compact selection-mode toggle, lives inline next to the count. */
+.lib-select-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  height: var(--ctl-md);
+  padding: 0 0.625rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background var(--dur-1), border-color var(--dur-1), color var(--dur-1);
+}
+
+.lib-select-toggle:hover {
+  background: var(--chrome-hover);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.lib-select-toggle--on {
+  background: var(--selected-bg);
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+/* ── Top-bar icon buttons (filter / download / settings) ───── */
+
+.lib-topbar-icon-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ctl-md);
+  height: var(--ctl-md);
+  flex: 0 0 auto;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+  cursor: pointer;
+  text-decoration: none;
+  transition: background var(--dur-1), border-color var(--dur-1), color var(--dur-1);
+}
+
+.lib-topbar-icon-btn:hover {
+  background: var(--chrome-hover);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.lib-topbar-icon-btn--active {
+  background: var(--chrome-hover);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+/* Metadata-completeness count. Reads as a "needs attention" marker, not a
+   notification: muted amber fill + amber text + hairline, rather than the
+   solid-accent alert disc. */
+
+/* ── Overflow "..." menu (top-bar) ────────────────────────── */
+
+.lib-overflow {
+  position: relative;
+  display: inline-flex;
+}
+
+/* .lib-overflow__menu is sized in 07-library-chrome.css, beside .lib-tab-menu,
+   so it lands after that rule's own min-width rather than under it. */
+
+/* Keyboard legend in the overflow menu. Reads as a reference, not an action:
+   no hover affordance, real <kbd> keycaps, a quiet mono kicker. */
+.lib-overflow__shortcuts {
+  margin-top: 0.25rem;
+  padding: 0.5rem 0.625rem 0.25rem;
+  border-top: 1px solid var(--border);
+}
+/* Label column of the menu's items (icon/check column + gap), so the legend
+   lines up with the actions above it instead of with their icons. */
+.lib-overflow__shortcuts-toggle > span,
+.lib-overflow__shortcuts-list,
+.lib-overflow__shortcuts-note {
+  padding-left: 1.375rem;
+}
+
+/* Collapsed by default: the legend is reference material, and open it made
+   the "more" menu twice as tall as the actions it exists for. */
+.lib-overflow__shortcuts-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  height: var(--ctl-sm);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+.lib-overflow__shortcuts-toggle:hover { color: var(--text); }
+.lib-overflow__shortcuts-toggle[aria-expanded="true"] { margin-bottom: 0.375rem; }
+.lib-overflow__shortcuts {
+  padding-top: 0.25rem;
+}
+
+.lib-overflow__shortcuts-title {
+  display: block;
+  font-family: var(--font-body);
+  font-size: var(--fs-3xs);
+  font-weight: 600;
+  color: var(--text-tertiary);
+  margin-bottom: 0.375rem;
+}
+
+.lib-overflow__shortcuts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0;
+}
+
+.lib-overflow__shortcuts-list > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.lib-overflow__shortcuts-list dt {
+  display: inline-flex;
+  gap: 0.25rem;
+  margin: 0;
+}
+
+.lib-overflow__shortcuts-list dd {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+}
+
+.lib-overflow__shortcuts kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--ctl-xs);
+  height: var(--ctl-xs);
+  padding: 0 0.25rem;
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: var(--radius-xs);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--fs-3xs);
+  font-weight: 600;
+  line-height: 1;
+}
+
+/* ── Metadata stats popover ───────────────────────────────── */
+
+.lib-metastats {
+  position: relative;
+  display: inline-flex;
+}
+
+.lib-metastats__menu {
+  position: absolute;
+  top: calc(100% + 0.375rem);
+  /* Left-anchored like every other facet popover: the trigger now sits mid-bar
+     with the other filters, not pinned to the right edge of the toolbar. */
+  left: 0;
+  width: 20rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+  z-index: 25;
+  animation: menu-in var(--dur-1) var(--ease-out) both;
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
+:root.theme-dark .lib-metastats__menu {
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+}
+
+.lib-metastats__head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  padding: 0 0.125rem;
+}
+
+.lib-metastats__title {
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.lib-metastats__sub {
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+}
+
+.lib-metastats__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.lib-metastats__row {
+  display: grid;
+  grid-template-columns: 4rem 1fr auto;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.125rem 0.125rem;
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+}
+
+.lib-metastats__row-label {
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.lib-metastats__row-bar {
+  position: relative;
+  height: 0.35rem;
+  border-radius: var(--radius-full);
+  background: var(--bg-subtle);
+  overflow: hidden;
+}
+
+.lib-metastats__row-bar-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--text-tertiary);
+  border-radius: inherit;
+  transition: width var(--dur-2) ease;
+}
+
+.lib-metastats__row-count {
+  color: var(--text-tertiary);
+  font-family: var(--font-body); font-variant-numeric: tabular-nums;
+  font-size: var(--fs-2xs);
+  white-space: nowrap;
+}
+
+.lib-metastats__row-count--warn {
+  color: var(--warning);
+}
+
+.lib-metastats__row-count--warn ~ * {
+  color: inherit;
+}
+
+.lib-metastats__row:has(.lib-metastats__row-count--warn) .lib-metastats__row-bar-fill {
+  background: var(--warning);
+}
+
+.lib-metastats__filter-btn {
+  display: block;
+  width: 100%;
+  padding: 0.375rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  cursor: pointer;
+  text-align: center;
+  transition: background var(--dur-1) ease, color var(--dur-1) ease, border-color var(--dur-1) ease;
+}
+
+.lib-metastats__filter-btn:hover {
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--text-tertiary);
+}
+
+.lib-metastats__filter-btn--active {
+  background: var(--selected-bg);
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+.lib-metastats__foot {
+  margin: 0;
+  padding: 0 0.125rem;
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+  border-top: 1px solid var(--border);
+  padding-top: 0.5rem;
+}
+
+/* ── Pending uploads inside section ──────────────────────────── */
+
+.upload-button--small {
+  font-size: var(--fs-2xs);
+  padding: 0.25rem 0.625rem;
+}
+
+/* ── Discovery: briefing, ranking status, and per-row rationale ──
+   The feed is ranked and explained server-side (backend/discovery). These are
+   the surfaces that carry that explanation: prose at the head of the list, a
+   status slot in the toolbar, and one line of reasoning per row.
+
+   None of them is a panel. A tinted card with a rule down one side reads as a
+   system notice — something that happened to the page — and three of them
+   stacked over a list is a wall. What separates the briefing from the feed is
+   that it is prose; what separates a row's reasoning from its title is weight
+   and colour. That is enough. */
+
+/* A footnote sits after the thing it annotates. The section's own gap does the
+   spacing above; a margin here would double it. */
+.discover-brief {
+  margin: 0;
+  padding: 0.875rem 0 0;
+  border-top: 1px solid var(--border);
+}
+
+.discover-brief__meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.875rem;
+  margin: 0;
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+}
+
+.discover-brief__link {
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: var(--text-secondary);
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: var(--border);
+  text-underline-offset: 3px;
+}
+.discover-brief__link:hover { color: var(--text); text-decoration-color: currentColor; }
+.discover-brief__link:disabled { color: var(--text-tertiary); cursor: default; text-decoration: none; }
+
+.discover-brief__source {
+  max-width: 68ch;
+  margin-top: 0.625rem;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-normal);
+  color: var(--text-tertiary);
+}
+.discover-brief__source p { margin: 0 0 0.5rem; }
+.discover-brief__source p:last-child { margin-bottom: 0; }
+
+/* ── Ranking status, in the toolbar ──────────────────────────────
+   The pass runs over a list that is already ordered and readable, so its
+   status is one quiet slot beside the sort control — never a band, never a
+   veil over the feed.
+
+   The slot stays mounted even with nothing to say, so it is a live region
+   before it has content to announce. Empty, it cancels the row's gap and takes
+   no space. */
+.discover-rank-slot { display: inline-flex; align-items: center; }
+.discover-rank-slot:empty { margin-right: -0.375rem; }
+
+.discover-rank-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  /* Height comes from the toolbar, with every other control in the row. */
+  padding: 0 0.5rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: none;
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* The finished ranking, waiting for a reader who was mid-page. It is an offer,
+   so it is a button and it is the one thing here that carries any colour. */
+.discover-rank-status--ready {
+  border-color: color-mix(in srgb, var(--accent2) 30%, transparent);
+  background: var(--accent2-muted);
+  color: var(--accent2-text);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--dur-1), border-color var(--dur-1);
+}
+.discover-rank-status--ready:hover {
+  border-color: var(--accent2);
+}
+
+.discover-rank-status__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+
+.discover-rank-status--muted { color: var(--text-tertiary); }
+
+.discover-rank-status__action {
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: var(--text-secondary);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.discover-rank-status__action:hover { color: var(--text); }
+
+/* The top-picks filter borrows the facet pill but opens no menu, so it drops
+   the chevron's slot of padding on the right. */
+.discover-picks-toggle { padding-right: 0.75rem; }
+
+/* ── The detail pane ─────────────────────────────────────────────
+   A row is a record; this is a decision. Everything the row leaves out lives
+   here, in the order the decision needs it: what the paper is, then the way to
+   act on it, then the case for it, then the abstract.
+
+   It wears the library pane's shell and its chrome: the same navbar strip,
+   the same title, byline, venue line and facts run (DocPaneNavbar and the
+   doc-pane-* head classes), so a paper reads the same whichever shelf it was
+   opened from. What differs is below the head — the decision bar and the case
+   for the paper — because a discovered paper has no tags or collection to
+   edit, only a decision to make. */
+
+.discover-detail-head {
+  flex-shrink: 0;
+  /* The shell's header stacks with a gap; here the spacing between the title,
+     the byline and the reference line is set on the lines themselves, so the
+     two would compound. */
+  gap: 0;
+  /* The navbar strip above carries close and the verbs, as it does in the
+     library pane, so the head starts directly under it. */
+  padding-top: 0.25rem;
+  padding-bottom: 0.75rem;
+}
+
+/* Same size as the library pane's title: the two panes describe the same
+   kind of thing and open in the same column, so a paper must not change
+   size depending on which of them found it. */
+.discover-detail-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  line-height: var(--lh-tight);
+  letter-spacing: -0.012em;
+  color: var(--text);
+}
+
+/* Global citation count: bibliographic data, so it reads teal — the colour
+   this system reserves for a citation relationship. */
+.discover-detail-cited {
+  color: var(--accent2-text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── The action, above the scroll ─────────────────────────────────
+   Adding the paper is what the pane is for, and a reader who decides halfway
+   down the abstract should not have to scroll back up to act. So it sits
+   outside the scrolling body, between the reference and the argument. */
+.discover-detail-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  gap: 0.625rem 1rem;
+  padding: 0.875rem var(--doc-pane-gutter);
+  border-top: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.discover-detail-actions__links {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.875rem;
+}
+
+/* The links trail the primary action, at the far end of the bar — unless there
+   is no primary action, in which case they lead it. */
+.discover-detail-actions__links:not(:first-child) { margin-left: auto; }
+
+/* The other answer. It sits beside "Add to library" and is deliberately not
+   its equal: a decision surface needs both answers present, but only one of
+   them is the thing the page is recommending. */
+.discover-detail-dismiss {
+  /* Quieter than "Add to library", but the same height beside it: a 28px
+     outline next to a 36px fill read as two different bars. */
+  align-self: stretch;
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--fs-xs);
+  padding: 0.25rem 0.75rem;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background var(--dur-1), color var(--dur-1), border-color var(--dur-1);
+}
+
+.discover-detail-dismiss:hover {
+  background: var(--bg-subtle);
+  color: var(--text);
+  border-color: var(--text-tertiary);
+}
+
+.discover-detail-dismiss:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.discover-detail-link {
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+  text-decoration: underline;
+  text-decoration-color: var(--border);
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+.discover-detail-link:hover {
+  color: var(--text);
+  text-decoration-color: currentColor;
+}
+
+/* ── Body ─────────────────────────────────────────────────────── */
+.discover-detail-body {
+  padding-top: 1.25rem;
+}
+
+.discover-detail-case,
+.discover-detail-section {
+  padding-bottom: 1.25rem;
+}
+
+.discover-detail-case + .discover-detail-section,
+.discover-detail-section + .discover-detail-section {
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--border-subtle);
+}
+
+/* Section labels are set in sentence case at the body face. The pane used to
+   run three mono all-caps labels down its left edge, which made a paper's own
+   abstract look like a field in a form. */
+.discover-detail-label {
+  margin: 0 0 0.5rem;
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text-tertiary);
+}
+
+/* The assistant's case, set as prose at reading size — it is an argument the
+   reader is meant to weigh, not a caption. */
+.discover-detail-reason {
+  margin: 0;
+  max-width: min(100%, 60ch);
+  font-size: var(--fs-md);
+  line-height: var(--lh-prose);
+  color: var(--text);
+}
+
+/* The reader's own papers this one builds on. Naming them is the point: a
+   count is a fact, a title is a reason. The teal rule ties the list to the
+   overlap figure the row carried. */
+.discover-detail-overlap {
+  margin-top: 0.875rem;
+}
+
+.discover-detail-overlap__label {
+  margin: 0 0 0.375rem;
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  color: var(--text-tertiary);
+}
+
+.discover-detail-overlap__list {
+  margin: 0;
+  padding: 0 0 0 0.875rem;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  border-left: 1px solid color-mix(in srgb, var(--accent2) 45%, transparent);
+}
+
+.discover-detail-overlap__item {
+  max-width: min(100%, 60ch);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-snug);
+  color: var(--text-secondary);
+}
+
+/* Factual ranking signals. One quiet chip shape and no highlighted variant:
+   they are supporting detail under the reason above them, not badges competing
+   with it. */
+.discover-signals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-top: 0.875rem;
+}
+
+.discover-signal {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.125rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  font-size: var(--fs-2xs);
+  line-height: var(--lh-snug);
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+/* ── Subject match (semantic similarity) ───────────────────── */
+.discover-similarity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.625rem;
+  margin-top: 0.875rem;
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+}
+
+.discover-similarity__label {
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.discover-similarity__meter {
+  position: relative;
+  flex: 0 1 9rem;
+  height: 0.375rem;
+  border-radius: var(--radius-full);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.discover-similarity__fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: var(--text-tertiary);
+}
+
+.discover-similarity__text {
+  flex-basis: 100%;
+  min-width: 0;
+  line-height: var(--lh-snug);
+}
+
+/* ── Abstract and topics ─────────────────────────────────────── */
+.discover-detail-prose {
+  margin: 0;
+  max-width: min(100%, 64ch);
+  font-size: var(--fs-md);
+  line-height: var(--lh-prose);
+  color: var(--text);
+}
+
+.discover-detail-noabstract {
+  font-size: var(--fs-sm);
+  color: var(--text-tertiary);
+}
+
+.discover-detail-retry {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  color: var(--accent-text);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.discover-detail-retry:hover { color: var(--accent); }
+
+/* Lazy-loaded OpenAlex metadata: skeleton lines while the fetch runs. */
+.discover-detail-abstract-loading { display: flex; flex-direction: column; }
+.discover-detail-abstract-loading .skeleton-line { height: 0.85em; }
+
+/* OpenAlex's own subject labels. They classify the paper rather than argue for
+   it, so they come after the abstract and stay quiet. */
+.discover-detail-topics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+.discover-detail-topic {
+  padding: 0.125rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: transparent;
+  font-size: var(--fs-2xs);
+  line-height: var(--lh-snug);
+  color: var(--text-tertiary);
+}
+
+.discover-detail-source {
+  margin: 0.25rem 0 0;
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+}
+
+/* ── Step one: choosing a collection ─────────────────────────────
+   Discovery asks its question once per collection, so the first screen is a
+   choice, not a feed — and the choice turns on one number: how much new work
+   is waiting in each collection.
+
+   So the screen is a ledger. The figures share a column and a baseline, and
+   the eye compares eight of them in one pass. The same eight figures in a grid
+   of bordered tiles have to be found before they can be compared, and the
+   borders, radii and shadows around them carry no information at all. What is
+   left is a hairline between entries and, on the one that is being pointed at,
+   a band of the collection's own colour. */
+
+/* The page is two halves of one question. The ledger counts what is waiting in
+   each collection; the map draws what the whole library looks like and where
+   the outside world touches it. Neither is a summary of the other, and the
+   ledger no longer needs the middle of the screen to itself: a 58rem block
+   centred in a 1400px window was what left this page looking like it had lost
+   its right half. */
+.discover-picker {
+  display: grid;
+  grid-template-columns: minmax(0, 34rem) minmax(0, 1fr);
+  gap: 2rem;
+  width: 100%;
+  max-width: 108rem;
+  margin-inline: auto;
+  padding: 1.75rem 1.5rem 2rem;
+  flex: 1;
+  min-height: 0;
+}
+
+/* The left column scrolls on its own, so a library of thirty collections does
+   not push the map off the bottom of the window. */
+.discover-picker__ledger {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: 0.5rem;
+}
+
+/* Below this the two columns would each be too narrow to be worth having: the
+   ledger's figure column collapses and the map becomes a smear. So they stack,
+   ledger first, and the map takes a fixed slice of height underneath. */
+@media (max-width: 1099.98px) {
+  .discover-picker {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+    max-width: 61rem;
+    overflow-y: auto;
+  }
+  /* Stacked, the two panels are as tall as they need to be and the page
+     scrolls past them. Without the explicit `flex-shrink: 0` the ledger is
+     squashed under its own content and its last row lands on the map's
+     heading. */
+  .discover-picker__ledger { overflow: visible; flex: 0 0 auto; }
+  .paper-map { flex: 0 0 auto; min-height: 26rem; }
+}
+
+.discover-picker__head {
+  max-width: 62ch;
+}
+
+.discover-picker__title {
+  margin: 0 0 0.375rem;
+  font-family: var(--font-display);
+  font-size: var(--fs-2xl);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+
+.discover-picker__lede {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-normal);
+  color: var(--text-secondary);
+}
+
+.discover-picker__status {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: -0.75rem 0 -0.25rem;
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+}
+.discover-picker__status--muted { color: var(--text-tertiary); }
+
+/* ── The citation map ────────────────────────────────────────────
+   The half of the picker that cannot be a list. A canvas of a few thousand
+   circles carries all of its own drawing, and it carries no chrome at all — no
+   frame, no heading, no caption — so what CSS owns here is the box it is sized
+   against and the tooltip that comes out of it. */
+
+.paper-map {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* No border and no ground of its own: the map is the other half of the picker,
+   not a widget parked on it, and a card outline down the middle of the screen
+   would be the page arguing with itself.
+
+   `position: relative` is still load-bearing twice over: the canvas is sized
+   against this box, and the tooltip is positioned inside it. */
+.paper-map__canvas {
+  position: relative;
+  flex: 1;
+  min-height: 20rem;
+  overflow: hidden;
+}
+
+/* Loading, error and empty all say their piece in the middle of the frame
+   rather than above it, so the panel keeps its shape while it has nothing in
+   it and the page does not jump when the map arrives. */
+.paper-map__note {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 1.5rem;
+  text-align: center;
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+}
+
+/* Follows the pointer. `translate` keeps it off the cursor itself, and
+   `pointer-events: none` keeps it from stealing the hover that created it —
+   without which the tooltip flickers as it chases the node out from under the
+   mouse. */
+.paper-map__tip {
+  position: absolute;
+  z-index: 2;
+  transform: translate(0.9rem, 0.9rem);
+  max-width: 22rem;
+  padding: 0.5rem 0.625rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  box-shadow: var(--shadow-md);
+  pointer-events: none;
+}
+
+.paper-map__tip-title {
+  display: block;
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  line-height: var(--lh-tight);
+  color: var(--text);
+}
+
+.paper-map__tip-meta {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: var(--fs-3xs);
+  line-height: var(--lh-tight);
+  color: var(--text-tertiary);
+}
+
+/* With a paper open, the table gives the sheet its width instead of running
+   underneath it. Rows keep their place — the title column's left edge and
+   every row's height are unchanged — and the column fitter, which measures
+   the list, drops the least load-bearing columns rather than letting the
+   sheet slice through "CCS '22: ACM SI". Percentages resolve against the
+   library body, the same box the sheet's own width is a share of. */
+.library-unified--table.library-unified--split.library-unified--detail-open .library-list-col {
+  padding-right: calc(var(--lib-detail-w, clamp(24rem, 40%, 38rem)) + 0.5rem);
+}
+
+/* The header band still bleeds to the sheet's edge, not past it. */
+.library-unified--table.library-unified--split.library-unified--detail-open .library-list-col {
+  --lib-gutter-end: 0.5rem;
+}

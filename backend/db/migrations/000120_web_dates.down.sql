@@ -1,0 +1,2 @@
+ALTER TABLE documents DROP COLUMN IF EXISTS pub_date;
+ALTER TABLE documents DROP COLUMN IF EXISTS access_date;

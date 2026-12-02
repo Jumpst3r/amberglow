@@ -1,0 +1,120 @@
+/* The open-source notices. The page is the privacy policy's layout
+   (PrivacyPolicy.css); this adds the license tally and the package list.
+   Hairlines and quiet chips, as on the other legal pages. */
+
+/* ── licenses at a glance ────────────────────────────────── */
+.oss-tally { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; margin: 20px 0 0; padding: 0; }
+.oss-tally__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px 7px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg);
+  font: inherit;
+  font-size: var(--fs-sm);
+  color: var(--text);
+  cursor: pointer;
+  transition: border-color var(--dur-1), background var(--dur-1);
+}
+.oss-tally__item:hover { border-color: var(--text-tertiary); }
+.oss-tally__item[aria-pressed="true"] { border-color: var(--accent2); background: var(--bg-subtle); }
+.oss-tally__n {
+  min-width: 1.8em;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--chrome);
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  text-align: center;
+  color: var(--text-secondary);
+}
+
+/* ── the package list ────────────────────────────────────── */
+.oss-filter {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 20px;
+  padding: 0 14px;
+  height: 44px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-subtle);
+  color: var(--text-tertiary);
+  transition: border-color var(--dur-1);
+}
+.oss-filter:focus-within { border-color: var(--accent2); }
+.oss-filter input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font: inherit;
+  font-size: var(--fs-md);
+  color: var(--text);
+}
+.oss-filter input::placeholder { color: var(--text-tertiary); }
+.oss-filter__count { font-family: var(--font-mono); font-size: var(--fs-2xs); }
+
+.oss-list { list-style: none; margin: 16px 0 0; padding: 0; border-top: 1px solid var(--border); }
+.oss-list > li { border-bottom: 1px solid var(--border); }
+.oss-pkg summary {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 13px 4px;
+  list-style: none;
+  cursor: pointer;
+}
+.oss-pkg summary::-webkit-details-marker { display: none; }
+.oss-pkg__name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--text);
+}
+.oss-pkg__license {
+  margin-left: auto;
+  flex: none;
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+}
+.oss-pkg__chev {
+  flex: none;
+  align-self: center;
+  color: var(--text-tertiary);
+  transition: transform var(--dur-2) var(--ease-out);
+}
+.oss-pkg[open] .oss-pkg__chev { transform: rotate(180deg); }
+.oss-pkg summary:hover .oss-pkg__name { color: var(--accent-text); }
+.oss-pkg__body { padding: 0 4px 18px; }
+.oss .oss-pkg__body .privacy-inline-link { font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.oss-pkg__body pre {
+  margin: 12px 0 0;
+  max-height: 22rem;
+  overflow: auto;
+  padding: 16px 18px;
+  border-radius: var(--radius-md, 8px);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text-secondary);
+}
+.oss .oss-status { color: var(--text-tertiary); }
+
+@media (max-width: 680px) {
+  .oss-pkg summary { flex-wrap: wrap; row-gap: 2px; }
+  .oss-pkg__license { margin-left: 0; order: 3; flex-basis: 100%; }
+  .oss-pkg__chev { position: absolute; right: 4px; }
+  .oss-pkg { position: relative; }
+  .oss-pkg summary { padding-right: 28px; }
+}
