@@ -9,7 +9,7 @@ RUN npm run build
 RUN cp $(find node_modules -path '*/pdfjs-dist/build/pdf.worker.min.mjs' | head -1) dist/pdf.worker.min.js
 
 # Stage 2: Runtime with nginx only (Tailscale runs as a sidecar)
-FROM nginx:alpine@sha256:fed7e14be83cbd2661a75cdc5b872d936cf155d46c327084d30b8df19ae88d72
+FROM nginx:alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae
 COPY --from=build /app/dist /usr/share/nginx/html
 # Copy as a template so the official nginx Docker entrypoint runs envsubst at
 # container startup.  ACA injects CONTAINER_APP_ENV_DNS_SUFFIX automatically;
