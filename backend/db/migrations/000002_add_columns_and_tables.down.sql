@@ -1,0 +1,33 @@
+DROP TABLE IF EXISTS document_tags;
+DROP TABLE IF EXISTS tags;
+DROP TABLE IF EXISTS highlights;
+DROP TABLE IF EXISTS view_document_tags;
+DROP TABLE IF EXISTS view_tags;
+DROP TABLE IF EXISTS views;
+DROP TABLE IF EXISTS citing_papers;
+DROP TABLE IF EXISTS document_citations;
+DROP TABLE IF EXISTS users;
+DROP TABLE IF EXISTS user_preferences;
+
+ALTER TABLE documents DROP COLUMN IF EXISTS is_research_paper;
+ALTER TABLE documents DROP COLUMN IF EXISTS summary;
+ALTER TABLE documents DROP COLUMN IF EXISTS sample_questions;
+ALTER TABLE documents DROP COLUMN IF EXISTS collection;
+ALTER TABLE documents DROP COLUMN IF EXISTS dblp_rec;
+ALTER TABLE documents DROP COLUMN IF EXISTS content_hash;
+ALTER TABLE documents DROP COLUMN IF EXISTS dblp_checked_at;
+ALTER TABLE documents DROP COLUMN IF EXISTS venue;
+ALTER TABLE documents DROP COLUMN IF EXISTS venue_type;
+ALTER TABLE documents DROP COLUMN IF EXISTS pub_year;
+ALTER TABLE documents DROP COLUMN IF EXISTS pages;
+ALTER TABLE documents DROP COLUMN IF EXISTS volume;
+ALTER TABLE documents DROP COLUMN IF EXISTS number;
+ALTER TABLE documents DROP COLUMN IF EXISTS publisher;
+ALTER TABLE documents DROP COLUMN IF EXISTS doi;
+ALTER TABLE documents DROP COLUMN IF EXISTS bibtex_url;
+ALTER TABLE documents DROP COLUMN IF EXISTS raw_bibtex;
+ALTER TABLE documents DROP COLUMN IF EXISTS citation_count;
+ALTER TABLE documents DROP COLUMN IF EXISTS citation_count_fetched_at;
+ALTER TABLE documents DROP COLUMN IF EXISTS abstract;
+
+ALTER TABLE conversations DROP COLUMN IF EXISTS parent_conversation_id;

@@ -1,0 +1,77 @@
+version: 2
+
+# Every ecosystem waits before proposing a release (`cooldown`). Most malicious
+# package releases are caught and pulled within days; a release published
+# minutes ago is exactly the one we do not want to merge. Majors wait longer
+# because they are merged by hand and rarely urgent (gomod and npm only:
+# Dependabot rejects semver-major-days for github-actions and docker, which
+# keep the default). Security updates are not
+# subject to cooldown, so a fix for a known CVE still arrives at once.
+#
+# Commit messages (and so pull request titles) follow Conventional Commits,
+# `build(deps): ...` or `build(deps-dev): ...`, as the title check requires.
+
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "build"
+      include: "scope"
+    cooldown:
+      default-days: 7
+
+  - package-ecosystem: "gomod"
+    directory: "/backend"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "build"
+      include: "scope"
+    cooldown:
+      default-days: 7
+      semver-major-days: 30
+
+  - package-ecosystem: "npm"
+    directory: "/frontend"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "build"
+      prefix-development: "build"
+      include: "scope"
+    cooldown:
+      default-days: 7
+      semver-major-days: 30
+    ignore:
+      - dependency-name: "@eslint/js"
+        versions: [">=10.0.0"]
+
+  # Pins release-please for release.yml.
+  - package-ecosystem: "npm"
+    directory: "/.github/release-please"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "build"
+      prefix-development: "build"
+      include: "scope"
+    cooldown:
+      default-days: 7
+      semver-major-days: 30
+
+  # Base images are pinned by digest in the Dockerfiles; this keeps the tag and
+  # digest current. Never auto-merged: the backend image is what holds a
+  # deployment's secrets.
+  - package-ecosystem: "docker"
+    directories:
+      - "/backend"
+      - "/frontend"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "build"
+      include: "scope"
+    cooldown:
+      default-days: 7

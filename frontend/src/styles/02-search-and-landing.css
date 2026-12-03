@@ -1,0 +1,1505 @@
+/* New-conversation page, logo, candidate questions, content column, upload
+   dialog, MCP and extension pages, conversation layout.
+   See src/styles/README.md. */
+
+/* A registered length computes where it is declared, so a `ch` measure set
+   on the answer column resolves at the column's type size and reaches its
+   children as pixels (see `.conversation-page--with-viewer` below). */
+@property --answer-measure-abs {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 600px;
+}
+
+/* ── Landing / Search page ────────────────────────────────── */
+.main {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 2rem;
+  position: relative;
+}
+
+.back-to-library {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  text-decoration: none;
+  transition: color var(--dur-1) ease;
+}
+.back-to-library:hover { color: var(--text); }
+.main > .back-to-library {
+  position: absolute;
+  top: 1.5rem;
+  left: 2rem;
+  z-index: 1;
+}
+
+/* The new conversation and collection-accepted states are intentionally flat. */
+.main.new-conversation-page::before,
+.main.share-accept-page::before {
+  display: none;
+}
+
+/* ── Logo ────────────────────────────────────────────────── */
+.logo {
+  position: relative;
+  z-index: 1;
+  margin-bottom: 1.5rem;
+}
+
+/* Brand mark (BrandMark.tsx), scaled up for the standalone centered mark.
+   Its ribbon is currentColor = --text, so it tracks the theme. */
+.logo__glyph {
+  display: block;
+  width: 64px;
+  height: 64px;
+  color: var(--text);
+}
+
+.cursor {
+  font-weight: 300;
+  color: var(--accent-text);
+  animation: blink 1s step-end infinite;
+  margin-left: 1px;
+}
+
+@keyframes blink {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: 0; }
+}
+
+/* ── Candidate questions ─────────────────────────────────── */
+/* The desktop equivalent of the mobile one-tap starts: corpus-specific ways
+   into a question. */
+.question-candidates {
+  display: grid;
+  width: 100%;
+  max-width: 640px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin: 0 0 1rem;
+  position: relative;
+  z-index: 1;
+}
+
+.question-candidates__label {
+  grid-column: 1 / -1;
+  margin: 0 0 0.125rem;
+  color: var(--text-tertiary);
+  font-family: var(--font-body);
+  font-size: var(--fs-3xs);
+  font-weight: 600;
+}
+
+.question-candidates__item {
+  display: flex;
+  min-width: 0;
+  min-height: 4rem;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 0.875rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-snug);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--dur-1) ease, background var(--dur-1) ease, transform var(--dur-1) ease;
+}
+
+.question-candidates__item:hover {
+  border-color: var(--border-strong);
+  background: var(--hover-bg);
+}
+
+.question-candidates__text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.question-candidates__item svg {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+  color: var(--text-secondary);
+}
+
+/* ── Content column ───────────────────────────────────────── */
+
+.console-content-full {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 2rem 2.5rem;
+}
+
+/* Library and Discovery own their top edge (sticky toolbar), so they drop
+   the column's padding and the bar sits flush. */
+.console-content-full:has(> .library-unified),
+.console-content-full:has(> .discover-page),
+.console-content-full:has(> .dsc) {
+  padding: 0;
+}
+
+/* ══════════════════════════════════════════════════════════════
+   UPLOAD DIALOG — "Add to" picker, dropzone, per-file results, footer
+   ══════════════════════════════════════════════════════════════ */
+
+.upload-page-v2 {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  gap: 1rem;
+}
+
+.upload-v2__header h2 {
+  font-family: var(--font-body);
+  font-size: var(--fs-xl);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--text);
+  margin: 0;
+  line-height: var(--lh-tight);
+}
+
+/* ── Body (single column) ────────────────────────────────────── */
+
+.upload-v2__body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  flex: 1;
+  min-height: 0;
+  /* The one scroll surface. The header stays pinned above it and the primary
+     action (the dropzone) is always reachable by scrolling this region — no
+     nested scroll box can trap the gesture. */
+  overflow-y: auto;
+  /* Pull the scrollbar to the dialog edge and keep row focus rings from being
+     clipped by the overflow box. */
+  margin: 0 -0.375rem;
+  padding: 0.125rem 0.375rem;
+}
+
+/* ── Collection tree ─────────────────────────────────────────── */
+/* Mirrors the sidebar's collection rail: one row per collection, children
+   nested under their parent with depth guides, the collection's own name and
+   its colour dot — not a flat list of slash-joined mono paths. */
+
+.upload-v2__tree {
+  --crow-step: 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  max-height: 264px;
+  overflow-y: auto;
+  margin: 0 -0.25rem;
+  padding: 0 0.25rem;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+
+.upload-v2__crow-wrap {
+  display: flex;
+  flex-direction: column;
+}
+
+.upload-v2__crow {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  width: 100%;
+  min-height: var(--ctl-md);
+  padding: 0 0.5rem 0 0.25rem;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--text-secondary);
+  cursor: pointer;
+  text-align: left;
+  user-select: none;
+  transition: background var(--dur-1), color var(--dur-1);
+}
+
+.upload-v2__crow:hover {
+  background: var(--hover-bg);
+  color: var(--text);
+}
+
+.upload-v2__crow:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+/* Keyboard/pointer highlight in the picker (aria-activedescendant): focus
+   stays in the filter field, so the row carries the visible ring itself. */
+.upload-v2__crow--focus {
+  background: var(--accent-subtle);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.upload-v2__crow--create {
+  color: var(--accent-text);
+}
+
+.upload-v2__crow--create .upload-v2__crow-ico {
+  color: var(--accent-text);
+}
+
+.upload-v2__crow-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Selected row: tinted in the collection's own colour, exactly like the open
+   shelf in the sidebar. */
+.upload-v2__crow--active {
+  color: var(--text);
+  font-weight: 600;
+  background: color-mix(in srgb, var(--crow-col, var(--accent)) 15%, transparent);
+}
+
+.upload-v2__crow--active:hover {
+  background: color-mix(in srgb, var(--crow-col, var(--accent)) 20%, transparent);
+}
+
+/* ── Depth guides ────────────────────────────────────────────── */
+.upload-v2__cguide {
+  position: relative;
+  width: var(--crow-step);
+  flex-shrink: 0;
+  align-self: stretch;
+}
+
+.upload-v2__cguide::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  background: var(--border);
+}
+
+.upload-v2__crow:hover .upload-v2__cguide::before,
+.upload-v2__crow--active .upload-v2__cguide::before {
+  background: var(--text-tertiary);
+  opacity: 0.5;
+}
+
+/* ── Twisty ──────────────────────────────────────────────────── */
+.upload-v2__ctwisty {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.1rem;
+  height: 1.1rem;
+  flex-shrink: 0;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+
+.upload-v2__ctwisty:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.upload-v2__ctwisty-spacer {
+  width: 1.1rem;
+  flex-shrink: 0;
+}
+
+/* ── Row contents ────────────────────────────────────────────── */
+.upload-v2__crow-dot {
+  width: 7px;
+  height: 7px;
+  flex-shrink: 0;
+  margin: 0 0.25rem;
+  border-radius: 50%;
+  background: var(--crow-col, var(--text-tertiary));
+}
+
+.upload-v2__crow-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  margin: 0 0.125rem;
+  flex-shrink: 0;
+  color: var(--crow-col, var(--text-tertiary));
+  opacity: 0.9;
+}
+
+.upload-v2__crow--root .upload-v2__crow-ico { color: var(--text-tertiary); }
+
+.upload-v2__crow-label {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: var(--lh-snug);
+}
+
+.upload-v2__crow-sub {
+  font-size: var(--fs-2xs);
+  font-weight: 400;
+  color: var(--text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.upload-v2__crow-count {
+  flex-shrink: 0;
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-tertiary);
+}
+
+.upload-v2__crow-check {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--crow-col, var(--accent-text));
+}
+
+.upload-v2__crow--root .upload-v2__crow-check { color: var(--accent-text); }
+
+.upload-v2__shared-divider {
+  display: block;
+  font-size: var(--fs-3xs);
+  font-weight: 600;
+  font-family: var(--font-body);
+  color: var(--text-tertiary);
+  padding: 0.625rem 0 0.125rem 0.375rem;
+}
+
+.upload-v2__new-badge {
+  font-size: var(--fs-3xs);
+  font-weight: 600;
+  font-family: var(--font-body);
+  color: var(--accent-text);
+  background: var(--accent-muted);
+  padding: 0.0625rem 0.375rem;
+  border-radius: var(--radius-full);
+  flex-shrink: 0;
+}
+
+/* ── Dropzone ────────────────────────────────────────────────── */
+
+.upload-v2__dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  padding: 2rem 1.25rem;
+  border: 2px dashed var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: border-color var(--dur-2), background var(--dur-2), color var(--dur-2);
+  text-align: center;
+  user-select: none;
+  /* No flex-grow and no fixed min-height: a 0 basis inside the scrolling
+     column clamps the box to its min-height and shrinks the icon to nothing.
+     Content sets the height. */
+  flex: 0 0 auto;
+}
+
+.upload-v2__dropzone--compact {
+  padding: 1.5rem 1.25rem;
+}
+
+.upload-v2__dropzone-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+/* Once files are listed, the dropzone steps back to one row so the results
+   get the room; it stays a full drop target. */
+.upload-v2__dropzone--slim {
+  flex-direction: row;
+  justify-content: flex-start;
+  gap: 0.875rem;
+  padding: 0.75rem 1rem;
+  text-align: left;
+}
+
+.upload-v2__dropzone--slim .upload-v2__dropzone-badge {
+  width: 36px;
+  height: 36px;
+  margin: 0;
+}
+
+.upload-v2__dropzone--slim .upload-v2__dropzone-icon {
+  width: 20px;
+  height: 20px;
+}
+
+.upload-v2__dropzone--slim .upload-v2__dropzone-label {
+  font-size: var(--fs-sm);
+}
+
+.upload-v2__dropzone--busy {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+.upload-v2__dropzone-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  margin-bottom: 0.25rem;
+  border-radius: 50%;
+  background: var(--accent-muted);
+  color: var(--accent-text);
+  flex-shrink: 0;
+  transition: transform var(--dur-2) ease, background var(--dur-2) ease;
+}
+
+.upload-v2__dropzone-icon {
+  flex-shrink: 0;
+}
+
+.upload-v2__dropzone-link {
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.upload-v2__dest strong {
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.upload-v2__dropzone:hover {
+  border-color: var(--border-strong);
+  background: var(--hover-bg);
+}
+
+.upload-v2__dropzone--active {
+  border-color: var(--accent);
+  border-style: solid;
+  background: var(--accent-muted);
+  color: var(--accent-text);
+}
+
+.upload-v2__dropzone:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-color: var(--accent);
+}
+
+.upload-v2__reject-msg {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid color-mix(in srgb, var(--danger) 30%, var(--border));
+  background: color-mix(in srgb, var(--danger) 8%, var(--surface));
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+}
+
+.upload-v2__reject-msg > svg {
+  flex-shrink: 0;
+  color: var(--danger);
+}
+
+.upload-v2__reject-msg span {
+  flex: 1;
+  min-width: 0;
+}
+
+.upload-v2__dropzone-label {
+  font-size: var(--fs-md);
+  font-weight: 600;
+  margin: 0;
+  color: var(--text);
+}
+
+.upload-v2__dropzone-hint {
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+  margin: 0;
+}
+
+/* ── Zotero import ──────────────────────────────────────────── */
+
+.upload-v2__zotero {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.upload-v2__zotero-options {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.upload-v2__zotero-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-snug);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.upload-v2__zotero-option input {
+  flex-shrink: 0;
+  margin: 0.15rem 0 0;
+  accent-color: var(--text);
+}
+
+.upload-v2__zotero-option:has(input:disabled) {
+  cursor: default;
+  color: var(--text-secondary);
+}
+
+.upload-v2__zotero-option-hint {
+  display: block;
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+}
+
+.upload-v2__zotero-hint code {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.95em;
+}
+
+.upload-v2__zotero-hint {
+  margin: 0;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-snug);
+  color: var(--text-tertiary);
+}
+
+.upload-v2__zotero-status {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-snug);
+  color: var(--text-secondary);
+}
+
+.upload-v2__zotero-status > svg,
+.upload-v2__zotero-status > .spinner {
+  flex-shrink: 0;
+  margin-top: 0.125rem;
+}
+
+.upload-v2__zotero-status--done {
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--success) 35%, var(--border));
+  background: var(--success-muted);
+}
+
+.upload-v2__zotero-status--done > svg {
+  color: var(--success);
+}
+
+.upload-v2__zotero-status--error {
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--danger) 30%, var(--border));
+  background: color-mix(in srgb, var(--danger) 8%, var(--surface));
+}
+
+.upload-v2__zotero-status--error > svg {
+  color: var(--danger);
+}
+
+/* ── Responsive: narrow screens ──────────────────────────────── */
+
+@media (max-width: 768px) {
+  .upload-v2__header {
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+}
+
+/* ── Upload form ──────────────────────────────────────────── */
+
+.form-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.form-row label {
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  color: var(--text-secondary);
+  font-family: var(--font-body);
+}
+
+.form-row input[type="text"] {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: var(--fs-md);
+  outline: none;
+  transition: border-color var(--dur-2), box-shadow var(--dur-2);
+}
+
+.form-row input[type="text"]:focus {
+  border-color: var(--field-focus);
+  box-shadow: 0 0 0 3px var(--field-ring);
+}
+
+.form-row input[type="text"]::placeholder {
+  color: var(--text-tertiary);
+}
+
+.form-row input[type="file"] {
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.form-row input[type="file"]::file-selector-button {
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  padding: 0.375rem 0.875rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-hover);
+  color: var(--text);
+  cursor: pointer;
+  margin-right: 0.75rem;
+  transition: background var(--dur-1), border-color var(--dur-1);
+}
+
+.form-row input[type="file"]::file-selector-button:hover {
+  background: var(--border);
+}
+
+/* ── Pipeline indicator ───────────────────────────────────── */
+.pipeline {
+  display: flex;
+  align-items: flex-start;
+}
+
+/* ── Icon buttons ─────────────────────────────────────────── */
+.icon-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ctl-sm);
+  height: var(--ctl-sm);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: none;
+  font-size: var(--fs-sm);
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition: color var(--dur-1), background var(--dur-1), border-color var(--dur-1);
+  padding: 0;
+}
+
+a.icon-btn {
+  text-decoration: none;
+}
+
+.icon-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.icon-btn:hover {
+  color: var(--text);
+  background: var(--surface-hover);
+  border-color: var(--border);
+}
+
+/* ── Modal entrance ───────────────────────────────────────── */
+
+@keyframes modalOverlayIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+@keyframes modalContentIn {
+  from { opacity: 0; transform: translateY(8px) scale(0.97); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   MCP SERVER PAGE
+   ══════════════════════════════════════════════════════════════ */
+
+.mcp-page {
+  max-width: 800px;
+  margin: 0 auto;
+  padding: 2rem 2rem 3rem;
+}
+
+.mcp-hero {
+  margin-bottom: 2.5rem;
+}
+
+.mcp-headline {
+  font-size: var(--fs-3xl);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: var(--lh-tight);
+  color: var(--text);
+  margin-bottom: 0.75rem;
+}
+
+.mcp-subtitle {
+  font-size: var(--fs-lg);
+  color: var(--text-secondary);
+  line-height: var(--lh-prose);
+}
+
+/* Extension page headline — display scale, weight-driven */
+.ext-page .mcp-headline {
+  font-family: var(--font-display);
+  font-size: clamp(var(--fs-3xl), 4.2vw, var(--fs-4xl));
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  margin-bottom: 0.875rem;
+}
+.ext-page .mcp-subtitle { max-width: 62ch; }
+
+.mcp-subtitle em {
+  font-style: italic;
+  color: var(--text);
+}
+
+/* ── Steps ──────────────────────────────────────────────── */
+
+.mcp-step {
+  margin-bottom: 2.5rem;
+}
+
+.mcp-step h2 {
+  font-family: var(--font-body);
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--text);
+  margin-bottom: 0.75rem;
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+.mcp-step-number {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  background: var(--selected-bg);
+  color: var(--text);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+/* Extension page step overrides — quieter numerals, no amber circles */
+.ext-page .mcp-step h2 {
+  font-family: var(--font-body);
+  font-size: var(--fs-lg);
+  letter-spacing: 0;
+  align-items: baseline;
+  gap: 0.625rem;
+}
+.ext-page .mcp-step-number {
+  display: inline;
+  width: auto;
+  height: auto;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-family: var(--font-body); font-variant-numeric: tabular-nums;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+/* The extension page's generate button: accent fill with ink text, deeper on
+   hover. */
+.ext-page .mcp-generate-btn {
+  color: var(--text);
+}
+.ext-page .mcp-generate-btn:hover:not(:disabled) {
+  background: var(--accent-text);
+  color: var(--text);
+}
+
+/* The Copy button gets one prominent variant — used on the freshly minted
+   setup key, the page's most consequential artifact. */
+.mcp-copy-btn--primary {
+  background: var(--accent-muted);
+  border-color: transparent;
+  color: var(--accent-text);
+}
+.mcp-copy-btn--primary:hover {
+  background: var(--accent);
+  color: var(--text);
+}
+
+.mcp-step-desc {
+  font-size: var(--fs-md);
+  color: var(--text-secondary);
+  line-height: var(--lh-prose);
+  margin-bottom: 1rem;
+}
+
+/* ── Token area ─────────────────────────────────────────── */
+
+.mcp-login-prompt {
+  padding: 1.25rem 1.5rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  text-align: center;
+}
+
+.mcp-login-prompt p {
+  font-size: var(--fs-md);
+  color: var(--text-secondary);
+  margin-bottom: 0.75rem;
+}
+
+.mcp-login-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.5rem 1rem;
+  background: var(--accent);
+  color: var(--accent-on);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  border-radius: var(--radius-sm);
+  text-decoration: none;
+  transition: background var(--dur-1);
+}
+
+.mcp-login-btn:hover {
+  background: var(--accent-text);
+}
+
+.mcp-token-area {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.mcp-generate-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--ctl-lg);
+  padding: 0 1.25rem;
+  background: var(--accent);
+  color: var(--accent-on);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background var(--dur-1);
+  align-self: flex-start;
+}
+
+.mcp-generate-btn:hover:not(:disabled) {
+  background: var(--accent-text);
+}
+
+.mcp-generate-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.mcp-token-display {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 0.625rem 0.75rem;
+  overflow: hidden;
+}
+
+.mcp-token-value {
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 1;
+  min-width: 0;
+}
+
+.mcp-error {
+  font-size: var(--fs-sm);
+  color: var(--danger);
+}
+
+/* ── Client picker ──────────────────────────────────────── */
+
+/* One server, one transport, one header — but every harness spells that out
+   in a different file, so the setup step is a row of tabs over one code
+   block rather than a wall of six configs. */
+.mcp-clients {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.mcp-client-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+.mcp-client-tab {
+  min-height: var(--ctl-sm);
+  padding: 0 0.75rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background var(--dur-1), color var(--dur-1), border-color var(--dur-1);
+}
+
+.mcp-client-tab:hover {
+  background: var(--hover-bg);
+  color: var(--text);
+}
+
+.mcp-client-tab.is-active {
+  background: var(--selected-bg);
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.mcp-client-note {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-normal);
+  color: var(--text-secondary);
+}
+
+/* ── Code block ─────────────────────────────────────────── */
+
+.mcp-code-block {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.mcp-code-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text-secondary);
+  letter-spacing: 0.03em;
+}
+
+.mcp-code-block pre {
+  margin: 0;
+  padding: 1rem;
+  overflow-x: auto;
+  /* A setup command is meant to be read before it is run. Wrapping shows all
+     of it; scrolling would hide the tail behind an overlay scrollbar. */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.mcp-code-block code {
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-normal);
+  color: var(--text);
+}
+
+/* ── Copy button (shared) ───────────────────────────────── */
+
+.mcp-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: var(--ctl-sm);
+  padding: 0 0.5rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background var(--dur-1), color var(--dur-1);
+  flex-shrink: 0;
+}
+
+.mcp-copy-btn:hover {
+  background: var(--hover-bg);
+  color: var(--text);
+}
+
+/* ── Tool cards ─────────────────────────────────────────── */
+
+/* A real grid: the capability cards are short, so one per row wastes a wide
+   page. */
+.mcp-tools-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+
+.mcp-tool-card {
+  padding: 1.25rem 1.5rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  transition: border-color var(--dur-1);
+}
+
+.mcp-tool-card:hover {
+  border-color: var(--border-strong);
+}
+
+.mcp-tool-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.mcp-tool-header h3 {
+  font-family: var(--font-body);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--text);
+  letter-spacing: -0.01em;
+}
+
+.mcp-tool-card p {
+  font-size: var(--fs-md);
+  color: var(--text-secondary);
+  line-height: var(--lh-normal);
+  margin-bottom: 0.75rem;
+}
+
+/* ══════════════════════════════════════════════════════════════
+   EXTENSION PAGE — token + table specifics
+   ══════════════════════════════════════════════════════════════ */
+
+.ext-callout {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 0.875rem 1rem;
+  margin-bottom: 2.5rem;
+}
+.ext-callout-label {
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  color: var(--text-tertiary);
+  margin-bottom: 0.25rem;
+}
+.ext-callout-body {
+  margin: 0;
+  font-size: var(--fs-md);
+  line-height: var(--lh-normal);
+  color: var(--text-secondary);
+}
+
+.ext-download-btn {
+  display: inline-flex;
+  text-decoration: none;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: var(--ctl-lg);
+  padding: 0 1rem;
+  background: transparent;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: border-color var(--dur-1), background var(--dur-1);
+}
+.ext-download-btn:hover {
+  border-color: var(--text-tertiary);
+  background: var(--bg-subtle);
+}
+
+/* Chrome and Firefox side by side; they wrap on a narrow phone. */
+.ext-install-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.ext-login-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.5rem 1rem;
+  background: transparent;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  text-decoration: none;
+  transition: border-color var(--dur-1), background var(--dur-1);
+}
+.ext-login-btn:hover {
+  border-color: var(--text-tertiary);
+  background: var(--bg-subtle);
+}
+
+/* Field and button share a row, so they share a height. */
+.ext-token-row {
+  display: flex;
+  align-items: stretch;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+.ext-token-row .mcp-generate-btn {
+  min-height: var(--ctl-xl);
+}
+.ext-input {
+  flex: 1;
+  min-height: var(--ctl-xl);
+  padding: 0 0.75rem;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-size: var(--fs-md);
+  transition: border-color var(--dur-1), box-shadow var(--dur-1);
+}
+.ext-input::placeholder { color: var(--text-tertiary); }
+.ext-input:focus {
+  outline: none;
+  border-color: var(--field-focus);
+  box-shadow: 0 0 0 3px var(--field-ring);
+}
+
+.ext-token-caption {
+  margin: 0.375rem 0 0;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-normal);
+  color: var(--text-secondary);
+}
+
+.ext-token-saved {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+.ext-token-saved-btn {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: var(--accent-text);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.ext-tokens-heading {
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  color: var(--text-tertiary);
+  margin: 1.75rem 0 0.5rem;
+}
+
+.ext-tokens-empty {
+  font-family: var(--font-body);
+  font-style: italic;
+  font-size: var(--fs-md);
+  color: var(--text-tertiary);
+  margin: 0.25rem 0;
+}
+
+.ext-tokens-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-md);
+}
+.ext-tokens-table th {
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  color: var(--text-tertiary);
+  text-align: left;
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+}
+.ext-tokens-table td {
+  padding: 0.625rem 0.75rem;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text);
+  vertical-align: middle;
+}
+.ext-tokens-table tr:last-child td { border-bottom: 0; }
+.ext-tokens-table td.ext-tokens-meta { color: var(--text-secondary); }
+.ext-tokens-table td.ext-tokens-actions { text-align: right; }
+
+.ext-revoke-btn {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  padding: 0.25rem 0.625rem;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-size: var(--fs-sm);
+  transition: color var(--dur-1), border-color var(--dur-1), background var(--dur-1);
+}
+.ext-revoke-btn:hover {
+  color: var(--danger);
+  border-color: var(--danger);
+  background: var(--danger-muted);
+}
+
+.ext-revoke-confirm {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+.ext-revoke-confirm-btn {
+  background: var(--danger);
+  color: var(--danger-on);
+  border: 1px solid var(--danger);
+  padding: 0.25rem 0.625rem;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+.ext-revoke-cancel-btn {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  padding: 0.25rem 0.625rem;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-size: var(--fs-sm);
+}
+
+.ext-options-sketch {
+  margin: 0.75rem 0 0;
+  padding: 1rem 1.125rem;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-normal);
+  color: var(--text-secondary);
+}
+.ext-options-sketch-title {
+  display: block;
+  font-size: var(--fs-2xs);
+  font-family: var(--font-body);
+  font-weight: 600;
+  color: var(--text-tertiary);
+  margin-bottom: 0.5rem;
+}
+.ext-options-sketch-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.5rem 0.625rem;
+  background: var(--bg);
+  border: 1px dashed var(--accent);
+  border-radius: var(--radius-sm);
+  color: var(--text-tertiary);
+}
+.ext-options-sketch-caret {
+  color: var(--text-secondary);
+}
+
+.ext-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+  padding: 0.625rem 0.75rem;
+  background: var(--danger-muted);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-sm);
+  color: var(--danger);
+}
+.ext-error-retry {
+  margin-left: auto;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: var(--danger);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* ══════════════════════════════════════════════════════════════
+   CONVERSATION PAGE
+   ══════════════════════════════════════════════════════════════ */
+
+.conversation-page {
+  max-width: 800px;
+  margin: 0 auto;
+  padding: 3rem 2rem 3rem;
+}
+
+/* Answer and source rail, side by side. The answer column is sized to the
+   reader's measure (plus its gutters) rather than to a half of the window,
+   and the rail takes whatever is left. Two things follow: opening, closing or
+   switching a source never re-flows the paragraph being read — the column
+   does not change width — and a wide display gives its spare room to the
+   PDF, which can use it, instead of stretching answer lines past 90
+   characters. The rail stands open from the first token with a placeholder
+   (see `.pdf-placeholder` in 03-conversation.css). */
+.conversation-page--with-viewer {
+  max-width: none;
+  display: flex;
+  gap: 0;
+  padding: 0;
+}
+
+.conversation-page--with-viewer .conversation-content {
+  flex: 1;
+  min-width: 0;
+  width: 50%;
+  padding: 2rem 2.5rem 3rem;
+  overflow-y: auto;
+  max-height: 100vh;
+  max-height: 100dvh;
+}
+
+@media (min-width: 901px) {
+  .conversation-page--with-viewer .conversation-content {
+    /* `ch` resolves against this box's own size, so size it like the answer
+       body; every child sets its own type size. */
+    font-size: var(--answer-size, 16px);
+    flex: 1 1 0;
+    width: auto;
+    /* Always room for one full line of the answer, but never so much that
+       the rail drops below ~45% of the workspace: a PDF page drawn narrower
+       than that is too small to read the cited passage in. */
+    min-width: min(calc(var(--answer-measure, 68ch) + 5rem), 55%);
+    max-width: none;
+  }
+
+  /* On a wide display the answer column ends up wider than its measure; sit
+     the text in the middle of it rather than against the left edge. The
+     column is the size container, and the measure is pinned to a length at
+     the column's own type size, so every child (whatever its font size)
+     gets the same inset and their left edges stay aligned. */
+  .conversation-page--with-viewer .conversation-content {
+    container-type: inline-size;
+    --answer-measure-abs: var(--answer-measure, 68ch);
+  }
+
+  .conversation-page--with-viewer .conversation-content > * {
+    --answer-inset: max(0px, calc((100cqw - var(--answer-measure-abs)) / 2));
+    margin-left: var(--answer-inset);
+    margin-right: var(--answer-inset);
+  }
+
+  .conversation-page--with-viewer .conversation-content > .conversation-back {
+    margin-left: calc(var(--answer-inset) - 0.5rem);
+  }
+
+  /* The rail takes about half the workspace, capped: past ~1000px a page is
+     already drawn larger than it prints, and the extra width only crowds
+     the answer. */
+  .conversation-page--with-viewer .pdf-viewer-pane {
+    flex: 0 1 auto;
+    width: clamp(360px, 48%, 1000px);
+  }
+
+  /* The reader dragged the rail's edge: the rail holds the width they chose
+     (still giving way to the answer's minimum on a narrower window) and the
+     answer takes the rest. */
+  .conversation-page--sized .conversation-content {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+  }
+
+  .conversation-page--sized .pdf-viewer-pane {
+    flex: 0 0 auto;
+    width: max(360px, min(var(--source-pane-w), calc(100% - 520px)));
+  }
+}

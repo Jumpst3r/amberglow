@@ -1,0 +1,680 @@
+/* New-chat composer: scope chips, the scope picker, scope suggestions, and the
+   scope line above an answer. See components/chat/. */
+
+/* ── Page ──────────────────────────────────────────────────── */
+.new-conversation {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  width: 100%;
+  max-width: 720px;
+  gap: 1.25rem;
+  /* Sit a little above centre: the eye lands on the field, and the picker
+     has room to open below it. */
+  margin-top: -8vh;
+}
+
+/* The mark over the title; five quick clicks spin it (SpinningMark.tsx). */
+.new-conversation__mark {
+  align-self: center;
+  margin-bottom: -0.5rem;
+}
+
+.spinning-mark {
+  display: inline-flex;
+  color: var(--text);
+  cursor: default;
+  -webkit-tap-highlight-color: transparent;
+  /* Quick taps on a phone must count as taps, not a double-tap zoom. */
+  touch-action: manipulation;
+  user-select: none;
+}
+
+.spinning-mark__svg {
+  width: 48px;
+  height: 48px;
+  overflow: visible;
+}
+
+/* Both turn about the glow's centre (128, 104 on the 256 grid; the origin is
+   in the drawing's own units, whatever the viewBox crops), so the window
+   stays round the glow while it spins. */
+.spinning-mark__ribbon,
+.spinning-mark__glow {
+  transform-box: view-box;
+  transform-origin: 128px 104px;
+}
+
+.spinning-mark--spin .spinning-mark__ribbon {
+  animation: spinning-mark-spin 1.4s cubic-bezier(0.3, 0, 0.2, 1);
+}
+
+.spinning-mark--spin .spinning-mark__glow {
+  animation: spinning-mark-glow 1.4s ease-in-out;
+}
+
+@keyframes spinning-mark-spin {
+  0% { transform: rotate(0deg); }
+  12% { transform: rotate(-25deg); }
+  88% { transform: rotate(1095deg); }
+  100% { transform: rotate(1080deg); }
+}
+
+@keyframes spinning-mark-glow {
+  0%, 100% { transform: scale(1); }
+  15% { transform: scale(0.8); }
+  60% { transform: scale(1.18); }
+}
+
+@keyframes spinning-mark-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinning-mark--spin .spinning-mark__ribbon { animation: none; }
+  .spinning-mark--spin .spinning-mark__glow { animation: spinning-mark-pulse 0.8s ease-in-out; }
+}
+
+.new-conversation__title {
+  margin: 0;
+  text-align: center;
+  font-size: var(--fs-2xl);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: var(--lh-tight);
+  color: var(--text);
+}
+
+.new-conversation__sub {
+  margin: -0.75rem 0 0.25rem;
+  text-align: center;
+  font-size: var(--fs-sm);
+  color: var(--text-tertiary);
+}
+
+.new-conversation .question-candidates {
+  max-width: none;
+  margin: 0.25rem 0 0;
+  gap: 0.375rem 0.5rem;
+}
+
+/* Starts are a quiet second option to writing a question: lighter than the
+   composer, with the arrow only on the one under the pointer or focus. */
+.new-conversation .question-candidates__item {
+  min-height: 3.25rem;
+  padding: 0.625rem 0.75rem 0.625rem 0.875rem;
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.new-conversation .question-candidates__item svg {
+  opacity: 0;
+  transform: translateX(-3px);
+  transition: opacity var(--dur-1) ease, transform var(--dur-1) ease;
+}
+
+.new-conversation .question-candidates__item:hover,
+.new-conversation .question-candidates__item:focus-visible {
+  color: var(--text);
+  transform: none;
+}
+
+.new-conversation .question-candidates__item:hover svg,
+.new-conversation .question-candidates__item:focus-visible svg {
+  opacity: 1;
+  transform: none;
+}
+
+/* ── Composer card ─────────────────────────────────────────── */
+.composer-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
+.composer {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.625rem 0.625rem 0.5rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-md);
+  transition: border-color var(--dur-1), box-shadow var(--dur-1);
+}
+
+/* Focus is shown by the border alone: the card holds two fields, and a glow
+   around both said little about which one is live. */
+.composer:focus-within {
+  border-color: var(--field-focus);
+  box-shadow: 0 0 0 1px var(--field-ring), var(--shadow-md);
+}
+
+/* The row being typed in is the one that lights up. */
+.composer__scope:focus-within .composer__scope-label { color: var(--text); }
+
+.composer--disabled { opacity: 0.7; }
+
+/* The token row: "Ask about", chips, and a search field that is always there. */
+.composer__scope {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: var(--ctl-md);
+  padding: 0.125rem 0.25rem 0.5rem;
+  border-bottom: 1px solid var(--border);
+  cursor: text;
+}
+
+.composer__scope-label {
+  flex-shrink: 0;
+  margin-right: 0.125rem;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text-tertiary);
+}
+
+.composer__chips {
+  display: contents;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.composer__scope-input {
+  flex: 1 1 6rem;
+  min-width: 6rem;
+  height: var(--ctl-sm);
+  padding: 0 0.25rem;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+}
+
+.composer__scope-input::placeholder { color: var(--text-tertiary); }
+.composer__scope-input:focus::placeholder { color: var(--text-secondary); opacity: 0.7; }
+
+.composer__scope-kbd { flex-shrink: 0; opacity: 0.8; }
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.composer kbd,
+.scope-picker kbd {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.15rem;
+  height: 1.15rem;
+  padding: 0 0.25rem;
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: var(--radius-xs);
+  background: var(--bg-subtle);
+  font-family: var(--font-mono);
+  font-size: var(--fs-3xs);
+  color: var(--text-secondary);
+  line-height: 1;
+}
+
+.composer__input {
+  width: 100%;
+  min-height: 3.25rem;
+  max-height: 200px;
+  padding: 0.5rem 0.5rem 0.25rem;
+  border: none;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: var(--fs-lg);
+  line-height: var(--lh-snug);
+}
+
+.composer__input::placeholder { color: var(--text-tertiary); }
+
+.composer__foot {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding-top: 0.25rem;
+}
+
+.composer__count {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-left: 0.375rem;
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.composer__count strong {
+  color: var(--text-secondary);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.composer__send {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  height: var(--ctl-lg);
+  padding: 0 0.875rem 0 1rem;
+  border: none;
+  border-radius: var(--radius-lg);
+  background: var(--accent);
+  color: var(--accent-on);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--dur-1), transform var(--dur-1), opacity var(--dur-1);
+}
+
+.composer__send kbd {
+  border-color: color-mix(in srgb, currentColor 30%, transparent);
+  background: transparent;
+  color: inherit;
+  opacity: 0.75;
+}
+
+.composer__send:hover:not(:disabled) { background: var(--accent-hover); }
+.composer__send:active:not(:disabled) { transform: scale(0.97); }
+/* Nothing to send yet: a neutral key, not a faded amber one. It turns amber
+   the moment there is a question to ask. */
+.composer__send:disabled {
+  background: var(--selected-bg);
+  color: var(--text-tertiary);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+/* ── Scope chips ───────────────────────────────────────────── */
+.scope-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  max-width: 15rem;
+  height: var(--ctl-sm);
+  padding: 0 0.25rem 0 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--bg-subtle);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+/* Stepped onto from the field with ← or ⌫: the next ⌫ removes it. */
+.scope-chip.is-active {
+  border-color: var(--accent);
+  background: var(--accent-subtle);
+  box-shadow: 0 0 0 2px var(--ring);
+}
+
+.scope-chip.is-active .scope-chip__remove { color: var(--accent-text); }
+
+.scope-chip__icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+}
+
+.scope-chip__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.scope-chip__remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 1.25rem;
+  height: 1.25rem;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+
+.scope-chip__remove:hover {
+  background: var(--chrome-hover);
+  color: var(--text);
+}
+
+/* "All papers": the default until something is picked. */
+.scope-chip--all {
+  padding: 0 0.625rem 0 0.5rem;
+  color: var(--text-secondary);
+  background: transparent;
+  border-style: dashed;
+}
+
+.scope-chip__count {
+  font-family: var(--font-body);
+  font-size: var(--fs-3xs);
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.scope-chip--more {
+  padding: 0 0.625rem;
+  cursor: pointer;
+  color: var(--text-secondary);
+}
+
+.scope-chip--more:hover { color: var(--text); border-color: var(--text-tertiary); }
+
+.scope-clear {
+  display: inline-flex;
+  align-items: center;
+  height: var(--ctl-sm);
+  margin-left: auto;
+  padding: 0 0.5rem;
+  border: none;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--text-tertiary);
+  font: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.scope-clear:hover { color: var(--text); background: var(--chrome-hover); }
+
+/* ── Picker ────────────────────────────────────────────────── */
+.scope-picker {
+  position: absolute;
+  top: calc(100% + 0.375rem);
+  left: 0;
+  right: 0;
+  z-index: var(--z-menu);
+  display: flex;
+  flex-direction: column;
+  max-height: min(26rem, 60vh);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+  animation: menu-in var(--dur-1) var(--ease-out) both;
+}
+
+.scope-picker__list {
+  flex: 1 1 auto;
+  margin: 0;
+  padding: 0.25rem;
+  list-style: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.scope-picker__section {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding: 0.625rem 0.5rem 0.25rem;
+  font-family: var(--font-body);
+  font-size: var(--fs-3xs);
+  font-weight: 600;
+  color: var(--text-tertiary);
+}
+
+.scope-picker__section:first-child { padding-top: 0.375rem; }
+
+.scope-picker__section-note {
+  font-family: var(--font-body);
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+  opacity: 0.85;
+}
+
+.scope-picker__row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: var(--ctl-md);
+  padding: 0.25rem 0.5rem;
+  border-radius: var(--radius-md);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  user-select: none;
+}
+
+.scope-picker__row.is-active { background: var(--surface-hover); }
+.scope-picker__row.is-implied { cursor: default; color: var(--text-secondary); }
+
+.scope-picker__caret,
+.scope-picker__caret-spacer {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 1rem;
+  height: 1rem;
+}
+
+.scope-picker__caret {
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition: transform var(--dur-1) ease;
+}
+
+.scope-picker__caret:hover { color: var(--text); background: var(--chrome-hover); }
+.scope-picker__caret.is-open { transform: rotate(90deg); }
+
+.scope-picker__check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 1rem;
+  height: 1rem;
+  border: 1.5px solid var(--text-tertiary);
+  border-radius: var(--radius-xs);
+  color: var(--accent-on);
+  transition: background var(--dur-1), border-color var(--dur-1);
+}
+
+.scope-picker__check.is-on {
+  background: var(--text);
+  border-color: var(--text);
+}
+
+/* Included through a selected parent: ticked, but not by this row. */
+.scope-picker__check.is-implied {
+  background: var(--selected-bg);
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.scope-picker__icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+}
+
+.scope-picker__text {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.scope-picker__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scope-picker__meta {
+  flex-shrink: 0;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+}
+
+.scope-picker__count {
+  flex-shrink: 0;
+  min-width: 1.5rem;
+  text-align: right;
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.scope-picker__empty {
+  padding: 1.25rem 0.75rem;
+  text-align: center;
+  font-size: var(--fs-sm);
+  color: var(--text-tertiary);
+}
+
+.scope-picker__foot {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  padding: 0.375rem 0.75rem;
+  border-top: 1px solid var(--border);
+  background: var(--bg-subtle);
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+}
+
+.scope-picker__foot span { display: inline-flex; align-items: center; gap: 0.25rem; }
+.scope-picker__foot-end { margin-left: auto; }
+
+.scope-picker__label mark {
+  background: transparent;
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+/* ── Suggestions from the question ─────────────────────────── */
+.scope-suggest {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0 0.25rem;
+  animation: menu-in var(--dur-1) var(--ease-out) both;
+}
+
+.scope-suggest__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+  margin-right: 0.125rem;
+}
+
+.scope-suggest__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  max-width: 18rem;
+  height: var(--ctl-sm);
+  padding: 0 0.625rem;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--fs-xs);
+  cursor: pointer;
+  transition: border-color var(--dur-1), color var(--dur-1), background var(--dur-1);
+}
+
+.scope-suggest__chip span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scope-suggest__chip svg { flex-shrink: 0; }
+
+.scope-suggest__chip:hover {
+  border-style: solid;
+  border-color: var(--border-strong);
+  color: var(--text);
+  background: var(--hover-bg);
+}
+
+/* ── The scope above an answer ─────────────────────────────── */
+.conversation-meta__scope {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  max-width: 100%;
+  padding: 0.25rem 0.625rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.conversation-meta__scope > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── Narrow windows (above the phone layer) ────────────────── */
+@media (max-width: 720px) {
+  .new-conversation { margin-top: 0; }
+  .composer__scope-kbd { display: none; }
+  .composer__count { display: none; }
+  .composer__foot { justify-content: flex-end; }
+}
+

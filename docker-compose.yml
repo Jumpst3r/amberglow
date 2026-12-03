@@ -1,0 +1,476 @@
+# Secrets: the setup service generates whichever of AMBERGLOW_PASSWORD,
+# JWT_SECRET, POSTGRES_PASSWORD and QDRANT_API_KEY .env leaves empty, keeps
+# them in the secrets volume, and prints the password
+# (docker compose logs setup). Each service below that needs them starts
+# through docker/secrets.sh, which fills them in.
+x-gateway-build: &gateway-build
+  context: ./backend
+  dockerfile: Dockerfile
+  additional_contexts:
+    extension: ./extension
+  args:
+    CMD: egressgateway
+
+services:
+  setup:
+    image: amberglow-egress-gateway:local
+    build: *gateway-build
+    entrypoint: ["sh", "/usr/local/lib/amberglow/secrets.sh", "init"]
+    environment:
+      AMBERGLOW_PASSWORD: ${AMBERGLOW_PASSWORD:-}
+      AMBERGLOW_PASSWORD_FILE: ${AMBERGLOW_PASSWORD_FILE:-}
+      OIDC_ISSUER: ${OIDC_ISSUER:-}
+    volumes:
+      - secrets:/run/amberglow-secrets
+      - ./docker/secrets.sh:/usr/local/lib/amberglow/secrets.sh:ro
+    # Root, to hand the files to the app's user: CHOWN for that, and
+    # DAC_OVERRIDE and FOWNER to read, add to and set the mode of them once
+    # they are its.
+    user: "0:0"
+    network_mode: none
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+    restart: "no"
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    ports:
+      - "80:80"
+    networks:
+      - frontend-net
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      # 127.0.0.1, not localhost: that resolves to ::1, where nginx does not
+      # listen.
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:80/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      additional_contexts:
+        extension: ./extension
+      args:
+        CMD: api
+    entrypoint: ["sh", "/usr/local/lib/amberglow/secrets.sh", "run", "api", "--", "app"]
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      qdrant:
+        condition: service_healthy
+    networks:
+      - frontend-net
+      - backend-net
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      # The ingestion worker parses every PDF this API needs read
+      # (backend/pdfinspect); the API runs no PDF parser itself.
+      INGESTION_WORKER_URL: http://ingestion-worker:8080
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      CONTACT_EMAIL: ${CONTACT_EMAIL:-}
+      SLOW_REQUEST_MS: ${SLOW_REQUEST_MS:-500}
+      ACCESS_LOG_SAMPLE_RATE: ${ACCESS_LOG_SAMPLE_RATE:-0}
+      ACCESS_LOG_4XX: ${ACCESS_LOG_4XX:-false}
+      # Content capture follows per-account consent (Settings > Data).
+      # TRACE_LLM_CONTENT=1 is a deployment-wide override for debugging that
+      # ignores consent; SAMPLE_EVERY only ever thins capture, never enables it.
+      TRACE_LLM_CONTENT: ${TRACE_LLM_CONTENT:-0}
+      TRACE_LLM_CONTENT_SAMPLE_EVERY: ${TRACE_LLM_CONTENT_SAMPLE_EVERY:-100}
+      # Sign-in. Single-user (the default): the password, or
+      # AMBERGLOW_PASSWORD_FILE pointing at a Docker secret. Multi-user: an
+      # OpenID Connect provider (OIDC_*), which replaces the password. The API
+      # will not start with neither.
+      AMBERGLOW_PASSWORD: ${AMBERGLOW_PASSWORD:-}
+      OIDC_ISSUER: ${OIDC_ISSUER:-}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+      OIDC_REDIRECT_URL: ${OIDC_REDIRECT_URL:-}
+      OIDC_NAME: ${OIDC_NAME:-}
+      # Multi-user only: who may create an account (approval, invite, open)
+      # and who administers the install.
+      SIGNUP_MODE: ${SIGNUP_MODE:-approval}
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-}
+      ADMIN_USERS: ${ADMIN_USERS:-}
+      # Optional notification email over SMTP; without SMTP_HOST, emails are
+      # written to the log instead.
+      EMAIL_SENDER_ADDRESS: ${EMAIL_SENDER_ADDRESS:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_TLS: ${SMTP_TLS:-}
+      JWT_SECRET: ${JWT_SECRET:-}
+      FRONTEND_URL: ${FRONTEND_URL:-/}
+      # The address(es) the browser opens the app at: requests from any other
+      # origin are refused, sign-in included.
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost,http://127.0.0.1}
+      DEV_MODE: "true"
+      # Infra (Docker hostnames). docker/secrets.sh makes POSTGRES_URL of these.
+      POSTGRES_USER: ${POSTGRES_USER:-technorag}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+      POSTGRES_DB: ${POSTGRES_DB:-technorag}
+      QDRANT_HOST: qdrant
+      QDRANT_PORT: 6334
+      QDRANT_API_KEY: ${QDRANT_API_KEY:-}
+      QDRANT_COLLECTION: ${QDRANT_COLLECTION:-documents}
+      # Models: any OpenAI-compatible API (OpenAI, Ollama, vLLM, LiteLLM, ...).
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-gpt-4.1}
+      LLM_MODEL_LIGHT: ${LLM_MODEL_LIGHT:-}
+      EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL:-}
+      EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-text-embedding-3-large}
+      EMBEDDING_DIMENSIONS: ${EMBEDDING_DIMENSIONS:-3072}
+      # Optional reranker: a Cohere-v2-compatible API (Cohere, vLLM, LiteLLM).
+      RERANK_URL: ${RERANK_URL:-}
+      RERANK_MODEL: ${RERANK_MODEL:-}
+      RERANK_API_KEY: ${RERANK_API_KEY:-}
+      # "off" never researches a question before answering (more searches,
+      # and OpenAlex for papers outside the library); unset decides per question.
+      RESEARCH_MODE: ${RESEARCH_MODE:-}
+      # OpenAlex (author-discovery enrichment: abstracts, citations, topics)
+      OPENALEX_API_KEY: ${OPENALEX_API_KEY:-}
+      # LangSmith
+      LANGSMITH_TRACING: ${LANGSMITH_TRACING:-false}
+      LANGSMITH_ENDPOINT: ${LANGSMITH_ENDPOINT:-}
+      LANGSMITH_API_KEY: ${LANGSMITH_API_KEY:-}
+      LANGSMITH_PROJECT: ${LANGSMITH_PROJECT:-}
+      # Outbound HTTP is restricted to an allowlist (backend/netegress): the
+      # preprint servers and metadata APIs this app uses, plus the hosts named
+      # in the LANGSMITH_* endpoint above. (Model APIs are reached directly.)
+      # Add extra hosts here as a comma-separated list; it does not replace
+      # network-level egress control.
+      EGRESS_ALLOWED_HOSTS: ${EGRESS_ALLOWED_HOSTS:-}
+      # Offline DBLP index: built by the dblp-index service (profile dblp)
+      # into the dblp-index volume, or set DBLP_INDEX_HOST_DIR to a directory
+      # holding one (see backend/cmd/dblpindex). New builds are picked up
+      # without a restart; without an index, DBLP enrichment is skipped.
+      DBLP_INDEX_DIR: /data/dblp-index
+      # Uploaded PDFs and their thumbnails, shared with the ingestion worker.
+      STORAGE_DIR: /data/storage
+    volumes:
+      - ${DBLP_INDEX_HOST_DIR:-dblp-index}:/data/dblp-index:ro
+      - secrets:/run/amberglow-secrets:ro
+      - ./docker/secrets.sh:/usr/local/lib/amberglow/secrets.sh:ro
+      - files:/data/storage
+    # Least privilege for the container that shells out to qpdf/Poppler over
+    # untrusted PDFs. The image already runs as a non-root UID; here
+    # we also drop all capabilities, block privilege escalation, and mount a
+    # read-only root filesystem with an isolated writable tmpfs for the scratch
+    # ($TMPDIR) the parsers and upload staging need.
+    read_only: true
+    tmpfs:
+      # Sized deliberately: this is RAM, charged to the container, and it holds
+      # multipart upload spill (gin spills above MaxMultipartMemory) plus parser
+      # scratch. Unsized it defaults to half the host's RAM, so a large upload
+      # could cause a host-level OOM instead of a failed request.
+      - /tmp:mode=1777,size=1g
+    # Lets OPENAI_BASE_URL reach a model server on the host (Ollama, LM
+    # Studio) as host.docker.internal, on Linux as well as macOS/Windows.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    pids_limit: 512
+    restart: unless-stopped
+    healthcheck:
+      # The image has no wget or curl: bash speaks just enough HTTP.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /healthz HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && head -1 <&3 | grep -q ' 200 '"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  ingestion-worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      additional_contexts:
+        extension: ./extension
+      args:
+        CMD: worker
+    entrypoint: ["sh", "/usr/local/lib/amberglow/secrets.sh", "run", "worker", "--", "app"]
+    # Longer than the worker's shutdown drain (20 s by default), so running
+    # jobs can finish before Docker sends SIGKILL.
+    stop_grace_period: 30s
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      qdrant:
+        condition: service_healthy
+      egress-gateway:
+        condition: service_started
+    networks:
+      - backend-net
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      CONTACT_EMAIL: ${CONTACT_EMAIL:-}
+      # Content capture follows per-account consent (Settings > Data).
+      # TRACE_LLM_CONTENT=1 is a deployment-wide override for debugging that
+      # ignores consent; SAMPLE_EVERY only ever thins capture, never enables it.
+      TRACE_LLM_CONTENT: ${TRACE_LLM_CONTENT:-0}
+      TRACE_LLM_CONTENT_SAMPLE_EVERY: ${TRACE_LLM_CONTENT_SAMPLE_EVERY:-100}
+      DEV_MODE: "true"
+      WORKER_PIPELINES: ${WORKER_PIPELINES:-8}
+      EMBEDDING_CONCURRENCY: ${EMBEDDING_CONCURRENCY:-8}
+      # Infra (Docker hostnames). docker/secrets.sh makes POSTGRES_URL of these.
+      POSTGRES_USER: ${POSTGRES_USER:-technorag}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+      POSTGRES_DB: ${POSTGRES_DB:-technorag}
+      QDRANT_HOST: qdrant
+      QDRANT_PORT: 6334
+      QDRANT_API_KEY: ${QDRANT_API_KEY:-}
+      QDRANT_COLLECTION: ${QDRANT_COLLECTION:-documents}
+      # Models: the same settings as the backend's, except that this network
+      # has no route out, so the calls go through egress-gateway, which
+      # forwards them to OPENAI_BASE_URL, EMBEDDING_BASE_URL and RERANK_URL.
+      # Keys are still sent from here; the gateway holds none.
+      OPENAI_BASE_URL: http://egress-gateway:8080/chat
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-gpt-4.1}
+      LLM_MODEL_LIGHT: ${LLM_MODEL_LIGHT:-}
+      EMBEDDING_BASE_URL: http://egress-gateway:8080/embedding
+      EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-text-embedding-3-large}
+      EMBEDDING_DIMENSIONS: ${EMBEDDING_DIMENSIONS:-3072}
+      # Optional reranker: a Cohere-v2-compatible API (Cohere, vLLM, LiteLLM).
+      RERANK_URL: ${RERANK_URL:+http://egress-gateway:8080/rerank}
+      RERANK_MODEL: ${RERANK_MODEL:-}
+      RERANK_API_KEY: ${RERANK_API_KEY:-}
+      # LangSmith
+      LANGSMITH_TRACING: ${LANGSMITH_TRACING:-false}
+      LANGSMITH_ENDPOINT: ${LANGSMITH_ENDPOINT:-}
+      LANGSMITH_API_KEY: ${LANGSMITH_API_KEY:-}
+      LANGSMITH_PROJECT: ${LANGSMITH_PROJECT:-}
+      # Outbound HTTP is restricted to an allowlist (backend/netegress): the
+      # preprint servers and metadata APIs this app uses, plus the hosts named
+      # in the LANGSMITH_* endpoint above. Add extra hosts as a comma-separated
+      # list. Those requests also go through egress-gateway, which checks the
+      # same list again before it dials.
+      EGRESS_ALLOWED_HOSTS: ${EGRESS_ALLOWED_HOSTS:-}
+      EGRESS_PROXY: http://egress-gateway:8080
+      # Offline DBLP index: built by the dblp-index service (profile dblp)
+      # into the dblp-index volume, or set DBLP_INDEX_HOST_DIR to a directory
+      # holding one (see backend/cmd/dblpindex). New builds are picked up
+      # without a restart; without an index, DBLP enrichment is skipped.
+      DBLP_INDEX_DIR: /data/dblp-index
+      STORAGE_DIR: /data/storage
+    volumes:
+      - ./markdown-scratch:/data/markdown-scratch
+      - ${DBLP_INDEX_HOST_DIR:-dblp-index}:/data/dblp-index:ro
+      - secrets:/run/amberglow-secrets:ro
+      - ./docker/secrets.sh:/usr/local/lib/amberglow/secrets.sh:ro
+      - files:/data/storage
+    # Same least-privilege posture as the backend: this is the tier
+    # that actually parses every uploaded PDF, and it holds the Postgres, blob,
+    # Qdrant, and AI credentials. Non-root image UID + dropped caps + no
+    # privilege escalation + read-only root filesystem. $TMPDIR lives on a
+    # tmpfs; the DEBUG_DUMP markdown scratch stays a normal writable mount.
+    read_only: true
+    tmpfs:
+      # Sized deliberately: archive extraction lands here, so this is
+      # the ceiling the safearchive budget is set against — 2g of RAM-backed
+      # scratch against a 1.5 GiB per-extraction cap. Raising the import limits
+      # means raising both numbers together.
+      - /tmp:mode=1777,size=2g
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    pids_limit: 512
+    restart: unless-stopped
+
+  # The ingestion worker's only way out, so the worker, which parses untrusted
+  # PDFs, stays off any network with a route out. It forwards the worker's
+  # model calls (/chat, /embedding, /rerank) to the configured model APIs,
+  # and proxies its metadata and open-access lookups (EGRESS_PROXY) to the
+  # egress allowlist's hosts only, refusing private addresses. It holds no
+  # credentials: the worker's requests carry them.
+  egress-gateway:
+    image: amberglow-egress-gateway:local
+    build: *gateway-build
+    networks:
+      - backend-net
+      - egress
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL:-}
+      RERANK_URL: ${RERANK_URL:-}
+      # The same extra allowlist hosts as the worker's.
+      EGRESS_ALLOWED_HOSTS: ${EGRESS_ALLOWED_HOSTS:-}
+    # Lets OPENAI_BASE_URL reach a model server on the host (Ollama, LM
+    # Studio) as host.docker.internal, on Linux as well as macOS/Windows.
+    # host-relay, below, makes one that listens only on 127.0.0.1 reachable.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    pids_limit: 128
+    restart: unless-stopped
+
+  # Lets the containers reach a model server that listens only on the host's
+  # loopback, as Ollama does by default on Linux, with no change to its
+  # settings. It runs in the host's network namespace and listens only on the
+  # Docker bridge address (host.docker.internal), on the ports of the model
+  # URLs that name host.docker.internal, forwarding to 127.0.0.1. Nothing
+  # listens on the host's other networks. Where it is not needed (Docker
+  # Desktop, or a server already listening on the bridge) it does nothing.
+  # See backend/hostrelay.
+  host-relay:
+    image: amberglow-egress-gateway:local
+    build: *gateway-build
+    command: ["host-relay"]
+    network_mode: host
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL:-}
+      RERANK_URL: ${RERANK_URL:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    pids_limit: 64
+    restart: unless-stopped
+
+  # Optional: builds the DBLP index from dblp's dump, streamed from
+  # DBLP_DUMP_URL and checked against its published MD5. Run it with
+  #   docker compose --profile dblp up -d
+  # and again whenever you like (or from cron): it exits at once while the
+  # index is built from the current dump. A build takes a while and a few GB.
+  dblp-index:
+    profiles: ["dblp"]
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      additional_contexts:
+        extension: ./extension
+      args:
+        CMD: dblpindex
+    networks:
+      - egress
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      DBLP_DUMP_URL: ${DBLP_DUMP_URL:-https://dblp.uni-trier.de/xml/dblp.xml.gz}
+      DBLP_INDEX_DIR: /data/dblp-index
+      DBLP_BUILD_DIR: /data/dblp-build
+      # SQLite sorts in temporary files under TMPDIR while it builds the
+      # indexes, several GB of them: on the volume, not the small /tmp.
+      TMPDIR: /data/dblp-build
+    volumes:
+      - ${DBLP_INDEX_HOST_DIR:-dblp-index}:/data/dblp-index
+      - dblp-build:/data/dblp-build
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777,size=256m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    restart: "no"
+
+  postgres:
+    image: postgres:16-alpine
+    entrypoint: ["sh", "/usr/local/lib/amberglow/secrets.sh", "run", "postgres", "--", "docker-entrypoint.sh"]
+    command: ["postgres"]
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+    networks:
+      - backend-net
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-technorag}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+      POSTGRES_DB: ${POSTGRES_DB:-technorag}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - secrets:/run/amberglow-secrets:ro
+      - ./docker/secrets.sh:/usr/local/lib/amberglow/secrets.sh:ro
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-technorag} -d ${POSTGRES_DB:-technorag}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  qdrant:
+    image: qdrant/qdrant:v1.13.4
+    entrypoint: ["sh", "/usr/local/lib/amberglow/secrets.sh", "run", "qdrant", "--"]
+    command: ["./entrypoint.sh"]
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+    networks:
+      - backend-net
+    volumes:
+      - qdrant_data:/qdrant/storage
+      - secrets:/run/amberglow-secrets:ro
+      - ./docker/secrets.sh:/usr/local/lib/amberglow/secrets.sh:ro
+    environment:
+      QDRANT_API_KEY: ${QDRANT_API_KEY:-}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c ':> /dev/tcp/localhost/6333'"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+networks:
+  frontend-net:
+    driver: bridge
+  backend-net:
+    driver: bridge
+    internal: true
+  # The egress gateway's route out. Nothing that parses uploads is on it.
+  egress:
+    driver: bridge
+
+volumes:
+  qdrant_data:
+  postgres_data:
+  # Uploaded PDFs: back this volume up with the database.
+  files:
+  # The DBLP index and its build scratch (dblp-index service); both can be
+  # rebuilt from dblp's dump.
+  dblp-index:
+  dblp-build:
+  # Generated secrets (setup service). The database was created with them:
+  # back this volume up with postgres_data, and never delete one without the
+  # other.
+  secrets:

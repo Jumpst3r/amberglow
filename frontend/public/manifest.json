@@ -1,0 +1,64 @@
+{
+  "id": "/",
+  "name": "Amberglow",
+  "short_name": "Amberglow",
+  "description": "Ask questions against your own library of papers.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#1a1715",
+  "background_color": "#1a1715",
+  "icons": [
+    {
+      "src": "/icons/icon.v2.svg",
+      "type": "image/svg+xml",
+      "sizes": "any"
+    },
+    {
+      "src": "/icons/icon-192.v2.png",
+      "type": "image/png",
+      "sizes": "192x192",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.v2.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512.v2.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "maskable"
+    }
+  ],
+  "share_target": {
+    "action": "/library",
+    "method": "GET",
+    "params": {
+      "title": "shared_title",
+      "text": "shared_text",
+      "url": "shared_url"
+    }
+  },
+  "launch_handler": {
+    "client_mode": "navigate-existing"
+  },
+  "screenshots": [
+    {
+      "src": "/screenshots/login/library-light.webp",
+      "type": "image/webp",
+      "sizes": "2000x1078",
+      "form_factor": "wide",
+      "label": "Your library"
+    },
+    {
+      "src": "/screenshots/login/phone-library-light.webp",
+      "type": "image/webp",
+      "sizes": "864x1700",
+      "form_factor": "narrow",
+      "label": "Your library on a phone"
+    }
+  ]
+}

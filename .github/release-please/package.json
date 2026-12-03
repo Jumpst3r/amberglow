@@ -1,0 +1,9 @@
+{
+  "name": "amberglow-release-tooling",
+  "private": true,
+  "description": "Pins release-please for .github/workflows/release.yml; Dependabot updates it.",
+  "license": "AGPL-3.0-only",
+  "dependencies": {
+    "release-please": "17.12.0"
+  }
+}

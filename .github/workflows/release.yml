@@ -1,0 +1,71 @@
+name: Release
+
+# release-please keeps a release pull request open against main. Every merge to
+# main updates it: the next version, worked out from the Conventional Commit
+# titles merged since the last release, and their CHANGELOG.md entries. Merging
+# that pull request tags vX.Y.Z and publishes the GitHub release.
+#
+# Configuration: release-please-config.json and .release-please-manifest.json.
+# release-please itself is pinned, with its dependencies, by
+# .github/release-please/package-lock.json, which Dependabot updates.
+
+on:
+  push:
+    branches: [main]
+
+# Deny by default; the job opts in to exactly what it needs.
+permissions: {}
+
+# Two merges in quick succession must not race to edit the same release PR.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    # Releases are cut from the public repository only; a copy of this
+    # workflow anywhere else does nothing.
+    if: github.repository == 'Jumpst3r/amberglow'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write       # the release branch, tags and GitHub releases
+      pull-requests: write  # opens and updates the release pull request
+      issues: write         # creates the autorelease labels it tracks the PR by
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/release-please
+
+      # No dependency cache: this job writes tags and releases, so it must not
+      # restore anything another workflow could have written.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+
+      - name: Install release-please
+        run: npm ci --ignore-scripts --prefix .github/release-please
+
+      # A pull request opened with the default GITHUB_TOKEN does not start
+      # other workflows, so the release PR would never get its required
+      # checks. RELEASE_PLEASE_TOKEN, a fine-grained token for this repository
+      # only (contents, pull requests and issues: read and write), avoids that.
+      # Without it the job still works, and the release PR's checks have to be
+      # started by hand (close and reopen it) or bypassed by an admin.
+      #
+      # github-release runs first: when the push being handled is the merge of
+      # a release PR, it tags and publishes that release, and release-pr then
+      # starts the next one.
+      - name: Publish the release of a merged release PR
+        env:
+          GITHUB_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
+        run: |
+          .github/release-please/node_modules/.bin/release-please github-release \
+            --token="$GITHUB_TOKEN" --repo-url="$GITHUB_REPOSITORY"
+
+      - name: Open or update the release PR
+        env:
+          GITHUB_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
+        run: |
+          .github/release-please/node_modules/.bin/release-please release-pr \
+            --token="$GITHUB_TOKEN" --repo-url="$GITHUB_REPOSITORY"

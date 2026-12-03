@@ -1,0 +1,370 @@
+package conversation
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+
+	"github.com/Jumpst3r/amberglow/backend/db"
+	"github.com/Jumpst3r/amberglow/backend/llm"
+	"github.com/Jumpst3r/amberglow/backend/logging"
+	"github.com/Jumpst3r/amberglow/backend/rag"
+	"github.com/Jumpst3r/amberglow/backend/tracing"
+)
+
+// Full-text answering.
+//
+// When a question is scoped to a handful of short papers, retrieval is the
+// wrong tool: the papers fit in the answer model's context outright, and
+// reading them whole removes every way retrieval can miss — a passage the
+// rewritten queries did not reach, a table the reranker scored low, a "does
+// the paper discuss X?" that a top-K sample cannot answer in the negative.
+//
+// The papers' chunks are laid out in reading order as consecutive [Source N]
+// blocks, so everything downstream of the prompt is unchanged: the model cites
+// source_index + an exact quote, verifyCitations checks each quote against its
+// block, grounding (groundAnswerCounts) drops uncited prose, and the client opens the PDF at the
+// cited chunk's page with the quote highlighted. The only difference the reader
+// sees is that the answer arrives without the search and ranking steps.
+//
+// After the answer is verified, the source list is cut down to the blocks the
+// answer actually cites (renumbered), so the sources panel lists evidence, not
+// an entire paper's worth of chunks.
+
+const (
+	// fullContextMaxDocs is the most papers a question may name and still be
+	// answered from their full text.
+	fullContextMaxDocs = 3
+	// fullContextMaxPages bounds the papers' combined length.
+	fullContextMaxPages = 50
+	// fullContextMaxChars is a backstop on the text actually loaded, for a
+	// paper whose page count understates it (dense two-column pages, or a
+	// page_count that was never recorded correctly). ~120k tokens.
+	fullContextMaxChars = 480_000
+)
+
+// fullContextAppendix is appended to the multi-paper contract when the context
+// is the papers' full text rather than a retrieval sample. It narrows two
+// contract rules that assume retrieval, and nothing else.
+const fullContextAppendix = `## Full-text mode
+
+For this question the sources are not a retrieval sample. They are the complete text of every paper in scope, in reading order, split into consecutive numbered [Source N] blocks under each paper's [Paper K] header. There are no [context before] / [context after] blocks: each [Source N] block is the [primary] block, and its neighbours are the blocks numbered either side of it.
+
+Because each paper is here in full, an absence is informative: if a paper does not discuss what the question asks, you may say so plainly instead of saying the sources are incomplete. Cite the specific block each quote is copied from, and keep a quote within one block — a sentence that runs across a block boundary should be quoted from whichever block holds most of it, trimmed to that block.
+
+Most blocks will not bear on the question. "Draw on every source that carries relevant material" means every relevant block, not every block.`
+
+// fullContextDocs returns the papers a request is scoped to when it can be
+// answered from their full text, or nil when it should go through retrieval.
+//
+// Eligible: one to fullContextMaxDocs papers and nothing else (no collection,
+// which could hold any number of papers), every paper processed, with known
+// page counts summing to at most fullContextMaxPages.
+func fullContextDocs(docID string, scope CollectionScope) []*db.Document {
+	var ids []string
+	switch {
+	case docID != "":
+		ids = []string{docID}
+	case len(scope.IDs) == 0 && len(scope.Names) == 0 && len(scope.DocIDs) > 0:
+		ids = scope.DocIDs
+	default:
+		return nil
+	}
+	if len(ids) > fullContextMaxDocs {
+		return nil
+	}
+	docs := make([]*db.Document, 0, len(ids))
+	pages := 0
+	for _, id := range ids {
+		doc, err := db.GetDocument(id)
+		if err != nil || doc == nil || doc.PageCount <= 0 || doc.ChunkCount <= 0 {
+			return nil
+		}
+		pages += doc.PageCount
+		docs = append(docs, doc)
+	}
+	if pages > fullContextMaxPages {
+		return nil
+	}
+	return docs
+}
+
+// loadFullContextSources reads every chunk of each paper, in paper order and
+// then reading order, as the answer's source list. It fails — sending the
+// caller back to retrieval — when a paper has no chunks yet or the combined
+// text is larger than its page count promised.
+func loadFullContextSources(ctx context.Context, userID string, docs []*db.Document) ([]Source, error) {
+	var sources []Source
+	total := 0
+	for _, doc := range docs {
+		chunks, err := rag.FetchDocChunks(ctx, userID, doc.ID)
+		if err != nil {
+			return nil, err
+		}
+		if len(chunks) == 0 {
+			return nil, fmt.Errorf("paper %s has no indexed text", doc.ID)
+		}
+		for _, c := range chunks {
+			total += len(c.Text)
+			if total > fullContextMaxChars {
+				return nil, fmt.Errorf("papers exceed the full-text budget (%d chars)", fullContextMaxChars)
+			}
+			sources = append(sources, Source{
+				DocID:          doc.ID,
+				FileName:       c.FileName,
+				Page:           c.Page,
+				SectionHeading: c.SectionHeading,
+				Text:           c.Text,
+				Score:          1,
+				Authors:        c.Authors,
+				Description:    c.Description,
+				Version:        c.Version,
+				ChunkIndex:     c.ChunkIndex,
+			})
+		}
+	}
+	return sources, nil
+}
+
+// buildFullContextAnswerMessages is buildAnswerMessages for full-text mode:
+// the same persona and contract (so the JSON shape, quote discipline and
+// per-paper attribution are identical), plus fullContextAppendix.
+func buildFullContextAnswerMessages(originalQuery string, sources []Source, overviewMap map[string]db.DocumentOverview, hist answerHistory, guidance ...string) ([]llm.Message, string) {
+	contextStr := formatSourceBlocksGrouped(sources, overviewMap, nil, true)
+	systemContent := answerPersonaPrompt + answerContractFor(true) + "\n\n" + fullContextAppendix + promptAppendices() + guidanceSections(guidance)
+	return []llm.Message{
+		{Role: "system", Content: systemContent},
+		{Role: "user", Content: fmt.Sprintf("## Full Text of the Papers\n\n%s\n\n%s", contextStr, hist.questionSection(originalQuery))},
+	}, contextStr
+}
+
+// pruneToCitedSources keeps only the sources the answer cites, ordered by
+// first citation, and rewrites every source_index to match. Called after
+// verification, so every remaining reference points at a real source.
+func pruneToCitedSources(answer *CitedAnswer, sources []Source) []Source {
+	if answer == nil {
+		return nil
+	}
+	newIndex := make(map[int]int) // old 1-based -> new 1-based
+	var kept []Source
+	for pi := range answer.Parts {
+		refs := answer.Parts[pi].References
+		for ri := range refs {
+			old := refs[ri].SourceIndex
+			if old < 1 || old > len(sources) {
+				continue
+			}
+			n, ok := newIndex[old]
+			if !ok {
+				kept = append(kept, sources[old-1])
+				n = len(kept)
+				newIndex[old] = n
+			}
+			refs[ri].SourceIndex = n
+		}
+	}
+	return kept
+}
+
+// RunPipelineFullContextStream answers a question from the full text of a
+// few short papers instead of from retrieved passages. It emits the same SSE
+// events as RunPipelineStream (with a "read" stage in place of rewrite /
+// search / rerank), and returns errFullContextUnavailable — before emitting
+// anything but the contextualize stage — when the papers cannot be loaded, so
+// the caller can fall back to retrieval.
+func RunPipelineFullContextStream(ctx context.Context, id, query, userID string, docs []*db.Document, hist answerHistory, selfCritique bool, emit func(SSEEvent)) (*createResponse, error) {
+	tracer := tracing.Tracer()
+	ctx, rootSpan := tracer.Start(ctx, "rag.full_context_pipeline")
+	ctx = tracing.WithRAGDetailSampling(ctx)
+	defer rootSpan.End()
+
+	docIDs := make([]string, len(docs))
+	pages := 0
+	for i, d := range docs {
+		docIDs[i] = d.ID
+		pages += d.PageCount
+	}
+	rootSpan.SetAttributes(
+		attribute.String("gen_ai.operation.name", "chat"),
+		attribute.String("conversation.id", id),
+		tracing.LLMContentAttr(ctx, "gen_ai.prompt", query),
+		attribute.Int("rag.full_context.docs", len(docs)),
+		attribute.Int("rag.full_context.pages", pages),
+		attribute.Bool("rag.self_critique", selfCritique),
+	)
+	spanHex := rootSpan.SpanContext().SpanID().String()
+	traceUUID := fmt.Sprintf("00000000-0000-0000-%s-%s", spanHex[0:4], spanHex[4:16])
+
+	// Load the papers first: if that fails nothing has been shown yet, and
+	// the caller can run retrieval instead without the reader seeing a restart.
+	sources, err := loadFullContextSources(ctx, userID, docs)
+	if err != nil {
+		logging.Ctx(ctx).Warnf("[conversation %s] full-text load failed, falling back to retrieval: %v", id, err)
+		rootSpan.SetAttributes(attribute.String("rag.full_context.fallback", err.Error()))
+		return nil, fmt.Errorf("%w: %v", errFullContextUnavailable, err)
+	}
+
+	statsFrom(ctx).recordFullContext(len(docs))
+	decisionCh := routeRequestAsync(ctx, query, routeScope{SingleDoc: len(docs) == 1, FollowUp: hist.isFollowUp()})
+
+	// Nothing is retrieved here, so a first question needs no plan. A
+	// follow-up is planned for its standalone reading and its relation to
+	// the conversation (a reformat is then answered as one), and its intent
+	// sets the answer's effort.
+	// The papers' overviews are read meanwhile.
+	type overviews struct {
+		m   map[string]db.DocumentOverview
+		err error
+	}
+	overviewCh := make(chan overviews, 1)
+	go func() {
+		m, err := db.GetDocumentOverviews(docIDs)
+		overviewCh <- overviews{m, err}
+	}()
+	if hist.isFollowUp() {
+		emitStage(emit, "contextualize", "running")
+		plan := planFollowUp(ctx, id, query, hist)
+		hist.Standalone, hist.FollowUp = plan.standalone, plan.followUp
+		ctx = withAnswerEffort(ctx, effortFor(plan.intent))
+		statsFrom(ctx).recordPlan(plan, "full_text")
+		emitStage(emit, "contextualize", "done")
+	}
+
+	emitStage(emit, "read", "running")
+	ov := <-overviewCh
+	overviewMap, oerr := ov.m, ov.err
+	if oerr != nil {
+		logging.Ctx(ctx).Warnf("[conversation %s] failed to fetch doc overviews (continuing without): %v", id, oerr)
+		overviewMap = nil
+	}
+	emitStage(emit, "read", "done")
+
+	decision := <-decisionCh
+	rootSpan.SetAttributes(attribute.String("rag.policy.decision", string(decision)))
+	if decision != RequestAllow {
+		return guardedResponse(id, query, traceUUID, decision), nil
+	}
+
+	emitStage(emit, "generating", "running")
+	messages, contextStr := buildFullContextAnswerMessages(query, sources, overviewMap, hist)
+	rootSpan.SetAttributes(
+		attribute.Int("rag.context_sources", len(sources)),
+		attribute.Int("rag.context_length", len(contextStr)),
+	)
+
+	var answer *CitedAnswer
+	var emitterJSON string // the raw first-pass answer, for a grounding repair
+	if selfCritique {
+		draftJSON, derr := generateDraftAnswer(ctx, messages, answerModel)
+		if derr != nil {
+			rootSpan.SetStatus(codes.Error, derr.Error())
+			return nil, fmt.Errorf("draft answer: %w", derr)
+		}
+		var draft CitedAnswer
+		if err := json.Unmarshal([]byte(draftJSON), &draft); err != nil {
+			rootSpan.SetStatus(codes.Error, "failed to parse draft answer")
+			return nil, fmt.Errorf("parse draft answer: %w", err)
+		}
+		emitStage(emit, "critique", "running")
+		// No retriever: the papers are already here in full, so the loop
+		// reviews and revises against them without searching.
+		finalJSON, _, _ := runCritiqueLoop(ctx, hist.resolvedQuery(query), draftJSON, sources, overviewMap, nil, critiqueLoopDeps{
+			userID:        userID,
+			model:         answerModel,
+			includeBiblio: true,
+			onIteration:   func(iter int) { emitCritiqueProgress(emit, iter) },
+		})
+		answer = &draft
+		var final CitedAnswer
+		if err := json.Unmarshal([]byte(finalJSON), &final); err != nil {
+			logging.Ctx(ctx).Warnf("[conversation %s] self-critique final answer unparsable, falling back to draft: %v", id, err)
+			rootSpan.SetAttributes(attribute.Bool("rag.self_critique.degraded", true))
+		} else {
+			answer = &final
+		}
+	} else {
+		deltaCh, _ := llm.ChatCompletionStreamWithModel(ctx, messages, answerModel,
+			llm.WithResponseFormat(citedAnswerSchema),
+			llm.WithReasoningEffort(answerEffort(ctx)),
+		)
+		// Buffered, as in the retrieval pipelines: nothing is shown until the
+		// quotes have been verified.
+		emitter := &StructuredStreamEmitter{}
+		var streamErr error
+		for delta := range deltaCh {
+			if delta.Err != nil {
+				streamErr = delta.Err
+				break
+			}
+			if delta.Done {
+				break
+			}
+			emitter.Write(delta.Content)
+		}
+		if streamErr != nil {
+			rootSpan.SetStatus(codes.Error, streamErr.Error())
+			return nil, streamErr
+		}
+		emitterJSON = emitter.FullJSON()
+		var perr error
+		answer, perr = emitter.ParsedAnswer()
+		if perr != nil {
+			rootSpan.SetStatus(codes.Error, "failed to parse structured answer")
+			return nil, fmt.Errorf("parse structured answer: %w", perr)
+		}
+	}
+
+	stats := statsFrom(ctx)
+	counts := verifyCitations(answer, sources, nil, rootSpan)
+	stats.recordCitations(counts)
+	verifyNumericClaims(answer, sources, nil, rootSpan)
+	if ok, grounding := groundAnswerCounts(answer); !ok {
+		recordGroundingCounts(ctx, rootSpan, grounding)
+		var repaired *CitedAnswer
+		if !selfCritique {
+			repaired, _ = repairGrounding(ctx, rootSpan, messages, answerModel, emitterJSON, counts, grounding, sources, nil)
+		}
+		if repaired == nil {
+			rootSpan.SetStatus(codes.Error, errAnswerNotGrounded.Error())
+			return ungroundedResponse(id, query, traceUUID), nil
+		}
+		answer = repaired
+	} else {
+		recordGroundingCounts(ctx, rootSpan, grounding)
+	}
+	cited := pruneToCitedSources(answer, sources)
+	stats.recordContext(len(sources))
+	rootSpan.SetAttributes(attribute.Int("rag.full_context.cited_sources", len(cited)))
+
+	emitSources(emit, cited)
+	emitParsedAnswer(answer, emit)
+	if selfCritique {
+		emitStage(emit, "critique", "done")
+	}
+	emitStage(emit, "generating", "done")
+
+	answerJSON, err := json.Marshal(answer)
+	if err != nil {
+		rootSpan.SetStatus(codes.Error, "failed to marshal cited answer")
+		return nil, fmt.Errorf("marshal cited answer: %w", err)
+	}
+	rootSpan.SetAttributes(tracing.LLMContentAttr(ctx, "gen_ai.completion", string(answerJSON)))
+	rootSpan.SetStatus(codes.Ok, "")
+
+	return &createResponse{
+		ID:               id,
+		Query:            query,
+		Status:           "grounded",
+		StructuredAnswer: string(answerJSON),
+		Sources:          cited,
+		TraceID:          traceUUID,
+	}, nil
+}
+
+// errFullContextUnavailable means the papers could not be read whole; the
+// caller answers through retrieval instead.
+var errFullContextUnavailable = errors.New("full-text answering unavailable")

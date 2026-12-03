@@ -1,0 +1,1040 @@
+import { isSingleUser } from "../lib/currentUser";
+import { Suspense, lazy, useEffect, useState, useRef, useMemo, useCallback, startTransition } from "react";
+import BrandMark from "./BrandMark";
+import { useBackDismiss } from "../hooks/useBackDismiss";
+import { useIsPhone } from "../hooks/useMediaQuery";
+import { useResizablePane } from "../hooks/useResizablePane";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import remarkMath from "remark-math";
+import { rehypeKatexLazy, useKatexReady } from "../lib/lazyKatex";
+
+import LazyPaneFallback from "./LazyPaneFallback";
+
+// pdf.js is fetched when the first citation is opened, not with the answer
+// (SourcePane loads it lazily). usePreloadCitedPdfs warms it in the background
+// once sources arrive.
+const PublicPdfViewer = lazy(() => import("./PublicPdfViewer"));
+import FeedbackForm from "./FeedbackForm";
+import NerdStats from "./conversation/NerdStats";
+import { LivePipelineStatus } from "./OnboardingOverlay";
+import { useStreamingConversation } from "../hooks/useStreamingConversation";
+import { renderCitedAnswer, renderMarkdownAnswer } from "./conversation/AnswerRenderer";
+import ReferenceList from "./conversation/ReferenceList";
+import CopyAnswerButton from "./conversation/CopyAnswerButton";
+import { PublicShareBar, PublicShareCta, PublicShareUnavailable } from "./conversation/PublicShareChrome";
+import CitationHoverCard from "./conversation/CitationHoverCard";
+import SharePopover from "./conversation/SharePopover";
+import ReadingControls from "./conversation/ReadingControls";
+import SourcePane from "./conversation/SourcePane";
+import ErrorModal from "./conversation/ErrorModal";
+import { CompletedFollowUp, ActiveFollowUp } from "./conversation/FollowUpSection";
+import { ConversationSkeleton, FollowUpBar, PipelineWarning } from "./conversation/ConversationHelpers";
+import StoppedPanel from "./conversation/StoppedPanel";
+import { useAnswerParsing } from "../hooks/useAnswerParsing";
+import { usePreloadCitedPdfs } from "../hooks/usePreloadCitedPdfs";
+import { polishQuery } from "../utils/polishQuery";
+import {
+  createConversationShareLink,
+  getConversationShareStatus,
+  revokeConversationShareLink,
+  setConversationShareLinkPermanent,
+  ShareRestrictedError,
+  type ConversationShareLink,
+  type RestrictedSource,
+} from "../lib/conversationSharing";
+import { getConversation } from "../lib/conversationCache";
+import { displayTitle } from "../lib/sourceDisplay";
+import { ActivityTimeline, type ShortlistPaper } from "./conversation/ActivityTimeline";
+import { isExternalDocId, openExternalSource } from "../lib/externalSource";
+import {
+  addPendingChat,
+  detachPendingChat,
+  findPendingChat,
+  removePendingChat,
+  setPendingChatId,
+} from "../lib/pendingChats";
+
+import {
+  preprocessMath,
+  sharedReferenceItems,
+  stripCiteMarkers,
+  parseCitedAnswer,
+  parseMarkdownAnswer,
+  parseCitationsFromMarkdown,
+  buildMarkdownExport,
+  downloadMarkdown,
+} from "../utils/citationHelpers";
+
+import type {
+  PendingQuery,
+  Source,
+  ConversationData,
+  ActivePdf,
+  CitationItem,
+} from "../types/conversation";
+
+/** Narrowest the source rail can be dragged: a page any narrower is unreadable. */
+const SOURCE_PANE_MIN_W = 360;
+/** Room the answer always keeps beside the rail. */
+const ANSWER_MIN_W = 520;
+
+// ── Main component ──────────────────────────────────────────
+export default function ConversationPage({ onNewConversation, shareToken, signedIn = true }: { onNewConversation?: () => void; shareToken?: string; signedIn?: boolean }) {
+  // Re-render with KaTeX once an answer with math has loaded it (lib/lazyKatex).
+  useKatexReady();
+  const { id } = useParams<{ id: string }>();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const rawState = location.state as (ConversationData | PendingQuery | null);
+
+  const isPending = rawState !== null && "kind" in rawState && rawState.kind === "pending";
+  const fullStateData = (!isPending ? rawState : null) as ConversationData | null;
+
+  const pendingQuery = isPending ? (rawState as PendingQuery).query : null;
+  const pendingCollections = isPending ? (rawState as PendingQuery).collections : undefined;
+  const pendingPreviousQuery = isPending ? (rawState as PendingQuery).previousQuery : undefined;
+  const pendingPreviousTLDR = isPending ? (rawState as PendingQuery).previousTLDR : undefined;
+  const pendingDocId = isPending ? (rawState as PendingQuery).docId : undefined;
+  const pendingDocTitle = isPending ? (rawState as PendingQuery).docTitle : undefined;
+  const pendingCollectionId = isPending ? (rawState as PendingQuery).collectionId : undefined;
+  const pendingSelfCritique = isPending ? (rawState as PendingQuery).selfCritique : undefined;
+  const pendingDocIds = isPending ? (rawState as PendingQuery).docIds : undefined;
+  const pendingScopeLabel = isPending ? (rawState as PendingQuery).scopeLabel : undefined;
+
+  const [data, setData] = useState<ConversationData | null>(fullStateData);
+  const [loading, setLoading] = useState(!fullStateData && !isPending);
+  const [fetchError, setFetchError] = useState(false);
+  // A public link refused because a cited paper's licence does not allow it:
+  // the server's explanation, shown in place of "not found".
+  const [shareRefusal, setShareRefusal] = useState<string | null>(null);
+  const [activePdf, setActivePdf] = useState<ActivePdf | null>(null);
+  // On a phone the source covers the answer, so back returns to the answer.
+  const isPhoneViewport = useIsPhone();
+  const closeActivePdf = useCallback(() => setActivePdf(null), []);
+  useBackDismiss(isPhoneViewport && activePdf ? 1 : 0, closeActivePdf);
+  const [shareLink, setShareLink] = useState<ConversationShareLink | null>(null);
+  const [shareBusy, setShareBusy] = useState(false);
+  const [shareRevoked, setShareRevoked] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const contentRef = useRef<HTMLDivElement | null>(null);
+  // The source rail's width, once the reader has dragged its edge. The answer
+  // keeps room for a comfortable measure; the rail never gets too narrow to
+  // read a page in.
+  const sourcePane = useResizablePane({ storageKey: "conv-source-w", min: SOURCE_PANE_MIN_W, keep: ANSWER_MIN_W });
+  const [shareError, setShareError] = useState<string | null>(null);
+  // Cited papers whose licence keeps this conversation off a public link.
+  const [shareRestricted, setShareRestricted] = useState<RestrictedSource[] | null>(null);
+  const [warningDismissed, setWarningDismissed] = useState(false);
+  // Stop leaves the question on the page with a way forward, rather than
+  // backing out of it.
+  const [stopped, setStopped] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [followUpQuery, setFollowUpQuery] = useState<string | null>(null);
+  // Stop on a follow-up keeps its question on the page, as it does for the
+  // first question.
+  const [fuStopped, setFuStopped] = useState(false);
+  const [completedFollowUps, setCompletedFollowUps] = useState<ConversationData[]>([]);
+  // A follow-up's stream warning (e.g. thin evidence) stays with its answer
+  // once it lands, by conversation id.
+  const [fuWarnings, setFuWarnings] = useState<Record<string, string>>({});
+  const [conversationDocId] = useState(() => pendingDocId);
+  const [conversationDocTitle] = useState(() => pendingDocTitle);
+  // The scope the question was asked against. Follow-ups stay inside it: a
+  // chat about three papers should not wander off into the whole library on
+  // its second question.
+  const [conversationCollections] = useState(() => pendingCollections);
+  const [conversationDocIds] = useState(() => pendingDocIds);
+  const [conversationScopeLabel] = useState(() => pendingScopeLabel);
+  // Self-critique is a conversation-level setting: follow-ups inherit it.
+  // Tracked in state (not just read from location) because the paper-chat
+  // landing re-navigates within the same mounted component.
+  const [conversationSelfCritique, setConversationSelfCritique] = useState(() => pendingSelfCritique ?? false);
+  useEffect(() => {
+    if (pendingSelfCritique !== undefined) setConversationSelfCritique(pendingSelfCritique);
+  }, [pendingSelfCritique]);
+  // Opening a source shows its PDF, except for a paper research found outside
+  // the library: there is no PDF, so its own page opens instead.
+  // Its stored link (often an open-access copy) is used when known.
+  const externalLinks = useRef(new Map<string, string>());
+  const openSource = useCallback((pdf: ActivePdf & { url?: string }) => {
+    if (isExternalDocId(pdf.docId)) {
+      openExternalSource({ doc_id: pdf.docId, url: pdf.url ?? externalLinks.current.get(pdf.docId) });
+      return;
+    }
+    setActivePdf(pdf);
+  }, []);
+  const [refsHintVisible, setRefsHintVisible] = useState(
+    () => localStorage.getItem("refs-hint-seen") !== "1",
+  );
+
+  const readOnly = !!shareToken;
+
+  const onNewConversationRef = useRef(onNewConversation);
+  useEffect(() => { onNewConversationRef.current = onNewConversation; }, [onNewConversation]);
+
+  // ── Primary stream ────────────────────────────────────────
+  const stream = useStreamingConversation(
+    pendingQuery,
+    pendingCollections,
+    undefined,
+    pendingPreviousQuery,
+    pendingPreviousTLDR,
+    undefined,
+    pendingDocId ?? conversationDocId,
+    pendingCollectionId,
+    pendingSelfCritique ?? conversationSelfCritique,
+    pendingDocIds,
+  );
+
+  const hasAnswerContent = stream.tldr !== null || stream.markdownChunks.length > 0;
+  const streamingAnswer = isPending && hasAnswerContent && !stream.finalData;
+  const showOverlay = isPending && !hasAnswerContent && !stream.finalData && !stream.error && !stopped;
+
+  // ── Follow-up stream ──────────────────────────────────────
+  const lastFollowUp = completedFollowUps[completedFollowUps.length - 1];
+  const fuPrevQuery = lastFollowUp?.query ?? data?.query ?? pendingQuery ?? "";
+  const fuPrevTldr = (() => {
+    if (lastFollowUp?.structured_answer) {
+      const parsed = parseCitedAnswer(lastFollowUp.structured_answer) ?? parseMarkdownAnswer(lastFollowUp.structured_answer);
+      if (parsed) return parsed.tldr;
+    }
+    if (data?.structured_answer) {
+      const parsed = parseCitedAnswer(data.structured_answer) ?? parseMarkdownAnswer(data.structured_answer);
+      if (parsed) return parsed.tldr;
+    }
+    return stream.tldr ?? "";
+  })();
+
+  const followUpStream = useStreamingConversation(
+    followUpQuery,
+    conversationCollections,
+    undefined,
+    fuPrevQuery || undefined,
+    fuPrevTldr || undefined,
+    id,
+    conversationDocId,
+    pendingCollectionId,
+    conversationSelfCritique,
+    conversationDocIds,
+  );
+
+  // A follow-up shows no summary box, so its answer starts with the body: the
+  // loading panel stays until there is body text to replace it.
+  const fuHasContent = followUpStream.markdownChunks.length > 0;
+  const fuStreaming = followUpQuery !== null && fuHasContent && !followUpStream.finalData;
+  const fuShowOverlay = followUpQuery !== null && !fuHasContent && !followUpStream.finalData && !followUpStream.error && !fuStopped;
+  const fuActive = followUpQuery !== null;
+  // A failed or stopped follow-up must not lock the composer.
+  const fuBusy = fuActive && !followUpStream.error && !fuStopped;
+
+  const fuSources = useMemo<Source[]>(() => (followUpStream.sources as Source[] | null) ?? [], [followUpStream.sources]);
+  const fuMarkdownText = fuStreaming ? followUpStream.markdownChunks : "";
+  const { displayNumberMap: fuDisplayNumberMap, citedItems: fuCitedItems } = useMemo(() => {
+    if (followUpStream.markdownChunks.length > 0) return parseCitationsFromMarkdown(followUpStream.markdownChunks);
+    return { displayNumberMap: new Map<string, number>(), citedItems: [] as CitationItem[] };
+  }, [followUpStream.markdownChunks]);
+
+  const fuHandleCiteClick = (zeroBasedIndex: number, verbatimQuote?: string) => {
+    const source = fuSources[zeroBasedIndex];
+    if (source) openSource({ docId: source.doc_id, page: source.page, highlightText: verbatimQuote ?? "" });
+  };
+
+  const [cameFromStream, setCameFromStream] = useState(false);
+
+  // Asking a follow-up hands the rail back to its progress timeline: an open
+  // paper from the previous answer would otherwise hide what this one is
+  // drawing on. Every paper in the timeline opens again with one click.
+  const { retry: retryFollowUp, cancel: cancelFollowUp } = followUpStream;
+  const askFollowUp = useCallback((q: string) => {
+    setActivePdf(null);
+    setFuStopped(false);
+    // The same question again (after Stop) is a retry; state alone would not
+    // restart the stream.
+    if (q === followUpQuery) retryFollowUp();
+    else setFollowUpQuery(q);
+  }, [followUpQuery, retryFollowUp]);
+  const stopFollowUp = useCallback(() => {
+    cancelFollowUp();
+    setFuStopped(true);
+  }, [cancelFollowUp]);
+  const askFollowUpAgain = useCallback(() => {
+    setFuStopped(false);
+    retryFollowUp();
+  }, [retryFollowUp]);
+
+  // Bring a new follow-up into view, and keep following it while its answer
+  // is written until the question reaches the top of the column. The reader
+  // scrolling themselves ends it.
+  const activeFollowUpRef = useRef<HTMLDivElement | null>(null);
+  const followingFuRef = useRef(false);
+  useEffect(() => {
+    if (followUpQuery === null) return;
+    followingFuRef.current = true;
+    const stopFollowing = () => { followingFuRef.current = false; };
+    window.addEventListener("wheel", stopFollowing, { passive: true });
+    window.addEventListener("touchmove", stopFollowing, { passive: true });
+    window.addEventListener("keydown", stopFollowing);
+    const smooth = !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const frame = requestAnimationFrame(() => {
+      scrollToTopOfColumn(activeFollowUpRef.current, contentRef.current, smooth);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("wheel", stopFollowing);
+      window.removeEventListener("touchmove", stopFollowing);
+      window.removeEventListener("keydown", stopFollowing);
+    };
+  }, [followUpQuery, followUpStream.startedAt]);
+  const fuAnswerLength = followUpStream.markdownChunks.length;
+  useEffect(() => {
+    if (!followingFuRef.current || fuAnswerLength === 0) return;
+    scrollToTopOfColumn(activeFollowUpRef.current, contentRef.current, false);
+  }, [fuAnswerLength]);
+
+  // ── Finalization effects ──────────────────────────────────
+  const navigatedRef = useRef(false);
+  const streamKeyRef = useRef(location.key);
+  useEffect(() => {
+    if (!stream.finalData || navigatedRef.current) return;
+    navigatedRef.current = true;
+    const d = stream.finalData;
+    startTransition(() => {
+      setCameFromStream(true);
+      setData(d as unknown as ConversationData);
+    });
+    onNewConversationRef.current?.();
+    // streamKey tells the route this is the same page settling on its saved
+    // URL, so it is not remounted (see conversationRouteKey).
+    navigate(`/conversation/${d.id}`, { replace: true, state: { ...d, streamKey: streamKeyRef.current } });
+  }, [stream.finalData, navigate]);
+
+  const fuNavigatedRef = useRef(false);
+  useEffect(() => { fuNavigatedRef.current = false; }, [followUpQuery]);
+  useEffect(() => {
+    if (!followUpStream.finalData || fuNavigatedRef.current) return;
+    fuNavigatedRef.current = true;
+    const d = followUpStream.finalData;
+    const warning = followUpStream.warning;
+    startTransition(() => {
+      setCompletedFollowUps((prev) => [...prev, d as unknown as ConversationData]);
+      if (warning && d.id) setFuWarnings((prev) => ({ ...prev, [d.id]: warning }));
+      setFollowUpQuery(null);
+    });
+    onNewConversationRef.current?.();
+  }, [followUpStream.finalData, followUpStream.warning]);
+
+  // ── In-progress tracking ───────────────────────────────────
+  // The sidebar lists a question from the moment it is sent. If the reader
+  // leaves before the answer lands, the server still finishes and saves it;
+  // the entry stays (detached) until the saved chat appears in the list.
+  const pendingKeyRef = useRef<string | null>(null);
+  const streamQuery = pendingQuery;
+  const streamFinished = !!stream.finalData || !!stream.error;
+  useEffect(() => {
+    if (!streamQuery || streamFinished) return;
+    if (!pendingKeyRef.current) pendingKeyRef.current = addPendingChat(streamQuery);
+    // startedAt changes on each attempt, so Ask again / Retry list it again.
+  }, [streamQuery, streamFinished, stream.startedAt]);
+  useEffect(() => {
+    if (pendingKeyRef.current && stream.conversationId) {
+      setPendingChatId(pendingKeyRef.current, stream.conversationId);
+    }
+  }, [stream.conversationId]);
+  useEffect(() => {
+    if (!streamFinished || !pendingKeyRef.current) return;
+    removePendingChat(pendingKeyRef.current);
+    pendingKeyRef.current = null;
+  }, [streamFinished]);
+  useEffect(() => () => {
+    const key = pendingKeyRef.current;
+    if (key) detachPendingChat(key);
+  }, []);
+
+  // Fetch existing conversation by id. An answer still being written (the
+  // reader left its page mid-stream and came back from the sidebar) is not
+  // saved yet: wait for it instead of reporting it missing.
+  const [stillWriting, setStillWriting] = useState(false);
+  const [fetchAttempt, setFetchAttempt] = useState(0);
+  useEffect(() => {
+    if (fullStateData || isPending || (!id && !shareToken)) return;
+    let cancelled = false;
+    let retryTimer = 0;
+    startTransition(() => setLoading(true));
+    const request: Promise<ConversationData | null> = shareToken
+      ? fetch(`/api/share/conversation/${encodeURIComponent(shareToken)}`)
+        .then(async (res) => {
+          if (res.ok) return res.json();
+          const body = await res.json().catch(() => ({}));
+          if (body.code === "license_restricted" && typeof body.error === "string" && !cancelled) {
+            setShareRefusal(body.error);
+          }
+          return null;
+        })
+        .catch(() => null)
+      : getConversation(id!);
+    request.then((d) => {
+      if (cancelled) return;
+      if (d) {
+        setData(d);
+        setStillWriting(false);
+        setLoading(false);
+        return;
+      }
+      if (!shareToken && id && findPendingChat(id)) {
+        setStillWriting(true);
+        retryTimer = window.setTimeout(() => setFetchAttempt((n) => n + 1), 3000);
+        return;
+      }
+      setStillWriting(false);
+      setFetchError(true);
+      setLoading(false);
+    });
+    return () => { cancelled = true; window.clearTimeout(retryTimer); };
+  }, [id, fullStateData, isPending, shareToken, fetchAttempt]);
+
+  // ── Tab title ─────────────────────────────────────────────
+  // A reader who switches tabs while waiting can see from the tab when the
+  // answer is ready. A system notification is shown only if the reader has
+  // already allowed them; this page never asks.
+  const answering = (isPending && !streamFinished && !stopped) || (fuBusy && !followUpStream.finalData);
+  const wasAnsweringRef = useRef(false);
+  useEffect(() => {
+    const base = "Conversation · Amberglow";
+    if (answering) {
+      wasAnsweringRef.current = true;
+      document.title = "Answering… · Amberglow";
+      return;
+    }
+    if (!wasAnsweringRef.current) return;
+    wasAnsweringRef.current = false;
+    if (!document.hidden) {
+      document.title = base;
+      return;
+    }
+    document.title = "Answer ready · Amberglow";
+    if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+      try {
+        new Notification("Your answer is ready", { body: polishQuery(data?.query ?? pendingQuery ?? ""), tag: "techno-rag-answer" });
+      } catch { /* unsupported in this context */ }
+    }
+    const onVisible = () => { if (!document.hidden) document.title = base; };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [answering, data?.query, pendingQuery]);
+
+  // A shared answer's tab says what was asked, not just the site's name.
+  useEffect(() => {
+    if (!readOnly || !data?.query) return;
+    const prev = document.title;
+    document.title = `${polishQuery(data.query)} · Amberglow`;
+    return () => { document.title = prev; };
+  }, [readOnly, data?.query]);
+
+  // ── Answer format / parsing ───────────────────────────────
+  const {
+    answerFormat, citedAnswerParsed, mdAnswer,
+    activeSources, markdownText, tldrText,
+    displayNumberMap, citedItems, usedCitations,
+  } = useAnswerParsing(data, stream);
+
+  const displayQuery = polishQuery(data?.query ?? pendingQuery ?? "");
+
+  // Preload cited PDFs in the background (main answer + streaming follow-up)
+  // so citation clicks open the viewer instantly.
+  usePreloadCitedPdfs(readOnly ? [] : citedItems, readOnly ? [] : activeSources);
+  usePreloadCitedPdfs(readOnly ? [] : fuCitedItems, readOnly ? [] : fuSources);
+  const hasError = !!data?.error || !!stream.error;
+  const errorCode = data?.error ?? stream.error?.error;
+  const errorMessage = data?.message ?? stream.error?.message;
+  const hasCitations = !hasError && usedCitations.size > 0;
+  const shareSourceItems = useMemo<CitationItem[]>(
+    () => readOnly ? sharedReferenceItems(citedItems, activeSources) : citedItems,
+    [activeSources, citedItems, readOnly],
+  );
+  const sharedPaperCount = useMemo(
+    () => new Set(activeSources.map((s) => s.doc_id)).size,
+    [activeSources],
+  );
+  const hasPublicSources = readOnly && !hasError && activeSources.length > 0;
+  const hasReferences = hasCitations || hasPublicSources;
+  const hasAnswer = answerFormat !== null || !!data?.answer;
+  const isFinalized = !!data;
+  // The source rail is part of the conversation workspace rather than
+  // something that appears when a citation is clicked. It renders from the
+  // start, holding a placeholder that says what will land in it: the answer
+  // keeps one measure from the first token to the last, clicking a reference
+  // fills the rail in place instead of halving the column mid-sentence, and a
+  // conversation that picks up its first citation on a follow-up does not
+  // re-flow the paragraph being read. An error has no sources to open, so it
+  // keeps the single column.
+  const showTwoColumn = !hasError && (isPending || hasAnswer || hasReferences || fuActive);
+
+  // While an answer is written (the first one or a follow-up), the rail shows
+  // its progress as a timeline: each search and the papers it found, then the
+  // shortlist the answer is written from (the stream's "sources" event).
+  const fuLive = fuBusy && !followUpStream.finalData;
+  const mainLive = isPending && !isFinalized && !stopped && !stream.error;
+  const liveStream = fuLive ? followUpStream : stream;
+  const railPapers = useMemo(() => {
+    const src = (liveStream.sources as Source[] | null) ?? [];
+    // In rank order: the first passage seen for a paper is its best one, so
+    // its page is where "Open" lands and its text is the preview.
+    const byDoc = new Map<string, Source & { passages: number; pages: number[] }>();
+    for (const s of src) {
+      const hit = byDoc.get(s.doc_id);
+      if (hit) {
+        hit.passages += 1;
+        if (!hit.pages.includes(s.page)) hit.pages.push(s.page);
+      } else byDoc.set(s.doc_id, { ...s, passages: 1, pages: [s.page] });
+    }
+    return [...byDoc.values()];
+  }, [liveStream.sources]);
+  const shortlist = useMemo<ShortlistPaper[]>(() => railPapers.map((p) => ({
+    doc_id: p.doc_id,
+    title: displayTitle(p.description || p.file_name),
+    text: p.text,
+    page: p.page,
+    pages: p.pages,
+    passages: p.passages,
+    external: p.external,
+    url: p.url,
+  })), [railPapers]);
+
+  // Remember where each external paper found so far can be read, so a click
+  // on its citation goes where its "View" link does.
+  useEffect(() => {
+    for (const s of liveStream.agentSteps) {
+      for (const p of s.papers ?? []) if (p.external && p.url) externalLinks.current.set(p.doc_id, p.url);
+    }
+    for (const p of railPapers) if (p.external && p.url) externalLinks.current.set(p.doc_id, p.url);
+  }, [liveStream.agentSteps, railPapers]);
+
+  // The rail shows the timeline while an answer is written (desktop); the
+  // loading panel then leaves its own copy of the steps and papers out.
+  const railShowsTimeline = showTwoColumn && !activePdf && (mainLive || fuLive);
+
+  // The open paper's identity, from whichever answer cited it.
+  const activeSourceInfo = useMemo<Source | undefined>(() => {
+    if (!activePdf) return undefined;
+    const pools: Source[][] = [activeSources, fuSources, ...completedFollowUps.map((f) => f.sources ?? [])];
+    for (const pool of pools) {
+      const hit = pool.find((src) => src.doc_id === activePdf.docId);
+      if (hit) return hit;
+    }
+    return undefined;
+  }, [activePdf, activeSources, fuSources, completedFollowUps]);
+
+  // ── Callbacks ─────────────────────────────────────────────
+  const stopStream = stream.cancel;
+  const handleStopGenerating = useCallback(() => {
+    stopStream();
+    if (pendingKeyRef.current) {
+      removePendingChat(pendingKeyRef.current);
+      pendingKeyRef.current = null;
+    }
+    setStopped(true);
+  }, [stopStream]);
+  const retryStream = stream.retry;
+  const handleAskAgain = useCallback(() => {
+    setStopped(false);
+    setEditing(false);
+    retryStream();
+  }, [retryStream]);
+  const handleSubmitEdit = useCallback((q: string) => {
+    setStopped(false);
+    setEditing(false);
+    const prev = rawState as PendingQuery;
+    navigate("/conversation/pending", { replace: true, state: { ...prev, kind: "pending" as const, query: q } });
+  }, [navigate, rawState]);
+  const dismissError = useCallback(() => { navigate(-1); }, [navigate]);
+  // A stream that failed (as opposed to an answer the server refused) can
+  // simply be tried again.
+  const canRetry = !!stream.error && isPending && !data;
+
+  const handleExportMarkdown = () => {
+    if (!data) return;
+    const md = buildMarkdownExport(data, answerFormat, mdAnswer, citedItems, completedFollowUps, citedAnswerParsed);
+    downloadMarkdown(md, `conversation-${data.id}.md`);
+  };
+
+  const exportText = () => (data
+    ? buildMarkdownExport(data, answerFormat, mdAnswer, citedItems, completedFollowUps, citedAnswerParsed)
+    : "");
+
+  const handleShare = async () => {
+    if (!data || readOnly) return;
+    if (shareOpen) { setShareOpen(false); return; }
+    setShareOpen(true);
+    setShareError(null);
+    setShareRevoked(false);
+    setShareRestricted(null);
+    try {
+      // Show a link made earlier rather than minting another: that is how a
+      // permanent link stays reachable, and revocable, later. The status is
+      // asked for again on every open: a cited paper's licence may have been
+      // looked up since.
+      const status = await getConversationShareStatus(data.id).catch(() => null);
+      if (status && !status.shareable) {
+        setShareRestricted(status.restricted);
+        setShareLink(status.links[0] ?? null);
+        return;
+      }
+      if (shareLink) return;
+      const link = status?.links[0] ?? await createConversationShareLink(data.id);
+      if (!link?.url) throw new Error("Could not create share link.");
+      setShareLink(link);
+      await navigator.clipboard?.writeText(link.url).catch(() => {});
+    } catch (err) {
+      if (err instanceof ShareRestrictedError) {
+        setShareRestricted(err.restricted);
+        return;
+      }
+      setShareError(err instanceof Error ? err.message : "Could not create share link.");
+    }
+  };
+
+  const handleSharePermanent = async (permanent: boolean) => {
+    if (!shareLink) return;
+    setShareBusy(true);
+    setShareError(null);
+    try {
+      setShareLink(await setConversationShareLinkPermanent(shareLink.id, permanent));
+    } catch (err) {
+      setShareError(err instanceof Error ? err.message : "Could not update the link.");
+    } finally {
+      setShareBusy(false);
+    }
+  };
+
+  const handleShareRevoke = async () => {
+    if (!shareLink) return;
+    setShareBusy(true);
+    setShareError(null);
+    try {
+      await revokeConversationShareLink(shareLink.id);
+      setShareLink(null);
+      setShareRevoked(true);
+    } catch (err) {
+      setShareError(err instanceof Error ? err.message : "Could not revoke the link.");
+    } finally {
+      setShareBusy(false);
+    }
+  };
+
+  const handleCiteClick = (zeroBasedIndex: number, verbatimQuote?: string) => {
+    const sources = data?.sources ?? activeSources;
+    if (!sources) return;
+    const source = sources[zeroBasedIndex];
+    if (source) openSource({ docId: source.doc_id, page: source.page, highlightText: verbatimQuote ?? "" });
+  };
+
+  const handleOpenPdf = (docId: string, page: number, highlightText: string) => {
+    openSource({ docId, page, highlightText });
+  };
+
+  // ── Early returns ─────────────────────────────────────────
+  if (loading) return <ConversationSkeleton stillWriting={stillWriting} />;
+
+  if (fetchError || (!data && !streamingAnswer && !showOverlay && !stream.error && !stopped)) {
+    if (readOnly) return <PublicShareUnavailable message={shareRefusal} signedIn={signedIn} />;
+    return (
+      <div className="conversation-page">
+        <div className="conversation-error">
+          <p>{shareRefusal ?? "Conversation not found."}</p>
+          <div className="conversation-error__actions">
+            <button className="conversation-error__btn" onClick={() => navigate("/search")}>Start a new search</button>
+            <button className="conversation-error__btn conversation-error__btn--secondary" onClick={() => navigate("/library")}>Go to library</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ── Main render ───────────────────────────────────────────
+  // Back goes where the reader came from (search, a chat, the library) when
+  // there is in-app history to return to; a cold open falls back to the library.
+  const answerInProgress = !isFinalized && !stopped && !hasError && (showOverlay || streamingAnswer);
+  const canGoBack = typeof window !== "undefined" && ((window.history.state as { idx?: number } | null)?.idx ?? 0) > 0;
+
+  return (
+    <div
+      ref={sourcePane.containerRef}
+      className={`conversation-page${cameFromStream ? "" : " page-enter"}${showTwoColumn ? " conversation-page--with-viewer" : ""}${showTwoColumn && sourcePane.width !== null ? " conversation-page--sized" : ""}${readOnly ? " conversation-page--read-only" : ""}`}
+      style={sourcePane.width !== null ? { ["--source-pane-w" as string]: `${sourcePane.width}px` } : undefined}
+    >
+      <div className="conversation-content" ref={contentRef}>
+        {readOnly && <PublicShareBar signedIn={signedIn} createdAt={data?.created_at} />}
+        {!readOnly && (<div className="conversation-topbar">
+        {canGoBack ? (
+          <button
+            type="button"
+            className="conversation-back"
+            onClick={() => navigate(-1)}
+            title={answerInProgress ? "This answer keeps going and is saved to your chats." : undefined}
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <polyline points="15 18 9 12 15 6" />
+            </svg>
+            Back
+          </button>
+        ) : (
+          <Link to="/library" className="conversation-back">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <polyline points="15 18 9 12 15 6" />
+            </svg>
+            Library
+          </Link>
+        )}
+          <Link to="/search" className="conversation-new">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <line x1="12" y1="5" x2="12" y2="19" />
+              <line x1="5" y1="12" x2="19" y2="12" />
+            </svg>
+            New chat
+          </Link>
+        </div>)}
+
+        {conversationDocId && (
+          <div className="conversation-meta" role="status" aria-live="polite">
+            <span className="conversation-meta__paper">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                <polyline points="14 2 14 8 20 8" />
+              </svg>
+              <span>{conversationDocTitle || "Paper"}</span>
+            </span>
+          </div>
+        )}
+
+        {!conversationDocId && conversationScopeLabel && (
+          <div className="conversation-meta">
+            <span className="conversation-meta__scope" title={`Answered from ${conversationScopeLabel}`}>
+              {/* A scope is a collection of papers, not one file. */}
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+              </svg>
+              <span>{conversationScopeLabel}</span>
+            </span>
+          </div>
+        )}
+
+        <div className="conversation-query">
+          {/* The heading is plainly the question; the label is for screen readers. */}
+          <span className="sr-only">Question: </span>
+          <h1>{displayQuery}</h1>
+        </div>
+
+        {/* The first answer's warning; a follow-up shows its own above it. */}
+        {stream.warning && !warningDismissed && (
+          <PipelineWarning message={stream.warning} onDismiss={() => setWarningDismissed(true)} />
+        )}
+
+        {hasError ? (
+          <ErrorModal
+            errorCode={errorCode}
+            errorMessage={errorMessage}
+            onDismiss={dismissError}
+            onRetry={canRetry ? handleAskAgain : undefined}
+          />
+        ) : (
+          <div className="conversation-answer">
+            <div className="conversation-answer__head">
+              <span className="conversation-label">Answer</span>
+              {!readOnly && (streamingAnswer || (isFinalized && hasAnswer)) && (
+                <div className="answer-toolbar">
+                  <ReadingControls />
+                  {isFinalized && hasAnswer && (
+                    <>
+                      <CopyAnswerButton getText={exportText} />
+                      <button type="button" className="answer-tool-btn" onClick={handleExportMarkdown} title="Download the conversation as a Markdown file">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                          <polyline points="7 10 12 15 17 10" />
+                          <line x1="12" y1="15" x2="12" y2="3" />
+                        </svg>
+                        Download
+                      </button>
+                      {/* A single-user install publishes nothing. */}
+                      {!isSingleUser() && (
+                      <div className="share-anchor">
+                        <button
+                          type="button"
+                          className={`answer-tool-btn${shareOpen ? " answer-tool-btn--on" : ""}`}
+                          onClick={handleShare}
+                          title="Create a read-only share link"
+                          aria-expanded={shareOpen}
+                        >
+                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" />
+                            <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" /><line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+                          </svg>
+                          Share
+                        </button>
+                        {shareOpen && (
+                          <SharePopover
+                            link={shareLink}
+                            error={shareError}
+                            restricted={shareRestricted}
+                            busy={shareBusy}
+                            revoked={shareRevoked}
+                            onClose={() => setShareOpen(false)}
+                            onSetPermanent={handleSharePermanent}
+                            onRevoke={handleShareRevoke}
+                          />
+                        )}
+                      </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+            {isFinalized && hasCitations && refsHintVisible && (
+              <div className="refs-hint" role="status" aria-live="polite">
+                <span>
+                  {/* Two readings of the same instruction; the pointer media
+                      query picks one, so the copy matches the device rather
+                      than the build (the upload dropzone does the same). */}
+                  <span className="pointer-verb">Click</span><span className="touch-verb">Tap</span>
+                  {" "}a reference number like <sup className="conversation-meta__ref-example">1</sup> to open the source PDF at the exact passage.
+                </span>
+                <button
+                  type="button"
+                  className="conversation-meta__dismiss"
+                  onClick={() => { setRefsHintVisible(false); localStorage.setItem("refs-hint-seen", "1"); }}
+                  aria-label="Dismiss hint"
+                >
+                  Got it
+                </button>
+              </div>
+            )}
+            <div className="answer-text">
+              {stopped && !hasAnswerContent ? (
+                <StoppedPanel
+                  query={pendingQuery ?? ""}
+                  editing={editing}
+                  onEdit={() => setEditing(true)}
+                  onCancelEdit={() => setEditing(false)}
+                  onAskAgain={handleAskAgain}
+                  onSubmitEdit={handleSubmitEdit}
+                />
+              ) : showOverlay ? (
+                <LivePipelineStatus
+                  stages={stream.stages}
+                  onStop={handleStopGenerating}
+                  sources={stream.sources}
+                  startedAt={stream.startedAt}
+                  critiqueIteration={stream.critiqueIteration}
+                  selfCritique={conversationSelfCritique}
+                  draft={stream.draft}
+                  foundInRail={railShowsTimeline}
+                  agentSteps={stream.agentSteps}
+                />
+              ) : answerFormat === "cited" && citedAnswerParsed ? (
+                renderCitedAnswer(citedAnswerParsed, activeSources, displayNumberMap, handleCiteClick, undefined, activePdf)
+              ) : (answerFormat === "cited" || answerFormat === "markdown" || stream.markdownChunks.length > 0) ? (
+                renderMarkdownAnswer(
+                  answerFormat === "cited" ? stripCiteMarkers(stream.markdownChunks) : (markdownText || stream.markdownChunks),
+                  tldrText,
+                  activeSources,
+                  displayNumberMap,
+                  handleCiteClick,
+                  streamingAnswer,
+                  activePdf,
+                )
+              ) : data?.answer ? (
+                <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatexLazy]}>{preprocessMath(data.answer)}</ReactMarkdown>
+              ) : null}
+            </div>
+
+            {/* The answer's own sources, directly under it. */}
+            {hasReferences && (
+              <ReferenceList
+                citedItems={shareSourceItems}
+                sources={activeSources}
+                activePdf={activePdf}
+                onOpenPdf={handleOpenPdf}
+                readOnly={readOnly}
+              />
+            )}
+
+            {readOnly && !signedIn && <PublicShareCta paperCount={sharedPaperCount} />}
+
+            {!readOnly && isFinalized && (
+              <div className="answer-footer">
+                <FeedbackForm conversationId={id || data?.id || ""} />
+                <NerdStats
+                  stats={data?.stats}
+                  sources={activeSources}
+                  citedItems={citedItems}
+                  durationMs={data?.duration_ms}
+                  traceId={data?.trace_id}
+                />
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Completed follow-ups, each with its own references and rating */}
+        {!readOnly && completedFollowUps.map((fu, i) => (
+          <CompletedFollowUp
+            key={fu.id || i}
+            followUp={fu}
+            warning={fuWarnings[fu.id]}
+            activePdf={activePdf}
+            onCiteClick={(docId, page, highlightText) => openSource({ docId, page, highlightText })}
+          />
+        ))}
+
+        {/* Active follow-up stream */}
+        {!readOnly && fuActive && (
+          <ActiveFollowUp
+            key={followUpQuery}
+            ref={activeFollowUpRef}
+            query={followUpQuery!}
+            markdownChunks={followUpStream.markdownChunks}
+            markdownText={fuMarkdownText}
+            sources={fuSources}
+            displayNumberMap={fuDisplayNumberMap}
+            streaming={fuStreaming}
+            showOverlay={fuShowOverlay}
+            error={followUpStream.error}
+            warning={followUpStream.warning}
+            activePdf={activePdf}
+            stages={followUpStream.stages}
+            onCiteClick={fuHandleCiteClick}
+            LivePipelineStatus={LivePipelineStatus}
+            startedAt={followUpStream.startedAt}
+            critiqueIteration={followUpStream.critiqueIteration}
+            selfCritique={conversationSelfCritique}
+            draft={followUpStream.draft}
+            agentSteps={followUpStream.agentSteps}
+            foundInRail={railShowsTimeline}
+            stopped={fuStopped}
+            onStop={stopFollowUp}
+            onRetry={retryFollowUp}
+            onAskAgain={askFollowUpAgain}
+            onSubmitEdit={askFollowUp}
+          />
+        )}
+
+        {/* The composer closes the column and stays in reach while reading. */}
+        {!readOnly && !hasError && (isFinalized || completedFollowUps.length > 0 || streamingAnswer || showOverlay) && (
+          <div className="followup-dock">
+            {!fuBusy && (isFinalized || completedFollowUps.length > 0) ? (
+              <FollowUpBar onSubmit={askFollowUp} />
+            ) : (
+              <div className="followup-bar followup-bar--disabled" aria-disabled="true">
+                <input type="text" placeholder="Ask a follow-up question…" disabled aria-describedby="followup-wait-note" />
+                <span id="followup-wait-note" className="followup-bar__wait">Available when this answer is done</span>
+                <button type="button" disabled aria-label="Send">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <line x1="22" y1="2" x2="11" y2="13" />
+                    <polygon points="22 2 15 22 11 13 2 9 22 2" />
+                  </svg>
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+        <CitationHoverCard rootRef={contentRef} />
+      </div>
+
+      {/* PDF viewer pane */}
+      {showTwoColumn && (
+        <div ref={sourcePane.paneRef} className={`pdf-viewer-pane${activePdf ? " pdf-viewer-pane--open" : ""}${readOnly ? " pdf-viewer-pane--public" : ""}`}>
+          {/* Drag edge, on the rail's leading border. */}
+          <div
+            className="source-resizer"
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize source pane"
+            aria-valuemin={SOURCE_PANE_MIN_W}
+            aria-valuenow={sourcePane.width ?? undefined}
+            tabIndex={0}
+            title="Drag to resize · double-click to reset"
+            onPointerDown={sourcePane.onPointerDown}
+            onDoubleClick={sourcePane.reset}
+            onKeyDown={sourcePane.onKeyDown}
+          >
+            <span className="source-resizer__grip" aria-hidden="true" />
+          </div>
+          <div className="pdf-viewer-pane__mobile-bar">
+            <button
+              type="button"
+              className="pdf-viewer-pane__back"
+              onClick={() => setActivePdf(null)}
+              aria-label="Back to answer"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6" /></svg>
+              Back to answer
+            </button>
+          </div>
+          <div className="pdf-viewer-pane-main">
+            {activePdf ? (
+              <Suspense fallback={<LazyPaneFallback />}>
+              {readOnly && shareToken ? (
+                <PublicPdfViewer
+                  key={`${activePdf.docId}-${activePdf.page}-${activePdf.highlightText}`}
+                  token={shareToken}
+                  docId={activePdf.docId}
+                  page={activePdf.page}
+                  highlightText={activePdf.highlightText}
+                />
+              ) : (
+                <SourcePane
+                  key={activePdf.docId}
+                  activePdf={activePdf}
+                  title={activeSourceInfo?.description || activeSourceInfo?.file_name}
+                  authors={activeSourceInfo?.authors}
+                  onClose={() => setActivePdf(null)}
+                />
+              )}
+              </Suspense>
+            ) : railShowsTimeline ? (
+              <ActivityTimeline
+                plan={liveStream.plan}
+                stages={liveStream.stages}
+                agentSteps={liveStream.agentSteps}
+                researchReason={liveStream.researchReason}
+                shortlist={shortlist}
+                critiqueIteration={liveStream.critiqueIteration}
+                onOpen={(t) => openSource({ docId: t.docId, page: t.page, highlightText: "", url: t.url })}
+              />
+            ) : (
+              <div className="pdf-placeholder">
+                <BrandMark className="pdf-placeholder__mark" />
+                <p className="pdf-placeholder__hint">
+                  Click a reference number to read the passage in the paper.
+                </p>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Scrolls the answer column so `el` sits at its top, as far as the column
+ * can scroll. On a desktop the column is its own scroller; stacked (phone,
+ * narrow window) the page scrolls. Unlike scrollIntoView this moves only that
+ * one scroller, never the workspace around it, which would drag the source
+ * rail off screen.
+ */
+function scrollToTopOfColumn(el: HTMLElement | null, column: HTMLElement | null, smooth: boolean) {
+  if (!el) return;
+  const behavior: ScrollBehavior = smooth ? "smooth" : "auto";
+  const margin = parseFloat(getComputedStyle(el).scrollMarginTop) || 0;
+  const columnScrolls = !!column && /(auto|scroll)/.test(getComputedStyle(column).overflowY) && column.scrollHeight > column.clientHeight;
+  if (column && columnScrolls) {
+    const delta = el.getBoundingClientRect().top - column.getBoundingClientRect().top - margin;
+    if (Math.abs(delta) > 1) column.scrollTo({ top: column.scrollTop + delta, behavior });
+    return;
+  }
+  const delta = el.getBoundingClientRect().top - margin;
+  if (Math.abs(delta) > 1) window.scrollTo({ top: window.scrollY + delta, behavior });
+}

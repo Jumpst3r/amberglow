@@ -1,0 +1,301 @@
+/* ── Discovery picks in the library ───────────────────────────────
+   A few of discovery's top picks, pinned above the reader's papers. They are
+   library rows — same grid, same type, same height — and wear discovery's
+   teal lightly: a faint wash and Discover's mark. Amber stays the library's voice
+   for interaction; teal here only says where a row came from, and goes to
+   the one action a pick has that a paper does not (Add). */
+
+/* ── Section header ─────────────────────────────────────────── */
+.lib-picks {
+  position: relative;
+}
+
+.lib-picks + .lib-section,
+.lib-card-list > .lib-picks + .lib-card,
+.lib-card-list > .lib-picks + .lib-card-swipe-shell {
+  margin-top: 0.75rem;
+}
+
+.lib-picks__header {
+  gap: 0.375rem;
+}
+
+.lib-picks__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: var(--ctl-xs);
+  padding: 0 0.25rem 0 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  border-radius: var(--radius-sm);
+}
+
+.lib-picks__toggle:focus-visible {
+  outline: 2px solid var(--accent2-ring);
+  outline-offset: 2px;
+}
+
+.lib-picks .lib-pick-mark {
+  color: var(--accent2);
+  flex-shrink: 0;
+}
+
+.lib-picks__header .lib-section-header__title {
+  color: var(--accent2-text);
+}
+
+.lib-picks__chevron {
+  color: var(--text-tertiary);
+  transition: transform var(--dur-1) var(--ease-out);
+}
+
+.lib-picks--collapsed .lib-picks__chevron {
+  transform: rotate(-90deg);
+}
+
+.lib-picks__seeall.lib-section-header__viewall {
+  color: var(--accent2-text);
+}
+
+.lib-picks__menu-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ctl-xs);
+  height: var(--ctl-xs);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition: background var(--dur-1), color var(--dur-1);
+}
+
+.lib-picks__menu-btn:hover {
+  background: var(--bg-subtle);
+  color: var(--text);
+}
+
+/* The section header in the desktop table pins under the column heads like
+   every other section label; the picks' one stops at the strip's own end. */
+.library-unified--table.library-unified--split .lib-card-list--table .lib-picks .lib-section-header {
+  position: relative;
+  top: auto;
+}
+
+/* ── Rows ───────────────────────────────────────────────────── */
+.lib-card.lib-pick {
+  position: relative;
+  background: color-mix(in srgb, var(--accent2) 4%, transparent);
+}
+
+.lib-card.lib-pick:hover,
+.library-unified--table.library-unified--split .lib-card-list--table .lib-card.lib-pick:hover {
+  background: color-mix(in srgb, var(--accent2) 8%, var(--chrome));
+}
+
+.library-unified--table.library-unified--split .lib-card-list--table .lib-card.lib-pick.lib-card--focused,
+.lib-card.lib-pick.lib-card--focused {
+  background: color-mix(in srgb, var(--accent2) 9%, var(--surface));
+}
+
+.library-unified--table.library-unified--split .lib-card-list--table .lib-card.lib-pick.lib-card--selected,
+.lib-card.lib-pick.lib-card--selected {
+  background: color-mix(in srgb, var(--accent2) 15%, var(--surface));
+}
+
+/* The open pick carries the same leading-edge rule as an open library row,
+   in discovery's teal instead of the library's amber. */
+.library-unified--table.library-unified--split .lib-card-list--table .lib-card.lib-pick.lib-card--selected {
+  box-shadow: inset 3px 0 0 var(--accent2);
+}
+
+.lib-card.lib-pick:focus-visible {
+  outline: 2px solid var(--accent2-ring);
+  outline-offset: -2px;
+}
+
+/* Titles stay in the text colour and weight of any other row: the teal is
+   for provenance, and a whole line of it would be harder to read. */
+.lib-pick__title {
+  color: var(--text);
+}
+
+.lib-pick .lib-cell--title {
+  gap: 0.4rem;
+}
+
+.lib-pick--queued {
+  opacity: 0.78;
+}
+
+.lib-pick__queued {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-left: 0.5rem;
+  font-size: var(--fs-2xs);
+  color: var(--accent2-text);
+  white-space: nowrap;
+}
+
+.lib-pick__queued .spinner {
+  width: 10px;
+  height: 10px;
+  border-width: 2px;
+  border-color: var(--accent2-muted);
+  border-top-color: var(--accent2);
+}
+
+.lib-pick__new.lib-card__needs-details {
+  color: var(--accent2-text);
+  border-color: color-mix(in srgb, var(--accent2) 35%, transparent);
+}
+
+/* The shelf the pick is for, in the collection column (and the stacked
+   row's chip line). Teal-tinted where a paper's shelf chip is neutral. */
+.lib-pick__shelf {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-width: 0;
+  padding: 0 0.4rem;
+  min-height: 1.25rem;
+  border-radius: var(--radius-xs);
+  background: var(--accent2-muted);
+  color: var(--accent2-text);
+  font-size: var(--fs-2xs);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lib-pick__lane.lib-card__tag {
+  color: var(--accent2-text);
+  background: var(--accent2-subtle);
+  border-color: color-mix(in srgb, var(--accent2) 25%, transparent);
+}
+
+.lib-pick__notadded {
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+/* ── Row actions: Add, and the other answer ─────────────────── */
+.lib-pick__add,
+.lib-pick__dismiss {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ctl-xs);
+  height: var(--ctl-xs);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--dur-1), color var(--dur-1), background var(--dur-1);
+}
+
+.lib-pick__add {
+  color: var(--accent2-text);
+}
+
+.lib-pick__add:hover {
+  background: var(--accent2-solid);
+  color: var(--accent2-on);
+}
+
+.lib-pick__dismiss {
+  color: var(--text-tertiary);
+}
+
+.lib-pick__dismiss:hover {
+  background: var(--bg-subtle);
+  color: var(--text);
+}
+
+.lib-pick:hover .lib-pick__add,
+.lib-pick:hover .lib-pick__dismiss,
+.lib-pick.lib-card--focused .lib-pick__add,
+.lib-pick.lib-card--focused .lib-pick__dismiss,
+.lib-pick.lib-card--selected .lib-pick__add,
+.lib-pick.lib-card--selected .lib-pick__dismiss,
+.lib-pick__add:focus-visible,
+.lib-pick__dismiss:focus-visible {
+  opacity: 1;
+}
+
+/* Touch screens have no hover to reveal them. */
+@media (hover: none) {
+  .lib-pick__add,
+  .lib-pick__dismiss { opacity: 1; }
+}
+
+.lib-pick__add:focus-visible,
+.lib-pick__dismiss:focus-visible {
+  outline: 2px solid var(--accent2-ring);
+  outline-offset: 1px;
+}
+
+/* ── Phone swipes ───────────────────────────────────────────── */
+@media (max-width: 768px) {
+  .lib-pick-swipe .lib-card-swipe-actions--leading {
+    background: var(--accent2-solid);
+    color: var(--accent2-on);
+  }
+  .lib-card-swipe-shell.lib-pick-swipe.is-armed .lib-card-swipe-actions--leading {
+    background: var(--accent2-hover);
+  }
+  .lib-pick-swipe .lib-card-swipe-action svg {
+    width: 20px;
+    height: 20px;
+  }
+  .lib-card--phone.lib-pick {
+    background: color-mix(in srgb, var(--accent2) 5%, var(--bg));
+  }
+}
+
+/* ── The pick's menu ────────────────────────────────────────── */
+.lib-pick-menu .ctree-menu__title {
+  color: var(--accent2-text);
+}
+
+/* ── The toast ──────────────────────────────────────────────── */
+.lib-readlater-toast--pick .lib-readlater-toast__icon {
+  background: var(--accent2-muted);
+  color: var(--accent2-text);
+}
+
+/* ── The pick's pane ────────────────────────────────────────────
+   The discovery pane in the library's column. It already wears the library
+   pane's chrome; opened from a pick it trades the amber of its primary action
+   for discovery's teal. */
+.library-detail-col__pick > .discover-detail-pane {
+  flex: 1;
+  min-height: 0;
+  border-left: none;
+}
+
+.discover-detail-pane--pick .discover-import-btn--primary {
+  background: var(--accent2-solid);
+  border-color: var(--accent2-solid);
+  color: var(--accent2-on);
+}
+
+.discover-detail-pane--pick .discover-import-btn--primary:hover:not(:disabled) {
+  background: var(--accent2-hover);
+  border-color: var(--accent2-hover);
+  color: var(--accent2-on);
+}
+
+.discover-detail-pane--pick .doc-pane-breadcrumb__root {
+  color: var(--text-tertiary);
+}

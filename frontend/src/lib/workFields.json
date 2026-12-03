@@ -1,0 +1,840 @@
+{
+ "_comment": "The citation facts the Details tab asks for about a work that is not a paper, by item type: each a document column (\"column\") or a work field (\"work\", a CSL variable kept in documents.csl_fields). Read by lib/workFields.ts and, for which fields each type has, by the backend's metadata extractor (db.WorkFieldsByType); TestWorkFieldsMatchFrontend keeps the two in step.",
+ "types": {
+  "thesis": [
+   {
+    "column": "publisher",
+    "label": "University",
+    "placeholder": "University"
+   },
+   {
+    "work": "genre",
+    "label": "Thesis type",
+    "placeholder": "PhD thesis"
+   },
+   {
+    "work": "publisher-place",
+    "label": "Place",
+    "placeholder": "City"
+   },
+   {
+    "column": "pub_date",
+    "label": "Published",
+    "placeholder": "2024, 2024-03 or 2024-03-15",
+    "empty": "No date. Citations say n.d."
+   }
+  ],
+  "report": [
+   {
+    "column": "publisher",
+    "label": "Institution",
+    "placeholder": "Who issued it"
+   },
+   {
+    "column": "number",
+    "label": "Report number",
+    "placeholder": "e.g. TR-2021-04"
+   },
+   {
+    "work": "genre",
+    "label": "Report type",
+    "placeholder": "Technical report"
+   },
+   {
+    "column": "version",
+    "label": "Version",
+    "placeholder": "e.g. 2.1, Rev B"
+   },
+   {
+    "work": "publisher-place",
+    "label": "Place",
+    "placeholder": "City"
+   },
+   {
+    "column": "pub_date",
+    "label": "Published",
+    "placeholder": "2024, 2024-03 or 2024-03-15",
+    "empty": "No date. Citations say n.d."
+   },
+   {
+    "column": "source_url",
+    "label": "Address",
+    "placeholder": "https://…",
+    "empty": "None. Add one if it is online."
+   },
+   {
+    "column": "access_date",
+    "label": "Accessed",
+    "placeholder": "YYYY-MM-DD",
+    "empty": "Only cited alongside an address."
+   }
+  ],
+  "standard": [
+   {
+    "column": "publisher",
+    "label": "Issued by",
+    "placeholder": "e.g. ISO, IETF, IEEE"
+   },
+   {
+    "column": "number",
+    "label": "Number",
+    "placeholder": "e.g. RFC 9110"
+   },
+   {
+    "column": "version",
+    "label": "Version",
+    "placeholder": "e.g. 2.1, Rev B"
+   },
+   {
+    "column": "pub_date",
+    "label": "Published",
+    "placeholder": "2024, 2024-03 or 2024-03-15",
+    "empty": "No date. Citations say n.d."
+   },
+   {
+    "column": "source_url",
+    "label": "Address",
+    "placeholder": "https://…",
+    "empty": "None. Add one if it is online."
+   },
+   {
+    "column": "access_date",
+    "label": "Accessed",
+    "placeholder": "YYYY-MM-DD",
+    "empty": "Only cited alongside an address."
+   }
+  ],
+  "presentation": [
+   {
+    "work": "event-title",
+    "label": "Event",
+    "placeholder": "Conference or meeting"
+   },
+   {
+    "work": "event-place",
+    "label": "Event place",
+    "placeholder": "City"
+   },
+   {
+    "column": "pub_date",
+    "label": "Published",
+    "placeholder": "2024, 2024-03 or 2024-03-15",
+    "empty": "No date. Citations say n.d."
+   },
+   {
+    "column": "source_url",
+    "label": "Address",
+    "placeholder": "https://…",
+    "empty": "None. Add one if it is online."
+   }
+  ],
+  "manuscript": [
+   {
+    "work": "genre",
+    "label": "Kind",
+    "placeholder": "e.g. Draft"
+   },
+   {
+    "work": "publisher-place",
+    "label": "Place",
+    "placeholder": "City"
+   },
+   {
+    "column": "pub_date",
+    "label": "Published",
+    "placeholder": "2024, 2024-03 or 2024-03-15",
+    "empty": "No date. Citations say n.d."
+   },
+   {
+    "column": "source_url",
+    "label": "Address",
+    "placeholder": "https://…",
+    "empty": "None. Add one if it is online."
+   }
+  ],
+  "magazineArticle": [
+   {
+    "column": "venue",
+    "label": "Magazine",
+    "placeholder": "Magazine"
+   },
+   {
+    "column": "volume",
+    "label": "Volume",
+    "placeholder": "Volume"
+   },
+   {
+    "column": "number",
+    "label": "Issue",
+    "placeholder": "Issue"
+   },
+   {
+    "column": "pages",
+    "label": "Pages",
+    "placeholder": "e.g. 12–18"
+   },
+   {
+    "column": "pub_date",
+    "label": "Published",
+    "placeholder": "2024, 2024-03 or 2024-03-15",
+    "empty": "No date. Citations say n.d."
+   },
+   {
+    "column": "source_url",
+    "label": "Address",
+    "placeholder": "https://…",
+    "empty": "None. Add one if it is online."
+   },
+   {
+    "column": "access_date",
+    "label": "Accessed",
+    "placeholder": "YYYY-MM-DD",
+    "empty": "Only cited alongside an address."
+   }
+  ],
+  "newspaperArticle": [
+   {
+    "column": "venue",
+    "label": "Newspaper",
+    "placeholder": "Newspaper"
+   },
+   {
+    "column": "pages",
+    "label": "Pages",
+    "placeholder": "e.g. A1"
+   },
+   {
+    "work": "publisher-place",
+    "label": "Place",
+    "placeholder": "City"
+   },
+   {
+    "column": "pub_date",
+    "label": "Published",
+    "placeholder": "2024, 2024-03 or 2024-03-15",
+    "empty": "No date. Citations say n.d."
+   },
+   {
+    "column": "source_url",
+    "label": "Address",
+    "placeholder": "https://…",
+    "empty": "None. Add one if it is online."
+   },
+   {
+    "column": "access_date",
+    "label": "Accessed",
+    "placeholder": "YYYY-MM-DD",
+    "empty": "Only cited alongside an address."
+   }
+  ],
+  "patent": [
+   {
+    "column": "number",
+    "label": "Patent number",
+    "placeholder": "e.g. US 9,123,456"
+   },
+   {
+    "column": "publisher",
+    "label": "Issued by",
+    "placeholder": "Patent office"
+   },
+   {
+    "column": "pub_date",
+    "label": "Published",
+    "placeholder": "2024, 2024-03 or 2024-03-15",
+    "empty": "No date. Citations say n.d."
+   },
+   {
+    "column": "source_url",
+    "label": "Address",
+    "placeholder": "https://…",
+    "empty": "None. Add one if it is online."
+   }
+  ],
+  "document": [
+   {
+    "column": "publisher",
+    "label": "Publisher",
+    "placeholder": "Who published it"
+   },
+   {
+    "work": "publisher-place",
+    "label": "Place",
+    "placeholder": "City"
+   },
+   {
+    "column": "version",
+    "label": "Version",
+    "placeholder": "e.g. 2.1, Rev B"
+   },
+   {
+    "column": "pub_date",
+    "label": "Published",
+    "placeholder": "2024, 2024-03 or 2024-03-15",
+    "empty": "No date. Citations say n.d."
+   },
+   {
+    "column": "source_url",
+    "label": "Address",
+    "placeholder": "https://…",
+    "empty": "None. Add one if it is online."
+   },
+   {
+    "column": "access_date",
+    "label": "Accessed",
+    "placeholder": "YYYY-MM-DD",
+    "empty": "Only cited alongside an address."
+   }
+  ],
+  "book": [
+   {
+    "work": "collection-title",
+    "label": "Series",
+    "placeholder": "Series"
+   },
+   {
+    "column": "publisher",
+    "label": "Publisher",
+    "placeholder": "Publisher"
+   },
+   {
+    "work": "publisher-place",
+    "label": "Place",
+    "placeholder": "City"
+   },
+   {
+    "work": "edition",
+    "label": "Edition",
+    "placeholder": "e.g. 2nd"
+   },
+   {
+    "work": "ISBN",
+    "label": "ISBN",
+    "placeholder": "978-…"
+   },
+   {
+    "column": "pub_date",
+    "label": "Published",
+    "placeholder": "2024, 2024-03 or 2024-03-15",
+    "empty": "No date. Citations say n.d."
+   }
+  ],
+  "bookSection": [
+   {
+    "column": "venue",
+    "label": "Book",
+    "placeholder": "Title of the book"
+   },
+   {
+    "column": "pages",
+    "label": "Pages",
+    "placeholder": "e.g. 45–67"
+   },
+   {
+    "column": "publisher",
+    "label": "Publisher",
+    "placeholder": "Publisher"
+   },
+   {
+    "work": "publisher-place",
+    "label": "Place",
+    "placeholder": "City"
+   },
+   {
+    "work": "edition",
+    "label": "Edition",
+    "placeholder": "e.g. 2nd"
+   },
+   {
+    "work": "ISBN",
+    "label": "ISBN",
+    "placeholder": "978-…"
+   },
+   {
+    "column": "pub_date",
+    "label": "Published",
+    "placeholder": "2024, 2024-03 or 2024-03-15",
+    "empty": "No date. Citations say n.d."
+   }
+  ],
+  "dataset": [
+   {
+    "column": "publisher",
+    "label": "Repository",
+    "placeholder": "e.g. Zenodo"
+   },
+   {
+    "column": "version",
+    "label": "Version",
+    "placeholder": "e.g. 2.1, Rev B"
+   },
+   {
+    "column": "pub_date",
+    "label": "Published",
+    "placeholder": "2024, 2024-03 or 2024-03-15",
+    "empty": "No date. Citations say n.d."
+   },
+   {
+    "column": "source_url",
+    "label": "Address",
+    "placeholder": "https://…",
+    "empty": "None. Add one if it is online."
+   },
+   {
+    "column": "access_date",
+    "label": "Accessed",
+    "placeholder": "YYYY-MM-DD",
+    "empty": "Only cited alongside an address."
+   }
+  ],
+  "computerProgram": [
+   {
+    "column": "publisher",
+    "label": "Developer",
+    "placeholder": "Company or project"
+   },
+   {
+    "column": "version",
+    "label": "Version",
+    "placeholder": "e.g. 2.1, Rev B"
+   },
+   {
+    "column": "pub_date",
+    "label": "Published",
+    "placeholder": "2024, 2024-03 or 2024-03-15",
+    "empty": "No date. Citations say n.d."
+   },
+   {
+    "column": "source_url",
+    "label": "Address",
+    "placeholder": "https://…",
+    "empty": "None. Add one if it is online."
+   },
+   {
+    "column": "access_date",
+    "label": "Accessed",
+    "placeholder": "YYYY-MM-DD",
+    "empty": "Only cited alongside an address."
+   }
+  ],
+  "videoRecording": [
+   {
+    "column": "publisher",
+    "label": "Publisher",
+    "placeholder": "Studio, label or channel"
+   },
+   {
+    "work": "medium",
+    "label": "Format",
+    "placeholder": "e.g. Video"
+   },
+   {
+    "column": "pub_date",
+    "label": "Published",
+    "placeholder": "2024, 2024-03 or 2024-03-15",
+    "empty": "No date. Citations say n.d."
+   },
+   {
+    "column": "source_url",
+    "label": "Address",
+    "placeholder": "https://…",
+    "empty": "None. Add one if it is online."
+   },
+   {
+    "column": "access_date",
+    "label": "Accessed",
+    "placeholder": "YYYY-MM-DD",
+    "empty": "Only cited alongside an address."
+   }
+  ],
+  "podcast": [
+   {
+    "column": "publisher",
+    "label": "Publisher",
+    "placeholder": "Studio, label or channel"
+   },
+   {
+    "work": "medium",
+    "label": "Format",
+    "placeholder": "e.g. Video"
+   },
+   {
+    "column": "pub_date",
+    "label": "Published",
+    "placeholder": "2024, 2024-03 or 2024-03-15",
+    "empty": "No date. Citations say n.d."
+   },
+   {
+    "column": "source_url",
+    "label": "Address",
+    "placeholder": "https://…",
+    "empty": "None. Add one if it is online."
+   },
+   {
+    "column": "access_date",
+    "label": "Accessed",
+    "placeholder": "YYYY-MM-DD",
+    "empty": "Only cited alongside an address."
+   }
+  ],
+  "audioRecording": [
+   {
+    "column": "publisher",
+    "label": "Publisher",
+    "placeholder": "Studio, label or channel"
+   },
+   {
+    "work": "medium",
+    "label": "Format",
+    "placeholder": "e.g. Video"
+   },
+   {
+    "column": "pub_date",
+    "label": "Published",
+    "placeholder": "2024, 2024-03 or 2024-03-15",
+    "empty": "No date. Citations say n.d."
+   },
+   {
+    "column": "source_url",
+    "label": "Address",
+    "placeholder": "https://…",
+    "empty": "None. Add one if it is online."
+   },
+   {
+    "column": "access_date",
+    "label": "Accessed",
+    "placeholder": "YYYY-MM-DD",
+    "empty": "Only cited alongside an address."
+   }
+  ],
+  "film": [
+   {
+    "column": "publisher",
+    "label": "Publisher",
+    "placeholder": "Studio, label or channel"
+   },
+   {
+    "work": "medium",
+    "label": "Format",
+    "placeholder": "e.g. Video"
+   },
+   {
+    "column": "pub_date",
+    "label": "Published",
+    "placeholder": "2024, 2024-03 or 2024-03-15",
+    "empty": "No date. Citations say n.d."
+   },
+   {
+    "column": "source_url",
+    "label": "Address",
+    "placeholder": "https://…",
+    "empty": "None. Add one if it is online."
+   },
+   {
+    "column": "access_date",
+    "label": "Accessed",
+    "placeholder": "YYYY-MM-DD",
+    "empty": "Only cited alongside an address."
+   }
+  ],
+  "tvBroadcast": [
+   {
+    "column": "publisher",
+    "label": "Publisher",
+    "placeholder": "Studio, label or channel"
+   },
+   {
+    "work": "medium",
+    "label": "Format",
+    "placeholder": "e.g. Video"
+   },
+   {
+    "column": "pub_date",
+    "label": "Published",
+    "placeholder": "2024, 2024-03 or 2024-03-15",
+    "empty": "No date. Citations say n.d."
+   },
+   {
+    "column": "source_url",
+    "label": "Address",
+    "placeholder": "https://…",
+    "empty": "None. Add one if it is online."
+   },
+   {
+    "column": "access_date",
+    "label": "Accessed",
+    "placeholder": "YYYY-MM-DD",
+    "empty": "Only cited alongside an address."
+   }
+  ],
+  "radioBroadcast": [
+   {
+    "column": "publisher",
+    "label": "Publisher",
+    "placeholder": "Studio, label or channel"
+   },
+   {
+    "work": "medium",
+    "label": "Format",
+    "placeholder": "e.g. Video"
+   },
+   {
+    "column": "pub_date",
+    "label": "Published",
+    "placeholder": "2024, 2024-03 or 2024-03-15",
+    "empty": "No date. Citations say n.d."
+   },
+   {
+    "column": "source_url",
+    "label": "Address",
+    "placeholder": "https://…",
+    "empty": "None. Add one if it is online."
+   },
+   {
+    "column": "access_date",
+    "label": "Accessed",
+    "placeholder": "YYYY-MM-DD",
+    "empty": "Only cited alongside an address."
+   }
+  ],
+  "email": [
+   {
+    "column": "publisher",
+    "label": "Publisher",
+    "placeholder": "Studio, label or channel"
+   },
+   {
+    "work": "medium",
+    "label": "Format",
+    "placeholder": "e.g. Video"
+   },
+   {
+    "column": "pub_date",
+    "label": "Published",
+    "placeholder": "2024, 2024-03 or 2024-03-15",
+    "empty": "No date. Citations say n.d."
+   },
+   {
+    "column": "source_url",
+    "label": "Address",
+    "placeholder": "https://…",
+    "empty": "None. Add one if it is online."
+   },
+   {
+    "column": "access_date",
+    "label": "Accessed",
+    "placeholder": "YYYY-MM-DD",
+    "empty": "Only cited alongside an address."
+   }
+  ],
+  "instantMessage": [
+   {
+    "column": "publisher",
+    "label": "Publisher",
+    "placeholder": "Studio, label or channel"
+   },
+   {
+    "work": "medium",
+    "label": "Format",
+    "placeholder": "e.g. Video"
+   },
+   {
+    "column": "pub_date",
+    "label": "Published",
+    "placeholder": "2024, 2024-03 or 2024-03-15",
+    "empty": "No date. Citations say n.d."
+   },
+   {
+    "column": "source_url",
+    "label": "Address",
+    "placeholder": "https://…",
+    "empty": "None. Add one if it is online."
+   },
+   {
+    "column": "access_date",
+    "label": "Accessed",
+    "placeholder": "YYYY-MM-DD",
+    "empty": "Only cited alongside an address."
+   }
+  ],
+  "interview": [
+   {
+    "column": "publisher",
+    "label": "Publisher",
+    "placeholder": "Studio, label or channel"
+   },
+   {
+    "work": "medium",
+    "label": "Format",
+    "placeholder": "e.g. Video"
+   },
+   {
+    "column": "pub_date",
+    "label": "Published",
+    "placeholder": "2024, 2024-03 or 2024-03-15",
+    "empty": "No date. Citations say n.d."
+   },
+   {
+    "column": "source_url",
+    "label": "Address",
+    "placeholder": "https://…",
+    "empty": "None. Add one if it is online."
+   },
+   {
+    "column": "access_date",
+    "label": "Accessed",
+    "placeholder": "YYYY-MM-DD",
+    "empty": "Only cited alongside an address."
+   }
+  ],
+  "artwork": [
+   {
+    "column": "publisher",
+    "label": "Publisher",
+    "placeholder": "Studio, label or channel"
+   },
+   {
+    "work": "medium",
+    "label": "Format",
+    "placeholder": "e.g. Video"
+   },
+   {
+    "column": "pub_date",
+    "label": "Published",
+    "placeholder": "2024, 2024-03 or 2024-03-15",
+    "empty": "No date. Citations say n.d."
+   },
+   {
+    "column": "source_url",
+    "label": "Address",
+    "placeholder": "https://…",
+    "empty": "None. Add one if it is online."
+   },
+   {
+    "column": "access_date",
+    "label": "Accessed",
+    "placeholder": "YYYY-MM-DD",
+    "empty": "Only cited alongside an address."
+   }
+  ],
+  "map": [
+   {
+    "column": "publisher",
+    "label": "Publisher",
+    "placeholder": "Studio, label or channel"
+   },
+   {
+    "work": "medium",
+    "label": "Format",
+    "placeholder": "e.g. Video"
+   },
+   {
+    "column": "pub_date",
+    "label": "Published",
+    "placeholder": "2024, 2024-03 or 2024-03-15",
+    "empty": "No date. Citations say n.d."
+   },
+   {
+    "column": "source_url",
+    "label": "Address",
+    "placeholder": "https://…",
+    "empty": "None. Add one if it is online."
+   },
+   {
+    "column": "access_date",
+    "label": "Accessed",
+    "placeholder": "YYYY-MM-DD",
+    "empty": "Only cited alongside an address."
+   }
+  ],
+  "letter": [
+   {
+    "work": "publisher-place",
+    "label": "Place",
+    "placeholder": "City"
+   },
+   {
+    "column": "pub_date",
+    "label": "Published",
+    "placeholder": "2024, 2024-03 or 2024-03-15",
+    "empty": "No date. Citations say n.d."
+   }
+  ],
+  "encyclopediaArticle": [
+   {
+    "column": "venue",
+    "label": "Encyclopedia",
+    "placeholder": "Title"
+   },
+   {
+    "column": "pages",
+    "label": "Pages",
+    "placeholder": "Pages"
+   },
+   {
+    "column": "publisher",
+    "label": "Publisher",
+    "placeholder": "Publisher"
+   },
+   {
+    "work": "publisher-place",
+    "label": "Place",
+    "placeholder": "City"
+   },
+   {
+    "work": "edition",
+    "label": "Edition",
+    "placeholder": "e.g. 2nd"
+   },
+   {
+    "work": "ISBN",
+    "label": "ISBN",
+    "placeholder": "978-…"
+   },
+   {
+    "column": "pub_date",
+    "label": "Published",
+    "placeholder": "2024, 2024-03 or 2024-03-15",
+    "empty": "No date. Citations say n.d."
+   }
+  ],
+  "dictionaryEntry": [
+   {
+    "column": "venue",
+    "label": "Dictionary",
+    "placeholder": "Title"
+   },
+   {
+    "column": "pages",
+    "label": "Pages",
+    "placeholder": "Pages"
+   },
+   {
+    "column": "publisher",
+    "label": "Publisher",
+    "placeholder": "Publisher"
+   },
+   {
+    "work": "publisher-place",
+    "label": "Place",
+    "placeholder": "City"
+   },
+   {
+    "work": "edition",
+    "label": "Edition",
+    "placeholder": "e.g. 2nd"
+   },
+   {
+    "work": "ISBN",
+    "label": "ISBN",
+    "placeholder": "978-…"
+   },
+   {
+    "column": "pub_date",
+    "label": "Published",
+    "placeholder": "2024, 2024-03 or 2024-03-15",
+    "empty": "No date. Citations say n.d."
+   }
+  ]
+ }
+}

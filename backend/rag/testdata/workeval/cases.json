@@ -1,0 +1,945 @@
+{
+ "cases": [
+  {
+   "name": "journal article with DOI",
+   "pages": [
+    "Journal of Applied Thermal Systems 41 (2023) 118-131\nContents lists available at ScienceDirect\nhttps://doi.org/10.1016/j.jats.2023.01.004\n\nPassive cooling of lithium-ion modules with phase-change composites\n\nMarta Velasquez a,*, Henrik Olsen b, Priya Raman a\na Department of Mechanical Engineering, University of Lisbon, Portugal\nb Danish Battery Institute, Aarhus, Denmark\n\nARTICLE INFO                     ABSTRACT\nKeywords:                        We study the thermal behaviour of 18650 cell modules ...\nPhase-change material\nBattery thermal management\n\n1. Introduction\nElectric vehicles demand ..."
+   ],
+   "expect": {
+    "item_type": "journalArticle",
+    "is_research_paper": true,
+    "title_contains": "Passive cooling",
+    "authors_contains": [
+     "Marta Velasquez",
+     "Henrik Olsen",
+     "Priya Raman"
+    ],
+    "publisher": ""
+   },
+   "info": {
+    "Title": "Passive cooling of lithium-ion modules with phase-change composites",
+    "Author": "Marta Velasquez",
+    "Creator": "Elsevier"
+   }
+  },
+  {
+   "name": "journal article, IEEE transactions",
+   "pages": [
+    "IEEE TRANSACTIONS ON SIGNAL PROCESSING, VOL. 71, 2023                                      2211\n\nSparse Recovery Under Correlated Noise:\nA Message-Passing Approach\nTomasz Wielgus, Member, IEEE, and Ana Ferreira, Senior Member, IEEE\n\nAbstract—We consider the recovery of sparse vectors from linear measurements corrupted by\ncorrelated Gaussian noise ...\nIndex Terms—Compressed sensing, approximate message passing.\n\nI. INTRODUCTION\nCOMPRESSED sensing ..."
+   ],
+   "expect": {
+    "item_type": "journalArticle",
+    "is_research_paper": true,
+    "title_contains": "Sparse Recovery",
+    "authors_contains": [
+     "Tomasz Wielgus",
+     "Ana Ferreira"
+    ],
+    "authors_exclude": [
+     "IEEE"
+    ]
+   }
+  },
+  {
+   "name": "journal article, Nature-style",
+   "pages": [
+    "Article\nhttps://doi.org/10.1038/s41586-022-01234-5\n\nCoherent control of a nuclear spin ensemble in diamond\n\nReceived: 3 March 2022            Lena Hoffmann1, Kofi Mensah2 & Yuki Tanaka1,3\nAccepted: 9 August 2022\nPublished online: 12 October 2022\n\nNitrogen-vacancy centres in diamond host ...\n1Institute of Quantum Optics, Ulm University, Ulm, Germany. 2Department of Physics, University of Ghana."
+   ],
+   "expect": {
+    "item_type": "journalArticle",
+    "is_research_paper": true,
+    "title_contains": "Coherent control",
+    "authors_contains": [
+     "Lena Hoffmann",
+     "Kofi Mensah",
+     "Yuki Tanaka"
+    ]
+   }
+  },
+  {
+   "name": "journal article, social science",
+   "pages": [
+    "Journal of Urban Economics Review\nVol. 12, No. 3, pp. 201–229\n\nRent Control and Residential Mobility: Evidence from Three Cities\n\nDANIEL OKAFOR*                 SOFIA LINDQVIST†\n*University of Toronto. †Stockholm School of Economics.\n\nAbstract. Using administrative data on 1.2 million tenancies, we estimate ...\nJEL codes: R21, R31"
+   ],
+   "expect": {
+    "item_type": "journalArticle",
+    "is_research_paper": true,
+    "title_contains": "Rent Control",
+    "authors_contains": [
+     "Daniel Okafor",
+     "Sofia Lindqvist"
+    ]
+   }
+  },
+  {
+   "name": "journal article, medical",
+   "pages": [
+    "BMJ Open Respiratory Research 2021;8:e000912. doi:10.1136/bmjresp-2021-000912\n\nOriginal research\nHome spirometry adherence in adults with asthma: a 12-month cohort study\n\nRachel Adeyemi,1 Lukas Brandt,2 Mei-Ling Chou1\n\nABSTRACT\nBackground Home spirometry may allow ...\nMethods We followed 340 adults ..."
+   ],
+   "expect": {
+    "item_type": "journalArticle",
+    "is_research_paper": true,
+    "title_contains": "Home spirometry",
+    "authors_contains": [
+     "Rachel Adeyemi",
+     "Lukas Brandt",
+     "Mei-Ling Chou"
+    ]
+   }
+  },
+  {
+   "name": "conference paper, ACM",
+   "pages": [
+    "Lightweight Fuzzing of Embedded Bootloaders\nJonas Keller                                   Amira Haddad\nETH Zurich                                     EPFL\nZurich, Switzerland                            Lausanne, Switzerland\njonas.keller@inf.ethz.example                  amira.haddad@epfl.example\n\nABSTRACT\nBootloaders are the first code to run ...\n\nCCS CONCEPTS\n• Security and privacy → Embedded systems security;\n\nACM Reference Format:\nJonas Keller and Amira Haddad. 2023. Lightweight Fuzzing of Embedded Bootloaders. In Proceedings\nof the 2023 ACM SIGSAC Conference on Computer and Communications Security (CCS '23), November\n26–30, 2023, Copenhagen, Denmark. ACM, New York, NY, USA, 14 pages."
+   ],
+   "expect": {
+    "item_type": "conferencePaper",
+    "is_research_paper": true,
+    "title_contains": "Lightweight Fuzzing",
+    "authors_contains": [
+     "Jonas Keller",
+     "Amira Haddad"
+    ],
+    "authors_exclude": [
+     "ETH",
+     "EPFL",
+     "@"
+    ]
+   }
+  },
+  {
+   "name": "conference paper, USENIX",
+   "pages": [
+    "Sharded Logs for Geo-Replicated Storage\nPaolo Ricci, Hannah Weber, and Daniel Kim\nCarnegie Mellon University\n\nThis paper is included in the Proceedings of the\n21st USENIX Symposium on Networked Systems Design and Implementation.\nApril 16–18, 2024 • Santa Clara, CA, USA\n\nAbstract\nGeo-replicated storage systems ..."
+   ],
+   "expect": {
+    "item_type": "conferencePaper",
+    "is_research_paper": true,
+    "title_contains": "Sharded Logs",
+    "authors_contains": [
+     "Paolo Ricci",
+     "Hannah Weber",
+     "Daniel Kim"
+    ]
+   }
+  },
+  {
+   "name": "conference paper, NeurIPS",
+   "pages": [
+    "Calibrated Uncertainty for Graph Neural Networks\nvia Evidential Message Passing\n\nIrene Costa∗        Mateo Silva        Wen Zhou\nDepartment of Computer Science, University of Edinburgh\n\nAbstract\nGraph neural networks are often overconfident ...\n\n37th Conference on Neural Information Processing Systems (NeurIPS 2023)."
+   ],
+   "expect": {
+    "item_type": "conferencePaper",
+    "is_research_paper": true,
+    "title_contains": "Calibrated Uncertainty",
+    "authors_contains": [
+     "Irene Costa",
+     "Mateo Silva",
+     "Wen Zhou"
+    ]
+   }
+  },
+  {
+   "name": "conference paper, LNCS chapter",
+   "pages": [
+    "Verified Compilation of Smart Contract Guards\nOlga Petrova1(B) and Samuel Adeyinka2\n1 University of Tartu, Estonia\n2 Imperial College London, UK\n\nAbstract. We present a verified compiler ...\nKeywords: Formal verification · Smart contracts\n\n© The Author(s), under exclusive license to Springer Nature Switzerland AG 2022\nA. Example and B. Sample (Eds.): FM 2022, LNCS 13047, pp. 312–330, 2022."
+   ],
+   "expect": {
+    "item_type": "conferencePaper",
+    "alt_types": [
+     "bookSection"
+    ],
+    "is_research_paper": true,
+    "title_contains": "Verified Compilation",
+    "authors_contains": [
+     "Olga Petrova",
+     "Samuel Adeyinka"
+    ]
+   }
+  },
+  {
+   "name": "conference paper, IEEE",
+   "pages": [
+    "2022 IEEE International Conference on Robotics and Automation (ICRA)\nMay 23-27, 2022. Philadelphia, PA, USA\n\nTerrain-Aware Footstep Planning for Quadrupeds Using Learned Cost Maps\n\nFelix Navarro1, Chloe Dubois2 and Arjun Mehta1\n\nAbstract— Legged robots must choose footholds ..."
+   ],
+   "expect": {
+    "item_type": "conferencePaper",
+    "is_research_paper": true,
+    "title_contains": "Terrain-Aware Footstep",
+    "authors_contains": [
+     "Felix Navarro",
+     "Chloe Dubois",
+     "Arjun Mehta"
+    ]
+   }
+  },
+  {
+   "name": "preprint, arXiv stamp",
+   "pages": [
+    "arXiv:2402.01234v1 [cs.CL] 2 Feb 2024\n\nTokenizer-Free Language Models\nfor Morphologically Rich Languages\n\nElif Yilmaz        Johan Berg        Nadia Rahman\nUppsala University\n\nAbstract\nSubword tokenizers fragment ..."
+   ],
+   "expect": {
+    "item_type": "preprint",
+    "is_research_paper": true,
+    "title_contains": "Tokenizer-Free",
+    "authors_contains": [
+     "Elif Yilmaz",
+     "Johan Berg",
+     "Nadia Rahman"
+    ],
+    "date": "2024-02"
+   }
+  },
+  {
+   "name": "preprint, bioRxiv",
+   "pages": [
+    "bioRxiv preprint doi: https://doi.org/10.1101/2023.05.11.540123; this version posted May 13, 2023.\n\nSingle-cell atlas of the regenerating axolotl limb\n\nCarmen Ortiz1, Benjamin Asante1,2, Ingrid Solberg3\n1 Centre for Regenerative Biology, ...\n\nAbstract\nAxolotls regenerate entire limbs ..."
+   ],
+   "expect": {
+    "item_type": "preprint",
+    "is_research_paper": true,
+    "title_contains": "Single-cell atlas",
+    "authors_contains": [
+     "Carmen Ortiz",
+     "Benjamin Asante",
+     "Ingrid Solberg"
+    ]
+   }
+  },
+  {
+   "name": "preprint, no venue",
+   "pages": [
+    "On the Convergence of Adaptive Gradient Methods\nwith Delayed Updates\n\nKai Müller\nTechnical University of Munich\nkai.mueller@tum.example\n\nAbstract\nWe analyse Adam-type methods when gradients arrive with bounded delay ...\n\n1 Introduction"
+   ],
+   "expect": {
+    "item_type": "preprint",
+    "alt_types": [
+     "manuscript",
+     "journalArticle"
+    ],
+    "is_research_paper": true,
+    "title_contains": "Convergence of Adaptive",
+    "authors_contains": [
+     "Kai Müller"
+    ]
+   }
+  },
+  {
+   "name": "preprint, SSRN working paper",
+   "pages": [
+    "Platform Fees and Developer Entry: Evidence from Mobile App Stores\n\nGrace Liu*\nMarco Bianchi†\n\nThis version: January 2024\n\nAbstract\nWe study how commission changes ...\n*Harvard Business School. †Bocconi University.\nElectronic copy available at: https://ssrn.com/abstract=4567890"
+   ],
+   "expect": {
+    "item_type": "preprint",
+    "alt_types": [
+     "report",
+     "manuscript"
+    ],
+    "is_research_paper": true,
+    "title_contains": "Platform Fees",
+    "authors_contains": [
+     "Grace Liu",
+     "Marco Bianchi"
+    ]
+   }
+  },
+  {
+   "name": "thesis, PhD",
+   "pages": [
+    "Learning Robust Visual Representations\nfrom Unlabelled Video\n\nThomas Eriksen\n\nA dissertation submitted in partial fulfilment\nof the requirements for the degree of\nDoctor of Philosophy\nof\nUniversity College London.\n\nDepartment of Computer Science\nUniversity College London\n\nSeptember 2021"
+   ],
+   "expect": {
+    "item_type": "thesis",
+    "is_research_paper": true,
+    "title_contains": "Robust Visual Representations",
+    "authors_contains": [
+     "Thomas Eriksen"
+    ],
+    "publisher_contains": "University College London",
+    "date": "2021-09",
+    "genre_contains": "PhD"
+   }
+  },
+  {
+   "name": "thesis, master's",
+   "pages": [
+    "Master's Thesis\n\nEnergy-Efficient Scheduling for Edge Inference\n\nLucía Romero\n\nSupervisor: Prof. Dr. Erik Lindahl\nExaminer: Dr. Anna Kowalski\n\nKTH Royal Institute of Technology\nSchool of Electrical Engineering and Computer Science\nStockholm, Sweden 2022"
+   ],
+   "expect": {
+    "item_type": "thesis",
+    "is_research_paper": true,
+    "title_contains": "Energy-Efficient Scheduling",
+    "authors_contains": [
+     "Lucía Romero"
+    ],
+    "authors_exclude": [
+     "Lindahl",
+     "Kowalski"
+    ],
+    "publisher_contains": "KTH",
+    "genre_contains": "Master",
+    "extra": {
+     "publisher-place": "Stockholm"
+    }
+   }
+  },
+  {
+   "name": "thesis, German Dissertation with ISBN",
+   "pages": [
+    "Dissertation\nzur Erlangung des Doktorgrades der Naturwissenschaften\n\nMikrofluidische Sensoren für die Wasseranalytik\n\nvorgelegt von\nStefan Wagner\naus Freiburg\n\nAlbert-Ludwigs-Universität Freiburg\n2019",
+    "Bibliografische Information der Deutschen Nationalbibliothek\nISBN 978-3-16-148410-0\nDissertation, Universität Freiburg, 2019"
+   ],
+   "expect": {
+    "item_type": "thesis",
+    "is_research_paper": true,
+    "title_contains": "Mikrofluidische Sensoren",
+    "authors_contains": [
+     "Stefan Wagner"
+    ],
+    "isbn": "9783161484100"
+   }
+  },
+  {
+   "name": "thesis, bachelor",
+   "pages": [
+    "Bachelor Thesis\n\nComparing Static Analysers for Rust Unsafe Code\n\nAuthor: Noor Haddad\nMatriculation number: 1234567\nFaculty of Informatics\nVienna University of Technology\nJune 2023"
+   ],
+   "expect": {
+    "item_type": "thesis",
+    "is_research_paper": true,
+    "title_contains": "Static Analysers",
+    "authors_contains": [
+     "Noor Haddad"
+    ],
+    "date": "2023-06"
+   }
+  },
+  {
+   "name": "technical report, university",
+   "pages": [
+    "Technical Report\nUCAM-CL-TR-987\nISSN 1476-2986\n\nNumber 987\n\nComputer Laboratory\n\nCapability-based isolation for legacy C libraries\n\nRhys Morgan, Isabel Duarte\n\nMarch 2023\n\n15 JJ Thomson Avenue\nCambridge CB3 0FD\nUnited Kingdom"
+   ],
+   "expect": {
+    "item_type": "report",
+    "is_research_paper": true,
+    "title_contains": "Capability-based isolation",
+    "authors_contains": [
+     "Rhys Morgan",
+     "Isabel Duarte"
+    ],
+    "number_contains": "UCAM-CL-TR-987",
+    "date": "2023-03",
+    "genre_contains": "Technical report"
+   }
+  },
+  {
+   "name": "technical report, research lab",
+   "pages": [
+    "Nordic Institute for Computing Research\nTechnical Report NICR-TR-2021-04\n\nA Benchmark Suite for Approximate Query Processing\n\nEmil Hansen and Leila Farahani\n\nApril 2021\n\nAbstract\nApproximate query processing (AQP) systems ..."
+   ],
+   "expect": {
+    "item_type": "report",
+    "is_research_paper": true,
+    "title_contains": "Benchmark Suite",
+    "authors_contains": [
+     "Emil Hansen",
+     "Leila Farahani"
+    ],
+    "number_contains": "NICR-TR-2021-04",
+    "date": "2021-04"
+   }
+  },
+  {
+   "name": "white paper, company",
+   "pages": [
+    "WHITE PAPER\n\nZero-Trust Networking for Industrial Control Systems\n\nA practical migration guide for plant operators\n\nHalvorsen Automation AS\nwww.halvorsen-automation.example\n© 2022 Halvorsen Automation AS. All rights reserved.\nVersion 1.2 — November 2022"
+   ],
+   "expect": {
+    "item_type": "report",
+    "is_research_paper": false,
+    "title_contains": "Zero-Trust Networking",
+    "publisher_contains": "Halvorsen",
+    "version_contains": "1.2",
+    "date": "2022-11",
+    "genre_contains": "White paper"
+   }
+  },
+  {
+   "name": "white paper, no date",
+   "pages": [
+    "Cloud Cost Governance\nfor Multi-Account Environments\n\nAn Arcfield Systems White Paper\n\nExecutive Summary\nOrganisations running dozens of cloud accounts ..."
+   ],
+   "expect": {
+    "item_type": "report",
+    "is_research_paper": false,
+    "title_contains": "Cloud Cost Governance",
+    "publisher_contains": "Arcfield",
+    "date": "",
+    "genre_contains": "White paper"
+   }
+  },
+  {
+   "name": "datasheet, microcontroller",
+   "pages": [
+    "NW32F410xx\n\nArm® Cortex®-M4 32-bit MCU+FPU, 168 MHz, up to 1 MB Flash, USB OTG\n\nDatasheet - production data\n\nFeatures\n• Core: Arm® 32-bit Cortex®-M4 CPU with FPU\n• Memories: up to 1 Mbyte of Flash memory\n• Low-power operation\n\nDS4471 Rev 7                    September 2021                    1/185\nwww.nordwell-semi.example"
+   ],
+   "expect": {
+    "item_type": "report",
+    "is_research_paper": false,
+    "title_contains": "NW32F410",
+    "publisher_contains": "Nordwell",
+    "number_contains": "DS4471",
+    "version_contains": "Rev 7",
+    "date": "2021-09",
+    "genre_contains": "Datasheet"
+   },
+   "info": {
+    "Title": "NW32F410xx datasheet",
+    "Author": "Nordwell Semiconductors",
+    "Creator": "Arbortext"
+   }
+  },
+  {
+   "name": "datasheet, sensor",
+   "pages": [
+    "BX-280 Digital Humidity and Pressure Sensor\n\nData Sheet\nDocument revision 1.4\nDocument release date February 2020\nDocument number BX280-DS001-14\nTechnical reference code(s) 0 273 141 185\n\nKestrel Sensortec GmbH"
+   ],
+   "expect": {
+    "item_type": "report",
+    "is_research_paper": false,
+    "title_contains": "BX-280",
+    "publisher_contains": "Kestrel",
+    "number_contains": "BX280-DS001",
+    "version_contains": "1.4",
+    "date": "2020-02",
+    "genre_contains": "Data"
+   }
+  },
+  {
+   "name": "datasheet, op-amp",
+   "pages": [
+    "LMX6142\nSNOS1234C – MARCH 2015 – REVISED AUGUST 2019\n\nLMX6142 Dual 10-MHz Rail-to-Rail Operational Amplifier\n\n1 Features                          3 Description\n• Wide supply range: 2.7 V to 36 V  The LMX6142 is a dual ...\n• Low offset voltage: 150 µV\n\nTamarack Instruments"
+   ],
+   "expect": {
+    "item_type": "report",
+    "is_research_paper": false,
+    "title_contains": "LMX6142",
+    "publisher_contains": "Tamarack",
+    "number_contains": "SNOS1234",
+    "genre_contains": "Datasheet"
+   }
+  },
+  {
+   "name": "datasheet, scanned-looking table only",
+   "pages": [
+    "Parameter | Min | Typ | Max | Unit\nSupply voltage | 2.7 | 3.3 | 5.5 | V\nQuiescent current | | 12 | 20 | µA\nOperating temperature | -40 | | 125 | °C"
+   ],
+   "expect": {
+    "item_type": "",
+    "alt_types": [
+     "report",
+     "document"
+    ],
+    "is_research_paper": false
+   }
+  },
+  {
+   "name": "application note",
+   "pages": [
+    "AN-2207\nApplication Note\n\nDesigning Low-Noise LDO Layouts for RF Front Ends\n\nby Pieter de Vries\n\nINTRODUCTION\nLow-dropout regulators feeding sensitive RF stages ...\n\nRev. A | Page 1 of 12\nHarlow Analog Devices"
+   ],
+   "expect": {
+    "item_type": "report",
+    "is_research_paper": false,
+    "title_contains": "Low-Noise LDO",
+    "authors_contains": [
+     "Pieter de Vries"
+    ],
+    "number_contains": "AN-2207",
+    "version_contains": "A",
+    "genre_contains": "Application note"
+   }
+  },
+  {
+   "name": "user manual",
+   "pages": [
+    "TrailCam Pro 4K\n\nUser Manual\n\nModel: TCP-4K-200\nFirmware 3.1\n\nPlease read this manual carefully before using the product and keep it for future reference.\n\nOstrava Optics s.r.o.\nManual version 2.0 · 2023-08"
+   ],
+   "expect": {
+    "item_type": "report",
+    "alt_types": [
+     "book",
+     "document"
+    ],
+    "is_research_paper": false,
+    "title_contains": "TrailCam Pro",
+    "publisher_contains": "Ostrava",
+    "version_contains": "2.0",
+    "date": "2023-08",
+    "genre_contains": "manual"
+   }
+  },
+  {
+   "name": "government report",
+   "pages": [
+    "Office for National Transport Statistics\n\nRoad Safety Annual Report 2022\n\nPublished 28 September 2023\n\nStatistical release\nContact: roadsafety.stats@example.gov\n\nMain findings\n• 1,711 people were killed in reported road collisions ..."
+   ],
+   "expect": {
+    "item_type": "report",
+    "is_research_paper": false,
+    "title_contains": "Road Safety Annual Report",
+    "publisher_contains": "National Transport Statistics",
+    "date": "2023-09-28"
+   }
+  },
+  {
+   "name": "think-tank report with number",
+   "pages": [
+    "Centre for Energy Policy Studies\nWorking Paper No. 2022/17\n\nGrid-Scale Storage and Wholesale Price Volatility in Southern Europe\n\nAlessandro Conti\nMaria Papadopoulou\n\nDecember 2022"
+   ],
+   "expect": {
+    "item_type": "report",
+    "alt_types": [
+     "preprint"
+    ],
+    "title_contains": "Grid-Scale Storage",
+    "authors_contains": [
+     "Alessandro Conti",
+     "Maria Papadopoulou"
+    ],
+    "number_contains": "2022/17",
+    "date": "2022-12"
+   }
+  },
+  {
+   "name": "NIST special publication",
+   "pages": [
+    "NIST Special Publication 800-218\n\nSecure Software Development Framework (SSDF) Version 1.1:\nRecommendations for Mitigating the Risk of Software Vulnerabilities\n\nMurugiah Souppaya\nKaren Scarfone\nDonna Dodson\n\nThis publication is available free of charge from:\nhttps://doi.org/10.6028/NIST.SP.800-218\n\nFebruary 2022"
+   ],
+   "expect": {
+    "item_type": "report",
+    "alt_types": [
+     "standard"
+    ],
+    "is_research_paper": false,
+    "title_contains": "Secure Software Development Framework",
+    "number_contains": "800-218",
+    "date": "2022-02",
+    "publisher_contains": "NIST"
+   }
+  },
+  {
+   "name": "RFC",
+   "pages": [
+    "Internet Engineering Task Force (IETF)                  A. Lindgren, Ed.\nRequest for Comments: 9876                                 Example Labs\nCategory: Standards Track                                  R. Osei\nISSN: 2070-1721                                     Example University\n                                                            March 2025\n\n              A Compact Encoding for Telemetry Records\n\nAbstract\n   This document specifies ..."
+   ],
+   "expect": {
+    "item_type": "standard",
+    "is_research_paper": false,
+    "title_contains": "Compact Encoding",
+    "number": "RFC 9876",
+    "publisher_contains": "IETF",
+    "date": "2025-03",
+    "authors_contains": [
+     "Lindgren",
+     "Osei"
+    ]
+   }
+  },
+  {
+   "name": "RFC informational",
+   "pages": [
+    "Independent Submission                                        M. Ferraro\nRequest for Comments: 9555                                     Example Corp\nCategory: Informational                                       June 2024\nISSN: 2070-1721\n\n               Operational Experience with Large DNS Zones\n\nAbstract"
+   ],
+   "expect": {
+    "item_type": "standard",
+    "alt_types": [
+     "report"
+    ],
+    "is_research_paper": false,
+    "number": "RFC 9555",
+    "date": "2024-06"
+   }
+  },
+  {
+   "name": "ISO standard cover",
+   "pages": [
+    "INTERNATIONAL\nSTANDARD\n\nISO/IEC\n27001\n\nThird edition\n2022-10\n\nInformation security, cybersecurity and privacy protection —\nInformation security management systems — Requirements\n\nReference number\nISO/IEC 27001:2022(E)\n\n© ISO/IEC 2022"
+   ],
+   "expect": {
+    "item_type": "standard",
+    "is_research_paper": false,
+    "title_contains": "Information security",
+    "number_contains": "27001",
+    "publisher_contains": "ISO",
+    "date": "2022-10"
+   }
+  },
+  {
+   "name": "ISO standard, numbered part",
+   "pages": [
+    "INTERNATIONAL\nSTANDARD                                    ISO\n                                            26262-6\nSecond edition\n2018-12\n\nRoad vehicles — Functional safety —\nPart 6: Product development at the software level\n\nReference number\nISO 26262-6:2018(E)"
+   ],
+   "expect": {
+    "item_type": "standard",
+    "is_research_paper": false,
+    "title_contains": "Road vehicles",
+    "number_contains": "26262-6",
+    "publisher_contains": "ISO",
+    "date": "2018-12"
+   }
+  },
+  {
+   "name": "IEEE standard",
+   "pages": [
+    "IEEE Standard for Ethernet\n\nAmendment 9: Physical Layer Specifications for 400 Gb/s Operation over Copper\n\nIEEE Computer Society\n\nDeveloped by the\nLAN/MAN Standards Committee\n\nIEEE Std 802.3ck-2022\n(Amendment to IEEE Std 802.3-2022)"
+   ],
+   "expect": {
+    "item_type": "standard",
+    "is_research_paper": false,
+    "title_contains": "Ethernet",
+    "number_contains": "802.3ck-2022",
+    "publisher_contains": "IEEE"
+   }
+  },
+  {
+   "name": "3GPP technical specification",
+   "pages": [
+    "3GPP TS 38.300 V17.6.0 (2023-09)\nTechnical Specification\n\n3rd Generation Partnership Project;\nTechnical Specification Group Radio Access Network;\nNR; NR and NG-RAN Overall description;\nStage-2\n(Release 17)\n\nThe present document has been developed within the 3rd Generation Partnership Project (3GPP TM)"
+   ],
+   "expect": {
+    "item_type": "standard",
+    "is_research_paper": false,
+    "number_contains": "38.300",
+    "version_contains": "17.6.0",
+    "publisher_contains": "3GPP",
+    "date": "2023-09"
+   }
+  },
+  {
+   "name": "ETSI standard",
+   "pages": [
+    "ETSI EN 303 645 V2.1.1 (2020-06)\n\nCYBER;\nCyber Security for Consumer Internet of Things:\nBaseline Requirements\n\nEUROPEAN STANDARD"
+   ],
+   "expect": {
+    "item_type": "standard",
+    "is_research_paper": false,
+    "title_contains": "Cyber Security for Consumer",
+    "number_contains": "303 645",
+    "publisher_contains": "ETSI",
+    "version_contains": "2.1.1",
+    "date": "2020-06"
+   }
+  },
+  {
+   "name": "FIPS",
+   "pages": [
+    "FIPS PUB 203\n\nFEDERAL INFORMATION PROCESSING STANDARDS PUBLICATION\n\nModule-Lattice-Based Key-Encapsulation Mechanism Standard\n\nCategory: Computer Security        Subcategory: Cryptography\n\nInformation Technology Laboratory\nNational Institute of Standards and Technology\nGaithersburg, MD 20899-8900\n\nAugust 2024"
+   ],
+   "expect": {
+    "item_type": "standard",
+    "is_research_paper": false,
+    "title_contains": "Key-Encapsulation",
+    "number_contains": "203",
+    "publisher_contains": "NIST",
+    "date": "2024-08"
+   }
+  },
+  {
+   "name": "W3C recommendation",
+   "pages": [
+    "Web Content Accessibility Guidelines (WCAG) 2.2\nW3C Recommendation 12 December 2024\n\nThis version:\n    https://www.w3.org/TR/2024/REC-WCAG22-20241212/\nEditors:\n    Alastair Example (Example Org)\n    Chuck Sample (Sample Inc.)\n\nCopyright © 2024 World Wide Web Consortium."
+   ],
+   "expect": {
+    "item_type": "standard",
+    "is_research_paper": false,
+    "title_contains": "Web Content Accessibility Guidelines",
+    "publisher_contains": "W3C",
+    "date": "2024-12-12",
+    "version_contains": "2.2"
+   }
+  },
+  {
+   "name": "book, title page + copyright page",
+   "pages": [
+    "Probabilistic Methods\nfor Robot Perception\n\nSecond Edition\n\nIngrid Halvorsen\nMarco Bellini\n\nNorthfield University Press\nCambridge, Massachusetts\nLondon, England",
+    "© 2019 Northfield University Press\n\nAll rights reserved. No part of this book may be reproduced ...\n\nLibrary of Congress Cataloging-in-Publication Data\nNames: Halvorsen, Ingrid, author. | Bellini, Marco, author.\nTitle: Probabilistic methods for robot perception / Ingrid Halvorsen and Marco Bellini.\nDescription: Second edition.\nIdentifiers: LCCN 2019012345 | ISBN 978-0-262-03561-3 (hardcover)"
+   ],
+   "expect": {
+    "item_type": "book",
+    "is_research_paper": false,
+    "title_contains": "Probabilistic Methods",
+    "authors_contains": [
+     "Ingrid Halvorsen",
+     "Marco Bellini"
+    ],
+    "publisher_contains": "Northfield",
+    "isbn": "9780262035613",
+    "extra": {
+     "publisher-place": "Cambridge",
+     "edition": "2"
+    }
+   }
+  },
+  {
+   "name": "book, programming",
+   "pages": [
+    "The Practical Guide to\nConcurrent Go\n\nBuilding reliable services with goroutines and channels\n\nRavi Shankar\n\nSaltmarsh Books\nSan Francisco",
+    "Copyright © 2021 by Ravi Shankar.\nAll rights reserved.\nISBN-13: 978-1-4028-9462-6\nFirst printing: May 2021"
+   ],
+   "expect": {
+    "item_type": "book",
+    "is_research_paper": false,
+    "title_contains": "Concurrent Go",
+    "authors_contains": [
+     "Ravi Shankar"
+    ],
+    "publisher_contains": "Saltmarsh",
+    "isbn": "9781402894626",
+    "extra": {
+     "publisher-place": "San Francisco"
+    }
+   }
+  },
+  {
+   "name": "book, edited volume front matter, no ISBN visible",
+   "pages": [
+    "Handbook of\nCoastal Sediment Transport\n\nEdited by\nMargarethe Vogel\nUniversity of Kiel\n\nJorge Alvarez\nUniversity of Cádiz\n\nBlackwater Scientific Publishing"
+   ],
+   "expect": {
+    "item_type": "book",
+    "is_research_paper": false,
+    "title_contains": "Coastal Sediment Transport",
+    "publisher_contains": "Blackwater"
+   }
+  },
+  {
+   "name": "book chapter",
+   "pages": [
+    "Chapter 7\nGroundwater Recharge in Semi-Arid Basins\n\nTariq Hussain and Elena Morozova\n\nAbstract This chapter reviews field methods for estimating ...\n\nT. Hussain (✉)\nDepartment of Earth Sciences, University of Jordan\n\n© Springer Nature Switzerland AG 2020\nM. Vogel and J. Alvarez (eds.), Handbook of Coastal and Inland Hydrology,\nhttps://doi.org/10.1007/978-3-030-12345-6_7"
+   ],
+   "expect": {
+    "item_type": "bookSection",
+    "is_research_paper": false,
+    "title_contains": "Groundwater Recharge",
+    "authors_contains": [
+     "Tariq Hussain",
+     "Elena Morozova"
+    ],
+    "extra": {
+     "venue": "Handbook of Coastal and Inland Hydrology"
+    }
+   }
+  },
+  {
+   "name": "book chapter, encyclopedia-like",
+   "pages": [
+    "12\nBayesian Optimisation\n\nChiara Romano\n\n12.1 Introduction\nBayesian optimisation is a strategy for optimising expensive black-box functions ...\n\nIn: Methods of Machine Learning, Volume II. Edited by P. Hartmann. Larchmont Academic, 2022. pp. 301–338."
+   ],
+   "expect": {
+    "item_type": "bookSection",
+    "is_research_paper": false,
+    "title_contains": "Bayesian Optimisation",
+    "authors_contains": [
+     "Chiara Romano"
+    ],
+    "extra": {
+     "venue": "Methods of Machine Learning",
+     "pages": "301"
+    }
+   }
+  },
+  {
+   "name": "book, ISBN only on the back cover",
+   "pages": [
+    "FIELD GUIDE TO\nNORTH ATLANTIC\nSEABIRDS\n\nAnnika Strand\n\nIllustrated by Tomas Leclerc",
+    "Contents\nIntroduction ... 1\nAuks and puffins ... 7",
+    "Introduction\nSeabirds spend most of their lives at sea ..."
+   ],
+   "expect": {
+    "item_type": "book",
+    "is_research_paper": false,
+    "title_contains": "Seabirds",
+    "authors_contains": [
+     "Annika Strand"
+    ],
+    "authors_exclude": [
+     "Leclerc"
+    ],
+    "isbn": "9781402894626",
+    "publisher_contains": "Harbourlight"
+   },
+   "last_page": "A complete guide to the seabirds of the North Atlantic, with 400 illustrations.\n\nHarbourlight Press · Halifax\nwww.harbourlight.example\n\nISBN 978-1-4028-9462-6"
+  },
+  {
+   "name": "report, imprint on the last page",
+   "pages": [
+    "Annual Report on Inland Waterway Freight\n\nRhine–Danube Corridor",
+    "Contents\n1 Summary ... 3\n2 Volumes ... 6",
+    "1 Summary\nFreight volumes on the corridor rose 4% ..."
+   ],
+   "expect": {
+    "item_type": "report",
+    "is_research_paper": false,
+    "title_contains": "Inland Waterway Freight",
+    "publisher_contains": "Corridor Secretariat",
+    "date": "2024-06",
+    "number_contains": "CS-2024-03"
+   },
+   "last_page": "Imprint\n\nPublished by the Rhine–Danube Corridor Secretariat, Vienna\nReport CS-2024-03 · June 2024"
+  },
+  {
+   "name": "slides, conference talk",
+   "pages": [
+    "Scaling Retrieval-Augmented Generation\nto a Billion Documents\n\nOskar Lindberg\nStaff Engineer, Example Search AB\n\nQCon London · April 2024",
+    "Agenda\n• Why RAG at scale is hard\n• Sharding the index\n• Lessons learned",
+    "Why is it hard?\n• Recall drops with index size\n• Latency budgets: p99 < 300 ms"
+   ],
+   "expect": {
+    "item_type": "presentation",
+    "is_research_paper": false,
+    "title_contains": "Scaling Retrieval-Augmented",
+    "authors_contains": [
+     "Oskar Lindberg"
+    ],
+    "date": "2024-04",
+    "extra": {
+     "event-title": "QCon",
+     "event-place": "London"
+    }
+   },
+   "info": {
+    "Title": "PowerPoint Presentation",
+    "Author": "olindberg"
+   }
+  },
+  {
+   "name": "slides, lecture",
+   "pages": [
+    "CS 4410 Operating Systems\nLecture 9: Virtual Memory\n\nProf. Hana Yoshida\nFall 2022",
+    "Outline\n• Address translation\n• Page tables\n• TLBs"
+   ],
+   "expect": {
+    "item_type": "presentation",
+    "is_research_paper": false,
+    "title_contains": "Virtual Memory",
+    "authors_contains": [
+     "Hana Yoshida"
+    ]
+   }
+  },
+  {
+   "name": "slides, company deck",
+   "pages": [
+    "Q3 2023 Investor Presentation\n\nLumen Grid Energy plc\n\nNovember 2023",
+    "Disclaimer\nThis presentation contains forward-looking statements ..."
+   ],
+   "expect": {
+    "item_type": "presentation",
+    "is_research_paper": false,
+    "title_contains": "Investor Presentation",
+    "date": "2023-11"
+   }
+  },
+  {
+   "name": "patent, US",
+   "pages": [
+    "(19) United States\n(12) Patent Application Publication      (10) Pub. No.: US 2023/0123456 A1\n     Okonkwo et al.                       (43) Pub. Date: Apr. 20, 2023\n\n(54) SYSTEM AND METHOD FOR ADAPTIVE BEAM STEERING IN PHASED ARRAYS\n\n(71) Applicant: Example Radar Systems Inc., Austin, TX (US)\n(72) Inventors: Chidi Okonkwo, Austin, TX (US); Laura Svensson, Austin, TX (US)\n\n(57) ABSTRACT\nA phased array antenna system ..."
+   ],
+   "expect": {
+    "item_type": "patent",
+    "is_research_paper": false,
+    "title_contains": "Adaptive Beam Steering",
+    "authors_contains": [
+     "Chidi Okonkwo",
+     "Laura Svensson"
+    ],
+    "number_contains": "2023/0123456",
+    "date": "2023-04-20"
+   }
+  },
+  {
+   "name": "patent, European",
+   "pages": [
+    "(19) Europäisches Patentamt / European Patent Office\n(11) EP 3 987 654 B1\n(12) EUROPEAN PATENT SPECIFICATION\n(45) Date of publication and mention of the grant of the patent: 15.03.2023\n(54) HEAT EXCHANGER WITH ADDITIVELY MANUFACTURED LATTICE\n(73) Proprietor: Example Thermal GmbH\n(72) Inventor: BECKER, Johanna"
+   ],
+   "expect": {
+    "item_type": "patent",
+    "is_research_paper": false,
+    "title_contains": "Heat Exchanger",
+    "number_contains": "3 987 654",
+    "date": "2023-03-15"
+   }
+  },
+  {
+   "name": "magazine article",
+   "pages": [
+    "IEEE Spectrum | FEATURE | MARCH 2022\n\nThe Quiet Revolution in Grid Batteries\n\nSodium-ion cells are cheaper, safer and finally good enough\n\nBY ELENA VOSS\n\nWhen the lights flickered across ..."
+   ],
+   "expect": {
+    "item_type": "magazineArticle",
+    "is_research_paper": false,
+    "title_contains": "Grid Batteries",
+    "authors_contains": [
+     "Elena Voss"
+    ],
+    "date": "2022-03",
+    "extra": {
+     "venue": "Spectrum"
+    }
+   }
+  },
+  {
+   "name": "newspaper article",
+   "pages": [
+    "THE NORTHERN HERALD\nTuesday, 14 May 2024\n\nCity council approves light-rail extension after decade of debate\n\nBy Fiona MacLeod, Transport Correspondent\n\nThe city council voted 31 to 9 on Monday night ..."
+   ],
+   "expect": {
+    "item_type": "newspaperArticle",
+    "is_research_paper": false,
+    "title_contains": "light-rail extension",
+    "authors_contains": [
+     "Fiona MacLeod"
+    ],
+    "date": "2024-05-14",
+    "extra": {
+     "venue": "Northern Herald"
+    }
+   }
+  },
+  {
+   "name": "internal memo / generic document",
+   "pages": [
+    "MEMORANDUM\n\nTo: All engineering staff\nFrom: Facilities team\nDate: 3 October 2023\nRe: Lab access during building works\n\nFrom 9 October, access to Lab B will be through the north entrance ..."
+   ],
+   "expect": {
+    "item_type": "document",
+    "alt_types": [
+     "letter",
+     "manuscript",
+     ""
+    ],
+    "is_research_paper": false,
+    "date": "2023-10-03"
+   }
+  },
+  {
+   "name": "draft manuscript, not a paper",
+   "pages": [
+    "DRAFT — do not circulate\n\nNotes toward a history of the Lisbon tramways, 1873–1959\n\nRui Santos\nDraft 3, revised 2021"
+   ],
+   "expect": {
+    "item_type": "manuscript",
+    "alt_types": [
+     "document"
+    ],
+    "is_research_paper": false,
+    "title_contains": "Lisbon tramways",
+    "authors_contains": [
+     "Rui Santos"
+    ],
+    "version_contains": "3"
+   }
+  }
+ ]
+}

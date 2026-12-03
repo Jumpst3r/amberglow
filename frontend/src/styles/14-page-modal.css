@@ -1,0 +1,349 @@
+/* ══════════════════════════════════════════════════════════════
+   PAGE MODAL — desktop overlay for the MCP and extension setup
+   ══════════════════════════════════════════════════════════════
+
+   A page-sized dialog that floats over the app instead of replacing it.
+   Only mounted on desktop viewports (see useIsPhone in App): phones keep
+   the routed pages, which already read as full-screen and come with the
+   browser's back button.
+   ────────────────────────────────────────────────────────────── */
+
+.page-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-page-modal);
+  background: var(--overlay-backdrop);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2.5rem 1.5rem;
+  animation: page-modal-fade-in var(--dur-1) ease-out;
+}
+
+.page-modal {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(760px, 100%);
+  max-height: min(860px, 100%);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-lg), 0 0 0 1px rgba(0, 0, 0, 0.02);
+  overflow: hidden;
+  outline: none;
+  animation: page-modal-rise var(--dur-2) var(--ease-out);
+}
+
+/* The header stays put while the body scrolls, so the close control is
+   always one click away however long the setup instructions run. */
+.page-modal__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-shrink: 0;
+  padding: 0.875rem 1.25rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--chrome);
+}
+
+.page-modal__title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text-secondary);
+}
+
+.page-modal__title svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+}
+
+.page-modal__close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ctl-sm);
+  height: var(--ctl-sm);
+  flex-shrink: 0;
+  padding: 0;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition: color var(--dur-1), border-color var(--dur-1), background var(--dur-1);
+}
+
+.page-modal__close:hover {
+  color: var(--text);
+  border-color: var(--border);
+  background: var(--bg-subtle);
+}
+
+.page-modal__close:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.page-modal__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* ── Settings: one box, whatever is open inside it ───────────
+   Every other overlay is a single flow that can be as tall as it needs to
+   be. Settings is seven panels behind a rail, and sizing the dialog to the
+   one on screen would make the window (and the rail's tabs under the pointer)
+   jump on every click. So it takes a fixed box, and the panel inside it does
+   the scrolling. */
+
+.page-modal--settings {
+  width: min(920px, 100%);
+  height: min(700px, 100%);
+  max-height: min(700px, 100%);
+}
+
+/* The Terms, the Privacy Policy and the licenses, signed in: a document in a
+   window of Settings' size, rather than a public page taking over the app. */
+.page-modal--legal {
+  width: min(1000px, 100%);
+  height: min(760px, 100%);
+  max-height: min(760px, 100%);
+}
+
+/* The surface fills the dialog rather than scrolling within it; the scroll
+   region moves inward to the panel (see .settings-panel). */
+.page-modal__body--fill {
+  display: flex;
+  overflow: hidden;
+}
+
+.page-modal__body--fill > * {
+  flex: 1;
+  min-height: 0;
+}
+
+/* The body takes focus when the dialog opens so the content is readable and
+   scrollable straight away. It is not a tab stop, so it does not draw a ring
+   — the reader has not focused anything, they have arrived somewhere. */
+.page-modal__body:focus,
+.page-modal__body:focus-visible {
+  outline: none;
+}
+
+/* ── The setup panel inside the overlay ──────────────────────
+   The routed page introduces itself: eyebrow, headline, what the feature
+   is for. The dialog is opened by someone who has already decided — it
+   reads as a settings pane. Labelled sections, the controls themselves,
+   the values you need to copy, and nothing that argues for the feature.
+
+   It borrows `settings-section` from the settings dialog so the two look
+   like the same kind of surface. */
+
+.setup-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 1.75rem;
+  padding: 1.25rem 1.5rem 1.75rem;
+}
+
+/* Buttons are content, not full-width bars: the section is a flex column,
+   so a lone button would otherwise stretch across it. */
+.setup-panel .ext-download-btn,
+.setup-panel .mcp-token-area > .mcp-generate-btn {
+  align-self: flex-start;
+}
+
+.setup-panel .ext-token-row {
+  margin-top: 0;
+}
+
+.setup-panel .ext-tokens-heading {
+  display: none;
+}
+
+/* ── Value rows: the things you copy or type somewhere else ─── */
+
+.setup-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+  background: var(--border);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.setup-field {
+  display: grid;
+  grid-template-columns: 7.5rem 1fr;
+  gap: 0.75rem;
+  align-items: baseline;
+  padding: 0.5rem 0.75rem;
+  background: var(--surface);
+}
+
+.setup-field dt {
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.setup-field dd {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--text);
+  line-height: var(--lh-snug);
+}
+
+.setup-field code {
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+/* ── Tool inventory ──────────────────────────────────────────── */
+
+.setup-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: var(--border);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.setup-tool {
+  display: grid;
+  grid-template-columns: 10.5rem 1fr;
+  gap: 0.75rem;
+  align-items: baseline;
+  padding: 0.5rem 0.75rem;
+  background: var(--surface);
+}
+
+.setup-tool__name {
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.setup-tool__summary {
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+  line-height: var(--lh-snug);
+}
+
+.page-modal .mcp-step:last-child {
+  margin-bottom: 0;
+}
+
+@keyframes page-modal-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes page-modal-rise {
+  from { opacity: 0; transform: translateY(12px) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-modal-backdrop,
+  .page-modal { animation: none; }
+}
+
+:root.theme-dark .page-modal {
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.04);
+}
+
+/* ── The setup panel as a phone page ─────────────────────────────
+   On a phone the MCP route has no dialog around it, so the panel brings its
+   own title and clearance for the status bar and the floating tab bar, and
+   stacks its value rows so a long URL or header has the full width. */
+.setup-panel--page {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: calc(var(--safe-top, 0px) + 1.25rem) max(1rem, var(--safe-right, 0px))
+    calc(var(--safe-bottom, 0px) + 5.5rem) max(1rem, var(--safe-left, 0px));
+}
+
+.setup-panel__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-xl);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+
+@media (max-width: 767.98px) {
+  .setup-panel--page .setup-field {
+    grid-template-columns: 1fr;
+    gap: 0.125rem;
+  }
+}
+
+/* ── As a sheet, on a phone ───────────────────────────────────────
+   A short dialog opened from inside a page (`sheet`) rises from the bottom
+   edge the way every other phone sheet does: grab handle, square bottom
+   corners against the screen edge, clear of the home indicator, and thrown
+   away by a swipe down. The page's own content stays visible above it. */
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  .page-modal-backdrop--sheet {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .page-modal--sheet {
+    width: 100%;
+    max-height: calc(100dvh - var(--safe-top, 0px) - 0.75rem);
+    padding-bottom: var(--safe-bottom, 0px);
+    border: 0;
+    border-top: 1px solid var(--border);
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    box-shadow: var(--shadow-sheet);
+    animation: sheetSlideUp 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  /* One sheet, one header: the bar sits on the sheet's own surface, title
+     left, ✕ right, the way the filter sheet and the menus have it. */
+  .page-modal--sheet .page-modal__header {
+    padding: 0.125rem 0.5rem 0.5rem 1rem;
+    border-bottom: 0;
+    background: transparent;
+  }
+
+  .page-modal--sheet .page-modal__title {
+    font-size: var(--fs-lg);
+    letter-spacing: 0;
+    color: var(--text);
+  }
+
+  .page-modal--sheet .page-modal__close {
+    width: var(--tap-min);
+    height: var(--tap-min);
+  }
+}

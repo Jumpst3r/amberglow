@@ -1,0 +1,4559 @@
+/* PDF viewer, reading mode, highlights.
+   See src/styles/README.md. */
+
+/* The compact PDF panes share the reading-mode display choice. The general
+   dark-app rule makes PDFs readable by default; these explicit choices take
+   precedence so Light remains light and Sepia/Night travel between panes. */
+:root.theme-dark .pdf-viewer-wrap--theme-light .react-pdf__Page canvas {
+  filter: none;
+}
+
+:root.theme-dark .pdf-viewer-wrap--theme-sepia .react-pdf__Page canvas,
+.pdf-viewer-wrap--theme-sepia .react-pdf__Page canvas {
+  filter: sepia(0.45) saturate(0.85) brightness(0.97);
+}
+
+:root.theme-dark .pdf-viewer-wrap--theme-night .react-pdf__Page canvas,
+.pdf-viewer-wrap--theme-night .react-pdf__Page canvas {
+  filter: invert(1) hue-rotate(180deg) brightness(0.92) contrast(0.95);
+}
+
+/* ── Spinner ─────────────────────────────────────────────── */
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   BATCH UPLOAD — drop zone
+   ══════════════════════════════════════════════════════════════ */
+
+/* ── Drop zone ─────────────────────────────────────────────── */
+.dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  padding: 2.5rem 1.5rem;
+  border: 2px dashed var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: border-color var(--dur-2), background var(--dur-2), color var(--dur-2);
+  text-align: center;
+  user-select: none;
+}
+
+.dropzone:hover {
+  border-color: var(--text-tertiary);
+  background: var(--surface-hover);
+}
+
+/* ── Inline spinner ─────────────────────────────────────────── */
+.spinner {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+  flex-shrink: 0;
+}
+
+/* ── Library empty state ──────────────────────────────────── */
+.library-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 4rem 2rem;
+  text-align: center;
+  color: var(--text-tertiary);
+  margin-top: 0.75rem;
+}
+
+.library-empty-title {
+  font-family: var(--font-display);
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--text-secondary);
+  margin: 0 0 0.375rem;
+}
+
+.library-empty-hint {
+  font-size: var(--fs-sm);
+  margin: 0;
+}
+
+/* ── Library first-run empty state ──────────────────────────
+ * Left-aligned in the library's own frame. One drop target (the whole page
+ * takes drops; this says so), the link field under it, the example shelf as
+ * the fallback, and the routes that need setup elsewhere as plain links. */
+.library-first-run,
+.library-unified--table .library-list-col > .library-first-run {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 40rem;
+  padding: clamp(2rem, 8vh, 4.5rem) 2rem 3rem;
+}
+
+.library-first-run__title {
+  font-family: var(--font-display);
+  font-size: var(--fs-xl);
+  font-weight: 600;
+  line-height: var(--lh-tight);
+  color: var(--text);
+  margin: 0 0 0.5rem;
+}
+
+.library-first-run__notice {
+  margin: 0 0 0.875rem;
+  font-size: var(--fs-sm);
+  color: var(--danger);
+}
+
+/* Own papers: the drop target, then the link field. */
+.library-first-run__add {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.library-first-run__drop {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  width: 100%;
+  padding: 1.5rem 1.25rem;
+  font: inherit;
+  text-align: left;
+  color: var(--text);
+  background: var(--accent-subtle);
+  border: 1.5px dashed color-mix(in srgb, var(--accent) 55%, var(--border));
+  border-radius: var(--radius-lg);
+  cursor: pointer;
+  transition: border-color var(--dur-1) ease-out, background var(--dur-1) ease-out;
+}
+.library-first-run__drop:hover {
+  background: var(--hover-bg);
+  border-color: var(--border-strong);
+}
+.library-first-run__drop:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--ring);
+}
+.library-first-run__drop-icon {
+  flex: 0 0 auto;
+  box-sizing: content-box;
+  padding: 0.625rem;
+  color: var(--text-secondary);
+  background: var(--accent-muted);
+  border-radius: var(--radius-md);
+  transition: transform var(--dur-1) ease-out;
+}
+.library-first-run__drop:hover .library-first-run__drop-icon { transform: translateY(-1px); }
+.library-first-run__drop-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+.library-first-run__drop-title {
+  font-size: var(--fs-md);
+  font-weight: 600;
+  line-height: var(--lh-snug);
+}
+.library-first-run__drop-link {
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+  text-underline-offset: 3px;
+}
+.library-first-run__drop-hint {
+  font-size: var(--fs-sm);
+  line-height: var(--lh-snug);
+  color: var(--text-secondary);
+}
+
+/* The example shelf: a fallback, so a quiet panel rather than a second hero. */
+.library-first-run__example {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  margin-top: 1.75rem;
+  padding: 1rem 1.25rem;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+.library-first-run__example-copy { flex: 1 1 auto; min-width: 0; }
+.library-first-run__example-title {
+  margin: 0 0 0.125rem;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text);
+}
+.library-first-run__example-hint {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-snug);
+  color: var(--text-secondary);
+}
+.library-first-run__example-papers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin: 0.625rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.library-first-run__example-papers li {
+  padding: 0.125rem 0.5rem;
+  font-size: var(--fs-xs);
+  line-height: 1.6;
+  color: var(--text-secondary);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--border);
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+}
+.library-first-run__example-papers li span { color: var(--text-tertiary); }
+.library-first-run__example-papers .library-first-run__example-more {
+  background: none;
+  box-shadow: none;
+  padding-left: 0.125rem;
+  color: var(--text-tertiary);
+}
+
+.library-first-run__btn {
+  flex: 0 0 auto;
+  height: var(--ctl-lg);
+  padding: 0 1rem;
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--text);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: border-color var(--dur-1) ease-out, background var(--dur-1) ease-out;
+}
+.library-first-run__btn:hover { border-color: var(--text-tertiary); }
+.library-first-run__btn:disabled { cursor: progress; opacity: 0.6; }
+
+.library-first-run__more {
+  margin: 1.5rem 0 0;
+  font-size: var(--fs-sm);
+  color: var(--text-tertiary);
+  line-height: var(--lh-prose);
+}
+.library-first-run__link {
+  padding: 0;
+  font: inherit;
+  color: var(--text-secondary);
+  background: none;
+  border: 0;
+  text-decoration: underline;
+  text-decoration-color: var(--border);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.library-first-run__link:hover { color: var(--text); text-decoration-color: currentColor; }
+
+@media (max-width: 640px) {
+  .library-first-run { padding: 1.75rem 1rem 2rem; }
+  /* A phone has no files to drag: the target is a plain, full-width button. */
+  .library-first-run__drop { padding: 1rem; border-style: solid; }
+  .library-first-run__example { flex-direction: column; align-items: stretch; gap: 0.875rem; }
+  .library-first-run__btn { width: 100%; }
+}
+
+/* ── Library next step ──────────────────────────────────────
+ * Under the rows of a new library: the first question to ask, then (after
+ * it) the ways to bring the rest of a library in. One quiet panel on the
+ * title column whose options are rows, hovered like the list's own rows —
+ * neutral until touched, so the papers stay the loudest thing on the page. */
+.lib-next {
+  /* The list column pads by 1.5rem and the rows inset their titles a further
+     0.75rem: start on the title column. */
+  padding: 1.75rem 0.75rem 2.5rem;
+  animation: lib-next-in var(--dur-2, 200ms) ease-out both;
+}
+@keyframes lib-next-in {
+  from { opacity: 0; transform: translateY(4px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lib-next { animation: none; }
+}
+.lib-next__panel {
+  max-width: 40rem;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+.lib-next__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+  padding: 0.875rem 0.625rem 0.25rem 1rem;
+}
+.lib-next__heading { flex: 1 1 auto; min-width: 0; }
+.lib-next__label {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  line-height: var(--lh-snug);
+  color: var(--text);
+}
+.lib-next__sub {
+  margin: 0.125rem 0 0;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-snug);
+  color: var(--text-tertiary);
+}
+.lib-next__dismiss {
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  margin-top: -0.25rem;
+  padding: 0;
+  color: var(--text-tertiary);
+  background: none;
+  border: 0;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: color var(--dur-1) ease-out, background var(--dur-1) ease-out;
+}
+.lib-next__dismiss svg { width: 14px; height: 14px; }
+.lib-next__dismiss:hover { color: var(--text); background: var(--surface-hover); }
+.lib-next__dismiss:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--ring); }
+
+.lib-next__rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  margin: 0;
+  padding: 0.375rem;
+  list-style: none;
+}
+.lib-next__row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-width: 0;
+  padding: 0.5rem 0.625rem;
+  font: inherit;
+  text-align: left;
+  color: var(--text);
+  background: none;
+  border: 0;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: background var(--dur-1) ease-out;
+}
+.lib-next__row:hover { background: var(--surface-hover); }
+.lib-next__row:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent); }
+.lib-next__icon {
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  color: var(--text-secondary);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+.lib-next__icon svg { width: 16px; height: 16px; }
+.lib-next__row--primary .lib-next__icon {
+  color: var(--text-secondary);
+  background: var(--accent-muted);
+  border-color: transparent;
+}
+.lib-next__copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.lib-next__title {
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  line-height: var(--lh-snug);
+}
+.lib-next__row--primary .lib-next__title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.lib-next__row--primary .lib-next__hint {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.lib-next__hint {
+  font-size: var(--fs-xs);
+  line-height: var(--lh-snug);
+  color: var(--text-tertiary);
+}
+.lib-next__chevron {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  color: var(--text-tertiary);
+  transition: transform var(--dur-1) ease-out, color var(--dur-1) ease-out;
+}
+.lib-next__row:hover .lib-next__chevron { color: var(--text); transform: translateX(2px); }
+.lib-next__go {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.125rem;
+  height: var(--ctl-sm, 1.75rem);
+  padding: 0 0.5rem 0 0.75rem;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text);
+  background: var(--selected-bg);
+  border-radius: var(--radius-md);
+  transition: filter var(--dur-1) ease-out;
+}
+.lib-next__go .lib-next__chevron,
+.lib-next__row:hover .lib-next__go .lib-next__chevron { color: currentColor; }
+.lib-next__row:hover .lib-next__go { filter: brightness(1.06); }
+
+@media (max-width: 640px) {
+  /* Panel edges on the row dividers, which sit 2px inside the column. */
+  .lib-next { padding: 1.25rem 0.125rem 1.5rem; }
+  .lib-next__panel { max-width: none; }
+  /* The question is the point of the row: give it the room a narrow
+     column takes away, and the dismiss a thumb-sized target. */
+  .lib-next__row--primary .lib-next__title { -webkit-line-clamp: 4; }
+  .lib-next__dismiss { width: 2.5rem; height: 2.5rem; margin: -0.5rem -0.25rem 0 0; }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   CONV-STREAM — an answer's loading state inside .conversation-answer:
+   caption, elapsed time and Stop on one row, the pipeline's real steps,
+   one hint, what has been found so far (mobile; the rail lists it on a
+   desktop), and the draft's summary or a placeholder at the measure.
+   ══════════════════════════════════════════════════════════════ */
+.conv-stream {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: 100%;
+  max-width: var(--answer-measure, 68ch);
+}
+
+.conv-stream__row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2rem;
+}
+
+.conv-stream__phase {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-md);
+  font-weight: 500;
+  color: var(--text);
+  animation: convStreamPhaseIn 0.45s var(--ease-out);
+}
+
+/* A slow highlight crosses the caption: the line is alive, not a heading. */
+@supports ((-webkit-background-clip: text) or (background-clip: text)) {
+  .conv-stream__phase {
+    background-image: linear-gradient(100deg, var(--text) 0%, var(--text) 40%, color-mix(in srgb, var(--text) 45%, transparent) 50%, var(--text) 60%, var(--text) 100%);
+    background-size: 250% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: convStreamPhaseIn 0.45s var(--ease-out), convStreamShimmer 2.4s linear infinite;
+  }
+}
+
+.conv-stream__elapsed {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.conv-stream__elapsed svg {
+  color: var(--text-tertiary);
+}
+
+/* Steps: a trail of nodes, one per real pipeline stage, joined by a hairline.
+   Left-aligned so the first node sits on the answer column's edge. */
+.conv-stream__steps {
+  display: flex;
+  margin: 0.25rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.conv-stream__step {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+/* The last step has no line after it, so it only takes its label's width,
+   and its node closes the trail on the column's right edge. */
+.conv-stream__step:last-child {
+  flex: 0 0 auto;
+  align-items: flex-end;
+}
+
+.conv-stream__step-mark {
+  display: flex;
+  align-items: center;
+  height: 1.125rem;
+}
+
+.conv-stream__step-node {
+  position: relative;
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.125rem;
+  height: 1.125rem;
+  border-radius: 50%;
+  /* Text colour at low alpha, not --border, which is all but invisible on
+     the dark background. */
+  border: 1.5px solid color-mix(in srgb, var(--text) 16%, transparent);
+  color: var(--text);
+  transition: background var(--dur-2) var(--ease-out), border-color var(--dur-2) var(--ease-out);
+}
+
+/* Finished steps are ink: a tick on a quiet disc. The amber is kept for the
+   one step that is working, so it reads as the glow, not as decoration. */
+.conv-stream__step--done .conv-stream__step-node {
+  border-color: transparent;
+  background: var(--selected-bg);
+}
+
+.conv-stream__step--done .conv-stream__step-node svg {
+  animation: convStreamTick 0.3s var(--ease-out);
+}
+
+/* The active step has no percentage to show, only that it is working: an arc
+   turns around a tinted ring with a steady dot at its centre. */
+.conv-stream__step--active .conv-stream__step-node {
+  border-color: color-mix(in srgb, var(--text) 16%, transparent);
+}
+
+.conv-stream__step--active .conv-stream__step-node::before {
+  content: "";
+  position: absolute;
+  inset: -1.5px;
+  border-radius: 50%;
+  border: 1.5px solid transparent;
+  border-top-color: var(--accent);
+  animation: convStreamSpin 0.9s linear infinite;
+}
+
+.conv-stream__step--active .conv-stream__step-node::after {
+  content: "";
+  width: 0.3125rem;
+  height: 0.3125rem;
+  border-radius: 50%;
+  background: var(--accent);
+  /* The mark's glow, breathing: the brand amber is what "working" looks like. */
+  animation: convStreamGlow 1.8s var(--ease-std) infinite;
+}
+
+@keyframes convStreamGlow {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand-amber) 55%, transparent); }
+  50%      { box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand-amber) 0%, transparent); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .conv-stream__step--active .conv-stream__step-node::after { animation: none; }
+}
+
+.conv-stream__step-line {
+  position: relative;
+  flex: 1 1 auto;
+  height: 1.5px;
+  margin: 0 0.375rem;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--text) 12%, transparent);
+  overflow: hidden;
+  transition: background var(--dur-3) var(--ease-out);
+}
+
+.conv-stream__step:last-child .conv-stream__step-line {
+  display: none;
+}
+
+.conv-stream__step--done .conv-stream__step-line {
+  background: color-mix(in srgb, var(--text) 35%, transparent);
+}
+
+/* The line out of the active step carries a soft highlight toward the next. */
+.conv-stream__step--active .conv-stream__step-line::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: linear-gradient(90deg, transparent 0%, color-mix(in srgb, var(--accent) 80%, transparent) 50%, transparent 100%);
+  background-size: 45% 100%;
+  background-repeat: no-repeat;
+  animation: convStreamSweep 1.6s ease-in-out infinite;
+}
+
+.conv-stream__step-label {
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-right: 0.375rem;
+  transition: color var(--dur-2) var(--ease-out);
+}
+
+.conv-stream__step:last-child .conv-stream__step-label {
+  padding-right: 0;
+}
+
+.conv-stream__step--pending .conv-stream__step-label {
+  opacity: 0.75;
+}
+
+.conv-stream__step--done .conv-stream__step-label {
+  color: var(--text-secondary);
+}
+
+.conv-stream__step--active .conv-stream__step-label {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.answer-text .conv-stream__hint,
+.conv-stream__hint {
+  margin: 0.125rem 0 0;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-snug);
+  color: var(--text-tertiary);
+}
+
+.answer-text .conv-stream__hint--notice,
+.conv-stream__hint--notice {
+  color: var(--accent-text);
+}
+
+/* Stop sits with the timer it relates to, quiet until it is wanted. */
+.conv-stream__stop {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  flex-shrink: 0;
+  height: 2rem;
+  padding: 0 0.75rem;
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text-secondary);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: border-color var(--dur-1), background var(--dur-1), color var(--dur-1);
+}
+
+.conv-stream__stop:hover {
+  color: var(--text);
+  border-color: var(--text-tertiary);
+  background: var(--surface-hover);
+}
+
+.conv-stream__stop:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* What retrieval found, shown while the answer is written. */
+.conv-stream__found {
+  margin-top: 0.25rem;
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-subtle);
+  animation: convStreamPhaseIn 0.45s var(--ease-out);
+}
+
+/* On a desktop the rail beside the answer lists the same papers, in full and
+   clickable, so this copy is hidden there. */
+@media (min-width: 901px) {
+  .conv-stream--found-in-rail .conv-stream__found,
+  .conv-stream--found-in-rail .conv-stream__agent { display: none; }
+}
+
+.answer-text .conv-stream__found-title,
+.conv-stream__found-title {
+  margin: 0 0 0.5rem;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.conv-stream__found-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.conv-stream__found-list li {
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+  line-height: var(--lh-snug);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Neutral bullets: orange stays the colour of work in progress. */
+.conv-stream__found-list li::before {
+  content: "";
+  display: inline-block;
+  width: 4px;
+  height: 4px;
+  margin: 0 0.625rem 0.125rem 0.125rem;
+  border-radius: 50%;
+  background: var(--text-tertiary);
+  vertical-align: middle;
+}
+
+.conv-stream__found-list .conv-stream__found-more {
+  color: var(--text-tertiary);
+}
+
+.conv-stream__found-list .conv-stream__found-more::before {
+  background: transparent;
+}
+
+/* Research mode's actions, one line each: what it did, then what it found. */
+.answer-text .conv-stream__agent,
+.conv-stream__agent {
+  margin: 0.25rem 0 0.75rem;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  animation: convStreamPhaseIn 0.45s var(--ease-out);
+}
+
+.answer-text .conv-stream__agent-step,
+.conv-stream__agent-step {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.625rem;
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-snug);
+  color: var(--text-secondary);
+}
+
+.conv-stream__agent-step::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  margin-right: 0.125rem;
+  border-radius: 50%;
+  background: var(--text-tertiary);
+  align-self: center;
+}
+
+.conv-stream__agent-step--running { color: var(--text); }
+.conv-stream__agent-step--running::before {
+  background: var(--accent);
+  animation: convStreamGlow 1.4s ease-in-out infinite;
+}
+.conv-stream__agent-step--failed,
+.conv-stream__agent-step--skipped { color: var(--text-tertiary); }
+
+.conv-stream__agent-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.conv-stream__agent-result {
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .conv-stream__agent-step--running::before { animation: none; }
+}
+
+/* The draft's summary while self-review checks it. */
+.conv-stream__draft {
+  margin-top: 0.75rem;
+  padding-left: 0.875rem;
+  border-left: 2px solid color-mix(in srgb, var(--text) 14%, transparent);
+  animation: convStreamPhaseIn 0.45s var(--ease-out);
+}
+
+.answer-text .conv-stream__draft-label,
+.conv-stream__draft-label {
+  margin: 0 0 0.375rem;
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  font-family: var(--font-body);
+  color: var(--text-tertiary);
+}
+
+.answer-text .conv-stream__draft-text,
+.conv-stream__draft-text {
+  margin: 0;
+  font-size: 1em;
+  line-height: var(--lh-prose);
+  color: var(--text-secondary);
+}
+
+/* Placeholder lines at the answer's measure, visibly alive. */
+.conv-stream__ghost {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.conv-stream__ghost--short {
+  margin-top: 0.875rem;
+}
+
+.conv-stream__ghost span {
+  display: block;
+  height: 0.75rem;
+  border-radius: var(--radius-sm);
+  background-color: color-mix(in srgb, var(--text) 7%, transparent);
+  background-image: linear-gradient(90deg, transparent 0%, color-mix(in srgb, var(--text) 10%, transparent) 50%, transparent 100%);
+  background-size: 40% 100%;
+  background-repeat: no-repeat;
+  animation: convStreamGhost 1.8s ease-in-out infinite;
+}
+
+.conv-stream__ghost span:nth-child(2) { animation-delay: 0.12s; }
+.conv-stream__ghost span:nth-child(3) { animation-delay: 0.24s; }
+.conv-stream__ghost span:nth-child(4) { animation-delay: 0.36s; }
+
+@keyframes convStreamPhaseIn {
+  from { opacity: 0; transform: translateY(2px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes convStreamShimmer {
+  from { background-position: 100% 0; }
+  to   { background-position: -150% 0; }
+}
+
+@keyframes convStreamSpin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes convStreamTick {
+  from { opacity: 0; transform: scale(0.5); }
+  to   { opacity: 1; transform: scale(1); }
+}
+
+@keyframes convStreamSweep {
+  from { background-position: -100% 0; }
+  to   { background-position: 200% 0; }
+}
+
+@keyframes convStreamGhost {
+  from { background-position: -70% 0; }
+  to   { background-position: 170% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .conv-stream__phase,
+  .conv-stream__found,
+  .conv-stream__draft,
+  .conv-stream__step--done .conv-stream__step-node svg { animation: none; }
+  .conv-stream__phase { background-image: none; color: var(--text); }
+  .conv-stream__ghost span { animation: none; background-image: none; }
+  /* A steady ring and dot rather than a turning arc and a moving highlight. */
+  .conv-stream__step--active .conv-stream__step-node::before,
+  .conv-stream__step--active .conv-stream__step-line::after { display: none; }
+  .conv-stream__step--active .conv-stream__step-node {
+    border-color: var(--accent);
+  }
+}
+
+/* ── Source rail while an answer is being written ─────────── */
+.rail-found {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  height: 100%;
+  padding: 2rem 1.75rem;
+  overflow-y: auto;
+}
+
+.rail-found__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.rail-found__title {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.rail-found__count {
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.rail-found__hint {
+  margin: 0 0 0.25rem;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-snug);
+  color: var(--text-secondary);
+}
+
+.rail-found__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.rail-found__item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  column-gap: 0.75rem;
+  width: 100%;
+  padding: 0.75rem 0.875rem;
+  text-align: left;
+  font-family: var(--font-body);
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  cursor: pointer;
+  transition: border-color var(--dur-1), background var(--dur-1);
+  animation: convStreamPhaseIn 0.45s var(--ease-out) both;
+}
+
+.rail-found__item:hover {
+  border-color: var(--text-tertiary);
+  background: var(--surface-hover);
+}
+
+.rail-found__item:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.rail-found__icon {
+  display: inline-flex;
+  margin-top: 0.125rem;
+  color: var(--text-tertiary);
+}
+
+.rail-found__body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.rail-found__name {
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  line-height: var(--lh-tight);
+}
+
+.rail-found__snippet {
+  font-size: var(--fs-xs);
+  line-height: var(--lh-snug);
+  color: var(--text-secondary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.rail-found__meta {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.125rem;
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* How much of the evidence comes from this paper, relative to the top one. */
+.rail-found__strength {
+  flex-shrink: 0;
+  width: 2.25rem;
+  height: 3px;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--text) 12%, transparent);
+  overflow: hidden;
+}
+
+.rail-found__strength > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--text-secondary);
+}
+
+.rail-found__open {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-top: 0.0625rem;
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  transition: color var(--dur-1);
+}
+
+.rail-found__item:hover .rail-found__open,
+.rail-found__item:focus-visible .rail-found__open {
+  color: var(--text);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rail-found__item { animation: none; }
+}
+
+/* ── Progress timeline in the rail ───────────────────────── */
+.timeline { gap: 1rem; }
+
+.timeline__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+}
+
+.timeline__item {
+  display: grid;
+  grid-template-columns: 1.125rem minmax(0, 1fr);
+  column-gap: 0.75rem;
+  animation: convStreamPhaseIn 0.45s var(--ease-out) both;
+}
+
+.timeline__mark {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.timeline__node {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 1.125rem;
+  height: 1.125rem;
+  margin-top: 0.0625rem;
+  border-radius: 50%;
+  border: 1.5px solid var(--border-strong, var(--border));
+  background: var(--surface);
+  color: var(--surface);
+}
+
+.timeline__item--done .timeline__node {
+  border-color: var(--text-secondary);
+  background: var(--text-secondary);
+}
+
+.timeline__item--active .timeline__node {
+  border-color: var(--accent);
+}
+
+.timeline__item--active .timeline__node::after {
+  content: "";
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: convStreamGlow 1.4s ease-in-out infinite;
+}
+
+.timeline__item--failed .timeline__node,
+.timeline__item--skipped .timeline__node {
+  border-style: dashed;
+}
+
+.timeline__line {
+  flex: 1 1 auto;
+  width: 1.5px;
+  min-height: 0.75rem;
+  margin: 0.25rem 0;
+  background: color-mix(in srgb, var(--text) 12%, transparent);
+}
+
+.timeline__item:last-child .timeline__line { display: none; }
+
+.timeline__body {
+  min-width: 0;
+  padding-bottom: 1rem;
+}
+
+.timeline__title {
+  margin: 0;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  line-height: var(--lh-snug);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.timeline__item--done .timeline__title { color: var(--text-secondary); }
+.timeline__item--failed .timeline__title,
+.timeline__item--skipped .timeline__title { color: var(--text-tertiary); }
+
+.timeline__detail {
+  margin: 0.25rem 0 0;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-snug);
+  color: var(--text-tertiary);
+}
+
+.timeline__item--shortlist .rail-found__list { margin-top: 0.625rem; }
+
+.timeline__queries {
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+.timeline__queries li {
+  max-width: 100%;
+  padding: 0.125rem 0.5rem;
+  font-size: var(--fs-2xs);
+  line-height: var(--lh-snug);
+  color: var(--text-secondary);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.timeline__papers {
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.timeline__paper {
+  display: flex;
+  flex-direction: column;
+  gap: 0.0625rem;
+  width: 100%;
+  padding: 0.375rem 0.625rem;
+  text-align: left;
+  font-family: var(--font-body);
+  color: var(--text);
+  background: transparent;
+  border: 1px solid transparent;
+  border-left: 2px solid color-mix(in srgb, var(--text) 14%, transparent);
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+  cursor: pointer;
+  transition: background var(--dur-1), border-color var(--dur-1);
+  animation: convStreamPhaseIn 0.45s var(--ease-out) both;
+}
+
+.timeline__paper--external { border-left-color: var(--accent); }
+
+.timeline__paper:hover {
+  background: var(--surface-hover);
+}
+
+.timeline__paper:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.timeline__paper-title {
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  line-height: var(--lh-tight);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.timeline__paper-meta {
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.timeline__papers-more {
+  padding-left: 0.75rem;
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .timeline__item,
+  .timeline__paper { animation: none; }
+  .timeline__item--active .timeline__node::after { animation: none; }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   Document Summary Side Pane
+   ══════════════════════════════════════════════════════════════ */
+
+.doc-summary-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-detail-backdrop);
+}
+
+.doc-summary-pane {
+  position: fixed;
+  top: 0;
+  right: 0;
+  width: 50vw;
+  min-width: 320px;
+  max-width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+  z-index: var(--z-detail-pane);
+  display: flex;
+  flex-direction: column;
+  animation: slidePaneIn var(--dur-2) ease-out;
+  box-shadow: -4px 0 24px rgba(0, 0, 0, 0.15);
+}
+
+@keyframes slidePaneIn {
+  from { transform: translateX(100%); }
+  to   { transform: translateX(0); }
+}
+
+@keyframes slidePaneOut {
+  from { transform: translateX(0); }
+  to   { transform: translateX(100%); }
+}
+
+@keyframes backdropFadeIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+@keyframes backdropFadeOut {
+  from { opacity: 1; }
+  to   { opacity: 0; }
+}
+
+.doc-summary-backdrop {
+  animation: backdropFadeIn var(--dur-2) ease-out;
+}
+
+.doc-summary-backdrop--closing {
+  animation: backdropFadeOut var(--dur-2) ease-out forwards;
+}
+
+.doc-summary-pane--closing {
+  animation: slidePaneOut var(--dur-2) ease-out forwards;
+}
+
+/* Slim windows: the detail drops in as a full-viewport panel over the
+   centered list, rather than a half-width side drawer. */
+.doc-summary-pane--drop {
+  inset: 0;
+  width: 100vw;
+  max-width: 100vw;
+  min-width: 0;
+  /* Above the nav rail (40) and the floating conversation tabs (150) so the
+     full-viewport read is a clean takeover, not poked through by chrome. */
+  z-index: calc(var(--z-detail-pane) + 60);
+  border-left: none;
+  box-shadow: var(--shadow-lg);
+  animation: dropPaneIn var(--dur-2) var(--ease-out);
+}
+
+.doc-summary-pane--drop.doc-summary-pane--closing {
+  animation: dropPaneOut var(--dur-2) ease-in forwards;
+}
+
+@keyframes dropPaneIn {
+  from { transform: translateY(-1.5rem); opacity: 0; }
+  to   { transform: translateY(0); opacity: 1; }
+}
+
+@keyframes dropPaneOut {
+  from { transform: translateY(0); opacity: 1; }
+  to   { transform: translateY(-1.5rem); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .doc-summary-pane--drop { animation: none; }
+}
+
+/* The pane holds two things: the paper, and whichever sub-panel has been
+   opened on top of it (references, cited by). The paper stays mounted while a
+   sub-panel is open — hidden, not unmounted — so stepping back is instant and
+   the PDF keeps its page. */
+.doc-summary-pane__paper {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+}
+
+.doc-summary-pane__paper--hidden {
+  display: none;
+}
+
+.doc-pane-subpanel {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  animation: docSubpanelIn var(--dur-2) var(--ease-out);
+}
+
+@keyframes docSubpanelIn {
+  from { opacity: 0; transform: translateX(10px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .doc-pane-subpanel { animation: none; }
+}
+
+/* ── Pane chrome ──────────────────────────────────────────────────
+   Position in the shelf, the two steps along it and the way out, on a row of
+   their own: the title keeps its full width, and the next paper is reachable
+   without going back to the list. */
+.doc-pane-navbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.375rem 0.75rem 0;
+  min-height: var(--ctl-sm);
+  flex-shrink: 0;
+}
+
+.doc-pane-navbar__nav,
+.doc-pane-navbar__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.doc-pane-navbar__pos {
+  margin-left: 0.375rem;
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.doc-pane-navbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ctl-sm);
+  height: var(--ctl-sm);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition: background var(--dur-1), color var(--dur-1);
+}
+
+.doc-pane-navbtn:hover:not(:disabled) {
+  background: var(--bg-subtle);
+  color: var(--text);
+}
+
+.doc-pane-navbtn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.doc-summary-pane-header {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.125rem;
+  padding: 0.375rem 1.25rem 0.75rem;
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+/* The title's row; the close button sits in the navbar above it. */
+.doc-pane-head__row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.doc-pane-close-btn {
+  flex-shrink: 0;
+  margin-top: -0.125rem;
+}
+
+/* ── Reading fold ─────────────────────────────────────────────────
+   Everything under the title folds away on the PDF tab, and only there: the
+   reader asks for the room by choosing the tab, rather than a scroll gesture
+   meaning two things.
+
+   The 1fr → 0fr grid row animates an unknown height without measuring it.
+   Overflow stays visible at rest so the tag dropdown and the inline editors
+   are not clipped; it only clips while the fold is running. */
+.doc-pane-head__details {
+  display: grid;
+  grid-template-rows: 1fr;
+  min-width: 0;
+  transition: grid-template-rows var(--dur-2) var(--ease-out),
+              opacity var(--dur-1) ease;
+}
+
+.doc-pane-head__details-inner {
+  min-height: 0;
+  min-width: 0;
+}
+
+.doc-summary-pane--reading .doc-pane-head__details {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+
+.doc-summary-pane--reading .doc-pane-head__details-inner {
+  overflow: hidden;
+}
+
+/* The title holds its size across the fold — only its wrap gives way — so
+   switching tabs reads as one pane showing less, not as a re-layout. */
+.doc-summary-pane--reading .doc-pane-edit-title {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.doc-summary-pane--reading .doc-summary-pane-header {
+  padding-top: 0.625rem;
+  padding-bottom: 0.5rem;
+}
+
+.doc-summary-pane-header {
+  transition: padding var(--dur-2) var(--ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .doc-pane-head__details,
+  .doc-summary-pane-header { transition: none; }
+}
+
+/* ── The facts line ───────────────────────────────────────────────
+   Where it appeared, when, how long it is, how often it has been cited —
+   the four things a reader checks before deciding to open a paper, on one
+   line of running text. Facts describe the paper; they are not things to
+   press, so they read as text rather than as pills. */
+/* The venue takes the line under the byline. It is the only one of the facts
+   long enough to need a line of its own, and the one a reader reads as part of
+   the citation rather than as a statistic about the paper. */
+/* Venue + facts wrapper: no box of its own here. A phone sets the two as one
+   wrapping run of text (19-library-phone.css). */
+.doc-pane-factline {
+  display: contents;
+}
+
+.doc-pane-venue {
+  display: block;
+  margin-top: 0.25rem;
+  width: fit-content;
+  max-width: 100%;
+  min-width: 0;
+  font-style: normal;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-snug);
+  color: var(--text-secondary);
+}
+
+.doc-pane-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  margin-top: 0.25rem;
+  min-width: 0;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-snug);
+  color: var(--text-secondary);
+}
+
+/* The external links close the facts line on its right edge when there is room
+   there, and fall in line with the facts when there is not. */
+.doc-pane-facts__links {
+  margin-left: auto;
+  padding-left: 0.5rem;
+}
+
+.doc-pane-facts__item {
+  display: inline-flex;
+  align-items: baseline;
+  min-width: 0;
+}
+
+.doc-pane-facts__sep {
+  margin: 0 0.375rem;
+  color: var(--text-tertiary);
+}
+
+.doc-pane-fact {
+  white-space: nowrap;
+}
+
+/* Two of the facts are also the doors to the lists behind them. The count is
+   what a reader would reach for anyway, so it is the control — underlined on
+   the accent rather than shaped as a button, because the line it sits in is a
+   sentence about the paper and a button in it would break the sentence. */
+.doc-pane-fact--link {
+  appearance: none;
+  -webkit-appearance: none;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  color: var(--accent-text);
+  cursor: pointer;
+  white-space: nowrap;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  text-underline-offset: 2px;
+}
+
+.doc-pane-fact--link:hover:not(:disabled) {
+  text-decoration-color: currentColor;
+}
+
+.doc-pane-fact--link:disabled {
+  color: var(--text-tertiary);
+  cursor: default;
+  text-decoration: none;
+}
+
+/* ── Tab strip ────────────────────────────────────────────────────
+   Tabs at the reading column's left edge, taking the width of their own
+   labels so the set reads as one switch rather than four stretched controls.
+   The paper's actions take the right half of the strip. */
+.doc-pane-tabbar {
+  container: docpanebar / inline-size;
+  display: flex;
+  align-items: stretch;
+  gap: 0.75rem;
+  padding: 0 1.25rem;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.doc-summary-pane-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 0.125rem;
+  flex: 1 1 auto;
+  min-width: 0;
+  /* The tabs give way before the actions do: a reader can scroll to "PDF",
+     but a Cite button that has been squeezed off the strip is simply gone. */
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.doc-summary-pane-tabs::-webkit-scrollbar { display: none; }
+
+.doc-pane-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex: 0 0 auto;
+}
+
+/* Verbs are set in the body face. Mono in this interface marks data — DOIs,
+   counts, keys, kickers — and a button drawn in it reads as one more badge
+   rather than as something to press. Dialog, toast and banner buttons follow
+   the same rule, so every button matches the toolbar's Select and Upload. */
+.doc-pane-toolbar-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: var(--ctl-sm);
+  padding: 0 0.625rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: transparent;
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text-secondary);
+  cursor: pointer;
+  text-decoration: none;
+  transition: background var(--dur-1), border-color var(--dur-1), color var(--dur-1);
+  white-space: nowrap;
+}
+
+.doc-pane-toolbar-btn:hover {
+  background: var(--bg-subtle);
+  border-color: var(--text-tertiary);
+  color: var(--text-primary);
+}
+
+.doc-pane-toolbar-btn--overflow {
+  padding: 0;
+  width: var(--ctl-sm);
+  justify-content: center;
+}
+
+.doc-summary-tab {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  height: var(--ctl-lg);
+  padding: 0 0.75rem;
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  cursor: pointer;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--text-tertiary);
+  transition: color var(--dur-1), border-color var(--dur-1), background var(--dur-1);
+  margin-bottom: -1px;
+}
+
+.doc-summary-tab:hover {
+  color: var(--text);
+  background: var(--bg-subtle);
+}
+
+.doc-summary-tab:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+  border-radius: 2px;
+}
+
+.doc-summary-tab--active {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+  font-weight: 600;
+}
+
+.doc-summary-tab--active:hover {
+  background: transparent;
+}
+
+.doc-summary-tab__badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--fs-3xs);
+  font-family: var(--font-body); font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: var(--radius-md);
+  background: var(--selected-bg);
+  color: var(--text);
+  line-height: 1;
+}
+
+/* In the sheet the actions give up their labels before the tabs give way: a
+   tab cut off mid-word with no scrollbar reads as a broken layout. A chat
+   bubble and a pair of quotation marks are legible as icons, both keep their
+   tooltip and accessible name, and the ~90px they hand back is what the four
+   tabs need to stay whole.
+
+   The threshold is just under the sheet's widest setting, so a reader who
+   drags the edge out gets the words back. */
+@container docpanebar (max-width: 36rem) {
+  .doc-pane-toolbar-btn__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .doc-pane-toolbar-btn {
+    width: var(--ctl-sm);
+    padding: 0;
+    justify-content: center;
+  }
+
+  /* The last few pixels the four tabs need to stay whole once the actions
+     have handed back theirs. */
+  .doc-summary-tab {
+    padding-inline: 0.5rem;
+  }
+}
+
+.doc-summary-pane-body {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 1.25rem 1.25rem 2.5rem;
+}
+
+/* On a wide display the pane is half the viewport and an abstract set across
+   all of it runs past 100 characters a line. Cap the measure on the prose
+   itself — the reference lists and the trends chart still use the full width
+   — and keep the column at the pane's left edge, where the tabs and the
+   metadata row already sit. */
+.doc-summary-text,
+.doc-pane-abstract__text,
+.doc-summary-pane-content li {
+  max-width: 56ch; /* ≈72 characters in DM Sans, whose `0` is wider than its average glyph */
+}
+
+.doc-summary-pane-body--pdf {
+  padding: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.doc-summary-pane-body--pdf .pdf-viewer-wrap {
+  flex: 1;
+  min-height: 0;
+}
+
+.doc-summary-pane-body--pdf .pdf-viewer-container {
+  height: 100%;
+  overflow: auto;
+}
+
+.doc-summary-pane-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 3rem 0;
+  color: var(--text-tertiary);
+}
+
+/* Headings are structure, not interaction, so they stay out of the accent
+   colour. The body face keeps the structure legible without making generated
+   section headings look like code. */
+.doc-summary-heading {
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  font-family: var(--font-body);
+  color: var(--text-secondary);
+  margin: 1.5rem 0 0.5rem 0;
+}
+
+.doc-summary-heading:first-child {
+  margin-top: 0;
+}
+
+/* Body copy is the point of this pane, so it reads in primary ink at a
+   comfortable measure — secondary grey is for the labels around it. */
+.doc-summary-text {
+  font-size: var(--fs-md);
+  line-height: var(--lh-prose);
+  color: var(--text);
+  margin: 0 0 0.75rem 0;
+}
+
+.doc-summary-pane-content ul,
+.doc-summary-pane-content ol {
+  margin: 0 0 0.5rem 0;
+  padding-left: 1.25rem;
+}
+
+.doc-summary-pane-content li {
+  font-size: var(--fs-md);
+  line-height: var(--lh-prose);
+  color: var(--text);
+  margin: 0 0 0.25rem 0;
+}
+
+.doc-summary-pane-content li::marker {
+  color: var(--text-tertiary);
+}
+
+@media (max-width: 640px) {
+  .doc-summary-pane {
+    width: 100vw;
+  }
+}
+
+/* The one collapsible section in the summary body: citations per year.
+   References and cited-by have a sub-panel of their own. */
+.doc-citations-section {
+  margin-top: 1.5rem;
+  padding-top: 0;
+}
+
+/* Pending references banner */
+.doc-refs-pending-banner {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  margin-bottom: 0.5rem;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+  font-family: var(--font-body);
+}
+
+.spinner--sm {
+  width: 14px;
+  height: 14px;
+  border-width: 2px;
+}
+
+/* Collapsible section header button */
+.doc-citations-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0.125rem 0;
+  margin-bottom: 0.375rem;
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.doc-citations-toggle:hover {
+  color: var(--text-primary);
+}
+.doc-citations-toggle__chevron {
+  transition: transform var(--dur-1) ease;
+  flex-shrink: 0;
+}
+.doc-citations-toggle__chevron--open {
+  transform: rotate(90deg);
+}
+
+/* Badges on a reference row (see .doc-refs-row in the sub-panel below). */
+.doc-citation-badge {
+  display: inline-flex;
+  align-items: center;
+  background: var(--selected-bg);
+  color: var(--text-secondary);
+  padding: 0.0625rem 0.375rem;
+  border-radius: var(--radius-full);
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+}
+
+/* External-lookup links (DOI, DBLP) are plumbing, not a result, so they are
+   neutral chips (green would read as "verified"); the accent stays on the one
+   badge that says something about this library — "In Library". */
+.doc-citation-badge--dblp,
+.doc-citation-badge--doi {
+  background: color-mix(in srgb, var(--border) 45%, transparent);
+  color: var(--text-secondary);
+  text-decoration: none;
+  cursor: pointer;
+  transition: background var(--dur-1), color var(--dur-1);
+}
+
+.doc-citation-badge--dblp:hover,
+.doc-citation-badge--doi:hover {
+  background: color-mix(in srgb, var(--border) 85%, transparent);
+  color: var(--text);
+}
+
+/* Library-match badge (clickable to open referenced paper). */
+.doc-citation-badge--lib {
+  background: var(--selected-bg);
+  color: var(--text-secondary);
+  text-decoration: none;
+  border: none;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  padding: 0.0625rem 0.375rem;
+  border-radius: var(--radius-full);
+}
+button.doc-citation-badge--lib:hover {
+  background: color-mix(in srgb, var(--text) 14%, transparent);
+}
+
+/* ══════════════════════════════════════════════════════════════
+   References / cited-by sub-panel
+   ──────────────────────────────────────────────────────────────
+   One step deeper than the paper, in the same shape the author lookup uses
+   when it takes over this slot: a way back that names where it came from, the
+   list's own filter and sort, and a foot that says how much of it is on
+   screen. Rows carry no number — a reference's number belongs to the paper
+   that cites it, and this list re-orders freely.
+   ══════════════════════════════════════════════════════════════ */
+
+.doc-refs-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.375rem var(--doc-pane-gutter, 1.25rem) 2.5rem;
+}
+
+.doc-refs-panel__crumbs {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: var(--ctl-sm);
+  min-width: 0;
+}
+
+.doc-refs-panel__back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+  padding: 0.25rem 0.375rem 0.25rem 0.25rem;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background var(--dur-1), color var(--dur-1);
+}
+
+.doc-refs-panel__back:hover {
+  background: var(--bg-subtle);
+  color: var(--text);
+}
+
+.doc-refs-panel__back svg { flex-shrink: 0; }
+
+.doc-refs-panel__back-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.doc-refs-panel__head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.625rem;
+  margin: 0.5rem 0 0.875rem;
+}
+
+.doc-refs-panel__title {
+  margin: 0;
+  font-size: var(--fs-xl);
+  font-weight: 600;
+  color: var(--text);
+  letter-spacing: -0.01em;
+}
+
+.doc-refs-panel__count {
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.doc-refs-panel__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  margin-bottom: 0.5rem;
+}
+
+.doc-refs-panel__search {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  flex: 1 1 12rem;
+  min-width: 0;
+  height: var(--ctl-md);
+  padding: 0 0.625rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  transition: border-color var(--dur-1), box-shadow var(--dur-1);
+}
+
+.doc-refs-panel__search:focus-within {
+  border-color: var(--field-focus);
+  box-shadow: 0 0 0 1px var(--field-ring);
+}
+
+.doc-refs-panel__search-icon {
+  display: inline-flex;
+  color: var(--text-tertiary);
+  flex-shrink: 0;
+}
+
+.doc-refs-panel__search-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: none;
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+
+.doc-refs-panel__search-input::placeholder { color: var(--text-tertiary); }
+.doc-refs-panel__search-input::-webkit-search-cancel-button { appearance: none; }
+
+/* Sort and the library filter read as one labelled control each, the pattern
+   the author lookup's toolbar already uses. */
+.doc-refs-panel__select {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  height: var(--ctl-md);
+  padding: 0 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  white-space: nowrap;
+}
+
+.doc-refs-panel__select:focus-within {
+  border-color: var(--field-focus);
+}
+
+.doc-refs-panel__select-label {
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+  font-weight: 600;
+}
+
+.doc-refs-panel__select select {
+  appearance: none;
+  -webkit-appearance: none;
+  border: none;
+  outline: none;
+  background: none;
+  padding-right: 0.875rem;
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  color: var(--text);
+  cursor: pointer;
+  /* The caret, since the native control's is removed. */
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),
+                    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: right 4px center, right 0px center;
+  background-size: 4px 4px, 4px 4px;
+  background-repeat: no-repeat;
+}
+
+.doc-refs-panel__select select:disabled {
+  color: var(--text-tertiary);
+  cursor: default;
+}
+
+.doc-refs-panel__empty {
+  margin: 1.5rem 0;
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+
+.doc-refs-panel__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Same flat-with-a-hairline language as the library rows behind the pane. */
+.doc-refs-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.625rem 0.5rem;
+  border-radius: var(--radius-sm);
+  transition: background var(--dur-1) ease;
+}
+
+.doc-refs-row + .doc-refs-row {
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--border) 70%, transparent);
+}
+
+.doc-refs-row:hover {
+  background: var(--bg-subtle);
+}
+
+.doc-refs-row:hover,
+.doc-refs-row:hover + .doc-refs-row {
+  box-shadow: none;
+}
+
+.doc-refs-row--skeleton {
+  gap: 0.375rem;
+  pointer-events: none;
+}
+
+.doc-refs-row__title {
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  line-height: var(--lh-snug);
+  color: var(--text);
+}
+
+/* ── Reference card ──────────────────────────────────────────────────
+   What a citation link in the reader opens. Same family as the annotation
+   card: anchored above the link with an arrow, the surface and shadow of the
+   other floating reader chrome, and it never dims or blocks the page. */
+.ref-card {
+  position: fixed;
+  z-index: 9700; /* above reading mode (9100) and the annotation surfaces */
+  display: flex;
+  flex-direction: column;
+  width: min(23rem, calc(100vw - 20px));
+  max-height: min(26rem, calc(100dvh - 20px));
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  transform: translateX(-50%) translateY(-100%);
+  animation: ref-card-rise var(--dur-1) var(--ease-out) both;
+}
+.ref-card--flipped {
+  transform: translateX(-50%) translateY(0);
+  animation-name: ref-card-rise--flipped;
+}
+
+/* Two-layer arrow so the 1px border reads all the way around. */
+.ref-card::before,
+.ref-card::after {
+  content: "";
+  position: absolute;
+  left: var(--anno-arrow-x, 50%);
+  transform: translateX(-50%);
+  border-style: solid;
+  pointer-events: none;
+}
+.ref-card::before { bottom: -8px; border-width: 8px 7px 0; border-color: var(--border) transparent transparent; }
+.ref-card::after { bottom: -6.5px; border-width: 7px 6px 0; border-color: var(--surface) transparent transparent; }
+.ref-card--flipped::before { top: -8px; bottom: auto; border-width: 0 7px 8px; border-color: transparent transparent var(--border); }
+.ref-card--flipped::after { top: -6.5px; bottom: auto; border-width: 0 6px 7px; border-color: transparent transparent var(--surface); }
+
+@keyframes ref-card-rise {
+  from { opacity: 0; transform: translateX(-50%) translateY(calc(-100% + 4px)); }
+  to { opacity: 1; transform: translateX(-50%) translateY(-100%); }
+}
+@keyframes ref-card-rise--flipped {
+  from { opacity: 0; transform: translateX(-50%) translateY(-4px); }
+  to { opacity: 1; transform: translateX(-50%) translateY(0); }
+}
+
+.ref-card__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--ctl-sm);
+  padding: 6px 6px 0 14px;
+}
+.ref-card__kicker {
+  flex: 0 0 auto;
+  color: var(--text-secondary);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.ref-card__facts {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-tertiary);
+  font-size: var(--fs-2xs);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ref-card__spinner { margin-left: auto; color: var(--text-tertiary); }
+.ref-card__close { margin-left: auto; }
+.ref-card__spinner + .ref-card__close { margin-left: 0; }
+
+.ref-card__body {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 14px 12px;
+  scrollbar-width: thin;
+}
+.ref-card__title {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  line-height: var(--lh-tight);
+  letter-spacing: -0.005em;
+  text-wrap: pretty;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+.ref-card__authors {
+  margin: 4px 0 0;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-snug);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* The bibliography entry as printed: shown while the card is still working
+   out what it is, and whenever there is nothing better to show. */
+.ref-card__raw {
+  display: -webkit-box;
+  margin: 8px 0 0;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-snug);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+}
+.ref-card__raw--pending { margin-top: 2px; color: var(--text-tertiary); }
+.ref-card__skeleton { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.ref-card__skeleton .skeleton-line { height: 0.625rem; margin: 0; }
+.ref-card__empty { margin: 2px 0 0; color: var(--text-secondary); font-size: var(--fs-sm); line-height: var(--lh-snug); }
+
+.ref-card__abstract {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+}
+.ref-card__abstract p {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-normal);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+}
+.ref-card__abstract--open p { display: block; }
+.ref-card__more {
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-text);
+  font: inherit;
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+  cursor: pointer;
+}
+.ref-card__more:hover { text-decoration: underline; }
+
+.ref-card__foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: calc(var(--ctl-sm) + 16px);
+  padding: 8px 8px 8px 14px;
+  border-top: 1px solid var(--border-subtle);
+}
+.ref-card__cited {
+  color: var(--text-tertiary);
+  font-size: var(--fs-2xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ref-card__tools { display: inline-flex; align-items: center; gap: 1px; margin-left: auto; }
+
+/* The import button and its outcomes, at the card's density. */
+.ref-card__foot .discover-import-btn,
+.ref-card__primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--ctl-sm);
+  padding: 0 10px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-md);
+  background: var(--accent);
+  color: var(--accent-on);
+  font: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--dur-1), border-color var(--dur-1);
+}
+.ref-card__foot .discover-import-btn:hover:not(:disabled),
+.ref-card__primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); color: var(--accent-on); }
+.ref-card__foot .discover-import-btn svg { width: 13px; height: 13px; }
+.ref-card__foot .discover-import-badge,
+.ref-card__foot .discover-link-btn,
+.ref-card__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: var(--ctl-sm);
+  padding: 0 10px;
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.ref-card__status--ok { background: var(--success-muted); color: var(--success); }
+.ref-card__foot .discover-import-badge--done { background: var(--success-muted); color: var(--success); border: 0; }
+.ref-card__foot .discover-import-err { display: inline-flex; align-items: center; gap: 6px; }
+
+.ref-card__icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ctl-sm);
+  height: var(--ctl-sm);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition: background var(--dur-1), color var(--dur-1);
+}
+.ref-card__icon-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+.ref-card__icon-btn:focus-visible,
+.ref-card__primary:focus-visible,
+.ref-card__more:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ref-card { animation: none; }
+}
+
+/* ── Back from a followed link ───────────────────────────────────────
+   Following a link to a figure or a section jumps the page; this brings the
+   reader back to the sentence they left. */
+.pdf-link-back {
+  position: absolute;
+  left: 50%;
+  bottom: calc(1rem + var(--safe-bottom, 0px));
+  z-index: 40;
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  transform: translateX(-50%);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  box-shadow: var(--shadow-lg);
+  font-family: var(--font-body);
+  animation: ref-card-fade var(--dur-1) var(--ease-out) both;
+}
+.pdf-link-back--reading { position: fixed; z-index: 9550; }
+.pdf-link-back__go,
+.pdf-link-back__dismiss {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: var(--ctl-sm);
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  cursor: pointer;
+}
+.pdf-link-back__go { padding: 0 10px 0 9px; }
+.pdf-link-back__dismiss { width: var(--ctl-sm); color: var(--text-tertiary); }
+.pdf-link-back__go:hover,
+.pdf-link-back__dismiss:hover { background: var(--bg-hover); color: var(--text-primary); }
+.pdf-link-back__go:focus-visible,
+.pdf-link-back__dismiss:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+
+@keyframes ref-card-fade {
+  from { opacity: 0; transform: translateX(-50%) translateY(4px); }
+  to { opacity: 1; transform: translateX(-50%) translateY(0); }
+}
+
+.doc-refs-row__authors {
+  font-size: var(--fs-xs);
+  line-height: var(--lh-snug);
+  color: var(--text-secondary);
+}
+
+.doc-refs-row__meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  margin-top: 0.125rem;
+  font-family: var(--font-body); font-variant-numeric: tabular-nums;
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+}
+
+.doc-refs-row__fact { white-space: nowrap; }
+
+.doc-refs-row__sep {
+  margin: 0 -0.25rem;
+  opacity: 0.7;
+}
+
+.doc-refs-row__fact--venue {
+  max-width: 16rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The import button is one option among a row's several here, not the row's
+   purpose: at the badge's scale and in the badge's weight it sits with the DOI
+   and dblp chips instead of drawing the eye down a column of itself. It keeps
+   the accent — it is the only thing in the row that changes the library. */
+.doc-refs-row__meta .discover-import-btn {
+  gap: 0.25rem;
+  padding: 0.0625rem 0.5rem;
+  border-radius: var(--radius-full);
+  border-color: var(--border);
+  font-family: var(--font-body); font-variant-numeric: tabular-nums;
+  font-size: var(--fs-2xs);
+  color: var(--text);
+}
+
+.doc-refs-row__meta .discover-import-btn svg {
+  width: 11px;
+  height: 11px;
+}
+
+.doc-refs-row__meta .discover-import-badge,
+.doc-refs-row__meta .discover-link-btn {
+  font-family: var(--font-body); font-variant-numeric: tabular-nums;
+  font-size: var(--fs-2xs);
+}
+
+.doc-refs-row__nodoi {
+  color: var(--text-tertiary);
+  opacity: 0.7;
+}
+
+.doc-refs-panel__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: 0.875rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+}
+
+.doc-refs-panel__showing {
+  font-family: var(--font-body); font-variant-numeric: tabular-nums;
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+}
+
+.doc-refs-panel__more {
+  height: var(--ctl-sm);
+  padding: 0 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: transparent;
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background var(--dur-1), border-color var(--dur-1), color var(--dur-1);
+}
+
+.doc-refs-panel__more:hover {
+  background: var(--bg-subtle);
+  border-color: var(--text-tertiary);
+  color: var(--text);
+}
+
+/* ── Cite button popover ────────────────────────────────────── */
+
+.doc-pane-cite-wrapper {
+  position: relative;
+}
+
+.doc-pane-toolbar-btn--active {
+  background: var(--bg-subtle);
+  border-color: var(--text-tertiary);
+  color: var(--text-primary);
+}
+
+.doc-pane-toolbar-btn:disabled,
+.doc-pane-toolbar-btn--disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  background: transparent;
+}
+.doc-pane-toolbar-btn:disabled:hover,
+.doc-pane-toolbar-btn--disabled:hover {
+  background: transparent;
+  border-color: var(--border);
+  color: var(--text-secondary);
+}
+
+.cite-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  width: 360px;
+  max-width: calc(100vw - 2rem);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  z-index: 120;
+  animation: menu-in var(--dur-1) var(--ease-out) both;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  font-family: var(--font-body);
+}
+
+.cite-popover__tabs {
+  display: flex;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-secondary);
+}
+
+.cite-popover__tab {
+  flex: 1;
+  background: none;
+  border: none;
+  padding: 0.5rem 0.375rem;
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  transition: color var(--dur-1), border-color var(--dur-1);
+}
+.cite-popover__tab:hover {
+  color: var(--text-primary);
+}
+.cite-popover__tab--active {
+  color: var(--text-primary);
+  border-bottom-color: var(--accent);
+}
+/* "More…", or the journal style picked there: its short name, cut to fit. */
+.cite-popover__tab--extra {
+  flex: 1.4;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The search for any other CSL style, in the popover's body. */
+.cite-styles {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.cite-styles__input {
+  width: 100%;
+  padding: 0.4rem 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--fs-sm);
+}
+.cite-styles__input:focus {
+  outline: 2px solid var(--focus);
+  outline-offset: -1px;
+}
+.cite-styles__note {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-xs);
+}
+.cite-styles__list {
+  list-style: none;
+  margin: 0 -0.25rem;
+  padding: 0;
+}
+.cite-styles__item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  padding: 0.35rem 0.5rem;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.cite-styles__item:hover,
+.cite-styles__item:focus-visible {
+  background: var(--bg-secondary);
+}
+.cite-styles__name {
+  font-size: var(--fs-sm);
+}
+.cite-styles__detail {
+  color: var(--text-tertiary);
+  font-size: var(--fs-2xs);
+}
+.cite-styles__current {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin: 0 0 0.5rem;
+  color: var(--text-tertiary);
+  font-size: var(--fs-xs);
+}
+.cite-styles__current span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cite-styles__change {
+  flex: none;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent-text);
+  font: inherit;
+  cursor: pointer;
+}
+.cite-styles__change:hover {
+  text-decoration: underline;
+}
+
+.cite-popover__body {
+  padding: 0.75rem;
+  max-height: 220px;
+  overflow-y: auto;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-normal);
+  color: var(--text-primary);
+}
+.cite-popover__body--mono {
+  padding: 0;
+}
+
+/* A citeproc-js bibliography: one .csl-entry per item. Numbered styles (IEEE,
+   ACM) put the label in .csl-left-margin and the entry beside it. */
+.cite-popover__csl {
+  word-break: break-word;
+}
+.cite-popover__csl .csl-entry + .csl-entry {
+  margin-top: 0.375rem;
+}
+.cite-popover__csl--hanging .csl-entry {
+  padding-left: 1.5em;
+  text-indent: -1.5em;
+}
+.cite-popover__csl .csl-left-margin {
+  float: left;
+  min-width: 2.2em;
+  padding-right: 0.4em;
+}
+.cite-popover__csl .csl-right-inline {
+  overflow: hidden;
+}
+
+/* The cite key above the BibTeX: fixed at first citation, editable by the
+   paper's owner. */
+.cite-popover__key {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--fs-xs);
+}
+.cite-popover__key-label {
+  color: var(--text-tertiary);
+  font-weight: 500;
+}
+.cite-popover__key-value {
+  font-family: var(--font-mono);
+  color: var(--text-primary);
+  word-break: break-all;
+}
+.cite-popover__key-form {
+  display: flex;
+  flex: 1;
+  gap: 0.375rem;
+  min-width: 0;
+}
+.cite-popover__key-input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.25rem 0.375rem;
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  color: var(--text-primary);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+}
+.cite-popover__key-input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+.cite-popover__key-edit {
+  margin-left: auto;
+  padding: 0.125rem 0.5rem;
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  cursor: pointer;
+}
+.cite-popover__key-edit:hover:not(:disabled) {
+  color: var(--text-primary);
+  background: var(--bg-subtle);
+}
+.cite-popover__key-error {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--danger);
+}
+
+.cite-popover__intext {
+  margin: 0.625rem 0 0;
+  padding-top: 0.5rem;
+  border-top: 1px dashed var(--border);
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+}
+.cite-popover__intext-label {
+  font-weight: 500;
+  color: var(--text-tertiary);
+  margin-right: 0.25rem;
+}
+
+.cite-popover__credit {
+  margin: 0;
+  padding: 0 0.75rem 0.5rem;
+  background: var(--bg-secondary);
+  font-size: var(--fs-3xs);
+  color: var(--text-tertiary);
+}
+.cite-popover__credit a {
+  color: inherit;
+}
+
+.cite-popover__bibtex {
+  margin: 0;
+  padding: 0.75rem;
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-normal);
+  color: var(--text-primary);
+  background: var(--bg-secondary);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.cite-popover__loading,
+/* Shown when the citation has no published record behind it. */
+.cite-popover__warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  font-size: var(--fs-xs);
+  line-height: 1.45;
+  color: var(--text-secondary);
+  background: color-mix(in srgb, var(--warning) 10%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--warning) 30%, transparent);
+}
+.cite-popover__warning svg {
+  flex: none;
+  margin-top: 0.1rem;
+  color: var(--warning);
+}
+
+.cite-popover__empty {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--text-tertiary);
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.cite-popover__footer {
+  display: flex;
+  gap: 0.375rem;
+  padding: 0.5rem 0.75rem;
+  border-top: 1px solid var(--border);
+  background: var(--bg-secondary);
+}
+
+.cite-popover__action {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem 0.625rem;
+  border-radius: var(--radius-xs);
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  text-decoration: none;
+  transition: background var(--dur-1);
+}
+.cite-popover__action:hover:not(:disabled) {
+  background: var(--hover-bg);
+}
+.cite-popover__action:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.cite-popover__action--secondary {
+  background: transparent;
+  color: var(--text-secondary);
+  border-color: var(--border);
+}
+.cite-popover__action--secondary:hover {
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+}
+
+/* ── Virtualised PDF pages ────────────────────────────────
+   Only the pages near the viewport keep a canvas (canvas backing stores live in
+   GPU memory); the rest hold their box with a placeholder so the scrollbar,
+   scroll position and page anchors stay put. */
+.pdf-page-slot {
+  position: relative;
+}
+
+/* ── Cited passage ────────────────────────────────────────────
+   The passage a citation points at, as one box per block of text (see
+   pdf/citedPassage.ts) in the citation teal the answer's reference numbers
+   use. A box, not a wash: the reader's own highlights are washes, underlines
+   and per-word rings in six colours, and the quote has to stay legible as
+   "where the answer came from" when it sits among them. The ink follows the
+   page, not the app: light and sepia paper get the light theme's teal, a
+   night page the dark theme's, whichever the app around it is in. */
+.react-pdf__Page {
+  --cite-ink: #0d9488;
+}
+.pdf-viewer-wrap--theme-night .react-pdf__Page,
+.pdf-reading-overlay--theme-night .react-pdf__Page {
+  --cite-ink: #2dd4bf;
+}
+
+.cited-passage {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.cited-passage path {
+  fill: color-mix(in srgb, var(--cite-ink) 8%, transparent);
+  stroke: var(--cite-ink);
+  stroke-width: 1.5px;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+/* A page's previous drawing, stretched over it while pdf.js redraws the page
+   at a new zoom (see pdf/pageBackdrop.ts). Removed once the redraw lands. */
+.pdf-page-zoom-backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* ═══ Annotations ══════════════════════════════════════════════════
+   Marks in the PDF text layer, the toolbar that creates them, and the
+   card that edits them. Everything here is driven by two custom
+   properties set on the mark or the surface: `--anno-accent` (the
+   annotation's colour) and `--anno-fill` (its translucent form), so a
+   drawing style is one rule rather than one rule per colour.
+   ═════════════════════════════════════════════════════════════════ */
+
+/* ── Base mark layer in the reading overlay ──────────────────────
+   Mirrors the viewer rules in 03-conversation.css: the text layer sits
+   transparent over the canvas, so a mark is the only thing that paints. */
+.pdf-reading-overlay .react-pdf__Page__textContent mark {
+  color: transparent !important;
+  background-color: rgba(245, 158, 11, 0.5) !important;
+  border-radius: 2px;
+  display: inline;
+}
+.pdf-reading-overlay .react-pdf__Page__textContent mark.chunk-hl {
+  background-color: transparent !important;
+}
+.pdf-reading-overlay .react-pdf__Page__textContent mark.search-hl {
+  background-color: rgba(96, 165, 250, 0.4) !important;
+}
+.pdf-reading-overlay .react-pdf__Page__textContent mark.search-hl--active {
+  background-color: rgba(245, 158, 11, 0.65) !important;
+}
+
+/* ── Annotation colours ────────────────────────────────────────────
+   Kept in step with HIGHLIGHT_COLORS in lib/highlights.ts. The fill is a
+   light, bright tint: it sits over black text and has to leave it black. */
+.pdf-viewer-container .react-pdf__Page__textContent mark.user-hl--amber,
+.pdf-reading-overlay .react-pdf__Page__textContent mark.user-hl--amber {
+  --anno-accent: #e0a100;
+  --anno-fill: rgba(250, 204, 21, 0.42);
+}
+.pdf-viewer-container .react-pdf__Page__textContent mark.user-hl--green,
+.pdf-reading-overlay .react-pdf__Page__textContent mark.user-hl--green {
+  --anno-accent: #16a34a;
+  --anno-fill: rgba(74, 222, 128, 0.38);
+}
+.pdf-viewer-container .react-pdf__Page__textContent mark.user-hl--teal,
+.pdf-reading-overlay .react-pdf__Page__textContent mark.user-hl--teal {
+  --anno-accent: #0d9488;
+  --anno-fill: rgba(45, 212, 191, 0.36);
+}
+.pdf-viewer-container .react-pdf__Page__textContent mark.user-hl--blue,
+.pdf-reading-overlay .react-pdf__Page__textContent mark.user-hl--blue {
+  --anno-accent: #3b82f6;
+  --anno-fill: rgba(96, 165, 250, 0.36);
+}
+.pdf-viewer-container .react-pdf__Page__textContent mark.user-hl--purple,
+.pdf-reading-overlay .react-pdf__Page__textContent mark.user-hl--purple {
+  --anno-accent: #7c3aed;
+  --anno-fill: rgba(167, 139, 250, 0.38);
+}
+.pdf-viewer-container .react-pdf__Page__textContent mark.user-hl--red,
+.pdf-reading-overlay .react-pdf__Page__textContent mark.user-hl--red {
+  --anno-accent: #dc2626;
+  --anno-fill: rgba(248, 113, 113, 0.36);
+}
+
+/* ── Mark base ───────────────────────────────────────────────────── */
+.pdf-viewer-container .react-pdf__Page__textContent mark.user-hl,
+.pdf-reading-overlay .react-pdf__Page__textContent mark.user-hl {
+  --anno-rule-width: 2px;
+  color: transparent !important;
+  background-color: transparent !important;
+  border-radius: 2px;
+  display: inline;
+  cursor: pointer;
+  transition: background-color var(--dur-1) ease, box-shadow var(--dur-1) ease;
+}
+
+/* A wash on hover, on every style: the whole point is that a mark is a
+   thing you can click, and a fill that only appears under the pointer
+   says so without adding chrome to the page. */
+.pdf-viewer-container .react-pdf__Page__textContent mark.user-hl:hover,
+.pdf-reading-overlay .react-pdf__Page__textContent mark.user-hl:hover {
+  background-color: color-mix(in srgb, var(--anno-accent) 20%, transparent) !important;
+}
+
+/* Fill — the classic highlighter: colour behind the words and nothing else
+   (no rule underneath, or it reads as a highlight and an underline at once). */
+.pdf-viewer-container .react-pdf__Page__textContent mark.user-hl--style-highlight,
+.pdf-reading-overlay .react-pdf__Page__textContent mark.user-hl--style-highlight {
+  background-color: var(--anno-fill) !important;
+  border-radius: 2.5px;
+}
+.pdf-viewer-container .react-pdf__Page__textContent mark.user-hl--style-highlight:hover,
+.pdf-reading-overlay .react-pdf__Page__textContent mark.user-hl--style-highlight:hover {
+  background-color: color-mix(in srgb, var(--anno-fill) 70%, var(--anno-accent)) !important;
+}
+
+/* Underline — a rule on the baseline, nothing behind the words. */
+.pdf-viewer-container .react-pdf__Page__textContent mark.user-hl--style-underline,
+.pdf-reading-overlay .react-pdf__Page__textContent mark.user-hl--style-underline {
+  --anno-rule-width: clamp(1.5px, 0.1em, 3px);
+  box-shadow: inset 0 calc(-1 * var(--anno-rule-width)) 0 var(--anno-accent);
+  border-radius: 0;
+}
+
+/* Strikethrough — drawn as a gradient band so it scales with the text
+   layer's own transform instead of fighting it the way a decoration on
+   transparent text would. */
+.pdf-viewer-container .react-pdf__Page__textContent mark.user-hl--style-strikethrough,
+.pdf-reading-overlay .react-pdf__Page__textContent mark.user-hl--style-strikethrough {
+  --anno-rule-width: clamp(1.5px, 0.09em, 3px);
+  background-image: linear-gradient(
+    to bottom,
+    transparent calc(50% - var(--anno-rule-width) / 2),
+    var(--anno-accent) calc(50% - var(--anno-rule-width) / 2),
+    var(--anno-accent) calc(50% + var(--anno-rule-width) / 2),
+    transparent calc(50% + var(--anno-rule-width) / 2)
+  );
+  background-repeat: no-repeat;
+}
+
+/* Box — for the equation or the figure caption a fill would swallow. */
+.pdf-viewer-container .react-pdf__Page__textContent mark.user-hl--style-box,
+.pdf-reading-overlay .react-pdf__Page__textContent mark.user-hl--style-box {
+  background-color: color-mix(in srgb, var(--anno-accent) 7%, transparent) !important;
+  box-shadow: inset 0 0 0 1.5px var(--anno-accent);
+  border-radius: var(--radius-xs);
+}
+
+/* Live preview of the selection the toolbar is about to commit. Lighter than
+   a saved mark — that is the difference between "this is what you will get"
+   and "this is saved". No ring: a line is many text runs, and a ring per run
+   turns a sentence into a row of boxes. */
+.pdf-viewer-container .react-pdf__Page__textContent mark.user-hl--pending,
+.pdf-reading-overlay .react-pdf__Page__textContent mark.user-hl--pending {
+  opacity: 0.62;
+  cursor: default;
+  animation: anno-pending-in var(--dur-2) ease-out both;
+}
+@keyframes anno-pending-in {
+  from { opacity: 0; }
+  to   { opacity: 0.62; }
+}
+
+/* The annotation whose card is pinned open. */
+.pdf-viewer-container .react-pdf__Page__textContent mark.user-hl--active,
+.pdf-reading-overlay .react-pdf__Page__textContent mark.user-hl--active {
+  outline: 1.5px solid var(--anno-accent);
+  outline-offset: 1.5px;
+}
+
+/* An annotation with a note: a small tab at the end of the mark, in its
+   colour, so the notes on a page can be found without hovering everything. */
+.pdf-viewer-container .react-pdf__Page__textContent mark.user-hl--noted,
+.pdf-reading-overlay .react-pdf__Page__textContent mark.user-hl--noted {
+  position: relative;
+}
+.pdf-viewer-container .react-pdf__Page__textContent mark.user-hl--noted::after,
+.pdf-reading-overlay .react-pdf__Page__textContent mark.user-hl--noted::after {
+  content: "";
+  position: absolute;
+  left: 100%;
+  top: -0.22em;
+  width: 0.5em;
+  height: 0.5em;
+  margin-left: -0.1em;
+  border-radius: 50% 50% 50% 2px;
+  background: var(--anno-accent);
+  box-shadow: 0 0 0 1.5px #fff;
+  pointer-events: none;
+}
+
+/* Somebody else's annotation, in a shared collection. */
+.pdf-viewer-container .react-pdf__Page__textContent mark.user-hl--shared,
+.pdf-reading-overlay .react-pdf__Page__textContent mark.user-hl--shared {
+  border-bottom: 1px dashed color-mix(in srgb, var(--anno-accent) 70%, transparent);
+  border-radius: 2px 2px 0 0;
+}
+
+/* Overlapping annotations: outline the outer mark so the nesting is visible. */
+.pdf-viewer-container .react-pdf__Page__textContent mark.user-hl--overlap,
+.pdf-reading-overlay .react-pdf__Page__textContent mark.user-hl--overlap {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35), inset 0 -2px 0 var(--anno-accent);
+}
+.pdf-viewer-container .react-pdf__Page__textContent mark.user-hl--with-search,
+.pdf-reading-overlay .react-pdf__Page__textContent mark.user-hl--with-search {
+  box-shadow: inset 0 0 0 1px rgba(96, 165, 250, 0.85), inset 0 -2px 0 var(--anno-accent);
+}
+.pdf-viewer-container .react-pdf__Page__textContent mark.chunk-hl--with-search,
+.pdf-reading-overlay .react-pdf__Page__textContent mark.chunk-hl--with-search {
+  box-shadow: inset 0 0 0 1px rgba(96, 165, 250, 0.85);
+}
+
+/* j/k navigation and gutter jumps pulse the annotation they land on. */
+@keyframes anno-flash {
+  0%   { outline-color: color-mix(in srgb, var(--anno-accent) 0%, transparent); outline-width: 2px; }
+  40%  { outline-color: var(--anno-accent); outline-width: 4px; }
+  100% { outline-color: color-mix(in srgb, var(--anno-accent) 0%, transparent); outline-width: 2px; }
+}
+.pdf-viewer-container .react-pdf__Page__textContent mark.user-hl--flash,
+.pdf-reading-overlay .react-pdf__Page__textContent mark.user-hl--flash {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  animation: anno-flash 0.9s ease-out;
+}
+
+/* ── Shared surface chrome ───────────────────────────────────────── */
+@keyframes anno-rise {
+  from { opacity: 0; transform: translateX(-50%) translateY(calc(-100% + 5px)); }
+  to   { opacity: 1; transform: translateX(-50%) translateY(-100%); }
+}
+@keyframes anno-rise--flipped {
+  from { opacity: 0; transform: translateX(-50%) translateY(-5px); }
+  to   { opacity: 1; transform: translateX(-50%) translateY(0); }
+}
+@keyframes anno-sheet-up {
+  from { transform: translateY(100%); }
+  to   { transform: translateY(0); }
+}
+@keyframes anno-spin { to { transform: rotate(360deg); } }
+
+.anno-toolbar,
+.anno-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-lg);
+  color: var(--text-primary);
+  font-family: var(--font-body);
+}
+
+.anno-toolbar--floating,
+.anno-card--floating {
+  position: fixed;
+  transform: translateX(-50%) translateY(-100%);
+  border-radius: var(--radius-lg);
+  animation: anno-rise var(--dur-1) var(--ease-out) both;
+}
+.anno-toolbar--flipped.anno-toolbar--floating,
+.anno-card--flipped.anno-card--floating {
+  transform: translateX(-50%) translateY(0);
+  animation-name: anno-rise--flipped;
+}
+
+/* Two-layer arrow so the 1px border reads all the way around. */
+.anno-toolbar--floating::before,
+.anno-toolbar--floating::after,
+.anno-card--floating::before,
+.anno-card--floating::after {
+  content: "";
+  position: absolute;
+  left: var(--anno-arrow-x, 50%);
+  transform: translateX(-50%);
+  border-style: solid;
+  pointer-events: none;
+}
+.anno-toolbar--floating::before,
+.anno-card--floating::before {
+  bottom: -8px;
+  border-width: 8px 7px 0;
+  border-color: var(--border) transparent transparent;
+}
+.anno-toolbar--floating::after,
+.anno-card--floating::after {
+  bottom: -6.5px;
+  border-width: 7px 6px 0;
+  border-color: var(--surface) transparent transparent;
+}
+.anno-toolbar--flipped.anno-toolbar--floating::before,
+.anno-card--flipped.anno-card--floating::before {
+  bottom: auto;
+  top: -8px;
+  border-width: 0 7px 8px;
+  border-color: transparent transparent var(--border);
+}
+.anno-toolbar--flipped.anno-toolbar--floating::after,
+.anno-card--flipped.anno-card--floating::after {
+  bottom: auto;
+  top: -6.5px;
+  border-width: 0 6px 7px;
+  border-color: transparent transparent var(--surface);
+}
+
+/* Icon button: the unit both surfaces are built from. */
+.anno-tool {
+  height: var(--ctl-sm);
+  min-width: var(--ctl-sm);
+  padding: 0 3px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background var(--dur-1), color var(--dur-1), border-color var(--dur-1);
+}
+.anno-tool:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+.anno-tool:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+.anno-tool:disabled { opacity: 0.4; cursor: default; }
+.anno-tool--on {
+  background: var(--selected-bg);
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+.anno-tool__label {
+  font-family: var(--font-body);
+  font-size: var(--fs-3xs);
+  letter-spacing: 0.02em;
+}
+
+/* Colour dot. The hit area is comfortably bigger than the dot it draws. */
+.anno-dot {
+  width: var(--ctl-sm);
+  height: var(--ctl-sm);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.anno-dot__fill {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--anno-dot-color);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
+  transition: transform var(--dur-1) var(--ease-out), box-shadow var(--dur-1);
+}
+.anno-dot:hover .anno-dot__fill { transform: scale(1.22); }
+.anno-dot:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; border-radius: 50%; }
+.anno-dot--on .anno-dot__fill {
+  transform: scale(1.1);
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--anno-dot-color);
+}
+.anno-dot:disabled { cursor: default; opacity: 0.45; }
+.anno-dot--sm { width: var(--ctl-xs); height: var(--ctl-xs); }
+.anno-dot--sm .anno-dot__fill { width: 13px; height: 13px; }
+
+/* Segmented choice: the four ways a mark can be drawn. One of them is always
+   on, so it reads as a setting rather than as four more buttons. */
+.anno-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  padding: 2px;
+  background: var(--bg-subtle);
+  border-radius: var(--radius-md);
+}
+.anno-seg__btn {
+  height: calc(var(--ctl-sm) - 4px);
+  min-width: calc(var(--ctl-sm) - 2px);
+  padding: 0 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  background: transparent;
+  border: none;
+  border-radius: calc(var(--radius-md) - 2px);
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition: background var(--dur-1), color var(--dur-1), box-shadow var(--dur-1);
+}
+.anno-seg__btn:hover { color: var(--text-primary); }
+.anno-seg__btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.anno-seg__btn--on {
+  background: var(--surface);
+  color: var(--text-primary);
+  box-shadow: 0 0 0 1px var(--border), 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+.anno-seg--sm .anno-seg__btn {
+  height: calc(var(--ctl-xs) - 2px);
+  min-width: var(--ctl-xs);
+  padding: 0 3px;
+}
+.anno-seg__label {
+  font-family: var(--font-body);
+  font-size: var(--fs-3xs);
+}
+
+.anno-spinner {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border: 1.5px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: anno-spin 0.7s linear infinite;
+}
+
+.anno-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  margin-right: 2px;
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: var(--radius-xs);
+  background: var(--bg-subtle);
+  font-family: var(--font-mono);
+  font-size: var(--fs-3xs);
+  color: var(--text-tertiary);
+}
+
+/* ── Selection toolbar ───────────────────────────────────────────── */
+.anno-toolbar {
+  z-index: 9500;
+  padding: 5px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: calc(100vw - 20px);
+}
+.anno-toolbar--floating { border-radius: var(--radius-xl); }
+.anno-toolbar__row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.anno-toolbar__group {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+}
+.anno-toolbar__group--colors { gap: 0; }
+.anno-toolbar__group--actions { gap: 1px; }
+.anno-toolbar__sep {
+  width: 1px;
+  align-self: stretch;
+  margin: 5px 3px;
+  background: var(--border-subtle);
+}
+.anno-tool--count { padding: 0 6px 0 5px; }
+.anno-tool__count {
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  font-variant-numeric: tabular-nums;
+}
+.anno-toolbar__apply {
+  height: var(--ctl-sm);
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  color: var(--accent-on);
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background var(--dur-1), border-color var(--dur-1);
+}
+.anno-toolbar__apply:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+.anno-toolbar__apply:disabled { opacity: 0.45; cursor: not-allowed; }
+.anno-toolbar__apply:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+.anno-toolbar__error {
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  line-height: var(--lh-snug);
+  color: var(--danger);
+  background: var(--danger-muted);
+  border-radius: var(--radius-sm);
+  padding: 5px 8px;
+  max-width: 300px;
+}
+
+.anno-toolbar__note {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 0 0 1px;
+}
+.anno-toolbar__note-field {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 34px;
+  max-height: 180px;
+  padding: 7px 9px;
+  background: var(--bg-subtle);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-snug);
+  resize: none;
+  overflow-y: auto;
+  outline: none;
+  transition: border-color var(--dur-1), box-shadow var(--dur-1), background var(--dur-1);
+}
+.anno-toolbar__note-field:focus {
+  background: var(--surface);
+  border-color: var(--field-focus);
+  box-shadow: 0 0 0 3px var(--field-ring);
+}
+.anno-toolbar__note-field::placeholder { color: var(--text-tertiary); }
+.anno-toolbar__note-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.anno-toolbar__note-hint {
+  display: inline-flex;
+  align-items: center;
+  font-size: var(--fs-3xs);
+  color: var(--text-tertiary);
+}
+
+/* ── Annotation card ─────────────────────────────────────────────── */
+.anno-card {
+  z-index: 9400;
+  width: min(304px, calc(100vw - 20px));
+  padding: 10px 12px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.anno-card--floating { border-radius: var(--radius-xl); }
+.anno-card--hover { width: min(280px, calc(100vw - 20px)); gap: 6px; padding-bottom: 9px; }
+.anno-card--hover .anno-card__quote {
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+.anno-card:focus { outline: none; }
+
+.anno-card__head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.anno-card__badge {
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-sm);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--anno-accent, var(--accent)) 16%, transparent);
+  color: var(--anno-accent, var(--accent));
+  flex-shrink: 0;
+}
+.anno-card__title {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+.anno-card__kind {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+.anno-card__meta {
+  font-family: var(--font-body);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.anno-card__stack,
+.anno-card__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  flex-shrink: 0;
+}
+.anno-card__actions { margin-right: -4px; }
+.anno-card__icon-btn {
+  width: var(--ctl-xs);
+  height: var(--ctl-xs);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: var(--radius-sm);
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition: background var(--dur-1), color var(--dur-1);
+}
+.anno-card__icon-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+.anno-card__icon-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
+.anno-card__icon-btn--danger:hover { background: var(--danger-muted); color: var(--danger); }
+.anno-card__stack-count {
+  font-family: var(--font-body);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--fs-3xs);
+  color: var(--text-tertiary);
+}
+
+.anno-card__quote {
+  margin: 0;
+  padding: 1px 0 1px 9px;
+  border-left: 2.5px solid var(--anno-accent, var(--accent));
+  border-radius: 1px;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-snug);
+  color: var(--text-secondary);
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.anno-card__note-read {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-snug);
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.anno-card__hint {
+  align-self: flex-start;
+  padding: 0;
+  background: none;
+  border: none;
+  font-family: var(--font-body);
+  font-size: var(--fs-3xs);
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+.anno-card__hint:hover { color: var(--text-secondary); }
+
+.anno-card__note-wrap { position: relative; }
+.anno-card__note-field {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 34px;
+  max-height: 160px;
+  padding: 7px 9px;
+  background: var(--bg-subtle);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-snug);
+  resize: none;
+  overflow-y: auto;
+  outline: none;
+  transition: border-color var(--dur-1), box-shadow var(--dur-1), background var(--dur-1);
+}
+.anno-card__note-field:focus {
+  background: var(--surface);
+  border-color: var(--field-focus);
+  box-shadow: 0 0 0 3px var(--field-ring);
+}
+.anno-card__note-field::placeholder { color: var(--text-tertiary); }
+.anno-card__note-saved {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 5px;
+  border-radius: var(--radius-xs);
+  background: var(--success-muted);
+  color: var(--success);
+  font-family: var(--font-body);
+  font-size: var(--fs-3xs);
+  animation: anno-fade var(--dur-1) ease-out both;
+}
+@keyframes anno-fade { from { opacity: 0; } to { opacity: 1; } }
+
+.anno-card__controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.anno-card__group { display: flex; align-items: center; gap: 0; }
+.anno-card__group--colors { margin-left: -4px; }
+
+/* ── Phone: both surfaces become a bottom sheet ──────────────────── */
+.anno-sheet-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 9500;
+  display: flex;
+  align-items: flex-end;
+  pointer-events: none;
+}
+.anno-toolbar--sheet,
+.anno-card--sheet {
+  position: relative;
+  left: auto;
+  top: auto;
+  transform: none;
+  width: 100%;
+  max-width: none;
+  pointer-events: auto;
+  border-left: none;
+  border-right: none;
+  border-bottom: none;
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  padding: 12px 16px calc(14px + var(--safe-bottom));
+  gap: 12px;
+  box-shadow: var(--shadow-sheet);
+  animation: anno-sheet-up var(--dur-2) var(--ease-out) both;
+}
+.anno-sheet-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.anno-sheet-head__title {
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.anno-sheet-head__hint {
+  flex: 1;
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+}
+.anno-sheet-head__close {
+  width: var(--ctl-md);
+  height: var(--ctl-md);
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  margin: -4px -6px -4px 0;
+  background: var(--bg-subtle);
+  border: none;
+  border-radius: 50%;
+  color: var(--text-secondary);
+}
+.anno-toolbar--sheet .anno-toolbar__row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+}
+.anno-toolbar--sheet .anno-toolbar__sep { display: none; }
+.anno-toolbar--sheet .anno-toolbar__group { justify-content: space-between; gap: 6px; }
+.anno-toolbar--sheet .anno-toolbar__group--colors { padding: 0 2px; }
+.anno-toolbar--sheet .anno-dot { width: 44px; height: 44px; }
+.anno-toolbar--sheet .anno-dot__fill { width: 30px; height: 30px; }
+.anno-toolbar--sheet .anno-seg { padding: 3px; border-radius: var(--radius-lg); }
+.anno-toolbar--sheet .anno-seg__btn {
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  height: 48px;
+  border-radius: var(--radius-md);
+}
+.anno-toolbar--sheet .anno-tool {
+  flex: 1;
+  gap: 7px;
+  height: var(--ctl-lg);
+  padding: 0 10px;
+  background: var(--bg-subtle);
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+}
+.anno-toolbar--sheet .anno-tool__label,
+.anno-toolbar--sheet .anno-tool__count { font-size: var(--fs-sm); letter-spacing: 0; }
+.anno-toolbar--sheet .anno-toolbar__error { max-width: none; }
+.anno-toolbar--sheet .anno-toolbar__note-field { font-size: var(--fs-md); min-height: 44px; }
+.anno-toolbar--sheet .anno-toolbar__apply {
+  flex: 1;
+  height: var(--ctl-lg);
+  justify-content: center;
+  font-size: var(--fs-sm);
+  border-radius: var(--radius-md);
+}
+.anno-card--sheet .anno-card__quote { font-size: var(--fs-sm); }
+.anno-card--sheet .anno-card__note-field { font-size: var(--fs-md); min-height: 44px; }
+.anno-card--sheet .anno-card__icon-btn { width: var(--ctl-lg); height: var(--ctl-lg); }
+.anno-card--sheet .anno-card__controls { flex-wrap: wrap; gap: 12px; }
+.anno-card--sheet .anno-card__group--colors { flex: 1 1 100%; justify-content: space-between; margin-left: 0; }
+.anno-card--sheet .anno-dot--sm { width: 44px; height: 44px; }
+.anno-card--sheet .anno-dot--sm .anno-dot__fill { width: 28px; height: 28px; }
+.anno-card--sheet .anno-seg { flex: 1; padding: 3px; }
+.anno-card--sheet .anno-seg__btn { flex: 1; height: var(--ctl-lg); }
+
+/* ── Action menu ─────────────────────────────────────────────────── */
+.anno-menu {
+  position: relative;
+  display: inline-flex;
+}
+.anno-menu__list {
+  position: absolute;
+  z-index: 9450;
+  min-width: 248px;
+  padding: 5px;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  animation: anno-fade var(--dur-1) ease-out both;
+}
+.anno-menu__list--below { top: calc(100% + 6px); }
+.anno-menu__list--above { bottom: calc(100% + 6px); }
+.anno-menu__list--end { right: 0; }
+.anno-menu__list--start { left: 0; }
+.anno-menu__item {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 7px 9px;
+  background: none;
+  border: none;
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.anno-menu__item:hover:not(:disabled),
+.anno-menu__item:focus-visible {
+  background: var(--bg-hover);
+  outline: none;
+}
+.anno-menu__item:disabled { cursor: default; opacity: 0.5; }
+.anno-menu__item--separated {
+  margin-top: 5px;
+  position: relative;
+}
+.anno-menu__item--separated::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  top: -3px;
+  height: 1px;
+  background: var(--border-subtle);
+}
+.anno-menu__icon {
+  display: inline-flex;
+  margin-top: 2px;
+  color: var(--text-secondary);
+}
+.anno-menu__text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.anno-menu__label { font-size: var(--fs-sm); line-height: var(--lh-snug); }
+.anno-menu__hint {
+  font-size: var(--fs-2xs);
+  line-height: var(--lh-snug);
+  color: var(--text-tertiary);
+}
+
+/* ── Offer to import the annotations a PDF came with ─────────────── */
+.anno-offer {
+  position: fixed;
+  left: 50%;
+  bottom: calc(1.5rem + var(--safe-bottom));
+  transform: translateX(-50%);
+  z-index: 9590;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100vw - 24px);
+  padding: 8px 8px 8px 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  animation: anno-toast-in var(--dur-2) ease-out both;
+}
+.anno-offer__icon {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-md);
+  background: var(--accent-muted);
+  color: var(--text-secondary);
+}
+.anno-offer__text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  line-height: var(--lh-snug);
+}
+.anno-offer__text strong { font-weight: 600; }
+.anno-offer__sub { font-size: var(--fs-2xs); color: var(--text-tertiary); }
+.anno-offer__bar {
+  display: block;
+  width: 200px;
+  max-width: 50vw;
+  height: 3px;
+  margin-top: 5px;
+  border-radius: 2px;
+  background: var(--bg-subtle);
+  overflow: hidden;
+}
+.anno-offer__bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width var(--dur-2) ease-out;
+}
+.anno-offer__primary {
+  height: var(--ctl-sm);
+  padding: 0 12px;
+  margin-left: 6px;
+  flex-shrink: 0;
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  color: var(--accent-on);
+  font-family: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+.anno-offer__primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+.anno-offer__dismiss {
+  width: var(--ctl-sm);
+  height: var(--ctl-sm);
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: var(--radius-sm);
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+.anno-offer__dismiss:hover { background: var(--bg-hover); color: var(--text-primary); }
+
+/* ── Annotation list (the Highlights tab) ────────────────────────── */
+.anno-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px 20px;
+  position: relative;
+}
+.anno-list__bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.anno-list__search {
+  flex: 1;
+  min-width: 0;
+  height: var(--ctl-md);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 10px;
+  background: var(--bg-subtle);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  color: var(--text-tertiary);
+  transition: border-color var(--dur-1), box-shadow var(--dur-1), background var(--dur-1);
+}
+.anno-list__search:focus-within {
+  background: var(--surface);
+  border-color: var(--field-focus);
+  box-shadow: 0 0 0 3px var(--field-ring);
+}
+.anno-list__search input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  background: none;
+  border: none;
+  outline: none;
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+}
+.anno-list__search input::placeholder { color: var(--text-tertiary); }
+.anno-list__btn {
+  height: var(--ctl-md);
+  padding: 0 10px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  color: var(--text-secondary);
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background var(--dur-1), color var(--dur-1), border-color var(--dur-1);
+}
+.anno-list__btn--icon { width: var(--ctl-md); padding: 0; justify-content: center; }
+.anno-list__btn:disabled { opacity: 0.6; cursor: default; }
+.anno-list__btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+.anno-list__btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.anno-list__btn--danger:hover {
+  background: var(--danger-muted);
+  border-color: color-mix(in srgb, var(--danger) 40%, transparent);
+  color: var(--danger);
+}
+
+.anno-list__filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  min-height: var(--ctl-sm);
+}
+.anno-list__filter-group { display: inline-flex; align-items: center; gap: 2px; }
+.anno-chip {
+  height: var(--ctl-xs);
+  min-width: var(--ctl-xs);
+  padding: 0 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: var(--text-tertiary);
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  cursor: pointer;
+  transition: background var(--dur-1), color var(--dur-1), border-color var(--dur-1);
+}
+.anno-chip--text { padding: 0 8px 0 6px; border-color: var(--border); border-radius: 999px; color: var(--text-secondary); }
+.anno-chip:hover { background: var(--bg-hover); color: var(--text-primary); }
+.anno-chip:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.anno-chip--on,
+.anno-chip--on:hover {
+  background: var(--selected-bg);
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+.anno-chip__count { font-variant-numeric: tabular-nums; opacity: 0.7; }
+.anno-list__select {
+  height: var(--ctl-xs);
+  padding: 0 4px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+}
+.anno-list__clear {
+  margin-left: auto;
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--accent-text);
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  cursor: pointer;
+}
+.anno-list__clear:hover { text-decoration: underline; }
+.anno-list__none {
+  margin: 18px 0;
+  text-align: center;
+  font-size: var(--fs-sm);
+  color: var(--text-tertiary);
+}
+
+.anno-list__bulk {
+  position: sticky;
+  top: 6px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  padding: 6px 6px 6px 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md, var(--shadow-lg));
+}
+.anno-list__bulk-count {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+.anno-list__bulk-end { margin-left: auto; display: inline-flex; gap: 6px; }
+.anno-list__bulk .anno-list__btn { height: var(--ctl-sm); }
+
+.anno-list__items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.anno-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px 10px 15px;
+  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  transition: border-color var(--dur-1), box-shadow var(--dur-1);
+}
+.anno-item::before {
+  content: "";
+  position: absolute;
+  left: 5px;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--anno-accent);
+}
+.anno-item:hover,
+.anno-item:focus-within { border-color: var(--border); }
+.anno-item--selected {
+  border-color: var(--border-strong);
+  box-shadow: 0 0 0 1px var(--border-strong);
+}
+.anno-item__head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: var(--ctl-xs);
+  min-width: 0;
+}
+/* The checkbox takes the badge's place: on hover, or throughout once a
+   selection has been started. */
+.anno-item__check {
+  position: absolute;
+  left: 15px;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+  accent-color: var(--text);
+  z-index: 1;
+}
+.anno-item:hover .anno-item__check,
+.anno-item__check:focus-visible,
+.anno-item--selecting .anno-item__check { opacity: 1; }
+.anno-item:hover .anno-item__check + .anno-item__badge,
+.anno-item__check:focus-visible + .anno-item__badge,
+.anno-item--selecting .anno-item__check + .anno-item__badge { visibility: hidden; }
+.anno-item__badge {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--anno-accent) 16%, transparent);
+  color: var(--anno-accent);
+}
+.anno-item__where {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  padding: 0;
+  background: none;
+  border: none;
+  font-family: var(--font-body);
+  cursor: pointer;
+  text-align: left;
+}
+.anno-item__where:disabled { cursor: default; }
+.anno-item__kind {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.anno-item__meta {
+  font-size: var(--fs-2xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+.anno-item__where:hover:not(:disabled) .anno-item__meta { color: var(--text); }
+.anno-item__user {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  margin-left: auto;
+  font-size: var(--fs-2xs);
+  color: var(--text-secondary);
+}
+.anno-item__avatar {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+.anno-item__avatar--initial {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-subtle);
+  font-size: var(--fs-3xs);
+  font-weight: 700;
+}
+.anno-item__user-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Editing controls float over the card's top edge and only appear when the
+   card is hovered or focused, so the list is not mostly buttons. */
+.anno-item__tools {
+  position: absolute;
+  right: 8px;
+  top: -13px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 3px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md, var(--shadow-lg));
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity var(--dur-1), visibility var(--dur-1);
+}
+.anno-item:hover .anno-item__tools,
+.anno-item:focus-within .anno-item__tools {
+  opacity: 1;
+  visibility: visible;
+}
+.anno-item--selecting .anno-item__tools { display: none; }
+.anno-item__tool-group { display: inline-flex; align-items: center; }
+.anno-item__tools .anno-seg { background: transparent; padding: 0; }
+
+.anno-item__quote {
+  display: block;
+  padding: 0;
+  background: none;
+  border: none;
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-normal, 1.5);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.anno-item__quote:disabled { cursor: default; color: var(--text-primary); }
+.anno-item__text {
+  padding: 1px 2px;
+  border-radius: 3px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.anno-item__context { color: var(--text-tertiary); }
+.anno-item__note {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 6px 9px;
+  background: var(--bg-subtle);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-snug);
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: text;
+  transition: border-color var(--dur-1);
+}
+.anno-item__note:hover { border-color: var(--border); }
+.anno-item__note--read { cursor: default; }
+.anno-item__note--read:hover { border-color: transparent; }
+.anno-item__note--empty {
+  padding: 0;
+  background: none;
+  color: var(--text-tertiary);
+  font-size: var(--fs-xs);
+  opacity: 0;
+  height: 0;
+  overflow: hidden;
+}
+.anno-item:hover .anno-item__note--empty,
+.anno-item__note--empty:focus-visible {
+  opacity: 1;
+  height: auto;
+}
+.anno-item__note--empty:hover { border-color: transparent; color: var(--text-secondary); }
+.anno-item__note-edit { display: flex; flex-direction: column; gap: 6px; }
+.anno-item__note-actions { display: flex; justify-content: flex-end; gap: 6px; }
+.anno-item__note-actions .anno-list__btn { height: var(--ctl-sm); }
+
+.anno-list__undo { bottom: calc(1.5rem + var(--safe-bottom)); }
+
+.anno-list-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 44px 24px;
+  text-align: center;
+}
+.anno-list-empty__icon {
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 6px;
+  border-radius: var(--radius-lg);
+  background: var(--accent-muted);
+  color: var(--text-secondary);
+}
+.anno-list-empty__title {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.anno-list-empty__hint,
+.anno-list-empty__sub {
+  margin: 0;
+  max-width: 34ch;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-snug);
+  color: var(--text-secondary);
+}
+.anno-list-empty__sub { font-size: var(--fs-2xs); color: var(--text-tertiary); }
+.anno-list-empty__action {
+  height: var(--ctl-md);
+  margin-top: 12px;
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  cursor: pointer;
+}
+.anno-list-empty__action:hover { background: var(--bg-hover); }
+.anno-list-empty__action:disabled { opacity: 0.5; cursor: default; }
+
+/* Without hover there is nothing to reveal the controls: they sit in the
+   card, under the note, where a thumb can reach them. */
+@media (hover: none) {
+  .anno-item__tools {
+    position: static;
+    order: 5;
+    opacity: 1;
+    visibility: visible;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    padding: 6px 0 0;
+    border: none;
+    border-top: 1px solid var(--border-subtle);
+    border-radius: 0;
+    box-shadow: none;
+    background: none;
+  }
+  .anno-item__head { flex-wrap: wrap; }
+  .anno-item__tools { flex: 1 1 100%; }
+  .anno-item__check { opacity: 1; position: static; }
+  .anno-item__check + .anno-item__badge { display: none; }
+  .anno-item__note--empty { opacity: 1; height: auto; }
+  .anno-item .anno-dot--sm,
+  .anno-item .anno-card__icon-btn { width: var(--ctl-md); height: var(--ctl-md); }
+  .anno-item .anno-seg--sm .anno-seg__btn { height: var(--ctl-sm); min-width: var(--ctl-sm); }
+}
+
+/* ── Gutter ──────────────────────────────────────────────────────── */
+.pdf-hl-gutter {
+  position: absolute;
+  top: 10px;
+  bottom: 10px;
+  right: 3px;
+  width: 14px;
+  z-index: 5;
+  pointer-events: none;
+}
+.pdf-hl-gutter__marker {
+  position: absolute;
+  right: 2px;
+  width: 9px;
+  height: 5px;
+  padding: 0;
+  border: none;
+  border-radius: 2px;
+  background: var(--anno-accent);
+  cursor: pointer;
+  pointer-events: auto;
+  opacity: 0.65;
+  transition: opacity var(--dur-1), transform var(--dur-1), width var(--dur-1);
+}
+.pdf-hl-gutter__marker:hover,
+.pdf-hl-gutter__marker:focus-visible {
+  opacity: 1;
+  width: 13px;
+  outline: none;
+}
+.pdf-hl-gutter__marker--underline { height: 3px; }
+.pdf-hl-gutter__marker--strikethrough { height: 2px; opacity: 0.8; }
+.pdf-hl-gutter__marker--box {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--anno-accent);
+}
+.pdf-hl-gutter__marker--active {
+  opacity: 1;
+  width: 13px;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--anno-accent) 35%, transparent);
+}
+
+/* ── Toast and banner ────────────────────────────────────────────── */
+@keyframes anno-toast-in {
+  from { opacity: 0; transform: translateX(-50%) translateY(8px); }
+  to   { opacity: 1; transform: translateX(-50%) translateY(0); }
+}
+.anno-toast,
+.anno-banner {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9600;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.5rem 0.5rem 0.5rem 0.875rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  animation: anno-toast-in var(--dur-2) ease-out both;
+}
+.anno-toast { bottom: calc(1.5rem + var(--safe-bottom)); }
+.anno-banner {
+  bottom: calc(4.5rem + var(--safe-bottom));
+  border-color: var(--danger);
+}
+.anno-toast__text { white-space: nowrap; }
+.anno-toast--message {
+  padding: 0.5625rem 0.875rem;
+  max-width: calc(100vw - 24px);
+  z-index: 9700;
+}
+.anno-toast--message .anno-toast__text { white-space: normal; }
+.anno-toast--error { border-color: color-mix(in srgb, var(--danger) 55%, var(--border)); }
+.anno-toast__btn,
+.anno-banner__btn {
+  height: var(--ctl-sm);
+  padding: 0 0.625rem;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--accent-text);
+  font-family: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--dur-1), border-color var(--dur-1);
+}
+.anno-toast__btn:hover,
+.anno-banner__btn:hover {
+  background: var(--accent-muted);
+  border-color: var(--accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anno-toolbar,
+  .anno-card,
+  .anno-offer,
+  .anno-menu__list,
+  .anno-toast,
+  .anno-banner,
+  .pdf-viewer-container .react-pdf__Page__textContent mark.user-hl--pending,
+  .pdf-reading-overlay .react-pdf__Page__textContent mark.user-hl--pending,
+  .pdf-viewer-container .react-pdf__Page__textContent mark.user-hl--flash,
+  .pdf-reading-overlay .react-pdf__Page__textContent mark.user-hl--flash {
+    animation: none;
+  }
+  .anno-dot__fill,
+  .anno-tool,
+  .pdf-hl-gutter__marker { transition: none; }
+}
+
+/* Every empty state in the library has the same parts — kicker, title, a
+   line of explanation, and (when there is one) the way out. */
+.library-empty__action {
+  margin-top: 1rem;
+  height: var(--ctl-md);
+  padding: 0 0.875rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background var(--dur-1), border-color var(--dur-1);
+}
+.library-empty__action:hover {
+  background: var(--surface-hover);
+  border-color: var(--text-tertiary);
+}
+.library-empty-hint--prose {
+  max-width: 34rem;
+  line-height: var(--lh-prose);
+}
+
+/* The status sits inside .answer-text, whose list rules are for answers. */
+.answer-text .conv-stream__steps,
+.answer-text .conv-stream__found-list {
+  margin: 0;
+  padding: 0;
+}
+
+.answer-text .conv-stream__steps > li,
+.answer-text .conv-stream__found-list > li {
+  margin: 0;
+  padding: 0;
+}
+
+.answer-text .conv-stream__found-list > li::marker {
+  content: none;
+}
+
+/* A retracted paper says so above the tabs, in the facts line's voice. */
+.cite-popover__retraction {
+  margin: 0 0 0.5rem;
+  color: var(--danger);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+.cite-popover__retraction a { color: inherit; font-weight: 400; text-underline-offset: 2px; }
+
+/* A retraction in the facts line: the danger colour, linked to the notice
+   the way the citation counts link to their lists. */
+.doc-pane-fact--retracted {
+  color: var(--danger);
+  font-weight: 600;
+  text-decoration: none;
+}
+a.doc-pane-fact--retracted:hover { text-decoration: underline; text-underline-offset: 2px; }
