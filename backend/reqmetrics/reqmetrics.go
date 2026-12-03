@@ -1,0 +1,123 @@
+// Package reqmetrics records one row per outgoing HTTP round trip to a
+// third-party API, for operator dashboards charting request volume and status
+// codes. Clients opt in by wrapping their transport with Transport; nothing is
+// recorded unless ext.RecordAnalytics is set.
+//
+// Recording is best effort and off the request path: round trips go to a
+// buffered channel drained by one background writer and are dropped, never
+// blocked on, when it is full. Telemetry must never break a real request.
+package reqmetrics
+
+import (
+	"log/slog"
+	"net/http"
+	"sync/atomic"
+	"time"
+
+	"github.com/Jumpst3r/amberglow/backend/db"
+	"github.com/Jumpst3r/amberglow/backend/ext"
+	"github.com/Jumpst3r/amberglow/backend/logging"
+)
+
+// record is a single round trip awaiting persistence.
+type record struct {
+	api        string
+	host       string
+	method     string
+	status     int // 0 when the transport returned an error (no response)
+	durationMs int
+}
+
+// The upstream APIs are rate-limited to a few requests per second, so 1024
+// absorbs any realistic burst.
+var ch = make(chan record, 1024)
+
+func init() {
+	logging.GoForever("reqmetrics.worker", func() { worker() })
+}
+
+// worker is the sole DB writer; serialising inserts keeps connection use trivial.
+func worker() {
+	for r := range ch {
+		if err := db.InsertUpstreamRequest(r.api, r.host, r.method, r.status, r.durationMs); err != nil {
+			insertErrors.Add(1)
+		}
+		reportLosses()
+	}
+}
+
+// Losses are counted, not logged per record, since dropping means the system is
+// already overloaded; at most one summary line a minute reports them.
+var (
+	dropped      atomic.Int64
+	insertErrors atomic.Int64
+	lastReport   atomic.Int64 // unix nanos
+)
+
+const reportEvery = time.Minute
+
+func reportLosses() {
+	now := time.Now().UnixNano()
+	last := lastReport.Load()
+	if now-last < int64(reportEvery) || !lastReport.CompareAndSwap(last, now) {
+		return
+	}
+	d, e := dropped.Swap(0), insertErrors.Swap(0)
+	if d == 0 && e == 0 {
+		return
+	}
+	slog.Warn("upstream request metrics lost",
+		slog.String("event", "reqmetrics.lost"),
+		slog.String("component", "reqmetrics"),
+		slog.Int64("dropped_buffer_full", d),
+		slog.Int64("insert_errors", e),
+	)
+}
+
+// emit enqueues a record, dropping it if the buffer is full so a recording
+// backlog can never stall an in-flight request.
+func emit(r record) {
+	if !ext.RecordAnalytics {
+		return
+	}
+	select {
+	case ch <- r:
+	default:
+		dropped.Add(1)
+		reportLosses()
+	}
+}
+
+// transport is the recording http.RoundTripper returned by Transport.
+type transport struct {
+	api  string
+	base http.RoundTripper
+}
+
+// Transport wraps base so every round trip it performs is recorded under the
+// given API name. A nil base uses http.DefaultTransport.
+func Transport(api string, base http.RoundTripper) http.RoundTripper {
+	if base == nil {
+		base = http.DefaultTransport
+	}
+	return &transport{api: api, base: base}
+}
+
+func (t *transport) RoundTrip(req *http.Request) (*http.Response, error) {
+	start := time.Now()
+	resp, err := t.base.RoundTrip(req)
+	durationMs := int(time.Since(start).Milliseconds())
+
+	status := 0
+	if resp != nil {
+		status = resp.StatusCode
+	}
+	emit(record{
+		api:        t.api,
+		host:       req.URL.Host,
+		method:     req.Method,
+		status:     status,
+		durationMs: durationMs,
+	})
+	return resp, err
+}

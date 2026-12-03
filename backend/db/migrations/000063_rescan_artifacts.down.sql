@@ -1,0 +1,2 @@
+-- The up migration resets a derived completion marker. There is no safe
+-- historical value to restore on rollback.

@@ -1,0 +1,329 @@
+/* ══════════════════════════════════════════════════════════════
+   PHONE POLISH
+
+   Phone refinements, loaded after the other phone layers so they win
+   without leaning on selector weight. Grouped by the surface they touch.
+   Everything here sits behind the phone query (see useMediaQuery.PHONE_QUERY).
+   ══════════════════════════════════════════════════════════════ */
+
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  /* ── Conversation: follow-up composer ─────────────────────────
+     Rides above the tab bar wherever the reader is, so a follow-up does not
+     mean scrolling through the whole answer and its sources first, and
+     settles into place at the end of the column — the same reach the Ask
+     screen's dock has. */
+  .followup-dock {
+    position: sticky;
+    bottom: calc(var(--tabbar-h) + var(--safe-bottom) + var(--kb-inset, 0px));
+    z-index: 30;
+    max-width: none;
+    margin-top: 1.5rem;
+    margin-inline: -1rem;
+    padding: 1.25rem 1rem 0.75rem;
+    background: linear-gradient(to bottom, transparent, var(--bg) 1.25rem);
+  }
+  .followup-bar {
+    max-width: none;
+    min-height: 3rem;
+    padding: 0.25rem 0.25rem 0.25rem 1rem;
+    border-radius: var(--radius-xl);
+  }
+  .followup-bar input {
+    /* Its 16px comes from the form-field rule in 12-mobile.css. */
+    min-height: 2.5rem;
+  }
+  .followup-bar button {
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: var(--radius-full);
+  }
+}
+
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  /* ── Conversation: citation numbers ───────────────────────────
+     The reference number is the most valuable link on the page — it opens the
+     source at the cited passage. On a phone it is a small tinted chip, so it
+     reads as tappable, and an invisible box around it takes the touch target
+     to 40×40 without pushing the words around it apart. */
+  .citation-ref {
+    position: relative;
+    display: inline-block;
+    min-width: 1.375rem;
+    height: 1.25rem;
+    margin: 0 0.125rem;
+    padding: 0 0.3rem;
+    font-size: var(--fs-2xs);
+    line-height: 1.25rem;
+    text-align: center;
+    vertical-align: 0.3em;
+    border-radius: var(--radius-full);
+    background: var(--selected-bg);
+    -webkit-tap-highlight-color: transparent;
+  }
+  .citation-ref::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, 2.5rem);
+    height: 2.5rem;
+    transform: translate(-50%, -50%);
+  }
+  .citation-ref:hover {
+    text-decoration: none;
+  }
+  .citation-ref--active {
+    vertical-align: 0.3em;
+    margin-inline: 0.125rem;
+    border-radius: var(--radius-full);
+  }
+}
+
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  /* ── Paper sheet: Read leads ──────────────────────────────────
+     Reading is the first action, filled, with Chat and Cite beside it. */
+  .doc-pane-actionbar .doc-pane-toolbar-btn--primary {
+    flex: 1.35 1 0;
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-on);
+    font-weight: 600;
+  }
+  .doc-pane-actionbar .doc-pane-toolbar-btn--primary:active {
+    background: var(--accent-hover);
+  }
+
+  /* ── Paper sheet: editing is a deliberate tap ─────────────────
+     The title is text first: a tap on it does not raise the keyboard. Editing
+     sits behind its own pencil button, and the field wraps like the title it
+     replaces. */
+  .doc-pane-edit-value--phone {
+    cursor: text;
+  }
+  .doc-pane-edit-trigger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    margin: -0.5rem -0.5rem -0.5rem 0;
+    vertical-align: middle;
+    border: none;
+    border-radius: var(--radius-md);
+    background: none;
+    color: var(--text-tertiary);
+  }
+  .doc-summary-pane--drop .doc-pane-edit-trigger .doc-pane-edit-icon,
+  .doc-pane-edit-trigger .doc-pane-edit-icon {
+    display: block;
+    width: 15px;
+    height: 15px;
+    opacity: 0.7;
+  }
+  textarea.doc-pane-edit-input {
+    width: 100%;
+    resize: none;
+    font: inherit;
+    line-height: 1.3;
+  }
+
+  /* The facts row's chips edit or filter on tap, so they get a finger-sized
+     target. */
+  .doc-pane-meta-badge {
+    min-height: 2rem;
+  }
+}
+
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  /* ── Conversation: the cited source ───────────────────────────
+     The paper's header is the way back (its × is a full-size target, and the
+     phone's back gesture works too), and the reading-mode button rides at the
+     end of the tab strip, so little chrome stands between the answer and the
+     cited page. */
+  .pdf-viewer-pane--open .pdf-viewer-pane__mobile-bar {
+    display: none;
+  }
+  /* A shared conversation's source has no paper header and no × of its own
+     (PublicPdfViewer): there the bar is the only way back on the page. */
+  .pdf-viewer-pane--open.pdf-viewer-pane--public .pdf-viewer-pane__mobile-bar {
+    display: flex;
+  }
+  /* The stacked tablet layout gives the pane a 2rem top margin; on a phone
+     the pane is a fixed full-screen layer, and the margin would push it 32px
+     down, off the bottom of the screen. */
+  .pdf-viewer-pane--open {
+    margin-top: 0;
+    border-top: none;
+  }
+  .source-pane__head {
+    align-items: center;
+    padding: 0.375rem 0.25rem 0.375rem 1rem;
+  }
+  .source-pane__close {
+    width: var(--tap-min);
+    height: var(--tap-min);
+    flex-shrink: 0;
+  }
+  .source-pane__close svg {
+    width: 20px;
+    height: 20px;
+  }
+  .source-pane .doc-pane-tabbar {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 0.25rem;
+    padding-right: 0.5rem;
+  }
+  .source-pane .doc-summary-tab {
+    padding-inline: 0.625rem;
+  }
+  .source-pane .doc-summary-pane-tabs {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .source-pane .doc-pane-toolbar {
+    flex: 0 0 auto;
+    margin: 0;
+    padding: 0;
+    border: none;
+  }
+  .source-pane .doc-pane-toolbar-btn {
+    min-width: 2.5rem;
+    min-height: 2.5rem;
+    justify-content: center;
+  }
+  /* The citation key is a desk task; on a phone the icon copies it. */
+  .source-pane__key .doc-pane-toolbar-btn__label {
+    display: none;
+  }
+}
+
+@media (max-width: 359.98px) {
+  /* Four tabs and the reading-mode button in 320px. */
+  .source-pane .doc-summary-tab {
+    padding-inline: 0.4rem;
+    font-size: var(--fs-xs);
+  }
+}
+
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  /* ── Inline PDF zoom pill ─────────────────────────────────────
+     At fit-width there is nothing to zoom out to and nothing to reset, so
+     until the page is zoomed the pill is just its one useful button. */
+  .pdf-mobile-zoom:not(.pdf-mobile-zoom--active) > :not(:last-child) {
+    display: none;
+  }
+}
+
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  .import-link__input,
+  .import-link__btn,
+  .upload-v2__done-btn {
+    height: var(--tap-min);
+  }
+  /* Upload dialog: thumb-sized destination row, picker rows and footer links. */
+  .upload-picker__trigger,
+  .upload-picker__input,
+  .upload-dialog .upload-v2__crow,
+  .upload-v2__footer-link {
+    min-height: var(--tap-min);
+  }
+  .upload-v2__frow-btn,
+  .upload-v2__inline-dismiss {
+    min-width: 2.25rem;
+    min-height: 2.25rem;
+  }
+}
+
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  /* ── Tab bar: solid enough to read ────────────────────────────
+     Opaque: even at 97% the list scrolling underneath ghosts through the
+     labels. Its height is pinned to --tabbar-h: the sheets above it stop at
+     that line, so a shorter bar would leave a strip of the list showing
+     between the two. */
+  .mobile-tabbar {
+    background: var(--chrome);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-sizing: border-box;
+    min-height: calc(var(--tabbar-h) + var(--safe-bottom));
+  }
+
+  /* ── Fingertip-sized targets ───────────────────────────────── */
+  .workspace-bootstrap__title {
+    min-height: 2.5rem;
+  }
+  .conversation-meta__dismiss {
+    min-height: 2.25rem;
+    padding-inline: 0.875rem;
+  }
+  .mrow .theme-toggle {
+    width: 2.5rem;
+    height: 2.5rem;
+    margin-right: -0.375rem;
+  }
+  /* The hint's example number matches the chips it is describing. */
+  .conversation-meta__ref-example {
+    display: inline-block;
+    min-width: 1.375rem;
+    height: 1.25rem;
+    padding: 0 0.3rem;
+    font-size: var(--fs-2xs);
+    font-weight: 600;
+    line-height: 1.25rem;
+    text-align: center;
+    vertical-align: 0.15em;
+    border-radius: var(--radius-full);
+    color: var(--text);
+    background: var(--selected-bg);
+  }
+
+  /* ── Upload: no desktop-only promotion ───────────────────────
+     Phones do not run browser extensions; the card offered one anyway. */
+  .upload-dialog .upload-v2__ext {
+    display: none;
+  }
+}
+
+@media (max-width: 359.98px) {
+  /* Aa, Copy, Download and Share fit one row at 320px once the row has the
+     width to itself. */
+  .conversation-answer__head .answer-toolbar {
+    flex: 1 1 100%;
+    flex-wrap: nowrap;
+    gap: 0;
+  }
+  .answer-toolbar .answer-tool-btn {
+    padding-inline: 0.375rem;
+  }
+}
+
+@media (max-height: 500px) and (pointer: coarse) {
+  /* ── A phone on its side ──────────────────────────────────────
+     390px of height, of which the pinned search row and the tab bar would
+     take a third. The search row scrolls away with the list here (it is one
+     flick back up), and the Ask screen drops its subtitle so the suggestions
+     start under the title. */
+  .lib-sticky-controls {
+    position: static;
+  }
+  .ask-screen__sub {
+    display: none;
+  }
+  .ask-screen__head {
+    padding-bottom: 0.5rem;
+  }
+  .ask-screen__scroll {
+    padding-top: calc(0.5rem + var(--safe-top, 0px));
+  }
+}
+
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  /* Controls that would otherwise be under 36px tall. */
+  .reference-expand-all {
+    min-height: 2.25rem;
+  }
+}

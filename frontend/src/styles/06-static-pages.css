@@ -1,0 +1,587 @@
+/* Cookie and install banners, library upload button, selection controls,
+   upload overlay, Zotero help. See src/styles/README.md. */
+
+/* ── Cookie Banner ─────────────────────────────────────────── */
+.cookie-banner {
+  position: fixed;
+  bottom: 1rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9000;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.625rem 1rem 0.625rem 0.875rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  animation: cookie-slide-up var(--dur-3) var(--ease-out);
+  max-width: calc(100vw - 2rem);
+}
+@keyframes cookie-slide-up {
+  from { transform: translateX(-50%) translateY(1rem); opacity: 0; }
+  to   { transform: translateX(-50%) translateY(0);    opacity: 1; }
+}
+.cookie-banner-icon {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  color: var(--text-secondary);
+  opacity: 0.75;
+}
+.cookie-banner-text {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+  line-height: var(--lh-snug);
+}
+.cookie-banner-accept {
+  flex-shrink: 0;
+  padding: 0.5rem 1rem;
+  min-height: 2.25rem;
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text);
+  background: var(--selected-bg);
+  border: none;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: background var(--dur-1);
+}
+.cookie-banner-accept:hover { background: var(--hover-bg); }
+
+/* Desktop: a compact card in the bottom-right corner, not a wide bar across
+   the middle of the page. It sits under the import tray and the importer's
+   dialog, and rises clear of the tray while one is showing. */
+@media (min-width: 768px) {
+  .cookie-banner {
+    left: auto;
+    right: 1rem;
+    transform: none;
+    z-index: 170;
+    width: 23rem;
+    max-width: calc(100vw - 2rem);
+    align-items: flex-start;
+    padding: 0.875rem 0.875rem 0.875rem 1rem;
+    animation: cookie-slide-up-mobile var(--dur-3) var(--ease-out);
+    transition: bottom var(--dur-2) var(--ease-out);
+  }
+  .cookie-banner-icon { margin-top: 0.125rem; }
+  .cookie-banner-text { flex: 1 1 auto; min-width: 0; }
+  .cookie-banner-accept { align-self: center; }
+  body:has(.importing-tray) .cookie-banner { bottom: calc(1rem + var(--importing-tray-clear, 4.5rem)); }
+}
+
+@media (max-width: 640px) {
+  /* Full-width bottom bar instead of a narrow centred card that floats over
+     content and wraps its text into a tall column next to the button. */
+  .cookie-banner {
+    left: 0.75rem;
+    right: 0.75rem;
+    bottom: calc(0.75rem + var(--safe-bottom, 0px));
+    transform: none;
+    max-width: none;
+    gap: 0.75rem;
+    padding: 0.75rem 0.875rem;
+    animation: cookie-slide-up-mobile 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .cookie-banner-icon { display: none; }
+  .cookie-banner-text { flex: 1; min-width: 0; font-size: var(--fs-sm); }
+  .cookie-banner-accept { padding: 0.5rem 1.1rem; }
+}
+/* The shared keyframe re-applies translateX(-50%) which fights the mobile
+   full-width layout, so mobile slides up on the Y axis only. */
+@keyframes cookie-slide-up-mobile {
+  from { transform: translateY(1rem); opacity: 0; }
+  to   { transform: translateY(0);    opacity: 1; }
+}
+
+/* ── Library upload button ───────────────────────────────────── */
+
+.lib-upload-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.375rem 0.875rem;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-md);
+  background: var(--accent);
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--accent-on);
+  cursor: pointer;
+  transition: background var(--dur-1), border-color var(--dur-1), color var(--dur-1), transform var(--dur-1) ease-out;
+}
+
+.lib-upload-btn:hover {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+  color: var(--accent-on);
+}
+
+.lib-upload-btn:active {
+  transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lib-upload-btn { transition: background var(--dur-1), border-color var(--dur-1), color var(--dur-1); }
+  .lib-upload-btn:hover { transform: none; }
+}
+
+/* ── Contextual selection controls ─────────────────────────────
+   These live in the primary library toolbar while selection mode is active.
+   They intentionally share its height, spacing and surface rather than
+   creating a second, dialog-like strip above the document list. */
+
+.lib-bulk-bar__count {
+  display: inline-flex;
+  align-items: center;
+  height: var(--lib-control-h, var(--ctl-lg));
+  padding-inline: 0.375rem;
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: help;
+}
+
+.lib-bulk-bar__select-all {
+  height: var(--lib-control-h, var(--ctl-lg));
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--text-secondary);
+  padding: 0 0.625rem;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background var(--dur-1), color var(--dur-1), border-color var(--dur-1);
+}
+
+.lib-bulk-bar__select-all:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.lib-bulk-bar__select-all:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.lib-bulk-bar__done {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.lib-bulk-bar__done:hover:not(:disabled) {
+  background: var(--hover-bg);
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.lib-bulk-bar__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin-left: auto;
+  flex-wrap: wrap;
+}
+
+.lib-bulk-bar__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  height: var(--lib-control-h, var(--ctl-lg));
+  padding: 0 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: transparent;
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background var(--dur-1), color var(--dur-1), border-color var(--dur-1);
+}
+
+.lib-bulk-bar__btn:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.lib-bulk-bar__btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* The bar's one filled button: asking about the selection. */
+.lib-bulk-bar__btn--primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-on);
+  font-weight: 600;
+}
+
+.lib-bulk-bar__btn--primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+  color: var(--accent-on);
+}
+
+.lib-bulk-bar__btn--danger {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.lib-bulk-bar__btn--danger:hover:not(:disabled) {
+  background: var(--danger-muted);
+  color: var(--danger);
+}
+
+.lib-bulk-bar__delete-confirm {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: var(--fs-sm);
+  color: var(--danger);
+  white-space: nowrap;
+}
+
+/* ── Bulk-selected card state ────────────────────────────────── */
+
+/* Selection has to read at a glance across a range of rows, so it is a real
+   neutral tint (not the 5% wash used for hover), and the ticked checkbox
+   column carries it. The keyboard cursor inside a selection is a thin inset ring
+   rather than the 2px focus outline, so "where am I" never out-shouts "what
+   have I picked". */
+.lib-card--bulk-selected {
+  border-color: var(--border-strong) !important;
+  background: color-mix(in srgb, var(--text) 9%, var(--surface)) !important;
+}
+.lib-card--bulk-selected + .lib-card--bulk-selected::before { opacity: 0 !important; }
+.lib-card-list--bulk .lib-card:focus-visible,
+.lib-card--bulk-selected:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.lib-card--bulk-disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.lib-card__bulk-check {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.lib-card__bulk-check input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--text);
+  cursor: pointer;
+}
+
+/* ── Upload overlay dialog ───────────────────────────────────── */
+
+.upload-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  background: var(--overlay-backdrop);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: dialog-backdrop-in var(--dur-1) ease-out;
+}
+
+/* Drag-anywhere upload overlay — appears while PDFs are dragged over the
+   library. Visual only (pointer-events:none) so the drop lands on the library
+   container beneath it. Sits below the upload modal (z-index 200). */
+.lib-drop-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 150;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--bg) 78%, transparent);
+  animation: dialog-backdrop-in var(--dur-1) ease-out;
+}
+
+.lib-drop-overlay__card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 2rem 2.75rem;
+  background: var(--surface);
+  border: 2px dashed var(--accent);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-xl);
+  text-align: center;
+}
+
+.lib-drop-overlay__icon {
+  color: var(--accent-text);
+}
+
+.lib-drop-overlay__title {
+  margin: 0.25rem 0 0;
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.lib-drop-overlay__hint {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+
+.upload-dialog {
+  /* Padding as tokens: the footer bleeds to the dialog's edges by cancelling
+     exactly these, and the phone sheet swaps the bottom one for the safe area. */
+  --ud-px: 1.6rem;
+  --ud-pb: 1.5rem;
+  --ud-safe: 0px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 1.5rem var(--ud-px) var(--ud-pb);
+  width: min(92vw, 580px);
+  max-height: 88vh;
+  /* Fixed-header, scrolling-body modal: the dialog itself does not scroll — its
+     body region (.upload-v2__body) does — so the title and close stay put. */
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: var(--shadow-xl);
+  animation: dialog-pop-in var(--dur-2) ease-out;
+}
+
+.upload-dialog .upload-page-v2 {
+  flex: 1;
+  min-height: 0;
+}
+
+/* ── Upload overlay header tweaks ───────────────────────────── */
+
+.upload-v2__header {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  flex-shrink: 0;
+}
+
+.upload-v2__header-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  flex: 1;
+}
+
+.upload-v2__close-btn {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ctl-sm);
+  height: var(--ctl-sm);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition: color var(--dur-1), background var(--dur-1);
+}
+
+.upload-v2__close-btn:hover {
+  color: var(--text);
+  background: var(--bg-subtle);
+}
+
+.upload-v2__inline-link {
+  background: none;
+  border: none;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  color: var(--accent-text);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.upload-v2__inline-link:hover {
+  color: var(--accent-text);
+}
+
+/* ── Zotero help modal ──────────────────────────────────────── */
+
+.zotero-help__backdrop {
+  position: fixed;
+  inset: 0;
+  background: var(--overlay-backdrop);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  z-index: var(--z-modal);
+}
+
+.zotero-help__panel {
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  width: min(820px, 100%);
+  max-height: min(90vh, 900px);
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 30px 60px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+}
+
+.zotero-help__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1rem 1.25rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.zotero-help__header h2 {
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-family: var(--font-body);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.zotero-help__close {
+  background: transparent;
+  border: none;
+  color: var(--text-tertiary);
+  width: var(--ctl-sm);
+  height: var(--ctl-sm);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.zotero-help__close:hover {
+  color: var(--text);
+  background: var(--bg-subtle);
+}
+
+.zotero-help__body {
+  padding: 1.25rem 1.5rem 1.5rem;
+  overflow-y: auto;
+}
+
+.zotero-help__intro {
+  margin: 0 0 1rem;
+  font-size: var(--fs-md);
+  color: var(--text-secondary);
+  line-height: var(--lh-snug);
+}
+
+.zotero-help__intro code,
+.zotero-help__steps code {
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  background: var(--bg-subtle);
+  padding: 0.0625rem 0.25rem;
+  border-radius: var(--radius-xs);
+}
+
+.zotero-help__steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.zotero-help__steps > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+
+@media (min-width: 720px) {
+  .zotero-help__steps > li {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    align-items: start;
+  }
+}
+
+.zotero-help__step-text h3 {
+  margin: 0 0 0.375rem;
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+
+.zotero-help__step-text p {
+  margin: 0;
+  font-size: var(--fs-md);
+  color: var(--text-secondary);
+  line-height: var(--lh-normal);
+}
+
+.zotero-help__figure {
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--bg-subtle);
+}
+
+.zotero-help__figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.library-filters {
+  display: flex;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  margin-bottom: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-subtle);
+  flex-wrap: wrap;
+}
+
+/* ── Install banner ────────────────────────────────────────────
+   Wears the cookie banner's chrome (.cookie-banner), so it docks and hides
+   the same way; only the close control is its own. */
+.install-banner__close {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  color: var(--text-secondary);
+  background: none;
+  border: none;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+.install-banner__close:hover { background: var(--hover-bg); color: var(--text); }

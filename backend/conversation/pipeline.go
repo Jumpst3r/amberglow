@@ -1,0 +1,1387 @@
+package conversation
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"github.com/Jumpst3r/amberglow/backend/aiprovider"
+	"github.com/Jumpst3r/amberglow/backend/ext"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+
+	"sync"
+
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	oteltrace "go.opentelemetry.io/otel/trace"
+	"golang.org/x/sync/errgroup"
+
+	"github.com/Jumpst3r/amberglow/backend/db"
+	"github.com/Jumpst3r/amberglow/backend/llm"
+	"github.com/Jumpst3r/amberglow/backend/logging"
+	"github.com/Jumpst3r/amberglow/backend/rag"
+	"github.com/Jumpst3r/amberglow/backend/rerank"
+	"github.com/Jumpst3r/amberglow/backend/tracing"
+)
+
+// crossQueryRRFK is the RRF rank-smoothing constant used for cross-query fusion.
+// This is a mathematical constant for the RRF algorithm and is not configurable.
+const crossQueryRRFK = 60
+
+func absDiff(a, b float32) float32 {
+	if a > b {
+		return a - b
+	}
+	return b - a
+}
+
+// pipelineMetrics is populated as a pipeline run progresses and persisted at the
+// end via db.InsertRAGQueryMetric.
+type pipelineMetrics struct {
+	NumCandidates              int
+	TextDenseScores            []float64
+	HeadingDenseScores         []float64
+	TextSparseScores           []float64
+	HeadingSparseScores        []float64
+	CrossQueryRRFScores        []float64
+	RRFTop1Key                 string
+	RerankInputCount           int
+	RerankOutputCount          int
+	RerankScores               []float64
+	RerankTop1Key              string
+	DroppedBelowThresholdCount int
+}
+
+// diversifyTopK enforces a soft per-document cap on the reranked results:
+// each doc may exceed maxPerDoc only when
+// the next candidate's rerank score is within softDiversityScoreDelta of the
+// last-accepted source from the same doc, and never beyond hardMaxPerDoc.
+const (
+	softDiversityScoreDelta = 0.05
+	hardMaxPerDoc           = 5
+)
+
+func diversifyTopK(sources []Source, topK, maxPerDoc int) []Source {
+	selected := make([]Source, 0, topK)
+	docCount := map[string]int{}
+	lastDocScore := map[string]float32{}
+	for _, s := range sources {
+		if len(selected) >= topK {
+			break
+		}
+		count := docCount[s.DocID]
+		if count >= hardMaxPerDoc {
+			continue
+		}
+		if count >= maxPerDoc {
+			// Allow exceeding the soft cap only when this candidate is nearly
+			// as relevant as the last-accepted source from the same doc.
+			prev, ok := lastDocScore[s.DocID]
+			if !ok || prev-s.Score > softDiversityScoreDelta {
+				continue
+			}
+		}
+		selected = append(selected, s)
+		docCount[s.DocID] = count + 1
+		lastDocScore[s.DocID] = s.Score
+	}
+	return selected
+}
+
+// truncateRunes returns at most maxRunes runes of s. Slicing by byte would cut
+// a multi-byte rune in half and put invalid UTF-8 on the wire.
+func truncateRunes(s string, maxRunes int) string {
+	r := []rune(s)
+	if len(r) <= maxRunes {
+		return s
+	}
+	return string(r[:maxRunes])
+}
+
+// truncateSummary returns at most maxWords words from the summary.
+func truncateSummary(summary string, maxWords int) string {
+	words := strings.Fields(summary)
+	if len(words) <= maxWords {
+		return summary
+	}
+	return strings.Join(words[:maxWords], " ") + "…"
+}
+
+// MarkdownAnswer is the flexible answer format: free-form markdown with inline citations.
+// Citations use the syntax [^N|verbatim quote] where N is a 1-based source index.
+type MarkdownAnswer struct {
+	TLDR     string `json:"tldr"`
+	Markdown string `json:"markdown"`
+}
+
+// CitedAnswer is the structured output format with inline {cite:N} markers in markdown
+// and citation data in per-part references arrays.
+type CitedAnswer struct {
+	TLDR  string       `json:"tldr"`
+	Parts []AnswerPart `json:"parts"`
+}
+
+// AnswerPart is a paragraph or logical unit of the answer with its own references.
+type AnswerPart struct {
+	Markdown   string            `json:"markdown"`
+	References []AnswerReference `json:"references"`
+}
+
+// AnswerReference is a citation within a part's references array.
+type AnswerReference struct {
+	SourceIndex int    `json:"source_index"`
+	Quote       string `json:"quote"`
+}
+
+// citedAnswerSchema is the JSON schema for the model's strict structured output.
+var citedAnswerSchema = json.RawMessage(`{
+  "type": "json_schema",
+  "json_schema": {
+    "name": "cited_answer",
+    "strict": true,
+    "schema": {
+      "type": "object",
+      "properties": {
+        "tldr": { "type": "string" },
+        "parts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "markdown": { "type": "string" },
+              "references": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "source_index": { "type": "integer" },
+                    "quote": { "type": "string" }
+                  },
+                  "required": ["source_index", "quote"],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": ["markdown", "references"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["tldr", "parts"],
+      "additionalProperties": false
+    }
+  }
+}`)
+
+// CitationRe matches inline citation markers: [^N|verbatim quote].
+// Tolerates optional spaces around the pipe. Uses non-greedy .*? so
+// embedded brackets in quotes still match the nearest closing "]".
+var CitationRe = regexp.MustCompile(`\[\^(\d+)\s*\|\s*(.*?)\]`)
+
+// contextualizeQuery rewrites a follow-up question into a standalone query using
+// minimal history context (previous query + TLDR). Returns the standalone query.
+func contextualizeQuery(ctx context.Context, followUp, previousQuery, previousTLDR string) (string, error) {
+	tracer := tracing.Tracer()
+	ctx, span := tracer.Start(ctx, "prompt.contextualize",
+		traceAttrs("chat", "contextualize"))
+	defer span.End()
+
+	messages := []llm.Message{
+		{Role: "system", Content: contextualizeQueryPrompt},
+		{Role: "user", Content: fmt.Sprintf("Previous question: %s\nPrevious answer summary: %s\nFollow-up: %s", previousQuery, previousTLDR, followUp)},
+	}
+
+	span.SetAttributes(tracing.LLMContentAttr(ctx, "gen_ai.prompt", formatMessages(messages)))
+	response, _, err := llm.ChatCompletionWithModel(ctx, messages, contextualizeQueryModel,
+		llm.WithReasoningEffort(querySetupReasoningEffort))
+	if err != nil {
+		span.SetStatus(codes.Error, err.Error())
+		return "", err
+	}
+	response = strings.TrimSpace(response)
+	span.SetAttributes(tracing.LLMContentAttr(ctx, "gen_ai.completion", response))
+	return response, nil
+}
+
+// RunPipeline executes the full RAG query pipeline with tracing. When
+// selfCritique is true, the draft answer is reviewed against the sources and
+// revised if needed (runCritiqueLoop).
+func RunPipeline(ctx context.Context, id, query, userID string, scope CollectionScope, previousQuery, previousTLDR string, selfCritique bool) (*createResponse, error) {
+	tracer := tracing.Tracer()
+
+	ctx, rootSpan := tracer.Start(ctx, "rag.pipeline")
+	ctx = tracing.WithRAGDetailSampling(ctx)
+	ctx = withOverviewCache(ctx)
+	defer func() {
+		rootSpan.End()
+	}()
+	rootSpan.SetAttributes(
+		attribute.String("gen_ai.operation.name", "chat"),
+		attribute.String("conversation.id", id),
+		tracing.LLMContentAttr(ctx, "gen_ai.prompt", query),
+		attribute.Bool("rag.self_critique", selfCritique),
+	)
+
+	// Compute the LangSmith trace UUID early so it's available for feedback.
+	// LangSmith derives run IDs from OTel span IDs (8 bytes), zero-padding the
+	// upper 8 bytes to form a UUID: 00000000-0000-0000-{span_id[0:4]}-{span_id[4:12]}
+	spanHex := rootSpan.SpanContext().SpanID().String()
+	traceUUID := fmt.Sprintf("00000000-0000-0000-%s-%s",
+		spanHex[0:4], spanHex[4:16])
+
+	// Route the user's original request, overlapping rewrite and search.
+	// User-controlled history or a contextualizer rewrite must not authorize a
+	// general-purpose answer.
+	decisionCh := routeRequestAsync(ctx, query, routeScope{Collection: !scope.Empty(), FollowUp: previousQuery != ""})
+
+	hist := answerHistory{PreviousQuery: previousQuery, PreviousTLDR: previousTLDR}
+
+	// 0-1. Resolve a follow-up and write the search variants (one call).
+	qs := prepareQueries(ctx, id, query, previousQuery, previousTLDR, scope.PromptContext())
+	searchQuery, rewrittenQueries := qs.searchQuery, qs.queries
+	hist.Standalone = qs.standalone
+
+	primaryRewritten := rewrittenQueries[0]
+
+	metrics := &pipelineMetrics{}
+
+	// 3. Multi-query retrieval + cross-query RRF fusion
+	sources, err := multiQuerySearch(ctx, rewrittenQueries, userID, scope, metrics)
+	if err != nil {
+		logging.Ctx(ctx).Errorf("[conversation %s] vector search error: %v", id, err)
+		rootSpan.SetStatus(codes.Error, err.Error())
+		return nil, fmt.Errorf("vector search: %w", err)
+	}
+
+	// 3b. Rerank top candidates then diversify across documents.
+	// Rerank against the natural-language question, not the keyword variant.
+	// The reranker is a cross-encoder trained on question/passage pairs:
+	// scoring a bag of keywords ("BERT MLM token masking") both ranks worse and
+	// depresses the absolute relevance scores the threshold filter reads.
+	sources, rerankDegraded, err := rerankSources(ctx, searchQuery, sources, rerankTopK, rerankTopK, metrics)
+	if err != nil {
+		logging.Ctx(ctx).Errorf("[conversation %s] rerank error: %v", id, err)
+		rootSpan.SetStatus(codes.Error, err.Error())
+		return nil, fmt.Errorf("rerank: %w", err)
+	}
+	sources = demoteNoiseSections(sources)
+	sources = diversifyTopK(sources, rerankTopK, maxChunksPerDoc)
+
+	persistRAGMetrics(metrics, userID, id, "multi_doc")
+
+	decision := <-decisionCh
+	rootSpan.SetAttributes(attribute.String("rag.policy.decision", string(decision)))
+	if decision != RequestAllow {
+		return guardedResponse(id, query, traceUUID, decision), nil
+	}
+	if !hasSufficientEvidence(sources, rerankDegraded) {
+		rootSpan.SetAttributes(attribute.Bool("rag.evidence_sufficient", false))
+		return guardedResponse(id, query, traceUUID, RequestAllow), nil
+	}
+	rootSpan.SetAttributes(attribute.Bool("rag.evidence_sufficient", true))
+
+	// 3c. Fetch document overviews (biblio + abstract) for the sources to
+	// enrich answer context with attributable paper-level signal.
+	docIDs := make([]string, 0, len(sources))
+	seen := make(map[string]bool)
+	for _, s := range sources {
+		if !seen[s.DocID] {
+			docIDs = append(docIDs, s.DocID)
+			seen[s.DocID] = true
+		}
+	}
+	overviewMap, err := documentOverviews(ctx, docIDs)
+	if err != nil {
+		logging.Ctx(ctx).Warnf("[conversation %s] failed to fetch doc overviews (continuing without): %v", id, err)
+		overviewMap = nil
+	}
+
+	// 4. Answer generation (structured output with citations). Self-critique
+	// may retrieve additional chunks mid-loop, so it returns the final source
+	// list alongside the answer.
+	citedAnswer, sources, err := generateAnswer(ctx, query, hist, userID, scope, sources, overviewMap, selfCritique)
+	if err != nil {
+		if errors.Is(err, errAnswerNotGrounded) {
+			return ungroundedResponse(id, query, traceUUID), nil
+		}
+		logging.Ctx(ctx).Errorf("[conversation %s] answer generation error: %v", id, err)
+		rootSpan.SetStatus(codes.Error, err.Error())
+		return nil, fmt.Errorf("answer generation: %w", err)
+	}
+
+	answerJSON, err := json.Marshal(citedAnswer)
+	if err != nil {
+		logging.Ctx(ctx).Errorf("[conversation %s] failed to marshal cited answer: %v", id, err)
+		rootSpan.SetStatus(codes.Error, err.Error())
+		return nil, fmt.Errorf("marshal cited answer: %w", err)
+	}
+
+	rootSpan.SetAttributes(
+		tracing.LLMContentAttr(ctx, "gen_ai.completion", string(answerJSON)),
+		tracing.SensitiveAttr(ctx, "rag.rewritten_queries", strings.Join(rewrittenQueries, "\n")),
+	)
+	rootSpan.SetStatus(codes.Ok, "")
+
+	return &createResponse{
+		ID:               id,
+		Query:            query,
+		Status:           "grounded",
+		RewrittenQuery:   primaryRewritten,
+		StructuredAnswer: string(answerJSON),
+		Sources:          sources,
+		TraceID:          traceUUID,
+	}, nil
+}
+
+// rewriteQuery returns numQueryVariants distinct search queries derived from the user's
+// natural-language question. Each variant targets a different angle to maximise recall
+// across the corpus of computer science academic papers.
+// docContext may contain document-level metadata (abstract, summary, collection) to help
+// ground the query variants when chatting with a specific paper or collection.
+func rewriteQuery(ctx context.Context, query, docContext string) ([]string, error) {
+	tracer := tracing.Tracer()
+	ctx, span := tracer.Start(ctx, "prompt.rewrite",
+		traceAttrs("chat", "query_rewrite"))
+	defer span.End()
+	// Search cannot start until the rewrite returns, so a slow light-model
+	// call holds up the whole answer. Past the deadline the caller searches
+	// with the question as asked (every caller already falls back on error).
+	ctx, cancel := context.WithTimeout(ctx, rewriteDeadline)
+	defer cancel()
+
+	userContent := query
+	if docContext != "" {
+		userContent = "Document context:\n" + docContext + "\n\nUser question: " + query
+	}
+
+	// rewriteQueryPrompt hard-codes its own example count, so restate
+	// numQueryVariants here — otherwise changing it has no effect.
+	systemContent := rewriteQueryPrompt + fmt.Sprintf(
+		"\n\nProduce exactly %d numbered queries. Output nothing else — no preamble, no trailing commentary.", numQueryVariants)
+
+	messages := []llm.Message{
+		{Role: "system", Content: systemContent},
+		{Role: "user", Content: userContent},
+	}
+
+	span.SetAttributes(tracing.LLMContentAttr(ctx, "gen_ai.prompt", formatMessages(messages)))
+	response, _, err := llm.ChatCompletionWithModel(ctx, messages, rewriteQueryModel,
+		llm.WithReasoningEffort(querySetupReasoningEffort))
+	if err != nil {
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			span.SetAttributes(attribute.Bool("rag.rewrite.timed_out", true))
+		}
+		span.SetStatus(codes.Error, err.Error())
+		return nil, err
+	}
+	response = strings.TrimSpace(response)
+	span.SetAttributes(tracing.LLMContentAttr(ctx, "gen_ai.completion", response))
+
+	queries := parseNumberedList(response)
+	if len(queries) == 0 {
+		// Fallback: treat entire response as a single query.
+		queries = []string{strings.TrimSpace(response)}
+	}
+	if len(queries) > numQueryVariants {
+		queries = queries[:numQueryVariants]
+	}
+	// Never let a degenerate rewrite (empty response, prompt echo stripped to
+	// nothing) reach retrieval: the caller uses queries[0] as the primary.
+	if strings.TrimSpace(queries[0]) == "" {
+		queries = []string{query}
+	}
+
+	for i, q := range queries {
+		span.SetAttributes(attribute.String(fmt.Sprintf("rag.query_variant[%d]", i+1), q))
+	}
+
+	return queries, nil
+}
+
+// parseNumberedList extracts items from a numbered list like "1. foo\n2. bar".
+//
+// When the response contains any numbered line, ONLY numbered lines are
+// returned: a chatty model that opens with "Here are three queries:" or closes
+// with "Let me know if..." would otherwise contribute that prose as a search
+// variant — and, because callers use the first variant as the primary query for
+// both embedding and reranking, a leading preamble line would silently steer
+// the entire retrieval. Responses with no numbering at all fall back to
+// returning every non-empty line.
+func parseNumberedList(s string) []string {
+	var numbered, plain []string
+	for _, line := range strings.Split(s, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		if stripped, ok := stripListMarker(line); ok {
+			if stripped != "" {
+				numbered = append(numbered, stripped)
+			}
+			continue
+		}
+		plain = append(plain, line)
+	}
+	if len(numbered) > 0 {
+		return numbered
+	}
+	return plain
+}
+
+// stripListMarker removes a leading "N." / "N)" ordinal (1–2 digits) from a
+// line, reporting whether the line carried one.
+func stripListMarker(line string) (string, bool) {
+	if len(line) >= 2 && line[0] >= '1' && line[0] <= '9' {
+		if line[1] == '.' || line[1] == ')' {
+			return strings.TrimSpace(line[2:]), true
+		}
+		if len(line) >= 3 && line[1] >= '0' && line[1] <= '9' && (line[2] == '.' || line[2] == ')') {
+			return strings.TrimSpace(line[3:]), true
+		}
+	}
+	return line, false
+}
+
+// multiQuerySearch embeds all query variants in a single batch call, runs independent
+// retrieval for each variant (each with its own LangSmith span and per-chunk child spans),
+// then applies cross-query Reciprocal Rank Fusion to merge and re-rank the candidate pools
+// before returning the global top-K chunks.
+func multiQuerySearch(ctx context.Context, queries []string, userID string, scope CollectionScope, metrics *pipelineMetrics) ([]Source, error) {
+	tracer := tracing.Tracer()
+	ctx, span := tracer.Start(ctx, "rag.multi_query_search")
+	defer span.End()
+
+	// candidatesPerQuery sets the per-variant pool that feeds cross-query RRF:
+	// with the default 3 variants, up to ~450 unique chunks before fusion.
+	const candidatesPerQuery = 150
+
+	span.SetAttributes(
+		attribute.String("gen_ai.operation.name", "retrieval"),
+		tracing.LLMContentAttr(ctx, "gen_ai.prompt", strings.Join(queries, "\n")),
+		attribute.Int("rag.num_query_variants", len(queries)),
+		attribute.Int("rag.candidates_per_query", candidatesPerQuery),
+		attribute.Int("rag.top_k", rerankCandidates),
+	)
+
+	// Batch-embed all query variants in a single API call.
+	embeddings, err := rag.EmbedTextsCtx(ctx, queries)
+	if err != nil {
+		span.SetStatus(codes.Error, err.Error())
+		return nil, fmt.Errorf("embed queries: %w", err)
+	}
+	if len(embeddings) != len(queries) {
+		return nil, fmt.Errorf("expected %d embeddings, got %d", len(queries), len(embeddings))
+	}
+
+	// Run retrieval for each query variant concurrently under its own child span.
+	allLists := make([][]*rag.SearchResult, len(queries))
+	var mu sync.Mutex
+	g, gCtx := errgroup.WithContext(ctx)
+	for i, emb := range embeddings {
+		g.Go(func() error {
+			qCtx, qSpan := tracer.Start(gCtx, fmt.Sprintf("rag.query_variant[%d].retrieval", i+1))
+			qSpan.SetAttributes(
+				attribute.String("gen_ai.operation.name", "retrieval"),
+				tracing.LLMContentAttr(ctx, "gen_ai.prompt", queries[i]),
+				attribute.Int("rag.variant_index", i+1),
+			)
+
+			results, searchErr := rag.SearchChunks(qCtx, emb, queries[i], candidatesPerQuery, userID, scope.Filter())
+			if searchErr != nil {
+				qSpan.SetStatus(codes.Error, searchErr.Error())
+				qSpan.End()
+				logging.Ctx(ctx).Warnf("[multi_query] variant[%d] search failed (continuing): %v", i+1, searchErr)
+				return nil // non-fatal: continue with other variants
+			}
+
+			// Source-level spans contain full passage text. They are useful for
+			// retrieval debugging but expensive enough to sample separately from
+			// the aggregate pipeline trace.
+			if tracing.RAGDetailTracing(qCtx) {
+				for j, r := range results {
+					_, chunkSpan := tracer.Start(qCtx, fmt.Sprintf("rag.chunk[%d]", j+1))
+					chunkSpan.SetAttributes(
+						tracing.LLMContentAttr(ctx, "gen_ai.prompt", fmt.Sprintf(
+							"[%s | p.%d | §%s]\n\n%s",
+							r.FileName, r.Page, r.SectionHeading, r.Text,
+						)),
+						tracing.LLMContentAttr(ctx, "gen_ai.completion", fmt.Sprintf(
+							"text=%.4f  heading=%.4f  sparse=%.4f  heading_sparse=%.4f  fused_rrf=%.6f",
+							r.TextScore, r.HeadingScore, r.SparseScore, r.HeadingSparseScore, r.Score,
+						)),
+						attribute.Float64("rag.score.text", float64(r.TextScore)),
+						attribute.Float64("rag.score.heading", float64(r.HeadingScore)),
+						attribute.Float64("rag.score.sparse", float64(r.SparseScore)),
+						attribute.Float64("rag.score.heading_sparse", float64(r.HeadingSparseScore)),
+						attribute.Float64("rag.score.fused_rrf", float64(r.Score)),
+						tracing.SensitiveAttr(ctx, "rag.file", r.FileName),
+						attribute.Int("rag.page", r.Page),
+						tracing.SensitiveAttr(ctx, "rag.section_heading", r.SectionHeading),
+					)
+					chunkSpan.End()
+				}
+			}
+
+			qSpan.SetAttributes(
+				attribute.Int("rag.results_count", len(results)),
+				tracing.LLMContentAttr(ctx, "gen_ai.completion", fmt.Sprintf("%d candidates retrieved", len(results))),
+			)
+			qSpan.End()
+
+			mu.Lock()
+			allLists[i] = results
+			mu.Unlock()
+			return nil
+		})
+	}
+	if err := g.Wait(); err != nil {
+		span.SetStatus(codes.Error, err.Error())
+		return nil, err
+	}
+
+	// Cross-query RRF: merge all per-variant ranked lists into a single ranking,
+	// keyed by DocID:ChunkIndex. A chunk absent from a variant contributes 0
+	// (no synthetic rank penalty), and per-variant raw fused scores are kept so
+	// close ties can be broken with them.
+	type chunkEntry struct {
+		result    *rag.SearchResult
+		ranks     []int     // 0 means absent; otherwise 1-based rank in that variant
+		rawScores []float32 // per-variant fused-RRF score from SearchChunks; 0 if absent
+	}
+	chunkMap := make(map[string]*chunkEntry)
+	var insertionOrder []string // preserve first-seen order for stable iteration
+
+	for i, list := range allLists {
+		for rank, r := range list {
+			key := r.DocID + ":" + strconv.Itoa(r.ChunkIndex)
+			entry, exists := chunkMap[key]
+			if !exists {
+				entry = &chunkEntry{
+					result:    r,
+					ranks:     make([]int, len(queries)),
+					rawScores: make([]float32, len(queries)),
+				}
+				chunkMap[key] = entry
+				insertionOrder = append(insertionOrder, key)
+			}
+			entry.ranks[i] = rank + 1
+			entry.rawScores[i] = r.Score
+		}
+	}
+
+	type scoredChunk struct {
+		key         string
+		rrfScore    float32
+		avgRawScore float32 // mean of per-variant fused-RRF scores (tiebreaker)
+	}
+	scoredList := make([]scoredChunk, 0, len(insertionOrder))
+	for _, key := range insertionOrder {
+		entry := chunkMap[key]
+		var score float64
+		var rawSum float32
+		var rawN int
+		for i, rank := range entry.ranks {
+			if rank == 0 {
+				continue
+			}
+			score += 1.0 / float64(crossQueryRRFK+rank)
+			rawSum += entry.rawScores[i]
+			rawN++
+		}
+		var avgRaw float32
+		if rawN > 0 {
+			avgRaw = rawSum / float32(rawN)
+		}
+		scoredList = append(scoredList, scoredChunk{key: key, rrfScore: float32(score), avgRawScore: avgRaw})
+	}
+
+	// Sort by RRF descending; when two scores are within 1% of each other,
+	// fall back to the average per-variant raw fused-RRF score.
+	sort.Slice(scoredList, func(i, j int) bool {
+		a, b := scoredList[i].rrfScore, scoredList[j].rrfScore
+		denom := a
+		if b > denom {
+			denom = b
+		}
+		if denom > 0 && float64(absDiff(a, b))/float64(denom) < 0.01 {
+			return scoredList[i].avgRawScore > scoredList[j].avgRawScore
+		}
+		return a > b
+	})
+	if len(scoredList) > rerankCandidates {
+		scoredList = scoredList[:rerankCandidates]
+	}
+
+	// SearchChunks returns only the fusion key for each candidate; load the
+	// text and bibliographic payload for the survivors in one request.
+	survivors := make([]*rag.SearchResult, len(scoredList))
+	for i, sc := range scoredList {
+		survivors[i] = chunkMap[sc.key].result
+	}
+	hydrated, err := rag.HydrateSearchResults(ctx, survivors)
+	if err != nil {
+		span.SetStatus(codes.Error, err.Error())
+		return nil, err
+	}
+	present := make(map[*rag.SearchResult]bool, len(hydrated))
+	for _, r := range hydrated {
+		present[r] = true
+	}
+	kept := scoredList[:0]
+	for _, sc := range scoredList {
+		if present[chunkMap[sc.key].result] {
+			kept = append(kept, sc)
+		}
+	}
+	scoredList = kept
+
+	sources := make([]Source, 0, len(scoredList))
+	var fileNames []string
+	for _, sc := range scoredList {
+		r := chunkMap[sc.key].result
+		sources = append(sources, Source{
+			DocID:          r.DocID,
+			FileName:       r.FileName,
+			Page:           r.Page,
+			SectionHeading: r.SectionHeading,
+			Text:           r.Text,
+			Score:          sc.rrfScore,
+			Authors:        r.Authors,
+			Description:    r.Description,
+			Version:        r.Version,
+			ChunkIndex:     r.ChunkIndex,
+		})
+		fileNames = append(fileNames, fmt.Sprintf("%s (p.%d, §%s, cross_rrf=%.6f)",
+			r.FileName, r.Page, r.SectionHeading, sc.rrfScore))
+	}
+
+	span.SetAttributes(
+		attribute.Int("rag.results_count", len(sources)),
+		tracing.SensitiveAttr(ctx, "rag.sources", strings.Join(fileNames, ", ")),
+		tracing.LLMContentAttr(ctx, "gen_ai.completion", strings.Join(fileNames, "\n")),
+	)
+
+	// Capture per-signal score samples for the top-10 chunks after RRF for telemetry.
+	if metrics != nil {
+		metrics.NumCandidates = len(sources)
+		topN := 10
+		if len(scoredList) < topN {
+			topN = len(scoredList)
+		}
+		for i := 0; i < topN; i++ {
+			r := chunkMap[scoredList[i].key].result
+			metrics.TextDenseScores = append(metrics.TextDenseScores, float64(r.TextScore))
+			metrics.HeadingDenseScores = append(metrics.HeadingDenseScores, float64(r.HeadingScore))
+			metrics.TextSparseScores = append(metrics.TextSparseScores, float64(r.SparseScore))
+			metrics.HeadingSparseScores = append(metrics.HeadingSparseScores, float64(r.HeadingSparseScore))
+			metrics.CrossQueryRRFScores = append(metrics.CrossQueryRRFScores, float64(scoredList[i].rrfScore))
+		}
+		if len(scoredList) > 0 {
+			r := chunkMap[scoredList[0].key].result
+			metrics.RRFTop1Key = fmt.Sprintf("%s:%d:%s", r.DocID, r.Page, r.SectionHeading)
+		}
+	}
+
+	return sources, nil
+}
+
+// minKeptSourcesFloor is the absolute minimum number of sources the relevance
+// threshold may leave standing, whatever the requested top-K.
+const minKeptSourcesFloor = 2
+
+// minKeptAfterThreshold returns how many sources the relevance filter must
+// leave standing for a given top-K: half the requested context, never fewer
+// than minKeptSourcesFloor and never more than topK itself. Keeping the floor
+// proportional is what stops a query with uniformly low (but correctly ranked)
+// reranker scores from being answered off two chunks.
+func minKeptAfterThreshold(topK int) int {
+	floor := topK / 2
+	if floor < minKeptSourcesFloor {
+		floor = minKeptSourcesFloor
+	}
+	if topK > 0 && floor > topK {
+		floor = topK
+	}
+	return floor
+}
+
+// rerankSources sends the candidate sources to the reranker and returns
+// the top topK results ordered by relevance. The step is traced as "rag.rerank"
+// in LangSmith. Sources scoring below relevanceThreshold are dropped, but never
+// below minKeptAfterThreshold(topK) — the filter trims a weak tail, it does not
+// gate the whole context on absolute scores the reranker never calibrated. Pass
+// extraHeadroom > 0 to request more candidates than topK so a downstream
+// diversity filter has room to backfill (callers without diversity, like
+// single-doc, can pass 0).
+//
+// If the reranker call itself fails (e.g. sustained rate-limiting that outlasts
+// the SDK retries), rerankSources does not fail the query: it returns the
+// candidates in their original retrieval (RRF) order, truncated to the requested
+// size, and reports degraded=true so streaming callers can warn the user.
+func rerankSources(ctx context.Context, query string, sources []Source, topK, extraHeadroom int, metrics *pipelineMetrics) (_ []Source, degraded bool, _ error) {
+	tracer := tracing.Tracer()
+	ctx, span := tracer.Start(ctx, "rag.rerank")
+	defer span.End()
+
+	span.SetAttributes(
+		attribute.String("gen_ai.operation.name", "rerank"),
+		attribute.String("gen_ai.system", "cohere"),
+		attribute.String("gen_ai.request.model", rerank.Model()),
+		tracing.LLMContentAttr(ctx, "gen_ai.prompt", query),
+		attribute.Int("rag.rerank.input_count", len(sources)),
+		attribute.Int("rag.rerank.top_k", topK),
+	)
+
+	rerankRequestTopK := topK + extraHeadroom
+	if rerankRequestTopK <= 0 {
+		rerankRequestTopK = topK
+	}
+
+	// Nothing retrieved (an empty scope, a trashed document): there is nothing
+	// to order, and the rerank API rejects an empty document list with a 400 that
+	// would otherwise be logged as a degraded rerank.
+	if len(sources) == 0 {
+		if metrics != nil {
+			metrics.RerankInputCount = 0
+			metrics.RerankOutputCount = 0
+		}
+		return []Source{}, false, nil
+	}
+
+	// No reranker on this install: retrieval (RRF) order stands. Its scores
+	// are on another scale than a reranker's, so the relevance trim below
+	// does not apply either. This is a setting, not a failure: not degraded.
+	if !rerank.Configured() {
+		kept := sources
+		if len(kept) > rerankRequestTopK {
+			kept = kept[:rerankRequestTopK]
+		}
+		if metrics != nil {
+			metrics.RerankInputCount = len(sources)
+			metrics.RerankOutputCount = len(kept)
+		}
+		span.SetAttributes(attribute.Bool("rag.rerank.skipped", true))
+		return kept, false, nil
+	}
+
+	// Fetch a per-document overview so the reranker sees what the surrounding
+	// paper is about, not just the chunk.
+	docIDs := make([]string, 0, len(sources))
+	seenDoc := make(map[string]bool, len(sources))
+	for _, s := range sources {
+		if !seenDoc[s.DocID] {
+			seenDoc[s.DocID] = true
+			docIDs = append(docIDs, s.DocID)
+		}
+	}
+	overviews, ovErr := documentOverviews(ctx, docIDs)
+	if ovErr != nil {
+		logging.Ctx(ctx).Warnf("[rerank] doc overview lookup failed (continuing without): %v", ovErr)
+		overviews = nil
+	}
+
+	documents := make([]string, len(sources))
+	for i, s := range sources {
+		var docPrefix string
+		if ov, ok := overviews[s.DocID]; ok {
+			docPrefix = "Doc: " + ov.Description
+			if ov.Summary != "" {
+				docPrefix += " — " + truncateRunes(ov.Summary, 200)
+			}
+			docPrefix += "\n"
+		}
+		documents[i] = fmt.Sprintf("%s[%s | p.%d | §%s]\n%s", docPrefix, s.FileName, s.Page, s.SectionHeading, s.Text)
+	}
+
+	results, meta, err := rerank.Rerank(ctx, query, documents, rerankRequestTopK)
+	if err != nil {
+		// Best-effort step: keep the retrieval (RRF) order instead of failing the
+		// whole query. The candidates in `sources` are already RRF-ordered.
+		logging.Ctx(ctx).Warnf("[rerank] failed, falling back to retrieval order (no rerank): %v", err)
+		span.SetStatus(codes.Error, err.Error())
+		span.SetAttributes(attribute.Bool("rag.rerank.degraded", true))
+
+		fallback := sources
+		if len(fallback) > rerankRequestTopK {
+			fallback = fallback[:rerankRequestTopK]
+		}
+		if metrics != nil {
+			metrics.RerankInputCount = len(sources)
+			metrics.RerankOutputCount = len(fallback)
+		}
+		return fallback, true, nil
+	}
+
+	if meta != nil {
+		span.SetAttributes(
+			attribute.Int("gen_ai.usage.input_tokens", meta.InputTokens),
+			attribute.Int("gen_ai.usage.output_tokens", meta.OutputTokens),
+			attribute.Int("rag.rerank.search_units", meta.SearchUnits),
+		)
+	}
+
+	// Map reranker results back to Source structs, preserving all metadata.
+	reranked := make([]Source, 0, len(results))
+	var fileNames []string
+	for rank, r := range results {
+		if r.Index < 0 || r.Index >= len(sources) {
+			continue
+		}
+		s := sources[r.Index]
+		s.Score = float32(r.RelevanceScore)
+		reranked = append(reranked, s)
+
+		if tracing.RAGDetailTracing(ctx) {
+			// Child span per reranked result for sampled LangSmith visibility.
+			_, resultSpan := tracer.Start(ctx, fmt.Sprintf("rag.rerank.result[%d]", rank+1))
+			resultSpan.SetAttributes(
+				tracing.LLMContentAttr(ctx, "gen_ai.prompt", fmt.Sprintf(
+					"[%s | p.%d | §%s]\n\n%s",
+					s.FileName, s.Page, s.SectionHeading, s.Text,
+				)),
+				tracing.LLMContentAttr(ctx, "gen_ai.completion", fmt.Sprintf("relevance=%.6f", r.RelevanceScore)),
+				attribute.Float64("rag.rerank.relevance_score", r.RelevanceScore),
+				tracing.SensitiveAttr(ctx, "rag.file", s.FileName),
+				attribute.Int("rag.page", s.Page),
+				tracing.SensitiveAttr(ctx, "rag.section_heading", s.SectionHeading),
+			)
+			resultSpan.End()
+		}
+
+		fileNames = append(fileNames, fmt.Sprintf("%s (p.%d, §%s, relevance=%.6f)",
+			s.FileName, s.Page, s.SectionHeading, r.RelevanceScore))
+	}
+
+	if metrics != nil {
+		metrics.RerankInputCount = len(sources)
+		metrics.RerankScores = make([]float64, 0, len(reranked))
+		for _, s := range reranked {
+			metrics.RerankScores = append(metrics.RerankScores, float64(s.Score))
+		}
+		if len(reranked) > 0 {
+			// Source has no ChunkIndex; doc+page+heading is a stable proxy for top-1 identity.
+			metrics.RerankTop1Key = fmt.Sprintf("%s:%d:%s", reranked[0].DocID, reranked[0].Page, reranked[0].SectionHeading)
+		}
+	}
+
+	// Trim the low-relevance tail so weak context cannot dilute the LLM prompt.
+	// The floor matters more than the threshold: reranker scores are not
+	// calibrated across queries, so a query whose whole candidate set scores low
+	// must still get a usable context rather than collapsing to a stub that can
+	// only support a one-paragraph, single-citation answer.
+	preThresholdCount := len(reranked)
+	if floor := minKeptAfterThreshold(topK); len(reranked) > floor {
+		filtered := make([]Source, 0, len(reranked))
+		for _, s := range reranked {
+			if float64(s.Score) >= relevanceThreshold {
+				filtered = append(filtered, s)
+			}
+		}
+		if len(filtered) < floor {
+			// reranked is ordered by descending relevance, so the prefix is
+			// the best available fill-up to the floor.
+			filtered = reranked[:floor]
+		}
+		reranked = filtered
+	}
+
+	if metrics != nil {
+		metrics.RerankOutputCount = len(reranked)
+		metrics.DroppedBelowThresholdCount = preThresholdCount - len(reranked)
+	}
+
+	span.SetAttributes(
+		attribute.Int("rag.rerank.output_count", len(reranked)),
+		tracing.SensitiveAttr(ctx, "rag.sources", strings.Join(fileNames, ", ")),
+		tracing.LLMContentAttr(ctx, "gen_ai.completion", strings.Join(fileNames, "\n")),
+	)
+
+	return reranked, false, nil
+}
+
+// generateAnswer produces the structured answer for the multi-doc pipeline.
+// With selfCritique enabled the draft goes through the iterative critique loop,
+// which may retrieve additional chunks; the returned source list reflects any
+// growth so callers report the sources the final answer actually cites.
+func generateAnswer(ctx context.Context, originalQuery string, hist answerHistory, userID string, scope CollectionScope, sources []Source, overviewMap map[string]db.DocumentOverview, selfCritique bool) (*CitedAnswer, []Source, error) {
+	tracer := tracing.Tracer()
+	ctx, span := tracer.Start(ctx, "rag.answer_generation",
+		traceAttrs("chat", "answer_generation"))
+	defer span.End()
+
+	neighbors := fetchNeighborChunks(ctx, userID, sources)
+	messages, contextStr := buildAnswerMessages(originalQuery, sources, overviewMap, neighbors, hist)
+
+	span.SetAttributes(
+		tracing.LLMContentAttr(ctx, "gen_ai.prompt", formatMessages(messages)),
+		attribute.Int("rag.context_sources", len(sources)),
+		attribute.Int("rag.context_length", len(contextStr)),
+	)
+
+	opts := []llm.Option{
+		llm.WithResponseFormat(citedAnswerSchema),
+		llm.WithReasoningEffort(answerReasoningEffort),
+	}
+
+	rawText, _, err := llm.ChatCompletionWithModel(ctx, messages, answerModel, opts...)
+	if err != nil {
+		span.SetStatus(codes.Error, err.Error())
+		return nil, sources, err
+	}
+
+	if selfCritique {
+		span.SetAttributes(attribute.Bool("rag.self_critique", true))
+		rawText, sources, neighbors = runCritiqueLoop(ctx, hist.resolvedQuery(originalQuery), rawText, sources, overviewMap, neighbors, critiqueLoopDeps{
+			userID:        userID,
+			model:         answerModel,
+			includeBiblio: true,
+			retrieve:      multiDocCritiqueRetriever(userID, scope),
+		})
+	}
+
+	span.SetAttributes(tracing.LLMContentAttr(ctx, "gen_ai.completion", rawText))
+
+	var answer CitedAnswer
+	if err := json.Unmarshal([]byte(rawText), &answer); err != nil {
+		span.SetStatus(codes.Error, "failed to parse structured answer")
+		return nil, sources, fmt.Errorf("parse structured answer: %w", err)
+	}
+	counts := verifyCitations(&answer, sources, neighbors, span)
+	statsFrom(ctx).recordCitations(counts)
+	verifyNumericClaims(&answer, sources, neighbors, span)
+	ok, grounding := groundAnswerCounts(&answer)
+	recordGroundingCounts(ctx, span, grounding)
+	if !ok {
+		// The critique loop may have grown the sources beyond what messages
+		// shows the model, so only a first-pass answer is repaired.
+		if !selfCritique {
+			if repaired, _ := repairGrounding(ctx, span, messages, answerModel, rawText, counts, grounding, sources, neighbors); repaired != nil {
+				return repaired, sources, nil
+			}
+		}
+		span.SetStatus(codes.Error, errAnswerNotGrounded.Error())
+		return nil, sources, errAnswerNotGrounded
+	}
+	return &answer, sources, nil
+}
+
+// formatMessages formats a slice of messages as a plain string for gen_ai.prompt.
+// Each message is rendered as "[role] content" on its own line.
+func formatMessages(messages []llm.Message) string {
+	parts := make([]string, 0, len(messages))
+	for _, m := range messages {
+		parts = append(parts, fmt.Sprintf("[%s] %s", m.Role, m.Content))
+	}
+	return strings.Join(parts, "\n")
+}
+
+// traceAttrs returns a SpanStartOption with common gen_ai attributes.
+func traceAttrs(operation, step string) oteltrace.SpanStartOption {
+	return oteltrace.WithAttributes(
+		attribute.String("gen_ai.operation.name", operation),
+		attribute.String("gen_ai.system", aiprovider.System()),
+		attribute.String("pipeline.step", step),
+	)
+}
+
+// mcpChunkTopK is how many reranked chunks the MCP tools hand back. Agents
+// synthesize their own answer and can call query_rag repeatedly, so they want a
+// wider window than the web pipeline's LLM context — and that window must not
+// drift every time RerankTopK is tuned for the web answer prompt.
+const mcpChunkTopK = 16
+
+// RunPipelineChunksOnly executes the RAG pipeline through reranking but skips
+// answer generation and query rewriting. Returns the top reranked source chunks
+// directly. Used by the MCP server where the client LLM formulates its own
+// queries and synthesizes its own answer.
+func RunPipelineChunksOnly(ctx context.Context, query, userID string, scope CollectionScope) ([]Source, error) {
+	tracer := tracing.Tracer()
+
+	ctx, rootSpan := tracer.Start(ctx, "mcp-rag-pipeline")
+	ctx = tracing.WithRAGDetailSampling(ctx)
+	defer func() {
+		rootSpan.End()
+	}()
+	rootSpan.SetAttributes(
+		attribute.String("gen_ai.operation.name", "retrieval"),
+		tracing.LLMContentAttr(ctx, "gen_ai.prompt", query),
+	)
+
+	metrics := &pipelineMetrics{}
+
+	// 1. Retrieval (single query, no rewriting — agents already formulate precise queries)
+	sources, err := multiQuerySearch(ctx, []string{query}, userID, scope, metrics)
+	if err != nil {
+		rootSpan.SetStatus(codes.Error, err.Error())
+		return nil, fmt.Errorf("vector search: %w", err)
+	}
+
+	// 2. Rerank
+	sources, _, err = rerankSources(ctx, query, sources, mcpChunkTopK, 0, metrics)
+	if err != nil {
+		rootSpan.SetStatus(codes.Error, err.Error())
+		return nil, fmt.Errorf("rerank: %w", err)
+	}
+
+	persistRAGMetrics(metrics, userID, "", "mcp")
+
+	rootSpan.SetAttributes(
+		attribute.Int("rag.results_count", len(sources)),
+	)
+	rootSpan.SetStatus(codes.Ok, "")
+
+	return sources, nil
+}
+
+// RunPipelineSingleDocChunksOnly retrieves and reranks the most relevant
+// chunks from a single document without generating an answer. Used by the MCP
+// server's query_rag tool in doc_id mode — agents synthesize the answer
+// themselves from the returned chunks.
+func RunPipelineSingleDocChunksOnly(ctx context.Context, query, userID, docID string) ([]Source, error) {
+	tracer := tracing.Tracer()
+
+	ctx, rootSpan := tracer.Start(ctx, "mcp-single-doc-pipeline")
+	ctx = tracing.WithRAGDetailSampling(ctx)
+	defer func() {
+		rootSpan.End()
+	}()
+	rootSpan.SetAttributes(
+		attribute.String("gen_ai.operation.name", "retrieval"),
+		tracing.LLMContentAttr(ctx, "gen_ai.prompt", query),
+		attribute.String("rag.doc_id", docID),
+	)
+
+	metrics := &pipelineMetrics{}
+
+	// 1. Retrieval (single query, no rewriting — agents already formulate precise queries)
+	sources, err := singleDocSearch(ctx, []string{query}, docID, userID)
+	if err != nil {
+		rootSpan.SetStatus(codes.Error, err.Error())
+		return nil, fmt.Errorf("single-doc search: %w", err)
+	}
+
+	// 2. Rerank
+	sources, _, err = rerankSources(ctx, query, sources, singleDocTopK, 0, metrics)
+	if err != nil {
+		rootSpan.SetStatus(codes.Error, err.Error())
+		return nil, fmt.Errorf("rerank: %w", err)
+	}
+
+	persistRAGMetrics(metrics, userID, "", "mcp_single_doc")
+
+	rootSpan.SetAttributes(
+		attribute.Int("rag.results_count", len(sources)),
+	)
+	rootSpan.SetStatus(codes.Ok, "")
+
+	return sources, nil
+}
+
+// cleanJSON strips markdown code fences from LLM JSON responses.
+func cleanJSON(s string) string {
+	s = strings.TrimSpace(s)
+	s = strings.TrimPrefix(s, "```json")
+	s = strings.TrimPrefix(s, "```")
+	s = strings.TrimSuffix(s, "```")
+	return strings.TrimSpace(s)
+}
+
+// singleDocRerankCandidates is the number of hybrid-search candidates pulled
+// from a single document before reranking trims to SingleDocTopK.
+const singleDocRerankCandidates = 40
+
+// singleDocSearch retrieves the most relevant chunks from a specific document
+// using multiple query variants and 4-vector hybrid search, dedupes by chunk
+// index (keeping the best per-variant fused score), and returns up to
+// singleDocRerankCandidates candidates for the reranker to trim.
+func singleDocSearch(ctx context.Context, queries []string, docID, userID string) ([]Source, error) {
+	tracer := tracing.Tracer()
+	ctx, span := tracer.Start(ctx, "rag.single_doc_search")
+	defer span.End()
+
+	span.SetAttributes(
+		attribute.String("gen_ai.operation.name", "retrieval"),
+		tracing.LLMContentAttr(ctx, "gen_ai.prompt", strings.Join(queries, "\n")),
+		attribute.String("rag.doc_id", docID),
+		attribute.Int("rag.top_k", singleDocTopK),
+		attribute.Int("rag.rerank_candidates", singleDocRerankCandidates),
+	)
+
+	embeddings, err := rag.EmbedTextsCtx(ctx, queries)
+	if err != nil {
+		span.SetStatus(codes.Error, err.Error())
+		return nil, fmt.Errorf("embed queries: %w", err)
+	}
+
+	// The variants are independent Qdrant round trips: run them together, as
+	// the multi-document search does, instead of one after another.
+	perVariant := make([][]*rag.SearchResult, len(embeddings))
+	var wg sync.WaitGroup
+	for i, emb := range embeddings {
+		wg.Add(1)
+		go func() {
+			defer logging.Recover(ctx, "conversation.singleDocSearch")
+			defer wg.Done()
+			results, searchErr := rag.SearchChunksByDocID(ctx, emb, queries[i], docID, userID, singleDocRerankCandidates)
+			if searchErr != nil {
+				logging.Ctx(ctx).Warnf("[single_doc_search] variant[%d] failed (continuing): %v", i+1, searchErr)
+				return
+			}
+			perVariant[i] = results
+		}()
+	}
+	wg.Wait()
+
+	// Merged in variant order, so the outcome does not depend on which search
+	// answered first.
+	chunkIndexMap := make(map[int]*rag.SearchResult)
+	for _, results := range perVariant {
+		for _, r := range results {
+			if existing, ok := chunkIndexMap[r.ChunkIndex]; !ok || r.Score > existing.Score {
+				chunkIndexMap[r.ChunkIndex] = r
+			}
+		}
+	}
+
+	sources := make([]Source, 0, len(chunkIndexMap))
+	for _, r := range chunkIndexMap {
+		sources = append(sources, Source{
+			DocID:          r.DocID,
+			FileName:       r.FileName,
+			Page:           r.Page,
+			SectionHeading: r.SectionHeading,
+			Text:           r.Text,
+			Score:          r.Score,
+			Authors:        r.Authors,
+			Description:    r.Description,
+			Version:        r.Version,
+			ChunkIndex:     r.ChunkIndex,
+		})
+	}
+	sort.Slice(sources, func(i, j int) bool { return sources[i].Score > sources[j].Score })
+	if len(sources) > singleDocRerankCandidates {
+		sources = sources[:singleDocRerankCandidates]
+	}
+
+	span.SetAttributes(attribute.Int("rag.results_count", len(sources)))
+	return sources, nil
+}
+
+// RunPipelineSingleDoc executes the chat-with-paper pipeline for a single document.
+// Unlike the full multi-doc pipeline it:
+//   - uses single-document multi-query retrieval (singleDocSearch)
+//   - uses a paper-focused answer generation prompt
+//
+// When selfCritique is true the draft is reviewed against the excerpts and
+// revised if needed.
+func RunPipelineSingleDoc(ctx context.Context, id, query, userID, docID string, previousQuery, previousTLDR string, selfCritique bool) (*createResponse, error) {
+	tracer := tracing.Tracer()
+	ctx, rootSpan := tracer.Start(ctx, "rag.single_doc_pipeline")
+	ctx = tracing.WithRAGDetailSampling(ctx)
+	defer func() {
+		rootSpan.End()
+	}()
+	rootSpan.SetAttributes(
+		attribute.String("gen_ai.operation.name", "chat"),
+		attribute.String("conversation.id", id),
+		tracing.LLMContentAttr(ctx, "gen_ai.prompt", query),
+		attribute.String("rag.doc_id", docID),
+	)
+
+	spanHex := rootSpan.SpanContext().SpanID().String()
+	traceUUID := fmt.Sprintf("00000000-0000-0000-%s-%s", spanHex[0:4], spanHex[4:16])
+
+	decisionCh := routeRequestAsync(ctx, query, routeScope{SingleDoc: true, FollowUp: previousQuery != ""})
+
+	hist := answerHistory{PreviousQuery: previousQuery, PreviousTLDR: previousTLDR}
+
+	// Fetch document metadata early to provide context for query rewriting.
+	docCtx := ""
+	if doc, docErr := db.GetDocument(docID); docErr == nil {
+		var parts []string
+		if doc.FileName != "" {
+			parts = append(parts, "Title: "+doc.FileName)
+		}
+		if doc.Authors != "" {
+			parts = append(parts, "Authors: "+doc.Authors)
+		}
+		if doc.Abstract != "" {
+			parts = append(parts, "Abstract: "+doc.Abstract)
+		}
+		if len(parts) > 0 {
+			docCtx = strings.Join(parts, "\n")
+		}
+	}
+
+	// 1. Resolve a follow-up and write the search variants (one call).
+	qs := prepareQueries(ctx, id, query, previousQuery, previousTLDR, docCtx)
+	searchQuery, rewrittenQueries := qs.searchQuery, qs.queries
+	hist.Standalone = qs.standalone
+
+	primaryRewritten := rewrittenQueries[0]
+
+	// 2. Multi-query retrieval scoped to the single document.
+	sources, err := singleDocSearch(ctx, rewrittenQueries, docID, userID)
+	if err != nil {
+		logging.Ctx(ctx).Errorf("[conversation %s] single doc search error: %v", id, err)
+		rootSpan.SetStatus(codes.Error, err.Error())
+		return nil, fmt.Errorf("single doc search: %w", err)
+	}
+
+	// 2b. Rerank candidates and trim to SingleDocTopK. No diversity filter is
+	// applied — we are within a single document.
+	metrics := &pipelineMetrics{}
+	// Rerank against the natural-language question, not the keyword variant.
+	// The reranker is a cross-encoder trained on question/passage pairs:
+	// scoring a bag of keywords ("BERT MLM token masking") both ranks worse and
+	// depresses the absolute relevance scores the threshold filter reads.
+	sources, _, err = rerankSources(ctx, searchQuery, sources, singleDocTopK, 0, metrics)
+	if err != nil {
+		logging.Ctx(ctx).Errorf("[conversation %s] rerank error: %v", id, err)
+		rootSpan.SetStatus(codes.Error, err.Error())
+		return nil, fmt.Errorf("rerank: %w", err)
+	}
+	sources = demoteNoiseSections(sources)
+	persistRAGMetrics(metrics, userID, id, "single_doc")
+
+	decision := <-decisionCh
+	rootSpan.SetAttributes(attribute.String("rag.policy.decision", string(decision)))
+	if decision != RequestAllow {
+		return guardedResponse(id, query, traceUUID, decision), nil
+	}
+	if !hasSufficientSingleDocEvidence(sources) {
+		rootSpan.SetAttributes(attribute.Bool("rag.evidence_sufficient", false))
+		return guardedResponse(id, query, traceUUID, RequestAllow), nil
+	}
+	rootSpan.SetAttributes(attribute.Bool("rag.evidence_sufficient", true))
+
+	// 3. Prefer the author-written abstract over the generated summary when
+	// available — abstracts are denser, more accurate, and citeable.
+	docSummary := ""
+	if doc, derr := db.GetDocument(docID); derr == nil && doc != nil && doc.Abstract != "" {
+		docSummary = doc.Abstract
+	} else {
+		if s, sumErr := db.GetDocumentSummary(docID); sumErr == nil {
+			docSummary = s
+		} else {
+			logging.Ctx(ctx).Warnf("[conversation %s] failed to fetch doc summary (continuing): %v", id, sumErr)
+		}
+	}
+
+	// 4. Answer generation with single-doc optimised prompt.
+	neighbors := fetchNeighborChunks(ctx, userID, sources)
+	messages, contextStr := buildSingleDocAnswerMessages(query, sources, docSummary, neighbors, hist)
+	span4Ctx, span4 := tracer.Start(ctx, "rag.answer_generation", traceAttrs("chat", "answer_generation"))
+	span4.SetAttributes(
+		tracing.LLMContentAttr(ctx, "gen_ai.prompt", formatMessages(messages)),
+		attribute.Int("rag.context_sources", len(sources)),
+		attribute.Int("rag.context_length", len(contextStr)),
+	)
+
+	opts := []llm.Option{
+		llm.WithResponseFormat(citedAnswerSchema),
+		llm.WithReasoningEffort(answerReasoningEffort),
+	}
+	rawText, _, genErr := llm.ChatCompletionWithModel(span4Ctx, messages, singleDocAnswerModel, opts...)
+	if genErr != nil {
+		span4.SetStatus(codes.Error, genErr.Error())
+		span4.End()
+		logging.Ctx(ctx).Errorf("[conversation %s] answer generation error: %v", id, genErr)
+		rootSpan.SetStatus(codes.Error, genErr.Error())
+		return nil, fmt.Errorf("answer generation: %w", genErr)
+	}
+
+	if selfCritique {
+		span4.SetAttributes(attribute.Bool("rag.self_critique", true))
+		rawText, sources, neighbors = runCritiqueLoop(span4Ctx, hist.resolvedQuery(query), rawText, sources, nil, neighbors, critiqueLoopDeps{
+			userID:        userID,
+			model:         singleDocAnswerModel,
+			includeBiblio: false,
+			retrieve:      singleDocCritiqueRetriever(docID, userID),
+		})
+	}
+
+	span4.SetAttributes(tracing.LLMContentAttr(ctx, "gen_ai.completion", rawText))
+	span4.End()
+
+	var citedAnswer CitedAnswer
+	if err := json.Unmarshal([]byte(rawText), &citedAnswer); err != nil {
+		rootSpan.SetStatus(codes.Error, err.Error())
+		return nil, fmt.Errorf("parse cited answer: %w", err)
+	}
+	counts := verifyCitations(&citedAnswer, sources, neighbors, span4)
+	statsFrom(ctx).recordCitations(counts)
+	verifyNumericClaims(&citedAnswer, sources, neighbors, span4)
+	if ok, grounding := groundAnswerCounts(&citedAnswer); !ok {
+		recordGroundingCounts(ctx, rootSpan, grounding)
+		var repaired *CitedAnswer
+		if !selfCritique {
+			repaired, _ = repairGrounding(ctx, rootSpan, messages, singleDocAnswerModel, rawText, counts, grounding, sources, neighbors)
+		}
+		if repaired == nil {
+			return ungroundedResponse(id, query, traceUUID), nil
+		}
+		citedAnswer = *repaired
+	} else {
+		recordGroundingCounts(ctx, rootSpan, grounding)
+	}
+
+	answerJSON, err := json.Marshal(citedAnswer)
+	if err != nil {
+		rootSpan.SetStatus(codes.Error, err.Error())
+		return nil, fmt.Errorf("marshal cited answer: %w", err)
+	}
+
+	rootSpan.SetAttributes(
+		tracing.LLMContentAttr(ctx, "gen_ai.completion", string(answerJSON)),
+		tracing.SensitiveAttr(ctx, "rag.rewritten_queries", strings.Join(rewrittenQueries, "\n")),
+	)
+	rootSpan.SetStatus(codes.Ok, "")
+
+	return &createResponse{
+		ID:               id,
+		Query:            query,
+		Status:           "grounded",
+		RewrittenQuery:   primaryRewritten,
+		StructuredAnswer: string(answerJSON),
+		Sources:          sources,
+		TraceID:          traceUUID,
+	}, nil
+}
+
+// persistRAGMetrics writes one telemetry row for the completed run.
+// Failures are logged and swallowed so they cannot break the user-facing pipeline.
+func persistRAGMetrics(m *pipelineMetrics, userID, conversationID, pipeline string) {
+	if m == nil {
+		return
+	}
+	row := db.RAGQueryMetric{
+		UserID:                     userID,
+		ConversationID:             conversationID,
+		Pipeline:                   pipeline,
+		NumCandidates:              m.NumCandidates,
+		RerankInputCount:           m.RerankInputCount,
+		RerankOutputCount:          m.RerankOutputCount,
+		DroppedBelowThresholdCount: m.DroppedBelowThresholdCount,
+		TextDenseScores:            m.TextDenseScores,
+		HeadingDenseScores:         m.HeadingDenseScores,
+		TextSparseScores:           m.TextSparseScores,
+		HeadingSparseScores:        m.HeadingSparseScores,
+		CrossQueryRRFScores:        m.CrossQueryRRFScores,
+		RerankScores:               m.RerankScores,
+	}
+	if m.RRFTop1Key != "" && m.RerankTop1Key != "" {
+		row.RerankTop1EqRRFTop1 = sql.NullBool{Bool: m.RRFTop1Key == m.RerankTop1Key, Valid: true}
+	}
+	if !ext.RecordAnalytics {
+		// Only the operator dashboards read these rows.
+		return
+	}
+	if err := db.InsertRAGQueryMetric(row); err != nil {
+		logging.Errorf("[rag_metrics] insert failed: %v", err)
+	}
+}

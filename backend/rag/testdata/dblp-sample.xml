@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="ISO-8859-1"?>
+<!DOCTYPE dblp SYSTEM "dblp.dtd">
+<dblp>
+<www mdate="2009-06-10" key="homepages/v/IlseVarnholm">
+<author>Ilse Varnholm</author>
+<title>Home Page</title>
+</www>
+<proceedings mdate="2017-08-01" key="conf/fds/2017">
+<editor>Rosa M. Teller</editor>
+<title>Proceedings of the 23rd XYZ FDS International Conference on Fictional Data Science, Lisbon, Portugal, August 13 - 17, 2017</title>
+<publisher>XYZ</publisher>
+<year>2017</year>
+<isbn>978-0-000-00000-2</isbn>
+<url>db/conf/fds/fds2017.html</url>
+</proceedings>
+<inproceedings mdate="2019-06-02" key="conf/fds/VarnholmDV17">
+<author>Ilse Varnholm</author>
+<author>Jean-Marc Delorme</author>
+<author>Mireille Vaudo&euml;t</author>
+<title>Outlier Screening in Sensors with Maximal Range Models.</title>
+<pages>1067-1075</pages>
+<year>2017</year>
+<booktitle>FDS</booktitle>
+<ee>https://doi.org/10.5555/1000001.1000002</ee>
+<crossref>conf/fds/2017</crossref>
+<url>db/conf/fds/fds2017.html#VarnholmDV17</url>
+</inproceedings>
+<article mdate="2025-08-07" key="journals/jsds/OkaforBB24">
+<author>Lina Okafor</author>
+<author>Tomas Berg 0001</author>
+<title>Rolling Nearby Grouping Screening Through Estimated <i>Modularity</i>.</title>
+<journal>QRS Trans. Synth. Data</journal>
+<volume>10</volume>
+<number>1</number>
+<pages>12-22</pages>
+<year>2024</year>
+<ee>https://doi.org/10.5555/1000003.1000004</ee>
+</article>
+<article mdate="2023-01-01" key="journals/corr/abs-2301-99999" publtype="informal">
+<author>Lina Okafor</author>
+<title>Rolling Nearby Grouping Screening Through Estimated Modularity.</title>
+<journal>CoRR</journal>
+<volume>abs/2301.99999</volume>
+<year>2023</year>
+<ee>https://arxiv.org/abs/2301.99999</ee>
+</article>
+<data mdate="2024-04-04" key="data/artifact/Example24">
+<author>Some Author</author>
+<title>Artifact for Outlier Screening in Sensors.</title>
+<year>2024</year>
+</data>
+</dblp>

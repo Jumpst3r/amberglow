@@ -1,0 +1,18 @@
+# Accepted trivy findings — https://trivy.dev/latest/docs/configuration/filtering/
+#
+# Each entry is scoped to the exact path it was accepted for, so a NEW file with
+# the same problem still fails the check. That path scoping is the point: this
+# file freezes a known baseline, it is not a way to switch a rule off.
+#
+# Only HIGH and CRITICAL block the build, so MEDIUM and LOW findings are not
+# listed here — they are printed in the job log for review.
+misconfigurations:
+  - id: DS-0002
+    paths:
+      - "frontend/Dockerfile"
+    statement: >-
+      nginx:alpine runs as root to bind port 80 and to let the official
+      entrypoint render /etc/nginx/templates at startup. Running unprivileged
+      means moving to a port above 1024, which also changes nginx.conf.template,
+      any ingress target port and the compose port mappings. Worth doing as
+      its own change (nginxinc/nginx-unprivileged is the usual route).

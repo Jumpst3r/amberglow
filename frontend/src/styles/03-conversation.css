@@ -1,0 +1,3838 @@
+/* Answers, citations, references, reading controls.
+   See src/styles/README.md. */
+
+/* ── Answer feedback ─────────────────────────────────────── */
+/* A quiet line closing each answer: label, then a thumb either way. */
+.feedback-form {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 1rem;
+  font-size: var(--answer-size, 16px);
+  max-width: var(--answer-measure, 68ch);
+}
+
+.feedback-label {
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+}
+
+.feedback-options {
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+}
+
+.feedback-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ctl-sm);
+  height: var(--ctl-sm);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition: background var(--dur-1), color var(--dur-1), transform var(--dur-1);
+}
+
+.feedback-btn:hover {
+  background: var(--bg-subtle);
+  color: var(--text);
+}
+
+.feedback-btn:active {
+  transform: scale(0.92);
+}
+
+.feedback-btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.feedback-btn--selected {
+  background: var(--selected-bg);
+  color: var(--text);
+}
+
+.feedback-btn--down.feedback-btn--selected {
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  color: var(--danger);
+}
+
+.feedback-icon {
+  width: 15px;
+  height: 15px;
+}
+
+/* Sub-category panel */
+
+/* ── PDF viewer pane ─────────────────────────────────────── */
+.pdf-viewer-pane {
+  flex: 1;
+  width: 50%;
+  min-width: 0;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100dvh;
+  border-left: 1px solid var(--border);
+  background: var(--bg-subtle);
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── Source rail resize edge ─────────────────────────────────
+   A 9px grab band along the inside of the rail's leading border. The 1px rule
+   the reader sees is the border; the grip lights up in the accent once the
+   edge is reached for, the same as the library's sheet edge. */
+.source-resizer {
+  position: absolute;
+  inset-block: 0;
+  left: -1px;
+  width: 9px;
+  z-index: 30;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.source-resizer__grip {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: 2px;
+  background: transparent;
+  transition: background var(--dur-1);
+}
+
+.source-resizer:hover .source-resizer__grip,
+.source-resizer:active .source-resizer__grip {
+  background: var(--text-tertiary);
+}
+
+.source-resizer:focus-visible {
+  outline: none;
+}
+
+.source-resizer:focus-visible .source-resizer__grip {
+  background: var(--text-tertiary);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+/* Stacked layouts and touch screens have nothing to drag. */
+@media (max-width: 900px), (hover: none) {
+  .source-resizer { display: none; }
+}
+
+.pdf-viewer-pane-main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+/* The cited paper with the detail pane's tabs. Two slim rows of chrome sit
+   above it: the paper's identity with the close button, then the tabs with
+   the PDF's own actions on their right. */
+.source-pane {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+}
+
+.source-pane .doc-summary-pane-body {
+  min-height: 0;
+}
+
+.source-pane__head {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 0.75rem 0.5rem 1.25rem;
+  flex-shrink: 0;
+}
+
+.source-pane__id {
+  flex: 1;
+  min-width: 0;
+}
+
+.source-pane__title {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  line-height: var(--lh-tight);
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.source-pane__sub {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.125rem;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-tight);
+  color: var(--text-tertiary);
+  min-width: 0;
+}
+
+.source-pane__sub > span + span::before {
+  content: "·";
+  margin-right: 0.5rem;
+}
+
+.source-pane__authors {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.source-pane__sub > span:not(.source-pane__authors) {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.source-pane__page {
+  font-variant-numeric: tabular-nums;
+}
+
+.source-pane__close {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ctl-sm, 30px);
+  height: var(--ctl-sm, 30px);
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition: background var(--dur-1), color var(--dur-1);
+}
+
+.source-pane__close:hover {
+  background: var(--bg-subtle);
+  color: var(--text);
+}
+
+.source-pane__close:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+/* Citation keys are data, so this one chip keeps the mono face. */
+.source-pane__key .doc-pane-toolbar-btn__label {
+  font-family: var(--font-mono);
+  max-width: 12rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.source-pane .doc-pane-tabbar {
+  align-items: center;
+}
+
+.source-pane__empty {
+  margin: 0.25rem 0 0;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-normal);
+  color: var(--text-tertiary);
+}
+
+/* The page gets a gutter: drawn edge to edge it read as a screenshot pasted
+   against the rail's border. The viewer measures its content box, so the
+   page shrinks to fit inside the padding. */
+.source-pane .pdf-viewer-container {
+  padding: 1rem 1.25rem 2rem;
+  box-sizing: border-box;
+}
+
+/* Mobile-only "back to answer" bar; the pane is a side rail on desktop. */
+.pdf-viewer-pane__mobile-bar {
+  display: none;
+}
+
+.pdf-viewer-wrap {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Floating reading-mode button for a viewer that hides its header. */
+.pdf-float-read-btn {
+  position: absolute;
+  top: 0.5rem;
+  right: 1rem;
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 6px);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  cursor: pointer;
+  opacity: 0.85;
+}
+.pdf-float-read-btn:hover { opacity: 1; color: var(--text-primary); }
+.pdf-float-read-btn svg { width: 14px; height: 14px; }
+
+/* ── PDF metadata header ─────────────────────────────────── */
+.pdf-meta-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.625rem 1rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-subtle);
+  flex-shrink: 0;
+}
+
+.pdf-meta-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.pdf-meta-title {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: var(--lh-tight);
+  margin-bottom: 0.125rem;
+}
+
+.pdf-meta-sub {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+  line-height: var(--lh-tight);
+}
+
+.pdf-meta-authors {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.pdf-meta-venue {
+  white-space: nowrap;
+  font-style: italic;
+}
+
+.pdf-meta-actions {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  flex-shrink: 0;
+  align-items: flex-start;
+}
+
+.pdf-meta-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem 0.625rem;
+  font-size: var(--fs-xs);
+  font-family: var(--font-body);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background var(--dur-1), color var(--dur-1), border-color var(--dur-1);
+  white-space: nowrap;
+}
+
+.pdf-meta-btn svg {
+  width: 11px;
+  height: 11px;
+  flex-shrink: 0;
+}
+
+.pdf-meta-btn:hover {
+  background: var(--hover-bg);
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+.pdf-meta-btn:active {
+  transform: scale(0.97);
+}
+
+.pdf-viewer-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.pdf-viewer-container {
+  width: 100%;
+  height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  flex: 1;
+}
+
+/* Invert PDF colours in dark mode so white pages become dark */
+:root.theme-dark .pdf-viewer-container .react-pdf__Page canvas {
+  filter: invert(1) hue-rotate(180deg);
+}
+
+/* Ensure mark elements inside pdfjs text layer never show their own text colour.
+   pdfjs only sets color:transparent on :is(span,br), not on <mark>, so the
+   browser UA colour (MarkText = black) would bleed through and make highlighted
+   text appear doubled on top of the canvas rendering. */
+.textLayer mark {
+  color: transparent !important;
+}
+
+/* Keep selected text in the PDF text layer transparent so the global ::selection
+   colour (accent-text) does not render a shifted duplicate over the canvas. */
+.textLayer ::selection {
+  background: var(--accent-muted);
+  color: transparent;
+}
+
+/* Make text-layer highlights visible above the transparent text overlay */
+.pdf-viewer-container .react-pdf__Page__textContent mark {
+  color: transparent !important;
+  background-color: rgba(245, 158, 11, 0.5) !important;
+  border-radius: 2px;
+  display: inline;
+}
+
+/* Cited passage (citation jump). The runs are marked so search and
+   annotations can tell they are part of it, but paint nothing: the passage
+   is drawn as one outline per block by .cited-passage (04-pdf-and-reading.css),
+   so it reads as "the quote" rather than as somebody's highlighter. */
+.pdf-viewer-container .react-pdf__Page__textContent mark.chunk-hl {
+  background-color: transparent !important;
+}
+
+/* ── PDF search bar ───────────────────────────────────────── */
+.pdf-search-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.375rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-card);
+  flex-shrink: 0;
+  z-index: 20;
+}
+
+.pdf-search-icon {
+  width: 13px;
+  height: 13px;
+  color: var(--text-tertiary);
+  flex-shrink: 0;
+}
+
+.pdf-search-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: var(--fs-sm);
+  font-family: var(--font-body);
+  color: var(--text-primary);
+}
+
+.pdf-search-input::placeholder {
+  color: var(--text-tertiary);
+}
+
+.pdf-search-count {
+  font-size: var(--fs-2xs);
+  font-family: var(--font-body); font-variant-numeric: tabular-nums;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  padding: 0 0.25rem;
+}
+
+.pdf-search-nav,
+.pdf-search-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  background: transparent;
+  color: var(--text-tertiary);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  padding: 0;
+  flex-shrink: 0;
+  transition: background var(--dur-1), color var(--dur-1);
+}
+
+.pdf-search-nav svg,
+.pdf-search-close svg {
+  width: 13px;
+  height: 13px;
+}
+
+.pdf-search-nav:hover,
+.pdf-search-close:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+/* Search result highlights */
+.pdf-viewer-container .react-pdf__Page__textContent mark.search-hl {
+  color: transparent !important;
+  background-color: rgba(96, 165, 250, 0.4) !important;
+  border-radius: 2px;
+}
+
+.pdf-viewer-container .react-pdf__Page__textContent mark.search-hl--active {
+  background-color: rgba(245, 158, 11, 0.65) !important;
+}
+
+/* The rail's resting state. It is on screen for the whole of a conversation
+   that has not opened a source yet, so it is written as an empty state — mark,
+   what the space is for, and what fills it — rather than as an instruction
+   pinned to the middle of an empty pane. */
+.pdf-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: 2rem;
+  text-align: center;
+  color: var(--text-tertiary);
+  gap: 0.375rem;
+}
+
+.pdf-placeholder svg {
+  opacity: 0.4;
+  margin-bottom: 0.625rem;
+}
+
+.pdf-placeholder p {
+  margin: 0;
+}
+
+/* The empty reading pane carries the mark: a bookmark is where a reference
+   opens. Its ribbon is set in the pane's quiet ink, never faded as a whole,
+   so the glow keeps the brand amber (brand/README.md: don't recolour it). */
+.pdf-placeholder .pdf-placeholder__mark {
+  width: 40px;
+  height: 40px;
+  opacity: 1;
+  margin-bottom: 0.75rem;
+  color: var(--border-strong);
+}
+
+.pdf-placeholder__title {
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.pdf-placeholder__hint {
+  font-size: var(--fs-sm);
+  line-height: var(--lh-snug);
+  max-width: 34ch;
+}
+
+/* ── PDF meta header reading mode button ──────────────────── */
+.pdf-meta-btn--reading {
+  color: var(--text);
+  border-color: var(--border-strong);
+  background: var(--selected-bg);
+}
+
+.pdf-meta-btn--reading:hover {
+  background: var(--hover-bg);
+  border-color: var(--border-strong);
+}
+
+/* ── PDF Reading Mode Overlay ─────────────────────────────── */
+@keyframes pdf-overlay-in {
+  from { opacity: 0; transform: scale(0.97); }
+  to   { opacity: 1; transform: scale(1); }
+}
+
+@keyframes pdf-overlay-out {
+  from { opacity: 1; transform: scale(1); }
+  to   { opacity: 0; transform: scale(0.97); }
+}
+
+.pdf-reading-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9100;
+  background: var(--pdf-overlay-bg, var(--bg));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: pdf-overlay-in var(--dur-2) ease-out both;
+}
+
+.pdf-reading-overlay--closing {
+  animation: pdf-overlay-out var(--dur-2) ease-in both;
+  pointer-events: none;
+}
+
+/* ── Reading mode toolbar ─────────────────────────────────── */
+.pdf-reading-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 1rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-subtle);
+  flex-shrink: 0;
+  min-height: 48px;
+}
+
+/* The wrapper around everything but the close button. Above the phone
+   breakpoint it is not a box at all, so the toolbar stays one flex row; the
+   phone layer turns it into the scrolling half of the bar (see
+   12-mobile.css). */
+.pdf-reading-toolbar__scroll {
+  display: contents;
+}
+
+.pdf-reading-title {
+  font-size: var(--fs-md);
+  font-weight: 500;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 1;
+  min-width: 0;
+}
+
+/* ── Zoom controls ────────────────────────────────────────── */
+.pdf-reading-zoom {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-shrink: 0;
+}
+
+.pdf-reading-zoom-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  padding: 0;
+  transition: background var(--dur-1), color var(--dur-1), border-color var(--dur-1);
+}
+
+.pdf-reading-zoom-btn svg {
+  width: 13px;
+  height: 13px;
+}
+
+.pdf-reading-zoom-btn:hover {
+  background: var(--hover-bg);
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+.pdf-reading-zoom-btn:active {
+  transform: scale(0.95);
+}
+
+.pdf-reading-zoom-level {
+  font-size: var(--fs-xs);
+  font-family: var(--font-body); font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+  min-width: 3.75rem;
+  text-align: center;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0.25rem 0.375rem;
+  cursor: pointer;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background var(--dur-1), color var(--dur-1), border-color var(--dur-1);
+}
+
+.pdf-reading-zoom-level:hover {
+  background: var(--hover-bg);
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+/* ── Reading mode toolbar icon buttons ───────────────────── */
+.pdf-reading-toolbar-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  flex-shrink: 0;
+  padding: 0;
+  text-decoration: none;
+  transition: background var(--dur-1), color var(--dur-1), border-color var(--dur-1);
+}
+
+.pdf-reading-toolbar-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.pdf-reading-toolbar-btn:hover {
+  background: var(--hover-bg);
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+.pdf-reading-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  flex-shrink: 0;
+  padding: 0;
+  transition: background var(--dur-1), color var(--dur-1), border-color var(--dur-1);
+}
+
+.pdf-reading-close-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.pdf-reading-close-btn:hover {
+  background: var(--hover-bg);
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+.pdf-reading-close-btn:active,
+.pdf-reading-toolbar-btn:active {
+  transform: scale(0.95);
+}
+
+/* ── Reading mode scrollable body ────────────────────────── */
+.pdf-reading-body {
+  flex: 1;
+  overflow: auto;
+  scroll-behavior: smooth;
+  background: transparent;
+}
+
+/* Invert PDF in dark mode inside reading overlay too */
+:root.theme-dark .pdf-reading-overlay .react-pdf__Page canvas {
+  filter: invert(1) hue-rotate(180deg);
+}
+
+/* ── Reading mode PDF content wrapper ────────────────────── */
+.pdf-reading-content {
+  display: flex;
+  flex-direction: column;
+  /* `safe`: a page zoomed wider than the body pins to the start edge, where
+     all of it can be scrolled to, instead of overflowing both sides. */
+  align-items: safe center;
+  padding: 1.5rem 0;
+  min-height: 100%;
+}
+
+/* Page gap in reading mode */
+.pdf-reading-content .react-pdf__Page {
+  margin-bottom: 1rem;
+  box-shadow: var(--shadow-md);
+}
+
+/* ── Reading mode split layout ───────────────────────────── */
+.pdf-reading-main {
+  flex: 1;
+  display: flex;
+  overflow: hidden;
+  min-height: 0;
+}
+
+/* Left: PDF pane */
+.pdf-reading-pane {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* ── Notes panel (right side) ────────────────────────────── */
+.pdf-reading-overlay {
+  --notes-pane-w: 440px;
+}
+
+@keyframes notes-pane-in {
+  from { width: 0; opacity: 0; }
+  to   { width: var(--notes-pane-w); opacity: 1; }
+}
+
+@keyframes notes-pane-out {
+  from { width: var(--notes-pane-w); opacity: 1; }
+  to   { width: 0; opacity: 0; }
+}
+
+.pdf-reading-notes-pane {
+  width: var(--notes-pane-w);
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--border);
+  background: var(--bg);
+  overflow: hidden;
+  animation: notes-pane-in var(--dur-3) var(--ease-out) both;
+}
+
+.pdf-reading-notes-pane--closing {
+  animation: notes-pane-out var(--dur-2) ease-in both;
+  pointer-events: none;
+}
+
+/* Notes panel header */
+.pdf-reading-notes-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 1rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-subtle);
+  flex-shrink: 0;
+  min-height: 48px;
+}
+
+.pdf-reading-notes-header-icon {
+  width: 14px;
+  height: 14px;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.pdf-reading-notes-header-title {
+  font-size: var(--fs-2xs);
+  font-family: var(--font-body);
+  color: var(--text-secondary);
+  font-weight: 600;
+  flex: 1;
+}
+
+/* Notes panel scrollable body */
+.pdf-reading-notes-body {
+  flex: 1;
+  overflow: auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.pdf-reading-notes-body .notes-editor-container {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.pdf-reading-notes-body .notes-editor-content {
+  flex: 1;
+  overflow: auto;
+  min-height: 0;
+}
+
+/* Active state for the notes toolbar button */
+.pdf-reading-toolbar-btn--active {
+  background: var(--selected-bg) !important;
+  color: var(--text) !important;
+  border-color: var(--border-strong) !important;
+}
+
+/* ── Page indicator ──────────────────────────────────────── */
+.pdf-reading-pageind {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.pdf-reading-pageind-btn {
+  font-size: var(--fs-xs);
+  font-family: var(--font-body);
+  color: var(--text-secondary);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0.25rem 0.5rem;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+  transition: background var(--dur-1), color var(--dur-1), border-color var(--dur-1);
+}
+
+.pdf-reading-pageind-btn:hover {
+  background: var(--hover-bg);
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+.pdf-reading-pageind-input {
+  font-size: var(--fs-xs);
+  font-family: var(--font-mono);
+  color: var(--text-primary);
+  background: var(--bg-card);
+  border: 1px solid var(--accent-text);
+  border-radius: var(--radius-sm);
+  padding: 0.25rem 0.375rem;
+  height: 28px;
+  width: 5rem;
+  text-align: center;
+  outline: none;
+}
+
+/* ── Reading progress bar ────────────────────────────────── */
+.pdf-reading-progress {
+  height: 2px;
+  background: transparent;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.pdf-reading-progress-bar {
+  height: 100%;
+  background: var(--accent-text);
+  transition: width var(--dur-2) ease-out;
+}
+
+/* ── Display popover ─────────────────────────────────────── */
+.pdf-reading-display-wrap {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.pdf-reading-display-popover {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  right: 0;
+  min-width: 260px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+  padding: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  z-index: 10;
+  animation: pdf-overlay-in var(--dur-1) ease-out both;
+}
+
+.pdf-reading-display-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.pdf-reading-display-row--toggle {
+  cursor: pointer;
+  user-select: none;
+}
+
+.pdf-reading-display-label {
+  font-size: var(--fs-2xs);
+  font-family: var(--font-body);
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.pdf-reading-display-segment {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.pdf-reading-display-seg-btn {
+  font-size: var(--fs-xs);
+  font-family: var(--font-body); font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+  background: var(--bg-card);
+  border: none;
+  border-right: 1px solid var(--border);
+  padding: 0.25rem 0.625rem;
+  cursor: pointer;
+  transition: background var(--dur-1), color var(--dur-1);
+}
+
+.pdf-reading-display-seg-btn:last-child {
+  border-right: none;
+}
+
+.pdf-reading-display-seg-btn:hover {
+  background: var(--hover-bg);
+  color: var(--text);
+}
+
+.pdf-reading-display-seg-btn--active {
+  background: var(--selected-bg);
+  color: var(--text);
+}
+
+.pdf-reading-display-rotate {
+  display: inline-flex;
+  gap: 0.25rem;
+}
+
+.pdf-reading-display-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  padding: 0;
+  transition: background var(--dur-1), color var(--dur-1), border-color var(--dur-1);
+}
+
+.pdf-reading-display-icon-btn svg {
+  width: 13px;
+  height: 13px;
+}
+
+.pdf-reading-display-icon-btn:hover:not(:disabled) {
+  background: var(--hover-bg);
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+.pdf-reading-display-icon-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.pdf-reading-display-rot-label {
+  font-size: var(--fs-2xs);
+  font-family: var(--font-body);
+}
+
+.pdf-reading-display-row--toggle input[type="checkbox"] {
+  accent-color: var(--text);
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+}
+
+/* ── Floating search bar (over PDF content) ──────────────── */
+.pdf-reading-pane {
+  position: relative;
+}
+
+.pdf-reading-search-floating {
+  position: absolute;
+  top: 0.75rem;
+  right: 1rem;
+  z-index: 5;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+}
+
+.pdf-reading-search-floating .pdf-search-bar {
+  border-bottom: none;
+  background: transparent;
+}
+
+/* ── Notes pane resize handle ────────────────────────────── */
+.pdf-reading-notes-pane {
+  position: relative;
+}
+
+.pdf-reading-notes-resize {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  cursor: col-resize;
+  z-index: 2;
+  transition: background var(--dur-1);
+}
+
+.pdf-reading-notes-resize:hover,
+.pdf-reading-notes-resize:active {
+  background: var(--hover-bg);
+}
+
+/* ── Chat with paper (right rail, beside the notes panel) ── */
+.paper-chat {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.paper-chat-messages {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.paper-chat-empty {
+  margin: auto 0;
+  text-align: center;
+  color: var(--text-secondary);
+  padding: 1rem 0.5rem;
+}
+
+.paper-chat-empty-title {
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--text);
+  margin: 0 0 0.375rem;
+}
+
+.paper-chat-empty-sub {
+  font-size: var(--fs-xs);
+  margin: 0 0 1rem;
+  line-height: var(--lh-normal);
+}
+
+.paper-chat-suggestions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  align-items: stretch;
+}
+
+.paper-chat-suggestion {
+  font: inherit;
+  font-size: var(--fs-sm);
+  text-align: left;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.paper-chat-suggestion:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-strong);
+}
+
+.paper-chat-msg {
+  font-size: var(--fs-sm);
+  line-height: var(--lh-prose);
+  color: var(--text);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.paper-chat-msg--user {
+  align-self: flex-end;
+  max-width: 85%;
+  background: var(--accent-muted);
+  border-radius: var(--radius-lg);
+  padding: 0.5rem 0.75rem;
+}
+
+.paper-chat-user-text {
+  white-space: pre-wrap;
+}
+
+.paper-chat-md > :first-child { margin-top: 0; }
+.paper-chat-md > :last-child { margin-bottom: 0; }
+.paper-chat-md p,
+.paper-chat-md ul,
+.paper-chat-md ol { margin: 0 0 0.625rem; }
+.paper-chat-md ul,
+.paper-chat-md ol { padding-left: 1.25rem; }
+.paper-chat-md h1,
+.paper-chat-md h2,
+.paper-chat-md h3,
+.paper-chat-md h4 { font-size: var(--fs-sm); margin: 0.75rem 0 0.375rem; }
+.paper-chat-md code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  background: var(--bg-subtle);
+  border-radius: var(--radius-sm);
+  padding: 0.05em 0.3em;
+}
+.paper-chat-md pre {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 0.625rem;
+  overflow-x: auto;
+}
+.paper-chat-md pre code { background: none; padding: 0; }
+.paper-chat-md table { border-collapse: collapse; display: block; overflow-x: auto; }
+.paper-chat-md th,
+.paper-chat-md td { border: 1px solid var(--border); padding: 0.25rem 0.5rem; }
+.paper-chat-md .katex-display { overflow-x: auto; overflow-y: hidden; }
+
+.paper-chat-notice {
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 0.375rem 0.625rem;
+}
+
+.paper-chat-typing {
+  display: inline-flex;
+  gap: 4px;
+  padding: 0.375rem 0;
+}
+
+.paper-chat-typing span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-tertiary);
+  animation: paper-chat-dot 1.2s infinite ease-in-out;
+}
+
+.paper-chat-typing span:nth-child(2) { animation-delay: 0.15s; }
+.paper-chat-typing span:nth-child(3) { animation-delay: 0.3s; }
+
+@keyframes paper-chat-dot {
+  0%, 80%, 100% { opacity: 0.3; transform: translateY(0); }
+  40% { opacity: 1; transform: translateY(-3px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .paper-chat-typing span { animation: none; }
+}
+
+.paper-chat-error {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: var(--fs-xs);
+  color: var(--danger);
+  background: var(--danger-muted);
+  border-radius: var(--radius-md);
+  padding: 0.5rem 0.625rem;
+}
+
+.paper-chat-error span { flex: 1; }
+
+.paper-chat-retry,
+.paper-chat-new {
+  font: inherit;
+  font-size: var(--fs-xs);
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  padding: 0.25rem 0.5rem;
+  cursor: pointer;
+}
+
+.paper-chat-retry:hover,
+.paper-chat-new:hover:not(:disabled) { background: var(--bg-hover); }
+.paper-chat-new:disabled { opacity: 0.5; cursor: default; }
+
+.paper-chat-composer {
+  flex-shrink: 0;
+  border-top: 1px solid var(--border);
+  padding: 0.6rem 0.75rem calc(0.6rem + var(--safe-bottom, 0px));
+  background: var(--bg-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.paper-chat-input {
+  font: inherit;
+  font-size: var(--fs-sm);
+  width: 100%;
+  box-sizing: border-box;
+  resize: none;
+  max-height: 10rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  color: var(--text);
+  padding: 0.5rem 0.625rem;
+}
+
+.paper-chat-input:focus {
+  outline: none;
+  border-color: var(--field-focus);
+  box-shadow: 0 0 0 2px var(--field-ring);
+}
+
+.paper-chat-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.paper-chat-send {
+  font: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: var(--accent);
+  color: var(--accent-on);
+  padding: 0.375rem 0.875rem;
+  cursor: pointer;
+}
+
+.paper-chat-send:hover:not(:disabled) { background: var(--accent-hover); }
+.paper-chat-send:disabled { background: var(--selected-bg); color: var(--text-tertiary); cursor: default; }
+
+.paper-chat-limit {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+}
+
+/* Responsive: narrow the notes pane on small screens */
+@media (max-width: 900px) {
+  .pdf-reading-overlay {
+    --notes-pane-w: 320px;
+  }
+  .pdf-reading-toolbar-btn,
+  .pdf-reading-close-btn {
+    width: 40px;
+    height: 40px;
+  }
+  .pdf-reading-toolbar-btn svg,
+  .pdf-reading-close-btn svg {
+    width: 18px;
+    height: 18px;
+  }
+  .pdf-reading-zoom-btn {
+    width: 36px;
+    height: 36px;
+  }
+  .pdf-reading-zoom-level,
+  .pdf-reading-pageind-btn {
+    height: 36px;
+  }
+}
+
+.citation-ref {
+  color: var(--text);
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.75em;
+  /* A raised sup otherwise grows its line box, so lines carrying a citation
+     sit further apart than the rest of the paragraph. */
+  line-height: 0;
+  padding: 0 0.15em;
+  transition: color var(--dur-1);
+  text-decoration: none;
+}
+
+/* After a number or a formula a bare raised digit reads as a power ("64²").
+   Bracketed and set a hair off the figure, it reads as a reference. */
+.citation-ref--after-figure {
+  margin-left: 0.1em;
+}
+.citation-ref--after-figure:not(.citation-ref--active)::before { content: "["; }
+.citation-ref--after-figure:not(.citation-ref--active)::after { content: "]"; }
+
+.citation-ref:hover {
+  text-decoration: underline;
+  color: var(--text);
+}
+
+/* Filled rather than outlined: an outline with an offset collides with the
+   word the citation is attached to. */
+.citation-ref--active {
+  display: inline-block;
+  line-height: var(--lh-tight);
+  min-width: 1.35em;
+  text-align: center;
+  vertical-align: 0.55em;
+  margin-inline: 0.1em;
+  /* The passage open beside the answer glows: the brand amber marks where
+     the claim came from, matching the amber highlight in the PDF. */
+  background: var(--brand-amber);
+  color: #000;
+  border-radius: var(--radius-xs);
+}
+
+.citation-ref--active:hover {
+  color: #000;
+  text-decoration: none;
+}
+
+/* ── Meta strip (paper context + refs hint, above query) ── */
+.conversation-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.875rem;
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--text-tertiary);
+  animation: conversation-meta-in var(--dur-3) 0.2s var(--ease-out) both;
+}
+
+.conversation-meta__paper {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  color: var(--text);
+}
+
+.conversation-meta__paper svg {
+  flex-shrink: 0;
+  opacity: 0.7;
+}
+
+.conversation-meta__ref-example {
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 0.75em;
+  padding: 0 0.15em;
+}
+
+.conversation-meta__dismiss {
+  flex-shrink: 0;
+  padding: 0.25rem 0.625rem;
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text-tertiary);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: color var(--dur-1), border-color var(--dur-1), background var(--dur-1);
+}
+
+.conversation-meta__dismiss:hover {
+  color: var(--text);
+  border-color: var(--text-tertiary);
+  background: var(--bg-subtle);
+}
+
+@keyframes conversation-meta-in {
+  from { opacity: 0; transform: translateY(-3px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .conversation-meta { animation: none; }
+}
+
+/* ── References ──────────────────────────────────────────── */
+/* Sits directly under the answer it belongs to (each follow-up has its own),
+   on the reading column's measure. */
+.reference-list {
+  margin: 1.75rem 0 0;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+  font-size: var(--answer-size, 16px);
+  max-width: var(--answer-measure, 68ch);
+}
+
+.reference-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+/* Section kicker, same voice as the QUERY / ANSWER labels. */
+.reference-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin: 0 0 0 -0.375rem;
+  padding: 0.25rem 0.5rem 0.25rem 0.375rem;
+  background: none;
+  border: none;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  color: var(--text-tertiary);
+  transition: color var(--dur-1), background var(--dur-1);
+}
+
+.reference-toggle:hover {
+  color: var(--text);
+  background: var(--bg-subtle);
+}
+
+.reference-toggle .reference-chevron {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  transition: transform var(--dur-2) ease;
+}
+
+.reference-toggle--open .reference-chevron {
+  transform: rotate(90deg);
+}
+
+.reference-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.25rem;
+  height: 1.125rem;
+  padding: 0 0.25rem;
+  border-radius: var(--radius-full);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+
+.reference-expand-all {
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+  color: var(--text-tertiary);
+  cursor: pointer;
+  padding: 0.25rem 0.5rem;
+  transition: background var(--dur-1), color var(--dur-1);
+  white-space: nowrap;
+}
+
+.reference-expand-all:hover {
+  background: var(--bg-subtle);
+  color: var(--text);
+}
+
+/* Collapsible wrapper */
+.reference-items-wrapper {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--dur-2) ease;
+}
+
+.reference-items-wrapper--open {
+  grid-template-rows: 1fr;
+}
+
+.reference-items-inner {
+  overflow: hidden;
+}
+
+.reference-group + .reference-group {
+  margin-top: 0.75rem;
+}
+
+.reference-group__label {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0.25rem 0;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-snug);
+}
+
+.reference-group__title {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reference-group__authors {
+  flex: 0 1000 auto;
+  min-width: 3rem;
+  color: var(--text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reference-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  margin: 0 -0.5rem;
+  padding: 0.375rem 0.5rem;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  color: var(--text-secondary);
+  transition: background var(--dur-1), color var(--dur-1), box-shadow var(--dur-1);
+}
+
+.reference-item:hover {
+  background: var(--bg-subtle);
+  color: var(--text);
+}
+
+.reference-item:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+/* Same teal as the citation it answers to, so "1" in the text and "1" here
+   read as one mark. */
+.reference-item--active {
+  background: var(--selected-bg);
+  color: var(--text);
+  box-shadow: inset 2px 0 0 var(--text);
+}
+
+.reference-number {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  margin-top: 0.0625rem;
+  padding: 0 0.25rem;
+  border-radius: var(--radius-sm);
+  background: var(--selected-bg);
+  color: var(--text);
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.reference-item--active .reference-number {
+  background: var(--text);
+  color: var(--bg);
+}
+
+.reference-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.reference-quote {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-snug);
+  color: inherit;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reference-quote--open {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.reference-quote--none {
+  font-style: italic;
+  color: var(--text-tertiary);
+}
+
+/* The page sits at the row's right, on the quote's first line, so a
+   collapsed reference is a single line. */
+.reference-meta {
+  flex-shrink: 0;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-snug);
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.reference-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+  flex-shrink: 0;
+  /* Centred on the quote's first line, not on a wrapped quote's middle. */
+  margin-block: -0.25rem;
+}
+
+.reference-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ctl-sm);
+  height: var(--ctl-sm);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition: background var(--dur-1), color var(--dur-1);
+}
+
+.reference-icon-btn:hover {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.reference-icon-btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 0;
+}
+
+.reference-expand svg {
+  transition: transform var(--dur-2) ease;
+}
+
+.reference-expand--open svg {
+  transform: rotate(180deg);
+}
+
+/* ── Responsive: hide PDF pane on small screens ──────────── */
+@media (max-width: 900px) {
+  .conversation-page--with-viewer {
+    flex-direction: column;
+    padding: 2rem 2rem 3rem;
+  }
+
+  .conversation-page--with-viewer .conversation-content {
+    max-width: none;
+    max-height: none;
+    padding: 0;
+  }
+
+  /* Stacked under the answer there is no side rail standing open, so the
+     placeholder has no space of its own to hold: the viewer appears below the
+     answer once a reference has actually been opened, and nothing before. */
+  .pdf-viewer-pane {
+    display: none;
+  }
+
+  .pdf-viewer-pane--open {
+    display: flex;
+    position: relative;
+    top: 0;
+    height: 50vh;
+    min-width: 0;
+    border-left: none;
+    border-top: 1px solid var(--border);
+    margin-top: 2rem;
+  }
+
+}
+
+.conversation-label {
+  display: block;
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  color: var(--text-tertiary);
+  font-family: var(--font-body);
+  margin-bottom: 0.375rem;
+}
+
+.conversation-query {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 1.75rem;
+  /* Share the answer's measure so question, answer and follow-up bar all sit
+     on one column edge instead of three ragged ones. Sized like the answer
+     body so `ch` resolves against the same font-size. */
+  font-size: var(--answer-size, 16px);
+  max-width: var(--answer-measure, 68ch);
+}
+
+/* ── Non-fatal pipeline warning banner ────────────────────────────── */
+
+.pipeline-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  margin-bottom: 1.5rem;
+  padding: 0.75rem 0.875rem;
+  background: color-mix(in srgb, var(--warning) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--warning) 35%, transparent);
+  border-left: 3px solid var(--warning);
+  border-radius: var(--radius-md);
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-snug);
+}
+
+.pipeline-warning > svg:first-child {
+  flex-shrink: 0;
+  margin-top: 0.0625rem;
+  color: var(--warning);
+}
+
+.pipeline-warning > span {
+  flex: 1;
+}
+
+.pipeline-warning__dismiss {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.125rem;
+  background: none;
+  border: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  opacity: 0.7;
+  transition: opacity var(--dur-1) ease;
+}
+
+.pipeline-warning__dismiss:hover {
+  opacity: 1;
+}
+
+/* ── Paper chat overlay ───────────────────────────────────────────── */
+
+.paper-chat-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  background: var(--overlay-backdrop);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: dialog-backdrop-in var(--dur-1) ease-out;
+}
+
+/* Follow-up questions inherit the plain .conversation-query style — same
+   typographic treatment as the original question, no box. */
+.conversation-query--followup .conversation-label {
+  color: var(--text-tertiary);
+}
+
+.followup-section {
+  margin-top: 2.5rem;
+  padding-top: 2rem;
+  border-top: 1px solid var(--border);
+  font-size: var(--answer-size, 16px);
+  max-width: var(--answer-measure, 68ch);
+}
+
+.conversation-query .conversation-label {
+  color: var(--text-tertiary);
+}
+
+/* The question runs to the answer's measure, so its right edge lines up with
+   the paragraphs below. `pretty` rather than `balance`: balancing a
+   three-line question pulls every line in to ~70% of the measure. */
+.conversation-query p,
+.conversation-query h1 {
+  font-size: var(--fs-2xl);
+  font-weight: 600;
+  color: var(--text);
+  margin: 0;
+  line-height: var(--lh-tight);
+  letter-spacing: -0.01em;
+  text-wrap: pretty;
+}
+
+.conversation-query--followup p {
+  font-size: var(--fs-xl);
+}
+
+/* ── Answer ────────────────────────────────────────────────── */
+.conversation-answer {
+  margin-bottom: 2rem;
+  /* The answer is the one block of the app people read rather than scan, so it
+     carries the reader's own type settings (see lib/readingPrefs.ts). Sizing
+     the container — not just .answer-text — keeps `ch` resolving against the
+     same font-size, so the measure below matches the body copy exactly. */
+  font-size: var(--answer-size, 16px);
+  /* Keep the head (toolbar), refs hint and answer body on the same measure
+     so the Copy/.md buttons align with the answer paragraph's right edge. */
+  max-width: var(--answer-measure, 68ch);
+}
+
+.conversation-answer__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: var(--ctl-sm);
+  margin-bottom: 0.75rem;
+}
+
+.conversation-answer__head .conversation-label {
+  margin-bottom: 0;
+}
+
+/* Neutral, like every other label on the page: a teal "Answer" beside the
+   orange progress read as two unrelated accents on one screen. */
+.conversation-answer__head .conversation-label {
+  color: var(--text-tertiary);
+}
+
+.answer-toolbar {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  /* On a narrow viewport the buttons wrap rather than squeezing the label;
+     the popover stays anchored to whichever row its trigger lands on. */
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+/* Toolbar verbs: body face, ghost until hovered. Every answer tool (Aa, Copy,
+   Download, Share) and the source pane's actions share this one shape. */
+.answer-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  height: var(--ctl-sm);
+  padding: 0 0.5rem;
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text-secondary);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color var(--dur-1), background var(--dur-1), border-color var(--dur-1);
+}
+.answer-tool-btn:hover,
+.answer-tool-btn--on {
+  color: var(--text);
+  background: var(--bg-subtle);
+}
+.answer-tool-btn:active {
+  transform: scale(0.97);
+}
+.answer-tool-btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+.answer-tool-btn svg {
+  flex-shrink: 0;
+}
+.answer-tool-btn--framed {
+  border-color: var(--border);
+}
+.answer-tool-btn--framed:hover {
+  border-color: var(--text-tertiary);
+}
+
+/* ── Share popover ───────────────────────────────────────── */
+.share-anchor {
+  position: relative;
+}
+
+.share-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 40;
+  width: min(24rem, 80vw);
+  padding: 0.75rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-xl);
+  animation: conversation-meta-in var(--dur-1) ease-out both;
+}
+
+.share-pop__title,
+.share-pop__status,
+.share-pop__error {
+  margin: 0 0 0.5rem;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.share-pop__status,
+.share-pop__error {
+  margin: 0;
+}
+
+.share-pop__error {
+  color: var(--danger);
+}
+
+.share-pop__row {
+  display: flex;
+  gap: 0.375rem;
+}
+
+.share-pop__url {
+  flex: 1;
+  min-width: 0;
+  height: var(--ctl-sm);
+  padding: 0 0.5rem;
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.share-pop__url:focus {
+  outline: 2px solid var(--field-focus);
+  outline-offset: -1px;
+}
+
+.share-pop__expiry {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+  margin-top: 0.75rem;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.share-pop__expiry input { margin: 0.15rem 0 0; accent-color: var(--text); }
+
+.share-pop__hint {
+  display: block;
+  margin-top: 0.125rem;
+  font-weight: 400;
+  color: var(--text-tertiary);
+}
+
+.share-pop__expiry + .share-pop__error { margin-top: 0.5rem; }
+
+/* Copyright reminder: cited PDFs are public to anyone with the link. */
+.share-pop__notice {
+  margin: 0.5rem 0 0;
+  font-size: var(--fs-xs, 0.75rem);
+  line-height: 1.45;
+  color: var(--text-tertiary);
+}
+.share-pop__notice a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* Papers whose licence keeps the conversation off a public link. */
+.share-pop__restricted {
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+  max-height: 12rem;
+  overflow-y: auto;
+  font-size: var(--fs-xs, 0.75rem);
+}
+.share-pop__restricted li + li { margin-top: 0.375rem; }
+.share-pop__restricted-title {
+  display: block;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.share-pop__foot .share-pop__hint { margin: 0 auto 0 0; align-self: center; }
+
+.share-pop__foot {
+  display: flex;
+  gap: 0.5rem;
+  justify-content: flex-end;
+  margin-top: 0.625rem;
+  padding-top: 0.625rem;
+  border-top: 1px solid var(--border);
+}
+
+.share-pop__revoke {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--danger);
+  cursor: pointer;
+}
+
+.share-pop__revoke:hover { text-decoration: underline; text-underline-offset: 2px; }
+.share-pop__revoke:disabled { opacity: 0.5; cursor: default; }
+
+/* ── Citation hover card ─────────────────────────────────── */
+.cite-card {
+  position: fixed;
+  z-index: 60;
+  transform: translateY(-100%);
+  padding: 0.75rem 0.875rem 0.625rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-xl);
+  pointer-events: none;
+  animation: conversation-meta-in var(--dur-1) ease-out both;
+}
+
+.cite-card--below {
+  transform: none;
+}
+
+.cite-card__head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.cite-card__num {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.125rem;
+  height: 1.125rem;
+  padding: 0 0.25rem;
+  border-radius: var(--radius-sm);
+  background: var(--selected-bg);
+  color: var(--text);
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.cite-card__title {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cite-card__page {
+  flex-shrink: 0;
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.cite-card__quote {
+  margin: 0.375rem 0 0;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-normal);
+  color: var(--text-secondary);
+  display: -webkit-box;
+  -webkit-line-clamp: 5;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.cite-card__hint {
+  margin-top: 0.5rem;
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+}
+
+/* Holds the scrolling viewer and, on a phone, the zoom pill over it. */
+.public-pdf-viewer-wrap {
+  position: relative;
+  height: 100%;
+}
+.public-pdf-viewer {
+  height: 100%;
+  overflow: auto;
+  padding: 1rem;
+  background: var(--bg-subtle);
+}
+.public-pdf-viewer .pdf-page-slot {
+  margin: 0 auto 1rem;
+  box-shadow: var(--shadow-md);
+  background: white;
+}
+.public-pdf-viewer__message {
+  padding: 2rem;
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+/* ── Reading controls ("Aa" popover) ──────────────────────────────
+   Typeface, size, leading, measure and alignment for the answer body. The
+   panel writes CSS custom properties on <html>; every .answer-text on the page
+   picks them up, so follow-ups restyle with the main answer. */
+
+.reading-controls {
+  position: relative;
+  display: inline-flex;
+}
+
+/* "Aa" alone says type settings; no icon beside it. */
+.reading-controls__trigger {
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.reading-controls__panel {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  right: 0;
+  z-index: 40;
+  width: 17.5rem;
+  max-width: calc(100vw - 2rem);
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  padding: 0.875rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  /* The panel labels its own controls; it must not inherit the answer's
+     reader-set size, or the settings UI would resize along with the text. */
+  font-size: var(--fs-sm);
+  text-align: left;
+  animation: readingPanelIn var(--dur-1) var(--ease-out) both;
+}
+
+@keyframes readingPanelIn {
+  from { opacity: 0; transform: translateY(-4px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reading-controls__panel { animation: none; }
+}
+
+.reading-controls__panel:focus-visible {
+  outline: none;
+}
+
+.reading-controls__row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.reading-controls__label {
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  color: var(--text-tertiary);
+}
+
+/* Equal columns, one row per setting: a wrapping flex row left the fourth
+   typeface alone on a full-width second line. */
+.reading-controls__chips {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 0.25rem;
+}
+
+.reading-controls__chips--two-up {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.reading-chip {
+  min-width: 0;
+  min-height: var(--ctl-sm);
+  padding: 0.25rem 0.375rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--fs-xs);
+  line-height: 1.2;
+  color: var(--text-secondary);
+  background: var(--bg-subtle);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: color var(--dur-1), background var(--dur-1), border-color var(--dur-1);
+  white-space: nowrap;
+}
+
+.reading-chip:hover {
+  color: var(--text);
+  background: var(--surface-hover);
+}
+
+.reading-chip--on {
+  color: var(--text);
+  background: var(--selected-bg);
+  border-color: var(--border-strong);
+  font-weight: 600;
+}
+
+.reading-chip:focus-visible,
+.reading-stepper__btn:focus-visible,
+.reading-controls__reset:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.reading-stepper {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.reading-stepper__btn {
+  display: inline-flex;
+  align-items: center;
+  line-height: 1;
+  justify-content: center;
+  gap: 0.1em;
+  flex: 1 1 auto;
+  min-height: var(--ctl-sm);
+  color: var(--text-secondary);
+  background: var(--bg-subtle);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-size: var(--fs-sm);
+  transition: color var(--dur-1), background var(--dur-1);
+}
+
+.reading-stepper__btn--lg {
+  font-size: var(--fs-lg);
+}
+
+.reading-stepper__sign {
+  font-size: 0.75em;
+}
+
+.reading-stepper__btn:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--surface-hover);
+}
+
+.reading-stepper__btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.reading-stepper__value {
+  min-width: 3.25rem;
+  text-align: center;
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  /* Fixed-advance digits so the readout doesn't jitter while stepping. */
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.reading-controls__reset {
+  align-self: flex-start;
+  padding: 0.25rem 0;
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+  background: none;
+  border: none;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.reading-controls__reset:hover:not(:disabled) {
+  color: var(--text-secondary);
+}
+
+/* At defaults there is nothing to reset; say so in words rather than drawing
+   a link at watermark contrast. */
+.reading-controls__reset:disabled {
+  color: var(--text-tertiary);
+  cursor: default;
+  text-decoration: none;
+}
+
+/* Inline reference-click hint, sits under the Answer label so the query leads */
+/* On a desktop the open source rail already says what a reference does, in
+   its placeholder, so the banner only appears where that rail is not shown. */
+@media (min-width: 901px) {
+  .conversation-page--with-viewer .refs-hint { display: none; }
+}
+
+.refs-hint {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  margin-bottom: 0.875rem;
+  padding: 0.5rem 0.75rem;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-snug);
+  color: var(--text-secondary);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.refs-hint > span {
+  flex: 1;
+}
+
+.refs-hint .conversation-meta__dismiss {
+  flex-shrink: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .refs-hint { animation: none; }
+}
+
+.answer-text {
+  font-family: var(--answer-font, var(--font-body));
+  font-size: var(--answer-size, 16px);
+  line-height: var(--answer-leading, 1.7);
+  color: var(--text);
+  max-width: var(--answer-measure, 68ch);
+  /* Bare DOIs, URLs and identifiers must not widen the measure. */
+  overflow-wrap: break-word;
+  font-kerning: normal;
+  font-optical-sizing: auto;
+  /* Safari-only today; pulls opening quotes/brackets into the margin so the
+     left edge reads as straight. No-op elsewhere. */
+  hanging-punctuation: first last;
+}
+
+/* Sections are set off by size and space alone: a rule under one heading
+   level would make the levels look like different systems. */
+.structured-answer h2 {
+  font-size: 1.35em;
+}
+
+.structured-answer h3 {
+  font-size: 1.15em;
+}
+
+/* ── Streaming entrance animations ───────────────────────── */
+@keyframes sectionSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Each section div is a new DOM element when appended, so
+   the animation plays once on mount; existing sections stay put. */
+.structured-answer--streaming > div {
+  animation: sectionSlideIn 0.4s var(--ease-out) both;
+}
+
+.structured-answer--streaming .tldr-box {
+  animation: sectionSlideIn var(--dur-3) var(--ease-out) both;
+}
+
+/* Verified parts arrive whole, one at a time: ease each in as it lands rather
+   than dropping a block of text. React keeps earlier nodes, so only the new
+   part animates. */
+.structured-answer--streaming > :is(p, ul, ol, h2, h3, h4, table, blockquote, pre) {
+  animation: sectionSlideIn 0.4s var(--ease-out) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .structured-answer--streaming > * { animation: none; }
+}
+
+/* ── Streaming cursor ────────────────────────────────────── */
+@keyframes cursorBlink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
+}
+
+.streaming-cursor {
+  display: inline-block;
+  width: 2px;
+  height: 1.1em;
+  vertical-align: text-bottom;
+  margin-left: 2px;
+  background: var(--accent);
+  border-radius: 1px;
+  animation: cursorBlink 0.8s steps(1) infinite;
+}
+
+/* ── Streaming paragraph skeleton ────────────────────────── */
+.streaming-skeleton {
+  padding-top: 0.5rem;
+  animation: sectionSlideIn 0.4s var(--ease-out) both;
+}
+
+/* TL;DR box: the answer in one breath, ruled in the brand amber (the one
+   amber line on the page) on a neutral ground. */
+.tldr-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.75rem 1rem 0.75rem;
+  margin: 0 0 1.5rem;
+  background: var(--bg-subtle);
+  border-left: 3px solid var(--brand-amber);
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+}
+
+.tldr-label {
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.tldr-text {
+  font-size: 1em;
+  line-height: var(--answer-leading, 1.7);
+  color: var(--text-primary);
+  text-wrap: pretty;
+}
+
+/* Markdown content styling */
+.answer-text h1,
+.answer-text h2,
+.answer-text h3,
+.answer-text h4,
+.answer-text h5,
+.answer-text h6 {
+  font-family: var(--font-body);
+  font-weight: 600;
+  color: var(--text);
+  /* Bound to the section below it: a wide gap above, a tight one under. */
+  margin: 1.9em 0 0.6em;
+  line-height: var(--lh-tight);
+  letter-spacing: -0.01em;
+  /* Headings are short enough to even out; never leave one word on line two. */
+  text-wrap: balance;
+  /* Headings never justify, whatever the body is set to. */
+  text-align: start;
+}
+
+/* Sized in em, so the whole hierarchy scales with the reader's text size. */
+.answer-text h1 { font-size: 1.6em; }
+.answer-text h2 { font-size: 1.35em; }
+.answer-text h3 { font-size: 1.15em; }
+.answer-text h4 { font-size: 1em; }
+.answer-text h5 { font-size: 0.9375em; }
+.answer-text h6 { font-size: 0.875em; }
+
+.answer-text h1:first-child,
+.answer-text h2:first-child,
+.answer-text h3:first-child,
+.answer-text h4:first-child,
+.answer-text h5:first-child,
+.answer-text h6:first-child {
+  margin-top: 0;
+}
+
+.answer-text p {
+  margin: 0 0 1em;
+  /* Ragged-right by default: browser justification has no optical spacing or
+     glyph scaling, so flush edges buy straightness at the cost of rivers.
+     Readers who prefer justified copy can switch it on in the Aa panel. */
+  text-align: var(--answer-align, start);
+  -webkit-hyphens: var(--answer-hyphens, manual);
+  hyphens: var(--answer-hyphens, manual);
+  /* When hyphenation is on, only break words of 6+ characters and never strand
+     fewer than 3 letters on either side of the break. */
+  -webkit-hyphenate-limit-before: 3;
+  -webkit-hyphenate-limit-after: 3;
+  hyphenate-limit-chars: 6 3 3;
+  /* Steal from earlier lines rather than leave a one-word last line. */
+  text-wrap: pretty;
+}
+
+/* Lead paragraph — gives an all-prose answer an entry point.
+   Only when the answer opens on prose (not a heading). */
+.answer-text .structured-answer > p:first-child {
+  font-size: 1.0625em;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+
+.answer-text p:first-child {
+  margin-top: 0;
+}
+
+.answer-text p:last-child {
+  margin-bottom: 0;
+}
+
+.answer-text ul,
+.answer-text ol {
+  margin: 0 0 1em;
+  /* Just enough indent to hang the marker outside the text column. */
+  padding-left: 1.4em;
+}
+
+.answer-text li {
+  /* Items in a list are read as a group; give them more air than lines within
+     an item so the group's structure survives a long entry. */
+  margin: 0.4em 0;
+  text-wrap: pretty;
+}
+
+.answer-text li ul,
+.answer-text li ol {
+  margin: 0.4em 0 0;
+}
+
+.answer-text li::marker {
+  color: var(--text-tertiary);
+}
+
+.answer-text li > p {
+  margin: 0.25em 0;
+}
+
+.answer-text code {
+  font-family: var(--font-mono);
+  font-size: 0.875em;
+  background: var(--selected-bg);
+  color: var(--text);
+  padding: 0.15em 0.4em;
+  border-radius: var(--radius-sm);
+  border: 1px solid color-mix(in srgb, var(--accent) 12%, transparent);
+  /* An identifier split across lines by a soft hyphen reads as a typo, so
+     inline code opts out of the paragraph's hyphenation. */
+  -webkit-hyphens: manual;
+  hyphens: manual;
+}
+
+.answer-text .answer-code {
+  position: relative;
+  margin: 1.25em 0;
+}
+
+.answer-text pre {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 1rem 2.75rem 1rem 1rem;
+  overflow-x: auto;
+  margin: 0;
+  /* Wrap long lines: an answer column is too narrow for a sideways scroll
+     to be anything but hidden content. */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.875em;
+  line-height: var(--lh-normal);
+  /* Code is pre-formatted: never justify or hyphenate it. */
+  text-align: start;
+  -webkit-hyphens: manual;
+  hyphens: manual;
+}
+
+.answer-text pre code {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--text);
+  white-space: inherit;
+}
+
+.answer-code__copy {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--text-tertiary);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--dur-1), color var(--dur-1), border-color var(--dur-1);
+}
+
+.answer-code:hover .answer-code__copy,
+.answer-code__copy:focus-visible {
+  opacity: 1;
+}
+
+.answer-code__copy:hover {
+  color: var(--text);
+  border-color: var(--text-tertiary);
+}
+
+@media (hover: none) {
+  .answer-code__copy { opacity: 1; }
+}
+
+/* ── Mermaid diagram rendering ───────────────────────────── */
+
+.mermaid-wrapper {
+  margin: 0.75em 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+  transition: box-shadow var(--dur-2) ease;
+}
+
+.mermaid-wrapper:hover {
+  box-shadow: var(--shadow-md);
+}
+
+.mermaid-wrapper__header {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.3125rem 0.75rem;
+  background: var(--bg-subtle);
+  border-bottom: 1px solid var(--border);
+  user-select: none;
+}
+
+.mermaid-wrapper__icon {
+  font-size: var(--fs-3xs);
+  color: var(--text-secondary);
+  line-height: 1;
+}
+
+.mermaid-wrapper__label {
+  font-size: var(--fs-3xs);
+  font-family: var(--font-body);
+  color: var(--text-tertiary);
+  font-weight: 600;
+}
+
+.mermaid-diagram {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  min-height: 60px;
+  padding: 1rem;
+  overflow-x: auto;
+}
+
+.mermaid-diagram svg {
+  max-width: 100%;
+  height: auto;
+  display: block;
+}
+
+/* Pending state shown while diagram code is still streaming */
+.mermaid-pending {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.875rem 1rem;
+  margin: 1.25em 0;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-lg);
+  color: var(--text-tertiary);
+  font-size: var(--fs-md);
+  font-family: var(--font-body);
+  background: var(--bg-subtle);
+}
+
+.mermaid-pending__icon {
+  font-size: var(--fs-lg);
+  color: var(--text-secondary);
+  animation: mermaid-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes mermaid-pulse {
+  0%, 100% { opacity: 0.4; }
+  50%       { opacity: 1; }
+}
+
+/* Error state when mermaid fails to parse/render */
+.mermaid-error {
+  margin: 1.25em 0;
+  border: 1px solid rgba(220, 38, 38, 0.3);
+  border-radius: var(--radius-lg);
+  background: var(--danger-muted);
+  overflow: hidden;
+}
+
+.mermaid-error__label {
+  display: block;
+  padding: 0.5rem 0.875rem;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--danger);
+  border-bottom: 1px solid var(--danger-muted);
+  background: transparent;
+  letter-spacing: 0.02em;
+}
+
+.mermaid-error__code {
+  padding: 0.875rem;
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+  overflow-x: auto;
+  white-space: pre;
+}
+
+.answer-text blockquote {
+  border-left: 3px solid var(--accent);
+  padding: 0.625rem 1rem;
+  margin: 1.5em 0;
+  color: var(--text-secondary);
+  /* Upright, not italic: the rule and tint already mark the quote, and italics
+     cost legibility over more than a line or two. */
+  font-style: normal;
+  background: var(--accent-subtle);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+
+.answer-text blockquote > p:last-child {
+  margin-bottom: 0;
+}
+
+/* The wrapper scrolls and carries the frame; the table keeps display:table so
+   its columns stretch to the full measure instead of leaving an empty strip. */
+.answer-text .answer-table {
+  margin: 1.5em 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  overflow-x: auto;
+  box-shadow: var(--shadow-sm);
+}
+
+.answer-text .answer-table:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.answer-text table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0;
+  font-size: 0.875em;
+  /* Digits on a fixed advance so columns of numbers line up. */
+  font-variant-numeric: tabular-nums;
+  text-align: start;
+}
+
+.answer-text th,
+.answer-text td {
+  border-bottom: 1px solid var(--border);
+  border-right: 1px solid var(--border-subtle);
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+  /* Wrap so wide tables fit the column instead of forcing a long horizontal
+     scroll; overflow-x on the table remains as a fallback for unbreakable
+     content. `anywhere`, not `break-word`: only `anywhere` lowers a cell's
+     min-content width, so one long identifier cannot widen its column until
+     the others are pushed out of view. */
+  white-space: normal;
+  overflow-wrap: anywhere;
+  vertical-align: top;
+  min-width: 6rem;
+}
+
+.answer-text th:last-child,
+.answer-text td:last-child {
+  border-right: none;
+}
+
+.answer-text th {
+  background: var(--bg-subtle);
+  font-family: var(--font-body);
+  font-size: 0.75em;
+  font-weight: 600;
+  color: var(--text-secondary);
+  border-bottom: 1px solid var(--border);
+}
+
+.answer-text tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.answer-text tbody tr:nth-child(even) {
+  background: var(--bg-subtle);
+}
+
+.answer-text tbody tr:hover {
+  background: var(--hover-bg);
+}
+
+.answer-text hr {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 1.5em 0;
+}
+
+.answer-text a {
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--accent) 30%, transparent);
+  text-decoration-thickness: 1px;
+  /* Offset in em so the rule clears descenders at every text size. */
+  text-underline-offset: 0.15em;
+  transition: text-decoration-color var(--dur-1);
+}
+
+.answer-text a:hover {
+  text-decoration-color: var(--accent-text);
+}
+
+.answer-text strong {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.answer-text em {
+  font-style: italic;
+}
+
+/* ── Error cards ─────────────────────────────────────────── */
+.conversation-error-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 2rem;
+  text-align: center;
+  max-width: 480px;
+  margin: 2rem auto;
+}
+
+.conversation-error-card .error-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 3rem;
+  height: 3rem;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--warning) 8%, transparent);
+  color: var(--warning);
+  margin-bottom: 1rem;
+}
+
+.conversation-error-card .error-icon--danger {
+  background: var(--danger-muted);
+  color: var(--danger);
+}
+
+.conversation-error-card h3 {
+  font-family: var(--font-body);
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  color: var(--text);
+  margin: 0 0 0.5rem;
+}
+
+.conversation-error-card p {
+  font-size: var(--fs-md);
+  color: var(--text-secondary);
+  margin: 0;
+  line-height: var(--lh-snug);
+}
+
+/* ── Error modal ─────────────────────────────────────────── */
+@keyframes error-modal-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+@keyframes error-modal-card-in {
+  from { opacity: 0; transform: scale(0.92) translateY(12px); }
+  to   { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.error-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--overlay-backdrop);
+  animation: error-modal-in var(--dur-2) ease-out;
+}
+
+.error-modal {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 2rem 2.5rem;
+  text-align: center;
+  max-width: 420px;
+  width: 90%;
+  box-shadow: var(--shadow-xl);
+  animation: error-modal-card-in var(--dur-2) ease-out;
+}
+
+.error-modal__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 50%;
+  margin-bottom: 1rem;
+}
+
+.error-modal__icon--warn {
+  background: color-mix(in srgb, var(--warning) 8%, transparent);
+  color: var(--warning);
+}
+
+.error-modal__icon--danger {
+  background: var(--danger-muted);
+  color: var(--danger);
+}
+
+.error-modal__title {
+  font-family: var(--font-body);
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  color: var(--text);
+  margin: 0 0 0.5rem;
+}
+
+.error-modal__message {
+  font-size: var(--fs-md);
+  color: var(--text-secondary);
+  margin: 0 0 1.5rem;
+  line-height: var(--lh-snug);
+}
+
+.error-modal__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.5rem 1.5rem;
+  font-size: var(--fs-sm);
+  font-family: var(--font-body);
+  font-weight: 500;
+  color: var(--text);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background var(--dur-1), border-color var(--dur-1);
+}
+
+.error-modal__btn:hover {
+  background: var(--hover-bg);
+  border-color: var(--border-strong);
+}
+
+.conversation-error {
+  text-align: center;
+  color: var(--text-secondary);
+  font-size: var(--fs-md);
+  margin-top: 3rem;
+}
+
+.conversation-error__actions {
+  display: flex;
+  gap: 0.5rem;
+  justify-content: center;
+  margin-top: 1rem;
+}
+
+.conversation-error__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.5rem 1rem;
+  font-size: var(--fs-sm);
+  font-family: var(--font-body);
+  font-weight: 600;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--accent);
+  color: var(--accent-on);
+  cursor: pointer;
+  transition: opacity var(--dur-1);
+}
+
+.conversation-error__btn:hover {
+  opacity: 0.85;
+}
+
+.conversation-error__btn--secondary {
+  background: transparent;
+  color: var(--text-secondary);
+  border-color: var(--border);
+}
+
+.conversation-error__btn--secondary:hover {
+  background: var(--bg-subtle);
+  opacity: 1;
+}
+
+/* ── Disabled follow-up bar during streaming ─────────────── */
+
+/* Plainly unavailable: dimmed, no shadow, and the reason said beside the
+   field rather than as placeholder text that looks like an invitation. */
+.followup-bar--disabled {
+  cursor: not-allowed;
+  box-shadow: none;
+  background: var(--bg-subtle);
+  border-style: dashed;
+}
+
+.followup-bar--disabled input,
+.followup-bar--disabled button {
+  pointer-events: none;
+}
+
+.followup-bar--disabled input {
+  min-width: 0;
+  opacity: 0.6;
+}
+
+.followup-bar--disabled input::placeholder {
+  color: var(--text-tertiary);
+}
+
+.followup-bar--disabled button {
+  opacity: 0.35;
+}
+
+.followup-bar__wait {
+  flex-shrink: 0;
+  margin: 0 0.75rem;
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+@media (max-width: 480px) {
+  .followup-bar__wait { display: none; }
+}
+
+/* ── Sources ──────────────────────────────────────────────── */
+
+/* ── Page fade-in transition ─────────────────────────────── */
+@keyframes pageIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.page-enter {
+  animation: pageIn var(--dur-3) ease-out;
+}
+
+/* ── Loading skeletons ───────────────────────────────────── */
+@keyframes shimmer {
+  0%   { background-position: -400px 0; }
+  100% { background-position: 400px 0; }
+}
+
+.skeleton {
+  background: linear-gradient(
+    90deg,
+    var(--surface) 25%,
+    var(--surface-hover) 37%,
+    var(--surface) 63%
+  );
+  background-size: 800px 100%;
+  animation: shimmer 1.8s ease-in-out infinite;
+  border-radius: var(--radius-md);
+}
+
+.skeleton-line {
+  height: 0.875rem;
+  margin-bottom: 0.625rem;
+  border-radius: var(--radius-sm);
+}
+
+.skeleton-line--medium {
+  width: 70%;
+}
+
+.skeleton-line--long {
+  width: 90%;
+}
+
+.skeleton-line--full {
+  width: 100%;
+}
+
+.skeleton-heading {
+  height: 1.25rem;
+  width: 50%;
+  margin-bottom: 1rem;
+}
+
+.skeleton-tag {
+  height: 0.75rem;
+  width: 3rem;
+  border-radius: var(--radius-sm);
+}
+
+/* ── Follow-up search bar ────────────────────────────────── */
+.followup-bar {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  /* Track the reader's chosen measure so the bar's edges line up exactly with
+     the answer paragraphs above it, at any measure setting. `ch` resolves
+     against this element's own font-size, so size it like the answer body. */
+  font-size: var(--answer-size, 16px);
+  max-width: var(--answer-measure, 68ch);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 0.375rem 0.375rem 0.375rem 1rem;
+  box-shadow: var(--shadow-sm);
+  transition: border-color var(--dur-2), box-shadow var(--dur-2);
+  margin-top: 1.5rem;
+}
+
+.followup-bar:focus-within {
+  border-color: var(--field-focus);
+  box-shadow: 0 0 0 3px var(--field-ring), var(--shadow-sm);
+}
+
+.followup-bar input {
+  flex: 1;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: var(--fs-sm);
+  font-family: var(--font-body);
+  color: var(--text);
+}
+
+.followup-bar input::placeholder {
+  color: var(--text-tertiary);
+}
+
+.followup-bar button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border: none;
+  border-radius: var(--radius-md);
+  background: var(--accent);
+  color: var(--accent-on);
+  cursor: pointer;
+  transition: background var(--dur-2), transform var(--dur-1);
+  flex-shrink: 0;
+  padding: 0;
+}
+
+.followup-bar button:hover {
+  background: var(--accent-hover);
+  transform: scale(1.05);
+}
+
+.followup-bar button:active {
+  transform: scale(0.97);
+}
+
+/* An empty composer's send button reads as off, not as a washed-out version
+   of the primary colour (which looked like a broken button in light mode). */
+.followup-bar button:disabled {
+  background: var(--bg-subtle);
+  color: var(--text-tertiary);
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* ── Follow-up dock ──────────────────────────────────────── */
+/* The composer closes the reading column. On a desktop the column is its own
+   scroller, so the dock sticks to its bottom edge: a follow-up is one click
+   away wherever the reader is in a long answer, and it stays put as
+   follow-ups land above it. */
+.followup-dock {
+  margin-top: 2rem;
+  font-size: var(--answer-size, 16px);
+  max-width: var(--answer-measure, 68ch);
+}
+
+.followup-dock .followup-bar {
+  margin-top: 0;
+}
+
+@media (min-width: 901px) {
+  /* The column and the rail are each their own scroller inside a 100dvh
+     workspace, so the document itself has nowhere to go. Without this, hitting
+     the end of the answer chains the scroll (or a trackpad rubber-band) to the
+     window and drags the dock and rail up off the bottom edge. */
+  html:has(.conversation-page--with-viewer),
+  body:has(.conversation-page--with-viewer) {
+    overscroll-behavior: none;
+  }
+
+  .conversation-page--with-viewer .conversation-content {
+    overscroll-behavior: contain;
+    padding-bottom: 0;
+  }
+
+  /* The column is a flex stack so the dock rests on the viewport's bottom
+     edge even when the answer is still short (the loading state), instead of
+     floating mid-page over a band of empty space. */
+  .conversation-page--with-viewer .conversation-content {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    height: 100dvh;
+  }
+
+  /* Flex items shrink where blocks would not; keep each one at its natural
+     height so a long answer scrolls rather than squashes. */
+  .conversation-page--with-viewer .conversation-content > * {
+    flex-shrink: 0;
+  }
+
+  .conversation-page--with-viewer .followup-dock {
+    margin-top: auto;
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    padding: 1.5rem 0 1.5rem;
+    background: linear-gradient(to bottom, transparent, var(--bg) 1.5rem);
+  }
+}
+
+/* ── Error modal actions ─────────────────────────────────── */
+.error-modal__actions {
+  display: flex;
+  justify-content: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.error-modal__btn--secondary {
+  color: var(--text-secondary);
+  background: transparent;
+}
+
+/* ── After Stop ──────────────────────────────────────────── */
+.stopped-panel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  max-width: var(--answer-measure, 68ch);
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-subtle);
+}
+
+.stopped-panel--editing {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.stopped-panel__text {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+
+.stopped-panel__input {
+  width: 100%;
+  resize: vertical;
+  padding: 0.625rem 0.75rem;
+  font-family: var(--font-body);
+  font-size: var(--fs-md);
+  line-height: var(--lh-snug);
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.stopped-panel__input:focus {
+  outline: none;
+  border-color: var(--field-focus);
+}
+
+.stopped-panel__actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.stopped-panel__btn {
+  padding: 0.375rem 0.875rem;
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: border-color var(--dur-1), background var(--dur-1);
+}
+
+.stopped-panel__btn:hover:not(:disabled) {
+  border-color: var(--text-tertiary);
+  background: var(--surface-hover);
+}
+
+.stopped-panel__btn--primary {
+  color: var(--accent-on);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.stopped-panel__btn--primary:hover:not(:disabled) {
+  background: var(--accent);
+  border-color: var(--accent);
+  filter: brightness(1.08);
+}
+
+.stopped-panel__btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.stopped-panel__btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* ── Saved chat still being written ──────────────────────── */
+.conversation-still-writing {
+  margin: 0 0 1rem;
+  font-size: var(--fs-sm);
+  color: var(--accent-text);
+}
+
+.answer-text .stopped-panel__text {
+  margin: 0;
+}
+
+/* ── Stats for nerds ─────────────────────────────────────── */
+/* Shares the feedback line: thumbs on the left, a quiet monospaced toggle
+   on the right. Opening it drops a dense readout below, full measure. */
+.answer-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: 1rem;
+  max-width: var(--answer-measure, 68ch);
+  margin-top: 1rem;
+}
+
+.answer-footer .feedback-form {
+  margin-top: 0;
+}
+
+.nerd-stats {
+  display: contents;
+}
+
+.nerd-stats__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-left: auto;
+  padding: 0.25rem 0.25rem;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-tertiary);
+  font-family: var(--font-mono);
+  font-size: var(--fs-3xs, var(--fs-2xs));
+  cursor: pointer;
+  opacity: 0.7;
+  transition: opacity var(--dur-1), color var(--dur-1), background var(--dur-1);
+}
+
+.nerd-stats__toggle:hover,
+.nerd-stats--open .nerd-stats__toggle {
+  opacity: 1;
+  color: var(--text-secondary);
+}
+
+.nerd-stats__toggle:hover {
+  background: var(--bg-subtle);
+}
+
+.nerd-stats__toggle:focus-visible,
+.nerd-stats__link:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+  opacity: 1;
+}
+
+.nerd-stats__panel {
+  flex-basis: 100%;
+  min-width: 0;
+  margin-top: 0.375rem;
+  padding: 0.5rem 0.625rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--fs-3xs, var(--fs-2xs));
+  line-height: var(--lh-snug);
+  font-variant-numeric: tabular-nums;
+}
+
+.nerd-stats__panel b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.nerd-stats__grid {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  column-gap: 0.75rem;
+  margin: 0;
+}
+
+.nerd-stats__grid dt {
+  color: var(--text-tertiary);
+}
+
+.nerd-stats__grid dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.nerd-stats__nowrap {
+  white-space: nowrap;
+}
+
+.nerd-stats__sep {
+  margin: 0 0.35em;
+  color: var(--text-tertiary);
+}
+
+.nerd-stats__dim {
+  color: var(--text-tertiary);
+}
+
+.nerd-stats__warn {
+  color: var(--danger);
+}
+
+/* Passages: rank · score bar · score · source · cited mark. Uncited rows
+   recede; the ✓ carries "cited" without relying on color. */
+.nerd-stats__passages {
+  list-style: none;
+  margin: 0.375rem 0 0;
+  padding: 0.375rem 0 0;
+  border-top: 1px dashed var(--border-subtle);
+}
+
+.nerd-stats__passages li {
+  display: grid;
+  grid-template-columns: 1.25rem 3.5rem 2.25rem minmax(0, 1fr) 0.75rem;
+  align-items: center;
+  column-gap: 0.5rem;
+}
+
+.nerd-stats__rank {
+  color: var(--text-tertiary);
+  text-align: right;
+}
+
+.nerd-stats__track {
+  position: relative;
+  height: 3px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--text-tertiary) 14%, transparent);
+  overflow: hidden;
+}
+
+.nerd-stats__fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 2px;
+  background: var(--text-tertiary);
+}
+
+.nerd-stats__passages li:not(.is-cited) .nerd-stats__fill {
+  background: var(--text-tertiary);
+  opacity: 0.55;
+}
+
+.nerd-stats__passages li:not(.is-cited) .nerd-stats__src {
+  color: var(--text-tertiary);
+}
+
+.nerd-stats__score {
+  text-align: right;
+  color: var(--text);
+}
+
+.nerd-stats__src {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nerd-stats__cite {
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+.nerd-stats__foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: 0.25rem;
+}
+
+.nerd-stats__link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text-tertiary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.nerd-stats__link:hover {
+  color: var(--text-secondary);
+  text-decoration: underline;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nerd-stats__toggle { transition: none; }
+}
+
+/* ── Shared conversation frame (/share/conversation/:token) ── */
+
+/* The bar over a shared answer: whose page this is, that it is read-only,
+   and the one next step. Components in conversation/PublicShareChrome.tsx. */
+.share-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1.25rem;
+  padding-bottom: 0.875rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.share-bar__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--text);
+  font-family: var(--font-body);
+  font-weight: 650;
+  font-size: var(--fs-md);
+  text-decoration: none;
+  border-radius: var(--radius-sm);
+}
+
+.share-bar__mark {
+  width: 22px;
+  height: 22px;
+}
+
+.share-bar__meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+}
+
+.share-bar__badge {
+  padding: 0.125rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  color: var(--text-secondary);
+  background: var(--bg-subtle);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.share-bar__detail {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.share-bar__actions {
+  margin-left: auto;
+  display: inline-flex;
+  gap: 0.5rem;
+}
+
+.share-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.25rem;
+  padding: 0.4rem 0.9rem;
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--text-secondary);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  text-decoration: none;
+  transition: background var(--dur-1), border-color var(--dur-1), opacity var(--dur-1);
+}
+
+.share-btn:hover {
+  background: var(--bg-subtle);
+  border-color: var(--border-strong);
+}
+
+.share-btn--primary {
+  color: var(--accent-on);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.share-btn--primary:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  opacity: 0.88;
+}
+
+/* Under a shared answer, for a reader without an account. */
+.share-cta {
+  display: flex;
+  gap: 1rem;
+  margin-top: 1.75rem;
+  padding: 1.125rem 1.25rem;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.share-cta__mark {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  color: var(--text);
+}
+
+.share-cta__title {
+  margin: 0 0 0.25rem;
+  font-size: var(--fs-md);
+  font-weight: 650;
+  color: var(--text);
+}
+
+.share-cta__text {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-snug);
+  color: var(--text-secondary);
+}
+
+.share-cta__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.875rem;
+}
+
+/* An expired or revoked share link. */
+.share-unavailable {
+  max-width: 28rem;
+  margin-left: auto;
+  margin-right: auto;
+  padding: 0 1rem;
+}
+
+.share-unavailable__mark {
+  width: 40px;
+  height: 40px;
+  color: var(--text);
+}
+
+.share-unavailable__title {
+  margin: 0.75rem 0 0.25rem;
+  font-size: var(--fs-lg);
+  font-weight: 650;
+  color: var(--text);
+}
+
+.share-unavailable .conversation-error__btn {
+  text-decoration: none;
+}
+
+@media (max-width: 640px) {
+  .share-bar {
+    flex-wrap: wrap;
+    row-gap: 0.5rem;
+  }
+  .share-bar__meta {
+    order: 3;
+    flex-basis: 100%;
+  }
+  .share-cta {
+    flex-direction: column;
+    gap: 0.625rem;
+  }
+  .share-btn {
+    min-height: var(--tap-min);
+  }
+}

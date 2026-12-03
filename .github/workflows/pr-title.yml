@@ -1,0 +1,52 @@
+name: PR Title
+
+# Pull requests are squash-merged, so a pull request's title becomes its commit
+# on main, and release.yml builds CHANGELOG.md and the next version number from
+# those commits. The title therefore has to follow Conventional Commits:
+#
+#   feat: ...       a new feature (next minor version)        -> changelog
+#   fix: ...        a bug fix (next patch version)            -> changelog
+#   perf: ...       a performance improvement                 -> changelog
+#   revert: ...     reverts an earlier change                 -> changelog
+#   docs, refactor, test, build, ci, chore: ...               -> not listed
+#
+# An optional scope goes in parentheses (`fix(extension): ...`), and a `!`
+# before the colon marks a breaking change (`feat(api)!: ...`).
+#
+# A separate workflow from pr-checks.yml because it must also run when only the
+# title is edited, which should not rerun the build.
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+# Reads the event payload only: no repository access, no token scopes.
+permissions: {}
+
+concurrency:
+  group: pr-title-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  conventional-title:
+    # Releases are cut from the public repository only; a copy of this
+    # workflow anywhere else does nothing.
+    if: github.repository == 'Jumpst3r/amberglow'
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Check the title follows Conventional Commits
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          re='^(feat|fix|perf|revert|docs|refactor|test|build|ci|chore)(\([a-z0-9._/-]+\))?!?: [^[:space:]].*$'
+          if [[ "$TITLE" =~ $re ]]; then
+            echo "Title OK: $TITLE"
+            exit 0
+          fi
+          {
+            echo "::error title=Pull request title::The title must follow Conventional Commits, e.g. 'fix(extension): keep the token after an update'."
+            echo "Allowed types: feat, fix, perf, revert, docs, refactor, test, build, ci, chore."
+            echo "See CONTRIBUTING.md. Edit the title; this check reruns by itself."
+          } >&2
+          exit 1

@@ -1,0 +1,2434 @@
+/* Paper menus, detail-pane badges, dialog animations, keyboard help,
+   importing tray, upload progress, the library table.
+   See src/styles/README.md. */
+
+/* Paper actions use the same menu surface and row treatment as collection
+   actions. */
+.paper-context-menu {
+  position: fixed;
+  right: auto;
+  width: max-content;
+  min-width: 12.5rem;
+  max-width: min(22rem, calc(100vw - 1rem));
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+}
+
+/* The header names a paper, and a paper title's case carries meaning
+   ("SoK", "eXposed", "zkSNARK"): never force it to caps the way the
+   collection menu's kicker does. */
+/* The header is the shared .ctree-menu__title, the same as the collection
+   menu's; only the width cap is this menu's own (titles run long). */
+.paper-context-menu .ctree-menu__title {
+  max-width: 100%;
+}
+.paper-context-menu .lib-tab-menu__item {
+  width: 100%;
+  min-width: 0;
+  color: var(--text-secondary);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.paper-context-menu .lib-tab-menu__item--danger {
+  color: var(--danger);
+}
+
+.paper-context-menu .lib-tab-menu__item--danger:hover:not(:disabled),
+.paper-context-menu .lib-tab-menu__item--danger:focus-visible {
+  background: var(--danger-muted);
+  color: var(--danger);
+}
+
+.paper-context-menu__item--disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.paper-context-menu__sep {
+  height: 1px;
+  background: var(--border);
+  margin: 0.25rem 0.375rem;
+}
+
+/* ── DBLP warning in detail pane ── */
+.doc-pane-dblp-warning {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.5rem 1rem;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--warning) 8%, transparent);
+  color: var(--warning);
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+}
+.doc-pane-dblp-warning svg {
+  flex-shrink: 0;
+  color: var(--warning);
+  opacity: 0.85;
+}
+/* ── Document pane shared banner ─────────────────────────────── */
+
+.doc-pane-shared-banner {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 1rem;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+  background: color-mix(in srgb, var(--accent) 4%, var(--bg));
+}
+.doc-pane-shared-banner svg {
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+}
+.doc-pane-shared-banner__perm {
+  font-family: var(--font-body);
+  font-size: var(--fs-3xs);
+  font-weight: 600;
+  padding: 0.125rem 0.375rem;
+  border-radius: var(--radius-full);
+  border: 1px solid;
+}
+.doc-pane-shared-banner__perm--read {
+  border-color: var(--text-tertiary);
+  color: var(--text-tertiary);
+}
+.doc-pane-shared-banner__perm--write {
+  border-color: var(--success);
+  color: var(--success);
+}
+
+/* ── Document pane metadata badges ───────────────────────────── */
+
+/* How the paper is filed: collections and tags. The facts about the paper
+   (venue, year, pages, citations) are a line of text above, see
+   .doc-pane-facts. Everything on this row is clickable. */
+.doc-pane-metadata {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.375rem;
+  margin-top: 0.5rem;
+  min-width: 0;
+}
+
+/* The links close the row on its right edge when there is room for them
+   there, and fall in line with the chips when there is not. */
+.doc-pane-metadata .doc-pane-meta-links {
+  margin-left: auto;
+}
+
+/* Tags share the metadata row: the wrapper dissolves so its chips and the
+   "+ Tag" button flow inline with the badges. */
+.doc-pane-metadata .doc-pane-tags {
+  display: contents;
+}
+
+/* Match the chips to the surrounding badge size so every item in the row reads
+   at one type size and shares a baseline (tag chips default to 0.6rem). */
+.doc-pane-metadata .doc-pane-tag-chip,
+.doc-pane-metadata .doc-pane-tag-add-btn {
+  font-size: var(--fs-2xs);
+  min-height: var(--ctl-xs);
+}
+
+/* Every item on this row shares one height and one radius. */
+.doc-pane-meta-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: var(--ctl-xs);
+  padding: 0.125rem 0.5rem;
+  border-radius: var(--radius-full);
+  font-family: var(--font-body); font-variant-numeric: tabular-nums;
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+  color: var(--text-secondary);
+  background: color-mix(in srgb, var(--border) 50%, transparent);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 300px;
+}
+
+/* Links that leave the app (DOI, DBLP, Code) are plain underlined text in
+   the facts line, not pills. */
+.doc-pane-meta-badge--link,
+.doc-pane-meta-badge--artifact,
+.doc-pane-meta-badge--doi-group .doc-pane-meta-badge-link {
+  min-height: 0;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  font-size: inherit;
+  color: var(--text-secondary);
+  text-decoration: underline;
+  text-decoration-color: var(--border);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.doc-pane-meta-badge--link:hover,
+.doc-pane-meta-badge--artifact:hover,
+.doc-pane-meta-badge--doi-group .doc-pane-meta-badge-link:hover {
+  color: var(--text);
+  text-decoration-color: currentColor;
+}
+
+/* Collections share the tag chip's shape and colour. */
+.doc-pane-meta-badge--collection {
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  background: var(--bg-subtle);
+}
+
+.doc-pane-meta-badge--collection-btn {
+  cursor: pointer;
+  transition: border-color var(--dur-1) ease;
+}
+
+.doc-pane-meta-badge--collection-btn:hover {
+  border-color: var(--text-tertiary);
+}
+
+/* External links (DOI, DBLP) as their own group, so they wrap together
+   rather than splitting DOI from DBLP across two lines. */
+.doc-pane-meta-links {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+button.doc-pane-meta-badge {
+  appearance: none;
+  -webkit-appearance: none;
+  border: none;
+  font-family: var(--font-body); font-variant-numeric: tabular-nums;
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+}
+
+.doc-pane-meta-badge--editable {
+  border: 1px dashed transparent !important;
+  cursor: pointer;
+  transition: border-color var(--dur-1) ease, background var(--dur-1) ease;
+}
+
+.doc-pane-meta-badge--editable:hover {
+  border-color: var(--border);
+  background: color-mix(in srgb, var(--border) 70%, transparent);
+}
+
+.doc-pane-meta-badge--add {
+  border: 1px dashed var(--border);
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+  transition: color var(--dur-1) ease, border-color var(--dur-1) ease, background var(--dur-1) ease;
+}
+
+.doc-pane-meta-badge--add:hover {
+  color: var(--text-secondary);
+  border-color: var(--text-tertiary);
+  background: color-mix(in srgb, var(--border) 30%, transparent);
+}
+
+.doc-pane-meta-badge--edit {
+  border: 1px solid var(--accent);
+  background: var(--surface);
+  color: var(--text);
+  outline: none;
+  min-width: 6rem;
+  font-family: var(--font-body); font-variant-numeric: tabular-nums;
+}
+
+/* ── Editable facts ──────────────────────────────────────────────
+   The year sits on the facts line and the venue on the line above it, where
+   everything reads as running text. They keep the badge component's
+   click-to-edit behaviour and its hover affordance, and shed the pill: a fact
+   you are allowed to correct should still look like a fact. */
+.doc-pane-meta-badge.doc-pane-fact,
+button.doc-pane-meta-badge.doc-pane-fact {
+  display: inline-block;
+  min-height: 0;
+  max-width: none;
+  padding: 0 0.25rem;
+  margin: 0 -0.25rem;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  font-weight: inherit;
+  line-height: inherit;
+  color: inherit;
+}
+
+.doc-pane-meta-badge--editable.doc-pane-fact:hover {
+  background: var(--bg-subtle);
+  border-color: var(--border) !important;
+}
+
+/* "+ Add venue" stays quiet enough not to compete with the facts beside it,
+   and still says plainly that it is a blank waiting to be filled. */
+.doc-pane-meta-badge--add.doc-pane-fact {
+  border: 1px dashed var(--border);
+  color: var(--text-tertiary);
+}
+
+.doc-pane-meta-badge--add.doc-pane-fact:hover {
+  color: var(--text-secondary);
+  border-color: var(--text-tertiary);
+  background: var(--bg-subtle);
+}
+
+.doc-pane-meta-badge--edit.doc-pane-fact {
+  padding: 0.0625rem 0.25rem;
+  min-width: 7rem;
+  background: var(--bg);
+  border: 1px solid var(--accent);
+  color: var(--text);
+}
+
+/* The venue line is running text that happens to be editable. It wraps
+   rather than truncating, so the full conference name fits. */
+.doc-pane-meta-badge.doc-pane-venue,
+button.doc-pane-meta-badge.doc-pane-venue {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 0;
+  padding: 0 0.25rem;
+  margin: 0.25rem 0 0 -0.25rem;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  font-weight: 400;
+  line-height: var(--lh-snug);
+  text-align: left;
+  white-space: normal;
+  color: var(--text-secondary);
+}
+
+.doc-pane-meta-badge--editable.doc-pane-venue:hover {
+  background: var(--bg-subtle);
+  border-color: var(--border) !important;
+}
+
+.doc-pane-meta-badge--add.doc-pane-venue {
+  border: 1px dashed var(--border);
+  padding: 0.0625rem 0.375rem;
+  font-family: var(--font-body); font-variant-numeric: tabular-nums;
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+}
+
+.doc-pane-meta-badge--add.doc-pane-venue:hover {
+  color: var(--text-secondary);
+  border-color: var(--text-tertiary);
+  background: var(--bg-subtle);
+}
+
+input.doc-pane-meta-badge--edit.doc-pane-venue {
+  width: 100%;
+  padding: 0.125rem 0.375rem;
+  background: var(--bg);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.doc-pane-meta-badge--doi-group {
+  padding: 0;
+  background: transparent;
+  overflow: visible;
+  display: inline-flex;
+  align-items: stretch;
+  gap: 0;
+}
+
+.doc-pane-meta-badge--doi-group .doc-pane-meta-badge-link {
+  display: inline-flex;
+  align-items: center;
+}
+
+.doc-pane-meta-badge--doi-edit {
+  min-height: 0 !important;
+  padding: 0 0 0 0.25rem !important;
+  border: 0 !important;
+  color: var(--text-tertiary) !important;
+  background: none !important;
+}
+
+.doc-pane-meta-badge--doi-edit:hover {
+  color: var(--text-secondary) !important;
+}
+
+/* ══════════════════════════════════════════════════════════════
+   Shared dialog animations: every modal fades its backdrop in and pops its
+   panel up with these two.
+   ══════════════════════════════════════════════════════════════ */
+
+@keyframes dialog-backdrop-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+@keyframes dialog-pop-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   Keyboard Shortcuts Help Modal
+   ══════════════════════════════════════════════════════════════ */
+
+.kbd-help-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-critical);
+  background: var(--overlay-backdrop);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: kbd-fade-in var(--dur-1) ease-out;
+}
+
+@keyframes kbd-fade-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+@keyframes kbd-slide-up {
+  from { opacity: 0; transform: translateY(12px) scale(0.98); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.kbd-help-dialog {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg), 0 0 0 1px var(--border-subtle);
+  width: min(480px, 90vw);
+  max-height: 80vh;
+  display: flex;
+  flex-direction: column;
+  animation: kbd-slide-up var(--dur-2) ease-out;
+  outline: none;
+}
+
+.kbd-help-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1rem 1.25rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.kbd-help-title {
+  font-family: var(--font-body);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--text);
+  margin: 0;
+}
+
+.kbd-help-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ctl-sm);
+  height: var(--ctl-sm);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition: background var(--dur-1), color var(--dur-1);
+}
+
+.kbd-help-close:hover {
+  background: var(--bg-subtle);
+  color: var(--text);
+}
+
+.kbd-help-body {
+  padding: 0.75rem 1.25rem 1rem;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.kbd-help-section-title {
+  font-family: var(--font-body);
+  font-size: var(--fs-3xs);
+  font-weight: 600;
+  color: var(--text-secondary);
+  margin: 0 0 0.375rem;
+}
+
+.kbd-help-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.kbd-help-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.25rem 0.5rem;
+  border-radius: var(--radius-sm);
+  transition: background var(--dur-1);
+}
+
+.kbd-help-row:hover {
+  background: var(--bg-subtle);
+}
+
+.kbd-help-keys {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-shrink: 0;
+}
+
+.kbd-help-then {
+  font-family: var(--font-body);
+  font-size: var(--fs-3xs);
+  color: var(--text-tertiary);
+  padding: 0 0.125rem;
+}
+
+.kbd-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.5rem;
+  height: 1.5rem;
+  padding: 0 0.375rem;
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+  color: var(--text);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  box-shadow: 0 1px 0 var(--border);
+  white-space: nowrap;
+}
+
+.kbd-help-label {
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+
+.kbd-help-footer {
+  padding: 0.625rem 1.25rem;
+  border-top: 1px solid var(--border);
+  text-align: center;
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+}
+
+/* ══════════════════════════════════════════════════════════════
+   Library keyboard-focused card cursor
+   ══════════════════════════════════════════════════════════════ */
+
+.lib-card--focused {
+  background: var(--accent-subtle);
+  outline: none;
+}
+
+/* The cards are focusable (roving tabindex), so keyboard users get a ring.
+   Inset so it hugs the row instead of bleeding into its neighbours. */
+.lib-card:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+  border-radius: var(--radius-md);
+}
+
+/* The open paper is already marked by its selected fill and edge rule. When
+   the arrow keys walk the open paper down the list, real focus follows it, and
+   a ring on top would draw a second box around the row a click never draws. */
+.lib-card--selected:focus-visible,
+.lib-card.lib-pick.lib-card--selected:focus-visible {
+  outline: none;
+}
+
+/* ──────────────────────────────────────────────────────────────
+   Importing tray — floating dock at bottom-right.
+   ────────────────────────────────────────────────────────────── */
+
+.importing-tray {
+  position: fixed;
+  left: var(--content-left);
+  right: 0;
+  margin-inline: auto;
+  bottom: 1rem;
+  width: min(880px, calc(100vw - var(--content-left) - 3rem));
+  z-index: 180;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.04),
+    0 8px 24px rgba(28, 25, 23, 0.10);
+  overflow: hidden;
+  animation: importing-tray-in var(--dur-2) var(--ease-out);
+  display: flex;
+  flex-direction: column;
+  transform-origin: bottom center;
+}
+
+@keyframes importing-tray-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.985); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.importing-tray__icon-spin {
+  animation: importing-tray-spin 1.6s linear infinite;
+  transform-origin: center;
+}
+
+@keyframes importing-tray-spin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+
+.importing-tray__header {
+  position: relative;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem 0.875rem;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+  transition: background var(--dur-1);
+}
+
+.importing-tray__header:hover {
+  background: var(--hover-bg);
+}
+
+.importing-tray__header:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 60%, transparent);
+  outline-offset: -2px;
+}
+
+.importing-tray__header:disabled {
+  cursor: default;
+}
+
+.importing-tray__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  color: var(--text-tertiary);
+  flex-shrink: 0;
+}
+
+.importing-tray--complete .importing-tray__icon { color: var(--success); }
+.importing-tray--all-failed .importing-tray__icon { color: var(--danger); }
+
+.importing-tray__summary-block {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.importing-tray__summary {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 0.375rem;
+  min-width: 0;
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-snug);
+  color: var(--text-secondary);
+}
+
+/* Collapsed-only subline pointing at the most-advanced active row.
+   Mono signals "structural / tool layer" — what the system is doing
+   right this second, not narrative copy. */
+.importing-tray__focus {
+  display: flex;
+  align-items: baseline;
+  gap: 0.375rem;
+  min-width: 0;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: var(--fs-xs);
+  letter-spacing: 0.01em;
+  color: var(--text-tertiary);
+}
+
+.importing-tray__focus-arrow {
+  color: color-mix(in srgb, var(--accent) 70%, var(--text-tertiary));
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.importing-tray__focus-name {
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.importing-tray__focus-sep {
+  color: var(--text-tertiary);
+  flex-shrink: 0;
+}
+
+.importing-tray__focus-stage {
+  flex-shrink: 0;
+}
+
+.importing-tray__summary-strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.importing-tray__summary-frag {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.375rem;
+  white-space: nowrap;
+}
+
+.importing-tray__summary-sep {
+  color: var(--text-tertiary);
+}
+
+.importing-tray__summary-failed {
+  color: var(--danger);
+  font-weight: 500;
+}
+
+/* Timing cluster: ETA (system estimate) + batch elapsed (factual).
+   Stacked tight in mono. The two values speak different registers:
+   ETA is a guess, elapsed is a fact, so they sit together but don't
+   merge typographically. */
+.importing-tray__timing {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.0625rem;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: var(--fs-2xs);
+  letter-spacing: 0.02em;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+  line-height: 1.15;
+}
+
+.importing-tray__timing-eta {
+  color: var(--text-secondary);
+}
+
+.importing-tray__timing-elapsed {
+  color: var(--text-tertiary);
+}
+
+/* Full-width progress track along the bottom edge of the header, wide
+   enough to say something about the scale of progress. */
+.importing-tray__bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: block;
+  height: 2px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  overflow: hidden;
+}
+
+.importing-tray__bar-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--accent);
+  transition: width 600ms var(--ease-out);
+}
+
+/* Document deletion uses the same centered dock and width as the upload tray,
+   but its track counts down to the end of the local Undo affordance. */
+.document-delete-tray__header {
+  cursor: default;
+}
+
+.document-delete-tray__header:hover {
+  background: transparent;
+}
+
+.document-delete-tray__remaining {
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: var(--fs-2xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.document-delete-tray__undo {
+  flex-shrink: 0;
+}
+
+.document-delete-tray__bar-fill {
+  background: var(--danger);
+  transition: width var(--dur-1) linear;
+}
+
+.importing-tray--all-failed .importing-tray__bar-fill {
+  background: var(--danger);
+}
+
+.importing-tray__chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  color: var(--text-tertiary);
+  flex-shrink: 0;
+  transition: transform var(--dur-2) var(--ease-out);
+}
+
+.importing-tray__chevron--open { transform: rotate(180deg); }
+
+/* Expanded panel ─────────────────────────────────────────────── */
+
+.importing-tray__panel {
+  border-top: 1px solid var(--border);
+  background: var(--bg-subtle);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.importing-tray__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: min(56vh, 480px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.importing-tray__list::-webkit-scrollbar { width: 8px; }
+.importing-tray__list::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--text-tertiary) 35%, transparent);
+  border-radius: var(--radius-xs);
+}
+.importing-tray__list::-webkit-scrollbar-track { background: transparent; }
+
+.importing-tray__row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.625rem 1rem;
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+  border-top: 1px solid var(--border-subtle, var(--border));
+}
+
+.importing-tray__row:first-child { border-top: 0; }
+
+.importing-tray__row-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.importing-tray__row-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-shrink: 0;
+  padding-top: 1px;
+}
+
+.importing-tray__row-title {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+}
+
+.importing-tray__row-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+  flex-wrap: wrap;
+}
+
+/* The backend's count for the row's stage: "12 of 30 pages". */
+.importing-tray__row-count {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
+.importing-tray__row-elapsed {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  color: var(--text-tertiary);
+}
+
+.importing-tray__row-reason {
+  color: var(--danger);
+  font-weight: 500;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.importing-tray__row-extension {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.125rem 0.375rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle, var(--border));
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  color: var(--accent-text, var(--accent));
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+  white-space: nowrap;
+  max-width: 14rem;
+  overflow: hidden;
+}
+
+.importing-tray__row-source {
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+
+.importing-tray__row-name {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  font: inherit;
+  font-family: var(--font-body, system-ui);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--text);
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.importing-tray__row-name:hover { color: var(--text); }
+
+/* A batch import's row names a library, not a file to open details for. */
+.importing-tray__row-name--static { cursor: default; }
+.importing-tray__row-name--static:hover { color: var(--text); }
+
+.importing-tray__row-tally {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.importing-tray__row-tally-toggle,
+.importing-tray__row-tally-problem {
+  font: inherit;
+  color: var(--danger);
+  font-weight: 500;
+}
+
+.importing-tray__row-tally-toggle {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.importing-tray__row-errors {
+  margin: 0.125rem 0 0;
+  padding: 0.375rem 0.5rem 0.375rem 1.25rem;
+  max-height: 9rem;
+  overflow-y: auto;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--danger) 6%, var(--surface));
+  font-size: var(--fs-xs);
+  line-height: var(--lh-snug);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.importing-tray__row-stage {
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  letter-spacing: 0.01em;
+}
+
+.importing-tray__row-stage--failed {
+  color: var(--danger);
+  font-weight: 500;
+}
+
+.importing-tray__row-bar {
+  position: relative;
+  display: block;
+  height: 2px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  border-radius: var(--radius-full);
+  overflow: hidden;
+  margin-top: 0.25rem;
+}
+
+.importing-tray__row-bar-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--accent);
+  border-radius: inherit;
+  transition: width 600ms var(--ease-out);
+}
+
+.importing-tray__row--failed .importing-tray__row-name { color: var(--text-secondary); }
+
+.importing-tray__row-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  padding: 0;
+  transition: color var(--dur-1), border-color var(--dur-1), background var(--dur-1);
+}
+
+.importing-tray__row-icon-btn:hover {
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 40%, transparent);
+  background: color-mix(in srgb, var(--danger) 8%, transparent);
+}
+
+.importing-tray__row-retry {
+  font: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  min-height: var(--ctl-sm);
+  padding: 0 0.5rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+  color: var(--accent-text, var(--accent));
+  cursor: pointer;
+  transition: background var(--dur-1);
+}
+
+.importing-tray__row-retry:hover {
+  background: color-mix(in srgb, var(--accent) 18%, var(--surface));
+}
+
+/* Footer with bulk actions + inline cancel-all confirm ────────── */
+
+.importing-tray__footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.375rem;
+  padding: 0.5rem 0.75rem;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  flex-wrap: wrap;
+}
+
+.importing-tray__bulk-btn {
+  font: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  min-height: var(--ctl-sm);
+  padding: 0 0.625rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: color var(--dur-1), border-color var(--dur-1), background var(--dur-1);
+}
+
+.importing-tray__bulk-btn:hover {
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 50%, var(--border));
+  background: color-mix(in srgb, var(--danger) 6%, transparent);
+}
+
+.importing-tray__bulk-btn--retry {
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--border));
+  color: var(--accent-text, var(--accent));
+}
+
+.importing-tray__bulk-btn--retry:hover {
+  color: var(--accent-text, var(--accent));
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  border-color: var(--accent);
+}
+
+.importing-tray__confirm {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  flex: 1;
+  min-width: 0;
+  animation: importing-tray-confirm-in var(--dur-2) var(--ease-out);
+}
+
+@keyframes importing-tray-confirm-in {
+  from { opacity: 0; transform: translateY(2px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.importing-tray__confirm-label {
+  flex: 1;
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.importing-tray__confirm-no,
+.importing-tray__confirm-yes {
+  font: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  min-height: var(--ctl-sm);
+  padding: 0 0.625rem;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background var(--dur-1), border-color var(--dur-1), color var(--dur-1);
+  flex-shrink: 0;
+}
+
+.importing-tray__confirm-no {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.importing-tray__confirm-no:hover {
+  border-color: var(--text-tertiary);
+}
+
+.importing-tray__confirm-yes {
+  border: 1px solid var(--danger);
+  background: var(--danger);
+  color: var(--danger-on);
+}
+
+.importing-tray__confirm-yes:hover {
+  background: color-mix(in srgb, var(--danger) 88%, #000);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .importing-tray { animation: none; }
+  .importing-tray__icon-spin { animation: none; }
+  .importing-tray__bar-fill,
+  .importing-tray__row-bar-fill,
+  .importing-tray__chevron { transition: none; }
+  .importing-tray__confirm { animation: none; }
+}
+
+@media (max-width: 520px) {
+  .importing-tray {
+    left: 0.5rem;
+    right: 0.5rem;
+    bottom: 0.5rem;
+    width: auto;
+    margin-inline: 0;
+  }
+  .importing-tray__focus { font-size: var(--fs-2xs); }
+}
+
+/* ──────────────────────────────────────────────────────────────
+   Upload progress modal
+   ────────────────────────────────────────────────────────────── */
+
+.upload-progress-modal {
+  position: fixed;
+  inset: 0;
+  background: var(--overlay-backdrop);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: var(--z-modal);
+  animation: modalOverlayIn var(--dur-2) ease-out;
+}
+
+.upload-progress-modal__box {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 1.25rem 1.5rem 1.125rem;
+  width: 100%;
+  max-width: 380px;
+  box-shadow: var(--shadow-lg);
+  animation: modalContentIn var(--dur-2) ease-out;
+}
+
+.upload-progress-modal__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.75rem;
+}
+
+.upload-progress-modal__title {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  color: var(--text);
+  letter-spacing: -0.01em;
+}
+
+.upload-progress-modal__file {
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-bottom: 1rem;
+}
+
+.upload-progress-modal__stage-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.upload-progress-modal__stage-label {
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text);
+  letter-spacing: 0.02em;
+}
+
+.upload-progress-modal__stage-label--error {
+  color: var(--danger);
+}
+
+.upload-progress-modal__pipeline {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-bottom: 0.875rem;
+  list-style: none;
+  padding: 0;
+  margin-top: 0;
+}
+
+.upload-progress-modal__stage-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.upload-progress-modal__stage-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  transition: background var(--dur-2) ease, box-shadow var(--dur-2) ease;
+}
+
+.upload-progress-modal__stage-dot--pending {
+  background: var(--border);
+}
+
+.upload-progress-modal__stage-dot--completed {
+  background: var(--accent);
+}
+
+@keyframes upload-modal-dot-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent); }
+  50%       { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 0%, transparent); }
+}
+
+.upload-progress-modal__stage-dot--active {
+  background: var(--accent);
+  animation: upload-modal-dot-pulse 1.5s ease-in-out infinite;
+}
+
+.upload-progress-modal__stage-name {
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+  letter-spacing: 0.03em;
+  transition: color var(--dur-2);
+}
+
+.upload-progress-modal__stage-name--active {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.upload-progress-modal__stage-name--completed {
+  color: var(--text-secondary);
+}
+
+.upload-progress-modal__stage-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.upload-progress-modal__stage-dot--check {
+  width: 12px;
+  height: 12px;
+  color: var(--accent-text);
+}
+
+.upload-progress-modal__error {
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  color: var(--danger);
+  background: var(--danger-muted);
+  border: 1px solid color-mix(in srgb, var(--danger) 30%, transparent);
+  border-radius: var(--radius-sm);
+  padding: 0.5rem 0.625rem;
+  margin-bottom: 0.625rem;
+  word-break: break-all;
+}
+
+.upload-progress-modal__hint {
+  font-family: var(--font-body);
+  font-size: var(--fs-3xs);
+  color: var(--text-tertiary);
+  letter-spacing: 0.04em;
+  text-align: right;
+  opacity: 0.6;
+}
+
+.upload-progress-modal__retry-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 0.25rem;
+  margin-bottom: 0.5rem;
+}
+
+.upload-progress-modal__retry-btn {
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  padding: 0.25rem 0.75rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  color: var(--accent-text);
+  cursor: pointer;
+  transition: background var(--dur-1), border-color var(--dur-1);
+}
+
+.upload-progress-modal__retry-btn:hover {
+  background: color-mix(in srgb, var(--accent) 20%, var(--surface));
+}
+
+/* ══ Library: table layout ═══════════════════════════════════════
+   The stacked-row list gives a paper three lines and the width of a
+   reading measure, which leaves two thirds of a desktop window empty and
+   makes a hundred papers scroll like an essay. The table trades that for
+   one line per paper on shared column edges: title, authors, venue, year,
+   cited-by, tags, collection. Same rows, same handlers, same states — only
+   the arrangement inside `.lib-card` changes.
+
+   Column tracks come from `--lib-cols`, computed in DocumentCardList from
+   the list's measured width, so the header strip and every row in every
+   section share one track list. Columns drop from the least load-bearing
+   end as the list narrows; below ~620px the component falls back to the
+   stacked rows entirely. */
+
+/* The table earns the whole workspace: the centred reading measure that
+   suits stacked rows would defeat the point of columns. */
+.library-unified--table .library-list-col > * {
+  max-width: none;
+}
+
+.lib-card-list--table {
+  margin-top: 0;
+}
+
+/* ── Header strip ───────────────────────────────────────────────
+   Presentational and quiet: a label band, not a toolbar. */
+.lib-table__head {
+  display: grid;
+  grid-template-columns: var(--lib-cols);
+  align-items: center;
+  gap: 0 0.875rem;
+  padding: 0.25rem 0.75rem 0.375rem;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+}
+
+/* Sticky only in the split layout, where the list column owns its own
+   scroll: on the narrow layout the page scrolls and a sticky strip here
+   would ride up under the toolbar that is already pinned there. */
+.library-unified--split .lib-table__head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
+/* Desktop: the heads are the lower half of the window's header band (see
+   05-discovery.css). They sit directly under the scope line, on the same
+   chrome, at a height off the ladder — the section labels below stack from
+   it, so it cannot be a number that padding happens to produce.
+
+   The band bleeds to the pane's edges while its content stays on the rows'
+   own grid: the negative margin is paid back in padding, so the track list
+   the heads and the rows share still lands on the same x. */
+.library-unified--table.library-unified--split .lib-table__head {
+  top: var(--lib-scope-h);
+  height: var(--lib-head-h);
+  padding-block: 0;
+  margin-inline: calc(var(--lib-gutter) * -1);
+  padding-inline: calc(var(--lib-gutter) + 0.75rem);
+  background: var(--chrome);
+}
+
+.lib-th {
+  min-width: 0;
+  font-family: var(--font-body);
+  font-size: var(--fs-3xs);
+  font-weight: 600;
+  color: var(--text-tertiary);
+}
+
+.lib-th__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lib-th__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  max-width: 100%;
+  padding: 0.125rem 0.25rem;
+  margin-left: -0.25rem;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  color: inherit;
+  cursor: pointer;
+  transition: color var(--dur-1), background var(--dur-1);
+}
+
+.lib-th__btn:hover {
+  color: var(--text-secondary);
+  background: var(--bg-subtle);
+}
+
+.lib-th__btn--active {
+  color: var(--text);
+}
+
+/* The arrow marks the sorted column only; on the rest it appears on hover
+   as the hint that the header is clickable at all. */
+.lib-th__arrow {
+  opacity: 0;
+  flex-shrink: 0;
+  transition: opacity var(--dur-1);
+}
+
+.lib-th__btn:hover .lib-th__arrow,
+.lib-th__btn--active .lib-th__arrow {
+  opacity: 0.8;
+}
+
+.lib-th--year,
+.lib-th--cites {
+  text-align: right;
+}
+
+.lib-th--year .lib-th__btn,
+.lib-th--cites .lib-th__btn {
+  margin-left: auto;
+  margin-right: -0.25rem;
+}
+
+/* ── Rows ───────────────────────────────────────────────────────
+   Same element as the stacked card — every state rule (hover fill, focus
+   ring, selected slip, read-later wash, the hairline between rows) still
+   applies. Only the inner arrangement is redefined here. */
+.lib-card-list--table .lib-card {
+  display: grid;
+  grid-template-columns: var(--lib-cols);
+  align-items: center;
+  gap: 0 0.875rem;
+  padding: 0.25rem 0.75rem;
+  min-height: 2.125rem;
+}
+
+/* Off-screen rows skip style, layout and paint until scrolled near. A whole
+   library is rendered at once (no virtualization), so otherwise every update
+   re-lays out hundreds of rows nobody can see. `auto` remembers each row's
+   real height once it has rendered, so the scrollbar settles after the first
+   pass; the estimates below are only for rows never shown yet. Nothing inside
+   a row paints outside it (menus are portaled), so paint containment is safe. */
+.lib-card-list .lib-card:not(.lib-card--skeleton) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 5.5rem;
+}
+.lib-card-list--compact .lib-card:not(.lib-card--skeleton) {
+  contain-intrinsic-size: auto 3.25rem;
+}
+.lib-card-list--table .lib-card:not(.lib-card--skeleton) {
+  contain-intrinsic-size: auto 2.125rem;
+}
+
+/* Loading uses the same one-line row geometry as the table itself. Keeping
+   the skeleton flat is important here: the incoming papers should replace
+   rows, not appear to switch from cards into a different surface. */
+.lib-card-list--table.lib-card-list--skeleton .lib-card--skeleton {
+  background: transparent;
+  border: none;
+}
+
+.lib-card-list--table .lib-card--skeleton .skeleton-line {
+  width: 100%;
+  height: 0.7em;
+  margin: 0;
+}
+
+.lib-card-list--table .lib-card--skeleton .skeleton-line--table-title {
+  height: 0.8em;
+}
+
+.lib-card-list--table .lib-card--skeleton .skeleton-line--table-title-0 { width: 76%; }
+.lib-card-list--table .lib-card--skeleton .skeleton-line--table-title-1 { width: 91%; }
+.lib-card-list--table .lib-card--skeleton .skeleton-line--table-title-2 { width: 64%; }
+.lib-card-list--table .lib-card--skeleton .skeleton-line--table-authors { width: 72%; }
+.lib-card-list--table .lib-card--skeleton .skeleton-line--table-venue { width: 78%; }
+.lib-card-list--table .lib-card--skeleton .skeleton-line--table-year { width: 2.25rem; }
+.lib-card-list--table .lib-card--skeleton .skeleton-line--table-cites { width: 2.5rem; }
+.lib-card-list--table .lib-card--skeleton .skeleton-line--table-tags { width: 65%; }
+.lib-card-list--table .lib-card--skeleton .skeleton-line--table-collection { width: 76%; }
+.lib-card-list--table .lib-card--skeleton .skeleton-line--table-added { width: 4rem; }
+
+.lib-card-list--table.lib-card-list--compact .lib-card {
+  padding-top: 0.125rem;
+  padding-bottom: 0.125rem;
+  min-height: 1.85rem;
+}
+
+.lib-cell {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 0.375rem;
+}
+
+/* Empty-value dash. Present so a column reads as a column even when a row
+   has nothing in it — a blank cell reads as a rendering fault. */
+.lib-cell__empty {
+  color: var(--text-tertiary);
+  opacity: 0.5;
+}
+
+/* One line, clipped. A wrapping title would break the grid it belongs to;
+   the full string stays in the tooltip and the detail pane. */
+.lib-card-list--table .lib-cell--title .lib-card__title {
+  display: block;
+  font-size: var(--fs-md);
+  line-height: var(--lh-tight);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  -webkit-line-clamp: none;
+}
+
+.lib-card-list--table .lib-cell--title .lib-card__title--untitled {
+  font-size: var(--fs-sm);
+}
+
+.lib-cell--title .lib-card__needs-details {
+  flex-shrink: 0;
+}
+
+.lib-cell--authors,
+.lib-cell--venue {
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+}
+
+.lib-cell--authors .lib-card__authors,
+.lib-cell--venue .lib-card__venue {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+/* Numbers align on their right edge and share one figure width, so the
+   year and cited-by columns read as a column of numbers rather than a
+   ragged list of strings. */
+.lib-cell--year,
+.lib-cell--cites {
+  justify-content: flex-end;
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
+/* A magnitude to scan, not a headline: set like the year beside it, a half
+   step heavier so the column still reads as the one with weight, without
+   out-shouting the titles the row is about. */
+.lib-cell--cites .lib-card__cites {
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+/* An unfiled paper's Collection cell names the shelf it is on, in the same
+   quiet ink as the dash would be: a column of dashes reads as missing data. */
+.lib-cell__unfiled {
+  color: var(--text-tertiary);
+  font-size: var(--fs-xs);
+  opacity: 0.75;
+}
+
+.lib-cell--tags .lib-card__tags {
+  flex-wrap: nowrap;
+  overflow: hidden;
+  margin-left: 0;
+  /* A chip sliced down the middle by the cell edge reads as a rendering
+     fault. Fading the last few pixels says "there are more" instead. */
+  mask-image: linear-gradient(to right, #000 calc(100% - 1rem), transparent);
+}
+
+.lib-cell--tags .lib-card__tag {
+  white-space: nowrap;
+}
+
+.lib-cell--collection .lib-card__collection {
+  flex: 0 1 auto;
+  font-size: var(--fs-3xs);
+}
+
+.lib-cell--select {
+  justify-content: center;
+}
+
+/* Actions: read-later only. It stays out of sight until the row is hovered
+   (or the paper is already flagged), so a screenful of rows carries no
+   column of repeated glyphs. */
+.lib-cell--actions {
+  justify-content: flex-end;
+}
+
+.lib-card-list--table .lib-card__readlater-btn {
+  opacity: 0;
+  transition: opacity var(--dur-1), color var(--dur-1), background var(--dur-1);
+}
+
+.lib-card-list--table .lib-card:hover .lib-card__readlater-btn,
+.lib-card-list--table .lib-card--focused .lib-card__readlater-btn,
+.lib-card-list--table .lib-card--selected .lib-card__readlater-btn,
+.lib-card-list--table .lib-card__readlater-btn:focus-visible,
+.lib-card-list--table .lib-card__readlater-btn--active {
+  opacity: 1;
+}
+
+/* ── The row's own menu ────────────────────────────────────────
+   Cite, file, chat, delete — everything the right-click menu carries,
+   behind a glyph that admits it is there. It appears with the
+   read-later flag on hover and focus, and only then: a column of dots down a
+   screenful of rows is noise, but a row with nothing to click on is a dead
+   end for anyone who has never tried right-clicking a paper. */
+.lib-card__rowmenu-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ctl-xs);
+  height: var(--ctl-xs);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--dur-1), color var(--dur-1), background var(--dur-1);
+}
+
+.lib-card:hover .lib-card__rowmenu-btn,
+.lib-card--focused .lib-card__rowmenu-btn,
+.lib-card--selected .lib-card__rowmenu-btn,
+.lib-card__rowmenu-btn:focus-visible {
+  opacity: 1;
+}
+
+.lib-card__rowmenu-btn:hover {
+  color: var(--text);
+  background: var(--chrome-hover);
+}
+
+/* Both actions are faded, never unmounted, so the slot holds its width and
+   the flag does not shift sideways as the pointer crosses the row. They sit
+   tight against each other: at 22px apiece they read as one control cluster
+   rather than two stray glyphs. */
+.lib-cell--actions {
+  gap: 0.125rem;
+}
+
+/* The section headers sit between grid rows, not inside them: they keep
+   their own single-column flow so the track list is not applied to them. */
+.lib-card-list--table .lib-section {
+  display: block;
+}
+
+.lib-card-list--table .lib-section-header {
+  padding-left: 0.75rem;
+  padding-right: 0.75rem;
+}
+
+/* ── Desktop rows: a table view, not a stack of cards ───────────
+   The rounded inset slip is the stacked layout's idea, and a good one there:
+   a card that wraps to three lines wants an outline to hold it together. A
+   table wants the opposite. Its whole claim is that every row starts and ends
+   at the same x, so the fill runs the full width of the pane, squares off at
+   both ends, and the hairline between two rows stays put no matter which one
+   the pointer is over — the ruled ledger a file list has always been, rather
+   than a page of cards that light up one at a time. */
+.library-unified--table.library-unified--split .lib-card-list--table .lib-card {
+  border-radius: 0;
+  margin-inline: calc(var(--lib-gutter) * -1);
+  padding-inline: calc(var(--lib-gutter) + 0.75rem);
+  scroll-margin-block: calc(var(--lib-scope-h) + var(--lib-head-h)) 1.25rem;
+}
+
+/* The rules run the whole width of the pane, like the fills they separate.
+   Inset hairlines are for a list of cards, where the rule marks the gap
+   between two objects; in a ledger the rule is the ledger. */
+.library-unified--table.library-unified--split .lib-card-list--table .lib-card + .lib-card::before {
+  left: 0;
+  right: 0;
+}
+
+/* The hairlines are continuous here. Suppressing the two that border an
+   active row is what lets a rounded slip lift cleanly off the stack; with
+   square rows it just punches a gap in the rules of the ledger as the
+   pointer goes down it. */
+.library-unified--table.library-unified--split .lib-card-list--table .lib-card::before {
+  opacity: 1;
+}
+
+/* The fill carries the state on its own. A ring and a drop shadow are what a
+   lifted card needs; a row in a table that is already a solid band of colour
+   across the pane does not need to be outlined as well. */
+.library-unified--table.library-unified--split .lib-card-list--table .lib-card--selected,
+.library-unified--table.library-unified--split .lib-card-list--table .lib-card--focused {
+  box-shadow: none;
+}
+
+.library-unified--table.library-unified--split .lib-card-list--table .lib-card--selected {
+  background: color-mix(in srgb, var(--text) 8%, var(--surface));
+}
+
+.library-unified--table.library-unified--split .lib-card-list--table .lib-card--focused {
+  background: color-mix(in srgb, var(--text) 4%, var(--surface));
+}
+
+/* Hover has to be unmistakable at this density: it is the only thing
+   marking which of thirty 29px rows the pointer is on. */
+.library-unified--table.library-unified--split .lib-card-list--table .lib-card:hover {
+  background: var(--hover-bg);
+}
+
+/* ── Section labels ────────────────────────────────────────────
+   They pin under the column heads while their own section is on screen, the
+   way a grouped list has always done it, so scrolling into the middle of a
+   long shelf never loses which group the rows belong to. Canvas-coloured,
+   not chrome: they belong to the list, and the band above them is where the
+   window's furniture stops. */
+.library-unified--table.library-unified--split .lib-card-list--table .lib-section-header {
+  position: sticky;
+  top: calc(var(--lib-scope-h) + var(--lib-head-h));
+  z-index: 1;
+  margin-inline: calc(var(--lib-gutter) * -1);
+  padding-inline: calc(var(--lib-gutter) + 0.75rem);
+  background: var(--bg);
+}
+
+/* Section labels park under the column heads, so the gap between
+   sections stays small. */
+.library-unified--table.library-unified--split .lib-card-list--table .lib-section + .lib-section {
+  margin-top: 0.75rem;
+}
+
+/* Its own hairline, so a row scrolling under the label passes behind an edge
+   rather than appearing to merge with it. */
+.library-unified--table.library-unified--split .lib-card-list--table .lib-section-header::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: var(--border);
+}
+
+/* Compact rows hide tags in the stacked layout, where they are a fourth
+   line. Here they are a column of their own and cost no height, so they
+   stay. */
+.lib-card-list--table.lib-card-list--compact .lib-card__tags {
+  display: inline-flex;
+}
+
+/* ── "Added" column ─────────────────────────────────────────────
+   ISO dates, tabular figures: a column of dates should read as one scale,
+   which localised month names down a column do not. */
+.lib-cell--added {
+  justify-content: flex-end;
+  font-family: var(--font-body);
+  font-size: var(--fs-3xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-tertiary);
+}
+
+.lib-th--added {
+  text-align: right;
+}
+
+.lib-th--added .lib-th__btn {
+  margin-left: auto;
+  margin-right: -0.25rem;
+}
+
+/* ── Why this row matched ───────────────────────────────────────
+   A paper found by its abstract, a note or a highlight says so in place.
+   Papers found by their title carry no badge. */
+.lib-card__match {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-shrink: 0;
+  padding: 0.0625rem 0.375rem;
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  border-radius: var(--radius-full);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-family: var(--font-body);
+  font-size: var(--fs-3xs);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  line-height: var(--lh-snug);
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.lib-card__match svg {
+  opacity: 0.75;
+}
+
+.lib-card__match-more {
+  opacity: 0.7;
+}
+
+/* In the stacked (phone) card the badge follows the title text, so it needs
+   the breathing room a flex gap gives it in the table cell. */
+.lib-card__body .lib-card__match {
+  margin-left: 0.375rem;
+}
+
+/* The table sorts by clicking a column, and every sort lights the arrow on the
+   column it acted on — except relevance, which has no column. It says so in
+   the title header instead of leaving the list quietly reordered. */
+/* The sort that has no column of its own, named beside the Title head in
+   the head's own type. Not a pill: a pill with a chevron read as a dropdown.
+   As a button it flips the direction, like any column head. */
+.lib-th__note {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-left: 0.5rem;
+  text-transform: none;
+  white-space: nowrap;
+}
+span.lib-th__note {
+  color: var(--text-tertiary);
+}
+
+/* "sorted by" in the head's quiet ink, the sort itself in the active ink, so
+   the note reads as a caption on the Title column rather than a second
+   column name. */
+.lib-th__note-prefix {
+  color: var(--text-tertiary);
+  font-weight: 400;
+}
+
+/* ── End of the list ──────────────────────────────────────────────
+   The library grows as it is scrolled. The tail holds a manual "show more"
+   for when there is no observer, and a count of what is on screen. */
+.lib-list-end {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  padding: 1rem 0 1.5rem;
+  min-height: 3rem;
+}
+
+.lib-list-end__more {
+  min-height: var(--ctl-sm);
+  padding: 0 0.875rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background var(--dur-1), color var(--dur-1), border-color var(--dur-1);
+}
+
+.lib-list-end__more:hover {
+  background: var(--hover-bg);
+  color: var(--text);
+  border-color: var(--text-tertiary);
+}
+
+.lib-list-end__count {
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-tertiary);
+}
+
+/* The shelf ended. A rule through the label, so it reads as a boundary rather
+   than as one more row that failed to load. */
+.lib-list-end--done {
+  gap: 0.75rem;
+  padding: 1.25rem 0 2rem;
+  min-height: 0;
+}
+
+/* The shelf's last line carries the mark, in the small cut and the tertiary
+   ink, its glow still amber: the one place the library signs its work. */
+.lib-list-end__mark {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  margin-right: -0.375rem;
+  color: var(--text-tertiary);
+}
+
+.lib-list-end--done::before,
+.lib-list-end--done::after {
+  content: "";
+  flex: 1;
+  max-width: 6rem;
+  height: 1px;
+  background: var(--border);
+}
+
+/* ── Table details ────────────────────────────────────────────── */
+
+/* Visually hidden, still read by assistive tech. */
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+
+/* The numeric heads sit over right-aligned numbers, so they align right too:
+   the head is a flex row so the sort button's auto margin can push it over. */
+.lib-th--year,
+.lib-th--cites,
+.lib-th--added {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* The heads are real buttons (keyboard and screen readers can sort), so
+   they get a focus ring like every other control. */
+.lib-th__btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+/* Collections are plain names; the colour lives in the sidebar only. */
+.lib-cell--collection .lib-card__collection {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  min-width: 0;
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.lib-card__collection-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--text-secondary);
+  flex: 0 1 auto;
+}
+/* The comma hangs off the end of the name it follows (after any ellipsis),
+   so it cannot drift into the space a truncated name leaves behind. */
+.lib-cell--collection .lib-card__collection-chip:has(+ .lib-card__collection-chip)::after {
+  content: ",";
+  flex: none;
+  margin-left: -0.25rem;
+}
+.lib-cell--collection .lib-card__collection-chip + .lib-card__collection-chip,
+.lib-cell--collection .lib-card__collection-more {
+  margin-left: 0.25rem;
+}
+.lib-card__collection-more {
+  flex: none;
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+}
+
+/* Unread papers say "New" in words after the title, with a heavier weight
+   so a screenful of them still scans. */
+/* "New": a paper you have not opened, as a neutral pill in full ink. */
+.lib-card__new-tag {
+  flex: none;
+  background: var(--selected-bg);
+  color: var(--text);
+}
+.lib-card-list--table .lib-card__title--new { font-weight: 600; }
+
+/* A paper with no extracted title shows its file name in the body face,
+   muted, with a quiet "No title" tag — not in a monospace that would make it
+   look like a different kind of row. */
+.lib-card-list--table .lib-cell--title .lib-card__title--untitled {
+  font-family: var(--font-body);
+  font-size: var(--fs-md);
+  font-style: italic;
+  color: var(--text-secondary);
+}
+.lib-card__needs-details--quiet {
+  background: var(--bg-subtle);
+  color: var(--text-tertiary);
+  text-transform: none;
+  letter-spacing: 0;
+  font-family: var(--font-body);
+  font-weight: 500;
+}
+
+/* An imported entry whose PDF is still being processed: the pill says it is
+   on its way (a small spinning arc before the label), and the row's text
+   steps back until the paper is whole. */
+.lib-card__needs-details--pending {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+}
+.lib-card__needs-details--pending::before {
+  content: "";
+  width: 0.7em;
+  height: 0.7em;
+  border-radius: 50%;
+  border: 1.5px solid currentColor;
+  border-right-color: transparent;
+  animation: importing-tray-spin 1.2s linear infinite;
+  flex-shrink: 0;
+}
+.lib-card--importing .lib-card__title,
+.lib-card--importing .lib-card__authors,
+.lib-card--importing .lib-cell {
+  color: var(--text-tertiary);
+}
+/* …and the row is inert until then: nothing to open, select, drag or
+   file, so it neither invites a click nor lights up under the pointer. */
+.lib-card.lib-card--importing {
+  cursor: default;
+  -webkit-user-drag: none;
+}
+.lib-card.lib-card--importing:hover,
+.library-unified--table.library-unified--split .lib-card-list--table .lib-card.lib-card--importing:hover {
+  background: transparent;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lib-card__needs-details--pending::before { animation: none; }
+}
+
+/* Tags follow the title by name while the Tags column is off. */
+/* Tags beside a title when the table has no Tags column: one dot each. */
+.lib-card__tag-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.1875rem;
+  flex-shrink: 0;
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+}
+
+.lib-card__tag-dot {
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border-radius: 50%;
+  background: var(--tag-col, var(--text-tertiary));
+}
+
+.lib-card__tag-dots-more {
+  margin-left: 0.0625rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Search matches, marked in place. */
+mark.lib-hl {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: inherit;
+  border-radius: 2px;
+  padding: 0 1px;
+}
+
+/* On a right-aligned head the arrow leads, so the label's last letter lines
+   up with the numbers' last digit whether or not the arrow is showing. */
+.lib-th--year .lib-th__btn,
+.lib-th--cites .lib-th__btn,
+.lib-th--added .lib-th__btn {
+  flex-direction: row-reverse;
+}
+
+/* Author names are buttons, which do not take a text ellipsis from their
+   parent. Lay the cell out as a flex row so the name shrinks with an
+   ellipsis and "et al." stays. */
+.lib-cell--authors .lib-card__authors {
+  display: flex;
+  min-width: 0;
+}
+.lib-cell--authors .lib-card__authors > span,
+.lib-cell--authors .lib-card__authors > span > span {
+  display: flex;
+  min-width: 0;
+  white-space: pre;
+}
+.lib-cell--authors .author-link {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The list of names spans the whole cell. Without this it is only as wide
+   as its own content, and the 70% cap below — a percentage of that width —
+   would clip the first of two names even in a column with room for both
+   ("King… & Ba"). */
+.lib-cell--authors .lib-card__authors,
+.lib-cell--authors .lib-card__authors > span {
+  flex: 1 1 auto;
+}
+/* Two authors: the first name keeps its width and the second gives way, so
+   a narrow column reads "Khattab & Zahar…" rather than clipping both. */
+.lib-cell--authors .lib-card__authors > span > span:first-child:not(:last-child) {
+  flex-shrink: 0;
+  max-width: 70%;
+}
+
+/* The open paper's row in the table: a neutral fill plus a 3px accent edge,
+   so it can be found again at a glance after scrolling. The edge is the one
+   accent; the fill stays ink so the row does not compete with the pane. */
+.library-unified--table.library-unified--split .lib-card-list--table .lib-card--selected {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+/* In the table, "Needs details" is set in the same sentence-case body face
+   as "No title" beside it — two states of one problem, one voice. It keeps
+   its amber, which is what says it is the one to act on. */
+.lib-card-list--table .lib-card__needs-details {
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* ── Batch import: a decision waiting in the tray row ─────────── */
+
+.importing-tray__row-decision {
+  display: flex;
+  gap: 0.375rem;
+  margin-top: 0.25rem;
+}
+
+/* ── Reference-file duplicate review ──────────────────────────── */
+
+.refimport-review {
+  max-width: 640px;
+  max-height: min(86vh, 760px);
+  display: flex;
+  flex-direction: column;
+}
+
+.refimport-review__note {
+  margin: 0 0 0.75rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-snug);
+  color: var(--text-secondary);
+}
+
+.refimport-review__error {
+  margin: 0 0 0.75rem;
+  font-size: var(--fs-sm);
+  color: var(--danger);
+}
+
+.refimport-review__all {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin-bottom: 0.5rem;
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+  flex-wrap: wrap;
+}
+
+.refimport-review__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  min-height: 0;
+}
+
+.refimport-review__item {
+  padding: 0.75rem;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.refimport-review__item:first-child { border-top: 0; }
+
+.refimport-review__pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+
+.refimport-review__pair > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+  font-size: var(--fs-sm);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.refimport-review__label {
+  font-size: var(--fs-2xs);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-tertiary);
+}
+
+.refimport-review__meta {
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+}
+
+.refimport-review__choices {
+  display: flex;
+  gap: 0.375rem;
+  flex-wrap: wrap;
+}
+
+.refimport-review__choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: var(--ctl-sm);
+  padding: 0 0.625rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.refimport-review__choice input { margin: 0; accent-color: var(--text); }
+
+.refimport-review__choice--on {
+  border-color: var(--border-strong);
+  color: var(--text);
+  background: var(--selected-bg);
+}
+
+.refimport-review__footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 0.875rem;
+}
+
+.refimport-review__summary {
+  margin-right: auto;
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+}
+
+.refimport-review__go {
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  min-height: var(--ctl-md, 32px);
+  padding: 0 0.875rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: var(--accent-on, #fff);
+  cursor: pointer;
+}
+
+.refimport-review__go:disabled { opacity: 0.55; cursor: default; }
+
+@media (max-width: 560px) {
+  .refimport-review__pair { grid-template-columns: 1fr; }
+}
+
+/* Retracted, withdrawn or removed: the one card badge in the danger colour,
+   since it changes whether the paper should be cited at all. */
+.lib-card__needs-details.lib-card__retracted {
+  color: var(--danger);
+  background: var(--danger-muted);
+}
+
+/* ── Column resizing ────────────────────────────────────────────
+   A sizable head carries a grip on its leading edge, centred in the grid gap
+   between it and the column to its left. Invisible until the head row is
+   pointed at, then a hairline that firms up under the pointer. Shared by the
+   library table and the discovery table. */
+.lib-th--resizable,
+.dsc-th--resizable {
+  position: relative;
+}
+
+.col-resize-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(-0.4375rem - 5px);
+  width: 10px;
+  cursor: col-resize;
+  touch-action: none;
+  z-index: 1;
+}
+
+.col-resize-handle::after {
+  content: "";
+  position: absolute;
+  top: 20%;
+  bottom: 20%;
+  left: 50%;
+  width: 1px;
+  background: var(--border-strong);
+  opacity: 0;
+  transition: opacity var(--dur-1), background var(--dur-1);
+}
+
+.lib-table__head:hover .col-resize-handle::after,
+.dsc-thead:hover .col-resize-handle::after {
+  opacity: 1;
+}
+
+.col-resize-handle:hover::after,
+.col-resize-handle:active::after,
+.col-resize-handle:focus-visible::after {
+  opacity: 1;
+  width: 2px;
+  background: var(--accent);
+}
+
+.col-resize-handle:focus-visible {
+  outline: none;
+}
+
+/* While a column is dragged the pointer keeps its resize cursor everywhere,
+   and the drag does not select the text it passes over. */
+body.col-resizing,
+body.col-resizing * {
+  cursor: col-resize !important;
+  user-select: none !important;
+}
+
+/* ── Type column ───────────────────────────────────────────────── */
+.lib-cell--type {
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+}
+
+.lib-cell--type .lib-card__type {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}

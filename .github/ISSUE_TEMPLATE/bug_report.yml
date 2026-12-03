@@ -1,0 +1,72 @@
+name: Bug report
+description: Something does not work as it should.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time. Security problems go to a private report
+        instead (see SECURITY.md), not here. Please leave out personal data and
+        the contents of your papers.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, and what went wrong.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Upload a PDF of ...
+        2. Ask ...
+        3. ...
+    validations:
+      required: false
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where does it happen?
+      options:
+        - My own instance (Docker Compose)
+        - My own instance (other setup)
+        - amberglow.app
+        - Browser extension
+        - Word add-in
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Release tag or commit, for your own instance.
+      placeholder: v0.1.0
+    validations:
+      required: false
+  - type: textarea
+    id: setup
+    attributes:
+      label: Setup
+      description: For your own instance. Sign-in (password or OIDC), model provider and models, browser.
+      placeholder: |
+        Sign-in: password
+        Models: Ollama, llama3.1 + nomic-embed-text
+        Browser: Firefox 145
+    validations:
+      required: false
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: "`docker compose logs backend ingestion-worker` around the time of the problem, with secrets removed."
+      render: shell
+    validations:
+      required: false
