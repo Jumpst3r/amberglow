@@ -1,0 +1,168 @@
+package db
+
+import (
+	"database/sql"
+	"time"
+)
+
+// Highlight is a user-created text annotation on a PDF page.
+type Highlight struct {
+	ID           string `json:"id"`
+	UserID       string `json:"user_id"`
+	DocumentID   string `json:"document_id"`
+	SelectedText string `json:"selected_text"`
+	Color        string `json:"color"`
+	// Style is how the annotation is drawn over its text: a translucent fill
+	// ("highlight"), a rule under it ("underline"), a line through it
+	// ("strikethrough"), or an outline around it ("box").
+	Style         string    `json:"style"`
+	Note          string    `json:"note"`
+	PageNumber    int       `json:"page_number"`
+	ContextBefore string    `json:"context_before"`
+	ContextAfter  string    `json:"context_after"`
+	UserName      string    `json:"user_name"`
+	UserAvatar    string    `json:"user_avatar"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
+}
+
+var allowedHighlightColors = map[string]bool{
+	"amber": true, "teal": true, "blue": true,
+	"purple": true, "red": true, "green": true,
+}
+
+var allowedHighlightStyles = map[string]bool{
+	"highlight": true, "underline": true, "strikethrough": true, "box": true,
+}
+
+const (
+	defaultHighlightColor = "amber"
+	defaultHighlightStyle = "highlight"
+)
+
+// normalize clamps colour and style to the values the renderer knows how to
+// draw, so a stale client can never write a row that shows up as nothing.
+func (h *Highlight) normalize() {
+	if !allowedHighlightColors[h.Color] {
+		h.Color = defaultHighlightColor
+	}
+	if !allowedHighlightStyles[h.Style] {
+		h.Style = defaultHighlightStyle
+	}
+}
+
+// CreateHighlight inserts a new highlight and populates ID, CreatedAt, UpdatedAt.
+func CreateHighlight(h *Highlight) error {
+	h.normalize()
+	return DB.QueryRow(`
+		INSERT INTO highlights (user_id, document_id, selected_text, color, style, note, page_number, context_before, context_after, user_name, user_avatar)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+		RETURNING id, created_at, updated_at
+	`, h.UserID, h.DocumentID, h.SelectedText, h.Color, h.Style, h.Note, h.PageNumber, h.ContextBefore, h.ContextAfter, h.UserName, h.UserAvatar,
+	).Scan(&h.ID, &h.CreatedAt, &h.UpdatedAt)
+}
+
+// ListHighlightsByDocument returns all highlights for a document owned by userID,
+// ordered by page number then creation time.
+func ListHighlightsByDocument(docID, userID string) ([]Highlight, error) {
+	rows, err := DB.Query(`
+		SELECT id, user_id, document_id, selected_text, color, style, note, page_number,
+		       context_before, context_after, user_name, user_avatar, created_at, updated_at
+		FROM highlights
+		WHERE document_id = $1 AND user_id = $2
+		ORDER BY page_number ASC, created_at ASC
+	`, docID, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Highlight
+	for rows.Next() {
+		var h Highlight
+		if err := rows.Scan(
+			&h.ID, &h.UserID, &h.DocumentID, &h.SelectedText, &h.Color, &h.Style, &h.Note,
+			&h.PageNumber, &h.ContextBefore, &h.ContextAfter, &h.UserName, &h.UserAvatar,
+			&h.CreatedAt, &h.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		out = append(out, h)
+	}
+	return out, rows.Err()
+}
+
+// ListHighlightsByDocumentAllUsers returns highlights from ALL users for a
+// document. Used when viewing shared collections.
+func ListHighlightsByDocumentAllUsers(docID string) ([]Highlight, error) {
+	rows, err := DB.Query(`
+		SELECT id, user_id, document_id, selected_text, color, style, note, page_number,
+		       context_before, context_after, user_name, user_avatar, created_at, updated_at
+		FROM highlights
+		WHERE document_id = $1
+		ORDER BY page_number ASC, created_at ASC
+	`, docID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Highlight
+	for rows.Next() {
+		var h Highlight
+		if err := rows.Scan(
+			&h.ID, &h.UserID, &h.DocumentID, &h.SelectedText, &h.Color, &h.Style, &h.Note,
+			&h.PageNumber, &h.ContextBefore, &h.ContextAfter, &h.UserName, &h.UserAvatar,
+			&h.CreatedAt, &h.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		out = append(out, h)
+	}
+	return out, rows.Err()
+}
+
+// HighlightPatch is a partial update. A nil field is left as it is in the row,
+// so a client that only recolours an annotation cannot blank its note, and one
+// that predates styles cannot reset a strikethrough back to a fill.
+type HighlightPatch struct {
+	Color *string
+	Style *string
+	Note  *string
+}
+
+// UpdateHighlight applies a patch to a highlight owned by userID.
+// Returns nil, nil when not found.
+func UpdateHighlight(id, userID string, patch HighlightPatch) (*Highlight, error) {
+	if patch.Color != nil && !allowedHighlightColors[*patch.Color] {
+		c := defaultHighlightColor
+		patch.Color = &c
+	}
+	if patch.Style != nil && !allowedHighlightStyles[*patch.Style] {
+		st := defaultHighlightStyle
+		patch.Style = &st
+	}
+	var h Highlight
+	err := DB.QueryRow(`
+		UPDATE highlights
+		SET color = COALESCE($3, color),
+		    style = COALESCE($4, style),
+		    note  = COALESCE($5, note),
+		    updated_at = NOW()
+		WHERE id = $1 AND user_id = $2
+		RETURNING id, user_id, document_id, selected_text, color, style, note, page_number,
+		          context_before, context_after, user_name, user_avatar, created_at, updated_at
+	`, id, userID, patch.Color, patch.Style, patch.Note).Scan(
+		&h.ID, &h.UserID, &h.DocumentID, &h.SelectedText, &h.Color, &h.Style, &h.Note,
+		&h.PageNumber, &h.ContextBefore, &h.ContextAfter, &h.UserName, &h.UserAvatar,
+		&h.CreatedAt, &h.UpdatedAt,
+	)
+	if err == sql.ErrNoRows {
+		return nil, nil
+	}
+	return &h, err
+}
+
+// DeleteHighlight removes a highlight by ID for the given user.
+func DeleteHighlight(id, userID string) error {
+	_, err := DB.Exec(`DELETE FROM highlights WHERE id = $1 AND user_id = $2`, id, userID)
+	return err
+}

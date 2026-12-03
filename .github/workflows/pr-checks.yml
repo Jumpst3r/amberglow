@@ -1,0 +1,239 @@
+name: PR Checks
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+# Deny by default; every job opts in to exactly what it needs.
+permissions: {}
+
+# A new push to a pull request supersedes the checks still running on the old
+# head.
+concurrency:
+  group: pr-checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  # Every check below runs only when its area changed. Editing this workflow
+  # counts as a change to every area, so a change here is tested by all jobs.
+  # A pull request that touches none of them (docs only, say) runs nothing but
+  # this job and pr-checks-passed.
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read  # paths-filter lists the PR's files via the API; no checkout needed
+    outputs:
+      frontend: ${{ steps.filter.outputs.frontend }}
+      backend: ${{ steps.filter.outputs.backend }}
+      workflows: ${{ steps.filter.outputs.workflows }}
+      infra: ${{ steps.filter.outputs.infra }}
+    steps:
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        with:
+          filters: |
+            frontend:
+              - 'frontend/**'
+              - '.github/workflows/pr-checks.yml'
+            backend:
+              - 'backend/**'
+              - '.github/workflows/pr-checks.yml'
+            workflows:
+              - '.github/workflows/**'
+              - '.github/zizmor.yml'
+            infra:
+              - '**/*.tf'
+              - '**/Dockerfile'
+              - '**/Dockerfile.*'
+              - '.trivyignore.yaml'
+              - '.github/workflows/pr-checks.yml'
+
+  lint-frontend:
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run ESLint
+        run: npm run lint
+
+      # `npm run build` runs `tsc -b`, which checks the project references the
+      # app is actually compiled with (`tsc --noEmit` alone uses a different
+      # config).
+      - name: Type check and build
+        run: npm run build
+
+      - name: Unit tests
+        run: npm test
+
+  build-backend:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: backend
+    # Scratch database for the migration and query integration tests. Tests
+    # that need it read TEST_POSTGRES_URL and skip when it is unset, so the
+    # suite stays runnable locally without one.
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: technorag_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - name: Build
+        run: go build ./...
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test ./...
+        env:
+          TEST_POSTGRES_URL: postgres://postgres:postgres@localhost:5432/technorag_test?sslmode=disable
+
+      # Reachability-aware vulnerability scan: reports an advisory only when the
+      # vulnerable symbol is actually called, so it is not the same signal as a
+      # Dependabot alert on the module version. It also covers the Go standard
+      # library, which Dependabot does not.
+      #
+      # This lives in the backend job, so it runs when backend/ changes rather
+      # than on a schedule. The case it does not cover -- a new advisory against
+      # code nobody is touching -- is what Dependabot alerts are for.
+      #
+      # Version-pinned like the other tooling here. Exits 3 on findings.
+      - name: Vulnerability scan (govulncheck)
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
+
+      # The rule is about the application's Postgres schema, which migrations
+      # own. rag/dblpidx builds a throwaway SQLite index from a DBLP dump on
+      # every run — it has no migrations and never will, so it is excluded
+      # rather than being a standing failure of this check.
+      - name: Lint for DDL outside migration files
+        run: |
+          if grep -rn --include='*.go' --exclude-dir=dblpidx -E '(ALTER\s+TABLE|CREATE\s+TABLE|DROP\s+TABLE|CREATE\s+INDEX|DROP\s+INDEX)' .; then
+            echo "::error::DDL statements found in Go source files. All schema changes must be in db/migrations/*.sql files."
+            exit 1
+          fi
+
+  # Static analysis of the workflows themselves.
+  audit-workflows:
+    needs: changes
+    if: needs.changes.outputs.workflows == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Version-pinned for the same reason the actions above are: a new zizmor
+      # release must not be able to turn this check red without a commit saying
+      # so. --offline keeps the verdict a function of the diff alone -- advisories
+      # against the actions themselves are already covered by Dependabot alerts.
+      # Accepted findings and their reasons live in .github/zizmor.yml.
+      - name: Audit workflows (zizmor)
+        run: pipx run --spec zizmor==1.16.0 zizmor --offline .github/workflows/
+
+  # Static analysis of the Dockerfiles and any Terraform in the repository.
+  audit-infra:
+    needs: changes
+    if: needs.changes.outputs.infra == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Pinned version and verified checksum, for the same reason the actions are
+      # pinned by SHA: a floating binary would be a mutable upstream in CI.
+      - name: Install trivy
+        env:
+          TRIVY_VERSION: 0.74.0
+          TRIVY_SHA256: 2ae6fe3ee734b7fdf11335663e18c75ea12dccc76062f09f164a3b0f8be4371a
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -sSLf -o trivy.tar.gz \
+            "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          echo "${TRIVY_SHA256}  trivy.tar.gz" | sha256sum -c -
+          tar xzf trivy.tar.gz trivy
+
+      # Terraform and Dockerfile misconfiguration. `terraform validate` proves the
+      # HCL parses; it will happily validate a storage bucket open to the world.
+      # This is static -- no terraform init, no cloud credentials, no access to
+      # remote state -- which is why it can run in a job holding only contents:
+      # read, unlike `terraform plan`.
+      #
+      # HIGH and CRITICAL block. MEDIUM and LOW are printed for review rather than
+      # gated, so the check stays actionable instead of becoming something people
+      # learn to override. Accepted findings and their reasons are in
+      # .trivyignore.yaml, which must be passed explicitly: only the plain-text
+      # .trivyignore is auto-discovered.
+      - name: Scan Terraform and Dockerfiles (trivy)
+        run: |
+          "${{ runner.temp }}/trivy" config \
+            --severity HIGH,CRITICAL --exit-code 1 \
+            --ignorefile .trivyignore.yaml .
+
+      - name: Advisory findings, non-blocking (trivy)
+        if: always()
+        run: |
+          "${{ runner.temp }}/trivy" config \
+            --severity MEDIUM,LOW --exit-code 0 \
+            --ignorefile .trivyignore.yaml .
+
+  pr-checks-passed:
+    needs: [changes, lint-frontend, build-backend, audit-workflows, audit-infra]
+    if: always()
+    runs-on: ubuntu-latest
+    # Reads job results only — no repository access required.
+    permissions: {}
+    steps:
+      - name: Check all required jobs succeeded or were skipped
+        run: |
+          if [[ "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}" == "true" ]]; then
+            echo "::error::One or more required checks failed."
+            exit 1
+          fi
+

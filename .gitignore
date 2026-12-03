@@ -1,0 +1,23 @@
+node_modules/
+
+.mobile-audit/
+
+# Local DBLP dump and the index built from it. The dump is ~1 GiB and the index
+# a few more; both are rebuilt from dblp.org, never versioned.
+dblp-db/
+dblp-index/
+
+# Python bytecode.
+__pycache__/
+
+# Go binaries built in place (`go build ./cmd/...` from backend/).
+/backend/api
+/backend/worker
+/backend/dblpindex
+/backend/metadataeval
+
+# Playwright run artifacts.
+frontend/test-results/
+
+# Local build of cmd/pdfchunk (build-pdfchunk.sh)
+/backend/pdfchunk

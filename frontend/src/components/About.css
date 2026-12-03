@@ -1,0 +1,99 @@
+/* Public site pages: the `.lp` container and type the open-source notices and
+   a deployment's public pages share. Built on the app's design tokens, so it
+   follows the light/dark theme. A deployment's landing page styles its own
+   sections on top. */
+.lp {
+  --lp-gutter: 32px;
+  --lp-section: 128px;
+  --lp-bar-h: 60px;
+  /* The hero video is recorded in each theme; its frame follows the page. */
+  --lp-stage-bg: var(--bg-subtle);
+  --lp-stage-line: var(--border);
+  --lp-stage-text: var(--text-secondary);
+  font-family: var(--font-body);
+  color: var(--text);
+  background: var(--bg);
+  min-height: 100vh;
+  min-height: 100dvh;
+  width: 100%;
+  /* clip, not hidden: hidden would make this box a scroll container, and the
+     sticky top bar would stick to it instead of to the window. */
+  overflow-x: clip;
+}
+.lp-wrap { max-width: 1180px; margin: 0 auto; padding: 0 var(--lp-gutter); }
+/* Element defaults inside .lp, at element specificity (:where) so any class
+   rule of a page or its site chrome wins whichever stylesheet loads last. */
+:where(.lp) :is(h1, h2, h3) { font-family: var(--font-display); color: var(--text); margin: 0; }
+:where(.lp) h2 {
+  font-size: clamp(1.625rem, 2.4vw, 2rem);
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+:where(.lp) p { margin: 0; }
+:where(.lp) img { display: block; max-width: 100%; height: auto; }
+:where(.lp) a { color: inherit; }
+:where(.lp) :is(section[id], main) { scroll-margin-top: calc(var(--lp-bar-h) + 12px); }
+
+/* A section's number, drawn as the app draws an open citation. */
+.lp-ref {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.5rem;
+  height: 1.5rem;
+  padding: 0 0.3rem;
+  border-radius: var(--radius-xs);
+  background: var(--accent2-muted);
+  color: var(--accent2-text);
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0;
+}
+.lp h2 .lp-ref { margin-right: 0.75rem; vertical-align: 0.42em; }
+
+.lp-skip {
+  position: absolute;
+  left: 12px;
+  top: -64px;
+  z-index: 20;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  background: var(--text);
+  color: var(--bg) !important;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  text-decoration: none;
+}
+.lp-skip:focus { top: 12px; }
+
+/* ── buttons ─────────────────────────────────────────────── */
+.lp a:focus-visible,
+.lp button:focus-visible,
+.lp-cite__panel:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ── also built in: the smaller features, as a grid ───── */
+
+/* ── phone and tablet: request access, docked ────────────── */
+
+/* ── footer ──────────────────────────────────────────────── */
+
+/* ── narrower screens ────────────────────────────────────── */
+@media (max-width: 1040px) {
+  /* The section links drop to a strip of their own that scrolls sideways.
+     The bar sticks one row up, so the brand row scrolls away and the strip
+     stays: the sections stay in reach without two sticky rows of chrome. */
+  .lp { --lp-bar-h: 44px; }
+}
+
+/* Phones: the desktop video would be unreadable at this width, so the hero
+   plays the phone recording instead. The sections keep the desktop
+   screenshots; "On your phone" shows the app's phone captures. */
+@media (max-width: 680px) {
+  .lp { --lp-gutter: 16px; --lp-section: 80px; }
+  .lp h2 .lp-ref { margin-right: 0.6rem; }
+}
+
+/* Fingers: every control and stand-alone link at least 44px tall. Links
+   inside a sentence (the paper credits) are exempt, as WCAG 2.5.8 allows. */

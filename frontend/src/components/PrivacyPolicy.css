@@ -1,0 +1,223 @@
+/* Long-form public documents (legal pages, the open-source notices). They
+   sit on the public site's styles (About.css: the .lp container and type;
+   a deployment's site bar and footer go around them) and add what a long text needs: a
+   contents list that follows the reader, and prose set at a reading measure.
+   Hairlines, no cards. */
+.pp { padding-bottom: 0; }
+.pp > main { padding-bottom: 96px; }
+
+.pp-head { padding-top: 72px; }
+.pp-head h1 {
+  font-size: clamp(2.25rem, 4.4vw, 3.25rem);
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.018em;
+}
+.pp .pp-head__sub { margin-top: 14px; font-size: var(--fs-sm); color: var(--text-tertiary); }
+
+.pp-grid {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 46rem);
+  column-gap: 88px;
+  align-items: start;
+  margin-top: 56px;
+  padding-top: 40px;
+  border-top: 1px solid var(--border);
+}
+
+/* ── contents ────────────────────────────────────────────── */
+.pp-toc { position: sticky; top: calc(var(--lp-bar-h) + 28px); }
+.pp .pp-toc__label { padding: 0 0 10px 15px; font-size: var(--fs-xs); font-weight: 600; color: var(--text-tertiary); }
+.pp-toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--border); }
+.pp-toc a {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-left: -1px;
+  padding: 6px 8px 6px 14px;
+  border-left: 2px solid transparent;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-snug);
+  color: var(--text-secondary);
+  text-decoration: none;
+  transition: color var(--dur-1), border-color var(--dur-2);
+}
+.pp-toc__n {
+  flex: none;
+  min-width: 1.4em;
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+}
+.pp-toc a:hover { color: var(--text); }
+.pp-toc a[aria-current] { color: var(--text); font-weight: 600; border-left-color: var(--accent2); }
+.pp-toc a[aria-current] .pp-toc__n { color: var(--accent2-text); }
+
+/* ── the short version ───────────────────────────────────── */
+.privacy-tldr {
+  padding: 22px 24px 24px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-subtle);
+}
+.pp .privacy-tldr__label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent2-text);
+}
+.pp .privacy-tldr p:not(.privacy-tldr__label) {
+  font-size: var(--fs-lg);
+  line-height: var(--lh-prose);
+  color: var(--text);
+  text-wrap: pretty;
+}
+
+/* ── the policy ──────────────────────────────────────────── */
+.privacy-prose { margin-top: 56px; }
+.privacy-prose > section + section { margin-top: 56px; padding-top: 40px; border-top: 1px solid var(--border); }
+.pp .privacy-prose h2 {
+  font-size: var(--fs-2xl);
+  font-weight: 600;
+  line-height: var(--lh-tight);
+  letter-spacing: -0.01em;
+}
+.pp .privacy-prose h2 .lp-ref { margin-right: 0.7rem; vertical-align: 0.2em; }
+.pp .privacy-prose h3 {
+  margin-top: 32px;
+  font-family: var(--font-body);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  line-height: var(--lh-snug);
+}
+.pp .privacy-prose p {
+  margin-top: 14px;
+  font-size: var(--fs-md);
+  line-height: var(--lh-prose);
+  color: var(--text-secondary);
+}
+.privacy-prose strong { font-weight: 600; color: var(--text); }
+.privacy-prose code {
+  padding: 0.1em 0.35em;
+  border-radius: var(--radius-xs);
+  background: var(--chrome);
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  color: var(--text);
+}
+/* Who receives data: one group per kind of recipient, ruled off, not boxed. */
+.pp .privacy-inline-link {
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+  text-underline-offset: 3px;
+  transition: text-decoration-color var(--dur-1);
+}
+.pp .privacy-inline-link:hover { text-decoration-color: currentColor; }
+
+.privacy-back { margin-top: 56px; padding-top: 24px; border-top: 1px solid var(--border); }
+.pp .privacy-back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--text-secondary);
+  text-decoration: none;
+}
+.pp .privacy-back-link:hover { color: var(--text); }
+
+/* Inside the app there is no public bar above the page. */
+.pp--app { --lp-bar-h: 0px; min-height: 0; }
+.pp--app .pp-head { padding-top: 48px; }
+/* The back link sits above the heading, so the heading needs less headroom. */
+.pp--app .pp-back-top { margin: 24px 0 0 -0.5rem; }
+.pp--app .pp-back-top + .pp-head { padding-top: 16px; }
+
+/* Signed in on a desktop, the documents open in a window over the app, the
+   way Settings does: the window's header names the document, the contents
+   list is the window's own navigation, and only the text scrolls. */
+.pp--embedded { --lp-bar-h: 0px; --lp-gutter: 28px; min-height: 0; background: var(--bg); }
+.pp--embedded > .lp-wrap { max-width: none; padding-bottom: 48px; }
+.pp--embedded .pp-head { padding-top: 20px; }
+.pp--embedded .pp-head__sub { margin-top: 0; }
+
+/* ── narrower screens ──────────────────────────────────────
+   The contents list becomes a strip that scrolls sideways and sticks just
+   under the top bar's page links, which stay on screen at this width
+   (the deployment's site bar). Signed in, or embedded, there is no bar: --lp-bar-h is 0. */
+@media (max-width: 1040px) {
+  .pp-grid { display: block; margin-top: 32px; padding-top: 0; border-top: 0; }
+  .pp section[id] { scroll-margin-top: calc(var(--lp-bar-h) + 56px); }
+  .pp-toc {
+    top: var(--lp-bar-h);
+    z-index: 9;
+    margin: 0 calc(-1 * var(--lp-gutter)) 32px;
+    background: var(--bg);
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+  }
+  .pp-toc__label { display: none; }
+  .pp-toc ol {
+    display: flex;
+    height: 44px;
+    padding: 0 calc(var(--lp-gutter) - 10px);
+    border-left: 0;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+  .pp-toc ol::-webkit-scrollbar { display: none; }
+  .pp-toc li { flex: none; display: flex; }
+  .pp-toc a {
+    position: relative;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    padding: 0 10px;
+    border-left: 0;
+    white-space: nowrap;
+  }
+  .pp-toc a[aria-current] { font-weight: 500; }
+  .pp-toc a::after {
+    content: "";
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    bottom: -1px;
+    height: 2px;
+    background: var(--text);
+    transform: scaleX(0);
+    transition: transform var(--dur-2) var(--ease-out);
+  }
+  .pp-toc a[aria-current]::after { transform: scaleX(1); }
+  .pp-body { max-width: 46rem; }
+  /* The app's own top bar is fixed there; the strip scrolls with the page. */
+  .pp--app .pp-toc { position: static; }
+}
+
+@media (max-width: 680px) {
+  .pp > main { padding-bottom: 64px; }
+  .pp-head { padding-top: 40px; }
+  .privacy-tldr { padding: 18px 18px 20px; }
+  .pp .privacy-tldr p:not(.privacy-tldr__label) { font-size: var(--fs-md); }
+  .privacy-prose,
+  .privacy-prose > section + section { margin-top: 40px; }
+  .privacy-prose > section + section { padding-top: 32px; }
+}
+
+/* The window is narrower than the page, so its two columns are too. */
+@media (min-width: 1041px) {
+  .pp--embedded .pp-grid {
+    grid-template-columns: 190px minmax(0, 1fr);
+    column-gap: 40px;
+    margin-top: 20px;
+    padding-top: 24px;
+  }
+  .pp--embedded .pp-toc { top: 20px; }
+}
