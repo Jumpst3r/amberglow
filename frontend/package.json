@@ -31,7 +31,7 @@
     "@tiptap/y-tiptap": "^3.0.12",
     "citeproc": "^2.4.63",
     "dompurify": "^3.4.14",
-    "katex": "^0.16.47",
+    "katex": "^0.19.1",
     "lib0": "^0.2.117",
     "mermaid": "^12.2.0",
     "pdfjs-dist": "^6.5.438",
