@@ -1,0 +1,62 @@
+name: Bug in the app
+description: Something looks wrong or doesn't work in the web app, browser extension or Word add-in.
+labels: ["bug", "ui"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Security problems go to a [private report](https://github.com/Jumpst3r/amberglow/security/advisories/new), not here. Leave out personal data and the contents of your papers.
+  - type: textarea
+    id: what
+    attributes:
+      label: What went wrong
+      description: What you did, what happened, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: screenshot
+    attributes:
+      label: Screenshot or recording
+      description: Drag an image or short video in here. Crop or blur anything private.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open a paper
+        2. Click ...
+        3. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      options:
+        - Web app, my own instance
+        - Web app, amberglow.app
+        - Browser extension
+        - Word add-in
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and OS
+      placeholder: Firefox 147 on macOS 26
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Release tag or commit, if you run your own instance.
+      placeholder: v0.1.0
+  - type: textarea
+    id: console
+    attributes:
+      label: Browser console errors
+      description: Anything red in the developer tools console (F12), if there is any.
+      render: text

@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Amberglow Importer · Setup</title>
+  <link rel="stylesheet" href="tokens.css" />
+  <style>
+    /* Same language as the popup and the Word add-in: a chrome bar, a stone
+       canvas, white cards, ink fields, amber only on "Save and connect". */
+    body { min-height: 100vh; }
+
+    .topbar {
+      position: sticky; top: 0; z-index: 2;
+      display: flex; align-items: center;
+      height: 52px; padding: 0 24px;
+      border-bottom: 1px solid var(--border);
+      background: var(--chrome);
+    }
+    .topbar .brand__glyph { width: 24px; height: 24px; }
+    .topbar__sep { margin: 0 10px; color: var(--border-strong); }
+    .topbar__page { color: var(--text-secondary); font-size: var(--fs-xs); font-weight: 500; }
+
+    .wrap { max-width: 580px; margin: 0 auto; padding: 48px 24px 80px; }
+
+    h1 {
+      font-family: var(--font-display);
+      font-weight: 600;
+      font-size: 34px;
+      line-height: 1.12;
+      letter-spacing: -0.015em;
+      margin: 0 0 12px;
+    }
+    .lede {
+      color: var(--text-secondary);
+      font-size: var(--fs-md);
+      max-width: 56ch;
+      margin: 0 0 28px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 22px 24px 24px;
+      margin-bottom: 16px;
+      box-shadow: var(--shadow-sm);
+    }
+    .card__title {
+      display: block;
+      margin: 0 0 4px;
+      font-size: var(--fs-md);
+      font-weight: 700;
+      letter-spacing: -0.005em;
+    }
+
+    label {
+      display: block;
+      font-size: var(--fs-xs);
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 6px;
+    }
+    .helper {
+      font-size: var(--fs-xs);
+      color: var(--text-secondary);
+      margin: 0 0 12px;
+    }
+    .helper code, .footer code {
+      font-family: var(--font-mono);
+      font-size: var(--fs-3xs);
+      padding: 1px 5px;
+      border-radius: var(--radius-xs);
+      background: var(--selected-bg);
+      color: var(--text);
+    }
+
+    textarea {
+      display: block;
+      width: 100%;
+      min-height: 96px;
+      resize: vertical;
+      padding: 12px 14px;
+      font-family: var(--font-mono);
+      font-size: var(--fs-2xs);
+      line-height: 1.55;
+      color: var(--text);
+      background: var(--bg);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-md);
+      outline: none;
+      transition: border-color var(--dur-1), box-shadow var(--dur-1);
+    }
+    textarea:hover { border-color: var(--text-tertiary); }
+    textarea:focus { border-color: var(--field-focus); box-shadow: 0 0 0 3px var(--field-ring); }
+    textarea::placeholder { color: var(--text-tertiary); }
+
+    select {
+      height: 34px;
+      padding: 0 30px 0 10px;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      background: var(--surface);
+      font-size: var(--fs-xs);
+      cursor: pointer;
+      transition: border-color var(--dur-1), box-shadow var(--dur-1);
+    }
+    select:hover { border-color: var(--text-tertiary); }
+
+    input[type="checkbox"] { flex: none; width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--text); }
+
+    .row { display: flex; gap: 10px; margin-top: 16px; align-items: center; }
+    .row > .grow { flex: 1; }
+    .row--check { align-items: flex-start; }
+    .row--check label { font-weight: 500; }
+    .row--check + .helper { margin: 10px 0 0 26px; }
+
+    /* Settings once connected, as label / control rows. */
+    .settings { margin-top: 6px; }
+    .settings .row { margin: 0; padding: 12px 0; border-top: 1px solid var(--border); }
+    .settings .row label { margin: 0; flex: 1; font-weight: 500; }
+    .settings .helper { margin: 10px 0 0; }
+
+    #status:empty { display: none; }
+    .status { margin-top: 16px; }
+    .status .dot {
+      width: 8px; height: 8px; border-radius: 50%; background: currentColor;
+      flex: 0 0 auto; margin-top: 5px;
+    }
+
+    .summary {
+      margin-top: 16px;
+      padding: 12px 14px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      background: var(--bg);
+      font-size: var(--fs-xs);
+    }
+    .summary .kv { display: flex; gap: 12px; padding: 3px 0; }
+    .summary .k  { color: var(--text-secondary); width: 88px; flex: 0 0 auto; }
+    .summary .v  { font-family: var(--font-mono); font-size: var(--fs-2xs); color: var(--text); word-break: break-all; }
+
+    .footer {
+      margin-top: 28px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border);
+      font-size: var(--fs-xs);
+      color: var(--text-secondary);
+    }
+    .footer strong { color: var(--text); font-weight: 600; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <span class="brand">
+      <svg class="brand__glyph" viewBox="24 24 208 208" aria-hidden="true"><path d="M88 32H168A24 24 0 0 1 192 56V214A8 8 0 0 1 179.3 220.5L132.7 186.4A8 8 0 0 0 123.3 186.4L76.7 220.5A8 8 0 0 1 64 214V56A24 24 0 0 1 88 32ZM86 104A42 42 0 1 0 170 104A42 42 0 1 0 86 104Z" fill="currentColor" fill-rule="evenodd"/><path d="M102 104A26 26 0 1 0 154 104A26 26 0 1 0 102 104Z" fill="#f59e0b"/></svg>
+      <span class="wordmark">amberglow</span>
+    </span>
+    <span class="topbar__sep" aria-hidden="true">/</span>
+    <span class="topbar__page">Browser extension</span>
+  </header>
+
+  <div class="wrap">
+    <h1>Connect your library</h1>
+    <p class="lede">
+      Paste the setup key from your library's
+      <strong>Browser extension</strong> page.
+    </p>
+
+    <div class="card">
+      <label for="setupKey">Setup key</label>
+      <p class="helper">Starts with <code>trk_</code>, shown once when you generate it.</p>
+      <textarea id="setupKey" spellcheck="false" autocomplete="off" placeholder="trk_…"></textarea>
+
+      <div class="row">
+        <button id="paste" class="btn-ghost" type="button">Paste from clipboard</button>
+        <span class="grow"></span>
+        <button id="save" class="btn-primary" type="button" disabled>Save and connect</button>
+      </div>
+
+      <div id="status"></div>
+      <div id="summary" class="summary" style="display:none"></div>
+      <div class="settings">
+      <div class="row" id="connection-actions" style="display:none">
+        <label for="theme" style="margin:0">Appearance</label>
+        <select id="theme" aria-label="Extension appearance">
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+        </select>
+        <span class="grow"></span>
+        <button id="disconnect" class="btn-ghost" type="button">Disconnect</button>
+      </div>
+      <div class="row" id="destination-row" style="display:none">
+        <label for="destination" style="margin:0">Default destination</label>
+        <select id="destination" aria-describedby="destination-help">
+          <option value="auto">Auto (best-fitting collection)</option>
+          <option value="last">Last collection used</option>
+          <option value="none">Library root</option>
+        </select>
+      </div>
+      <p class="helper" id="destination-help" style="display:none">
+        Used by the popup and by quick-save (the keyboard shortcut and the link
+        menu). Auto picks one of your own collections when the fit is clear;
+        your library's auto-filing setting decides whether quick-saves are
+        filed or only suggested. A collection shared with other people is only
+        ever used after you confirm it in the popup.
+      </p>
+      </div>
+    </div>
+
+    <div class="card" id="access-card" style="display:none">
+      <span class="card__title">Site access</span>
+      <p class="helper">
+        The extension contacts a website only when you save a PDF from it, and
+        only once you have allowed it to. It never reads or requests pages while
+        you browse.
+      </p>
+      <div class="row row--check">
+        <input type="checkbox" id="all-sites" />
+        <label for="all-sites" style="margin:0">Allow saving from any HTTPS website without asking each time</label>
+      </div>
+      <p class="helper">
+        Without it, the extension asks once per site the first time you save
+        from it. Sites you allowed are listed, and can be removed, under
+        <em>Site access</em> on the browser's page for this extension.
+      </p>
+    </div>
+
+    <div class="footer">
+      Need a key? Open your library, go to <strong>Browser extension</strong>,
+      and generate one there.
+    </div>
+  </div>
+
+  <script src="options.js"></script>
+</body>
+</html>

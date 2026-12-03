@@ -1,0 +1,183 @@
+import { useId, useState } from "react";
+import type { Source, CitationItem, ActivePdf } from "../../types/conversation";
+import ExternalPaperActions from "./ExternalPaperActions";
+
+interface ReferenceListProps {
+  citedItems: CitationItem[];
+  sources: Source[];
+  activePdf: ActivePdf | null;
+  onOpenPdf: (docId: string, page: number, highlightText: string) => void;
+  readOnly?: boolean;
+}
+
+function CopyIcon() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+    </svg>
+  );
+}
+
+function CheckIcon() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <polyline points="20 6 9 17 4 12" />
+    </svg>
+  );
+}
+
+/**
+ * The passages an answer cites, grouped under the paper they come from.
+ *
+ * Open by default in the app: the citations are what the answer stands on,
+ * and a list of paper titles is the quickest way to see what it was built
+ * from. Each row shows its quote on one line; expanding it lets the same line
+ * run to its full length in place, rather than repeating the quote in a
+ * second box.
+ *
+ * A shared conversation (`readOnly`) starts with the list closed. Its quotes
+ * are shown in full, so open it is a wall of text after the answer, and a
+ * reader there checks a claim through its citation number, not the list.
+ */
+export default function ReferenceList({
+  citedItems,
+  sources,
+  activePdf,
+  onOpenPdf,
+  readOnly = false,
+}: ReferenceListProps) {
+  const [expanded, setExpanded] = useState<Set<number>>(new Set());
+  const [open, setOpen] = useState(!readOnly);
+  const [copiedNum, setCopiedNum] = useState<number | null>(null);
+  const listId = useId();
+
+  const groups = new Map<string, { source: Source; items: CitationItem[] }>();
+  for (const item of citedItems) {
+    const source = sources[item.sourceIndex - 1];
+    if (!source) continue;
+    if (!groups.has(source.doc_id)) groups.set(source.doc_id, { source, items: [] });
+    groups.get(source.doc_id)!.items.push(item);
+  }
+  const shownCount = [...groups.values()].reduce((n, g) => n + g.items.length, 0);
+  if (shownCount === 0) return null;
+
+  const withQuotes = citedItems.filter((i) => i.verbatimQuote.trim());
+  const allExpanded = withQuotes.length > 0 && withQuotes.every((i) => expanded.has(i.displayNum));
+  const toggleAll = () => {
+    setExpanded(allExpanded ? new Set() : new Set(withQuotes.map((i) => i.displayNum)));
+  };
+
+  return (
+    <section className={`reference-list${readOnly ? " reference-list--read-only" : ""}`} aria-label="References">
+      <div className="reference-header">
+        <button
+          type="button"
+          className={`reference-toggle${open ? " reference-toggle--open" : ""}`}
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
+          aria-controls={listId}
+        >
+          <svg className="reference-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <polyline points="9 18 15 12 9 6" />
+          </svg>
+          References <span className="reference-count">{shownCount}</span>
+        </button>
+        {!readOnly && open && withQuotes.length > 1 && (
+          <button type="button" className="reference-expand-all" onClick={toggleAll}>
+            {allExpanded ? "Collapse quotes" : "Expand quotes"}
+          </button>
+        )}
+      </div>
+
+      {/* Closed, the rows are clipped, not removed (the wrapper animates its
+          height): inert keeps them out of the tab order and the reading order. */}
+      <div id={listId} className={`reference-items-wrapper${open ? " reference-items-wrapper--open" : ""}`} inert={!open}>
+        <div className="reference-items-inner">
+          {[...groups.entries()].map(([docKey, { source, items }]) => (
+            <div key={docKey} className="reference-group">
+              <div className="reference-group__label" title={source.description || source.file_name}>
+                <span className="reference-group__title">{source.description || source.file_name}</span>
+                {source.authors && <span className="reference-group__authors">{source.authors}</span>}
+                {source.external && <ExternalPaperActions source={source} readOnly={readOnly} />}
+              </div>
+              {items.map((item) => {
+                const quote = item.verbatimQuote.trim();
+                const isExpanded = readOnly || expanded.has(item.displayNum);
+                const isActive =
+                  activePdf?.docId === source.doc_id &&
+                  activePdf?.page === source.page &&
+                  activePdf?.highlightText === item.verbatimQuote;
+                const meta = [source.version, source.external ? "abstract" : `p. ${source.page}`].filter(Boolean).join(" · ");
+                const openPdf = () => onOpenPdf(source.doc_id, source.page, item.verbatimQuote);
+                const toggle = (e: React.MouseEvent) => {
+                  e.stopPropagation();
+                  setExpanded((prev) => {
+                    const next = new Set(prev);
+                    if (next.has(item.displayNum)) next.delete(item.displayNum);
+                    else next.add(item.displayNum);
+                    return next;
+                  });
+                };
+                const copy = (e: React.MouseEvent) => {
+                  e.stopPropagation();
+                  void navigator.clipboard?.writeText(quote).then(() => {
+                    setCopiedNum(item.displayNum);
+                    window.setTimeout(() => setCopiedNum(null), 1600);
+                  });
+                };
+                return (
+                  <div
+                    key={item.displayNum}
+                    className={`reference-item${isActive ? " reference-item--active" : ""}${isExpanded ? " reference-item--expanded" : ""}`}
+                    onClick={openPdf}
+                    onKeyDown={(e) => {
+                      if (e.target !== e.currentTarget) return;
+                      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openPdf(); }
+                    }}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={source.external
+                      ? `Open reference ${item.displayNum}: ${source.description || source.file_name}, the paper's page (not in your library)`
+                      : `Open reference ${item.displayNum}: ${source.description || source.file_name}, page ${source.page}`}
+                  >
+                    <span className="reference-number" aria-hidden="true">{item.displayNum}</span>
+                    <div className="reference-body">
+                      {quote ? (
+                        <p className={`reference-quote${isExpanded ? " reference-quote--open" : ""}`}>“{quote}”</p>
+                      ) : (
+                        <p className="reference-quote reference-quote--none">Cited passage</p>
+                      )}
+                    </div>
+                    <span className="reference-meta">{meta}</span>
+                    {!readOnly && quote && (
+                      <div className="reference-actions">
+                        {isExpanded && (
+                          <button type="button" className="reference-icon-btn" onClick={copy} aria-label="Copy quote" title="Copy quote">
+                            {copiedNum === item.displayNum ? <CheckIcon /> : <CopyIcon />}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className={`reference-icon-btn reference-expand${isExpanded ? " reference-expand--open" : ""}`}
+                          onClick={toggle}
+                          aria-expanded={isExpanded}
+                          aria-label={isExpanded ? "Collapse quote" : "Show full quote"}
+                          title={isExpanded ? "Collapse quote" : "Show full quote"}
+                        >
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <polyline points="6 9 12 15 18 9" />
+                          </svg>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}

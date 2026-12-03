@@ -1,0 +1,1 @@
+ALTER TABLE highlights DROP COLUMN IF EXISTS style;

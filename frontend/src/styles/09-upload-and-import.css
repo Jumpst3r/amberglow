@@ -1,0 +1,2214 @@
+/* Upload dialog, paper menus, detail-pane fields and authors, discovery
+   split, tags, summary, notes editor, link import. See src/styles/README.md. */
+
+/* ── Upload dialog: "Add to" picker ─────────────────────────── */
+/* One row naming the destination; opens in place into a filterable tree.
+   Inline rather than floating, so the dialog's scrolling body never clips it. */
+
+.upload-picker {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  transition: border-color var(--dur-1), box-shadow var(--dur-1);
+}
+
+.upload-picker--open {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  box-shadow: 0 0 0 3px var(--ring);
+}
+
+.upload-picker__trigger {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  width: 100%;
+  min-height: var(--ctl-lg);
+  padding: 0.375rem 0.75rem;
+  border: none;
+  border-radius: inherit;
+  background: transparent;
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.upload-picker__trigger:hover {
+  background: var(--surface-hover);
+}
+
+.upload-picker__trigger:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.upload-picker--open .upload-picker__trigger {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.upload-picker__kicker {
+  flex-shrink: 0;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text-tertiary);
+}
+
+.upload-picker__value {
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+  flex: 1;
+  min-width: 0;
+}
+
+.upload-picker__value .upload-v2__crow-dot {
+  margin-left: 0;
+}
+
+.upload-picker__value .upload-v2__crow-ico {
+  margin-left: 0;
+}
+
+.upload-picker__root-ico {
+  color: var(--text-tertiary);
+}
+
+.upload-picker__context {
+  flex-shrink: 1;
+  min-width: 0;
+  max-width: 45%;
+  margin-right: 0.25rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-tertiary);
+}
+
+.upload-picker__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  margin-right: 0.375rem;
+}
+
+.upload-picker__chevron {
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+  transition: transform var(--dur-1);
+}
+
+.upload-picker--open .upload-picker__chevron {
+  transform: rotate(180deg);
+}
+
+.upload-picker__panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  padding: 0.5rem;
+  border-top: 1px solid var(--border);
+  animation: upload-picker-in var(--dur-1) ease-out;
+}
+
+@keyframes upload-picker-in {
+  from { opacity: 0; transform: translateY(-3px); }
+  to   { opacity: 1; transform: none; }
+}
+
+.upload-picker__search {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0.625rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--text-tertiary);
+}
+
+.upload-picker__search:focus-within {
+  border-color: var(--field-focus);
+}
+
+.upload-picker__input {
+  flex: 1;
+  min-width: 0;
+  height: var(--ctl-md, 2rem);
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  outline: none;
+}
+
+.upload-picker__list {
+  margin: 0;
+  padding: 0;
+}
+
+.upload-picker__empty,
+/* ── Upload dialog: whole-dialog drop overlay ───────────────── */
+
+.upload-v2__drop-overlay {
+  position: absolute;
+  inset: -0.5rem;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  border: 2px solid var(--accent);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--surface) 88%, var(--accent));
+  color: var(--accent-text);
+  pointer-events: none;
+  animation: dialog-backdrop-in var(--dur-1) ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .upload-v2__drop-overlay .upload-v2__dropzone-icon { animation: none; }
+}
+
+.upload-v2__drop-overlay-title {
+  margin: 0.375rem 0 0;
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.upload-v2__drop-overlay-hint {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+
+/* ── Upload dialog: per-file results ─────────────────────────── */
+
+.upload-v2__results {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.upload-v2__results-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 1.5rem;
+}
+
+.upload-v2__results-summary {
+  margin: 0;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.upload-v2__text-btn {
+  padding: 0.125rem 0.375rem;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+
+.upload-v2__text-btn:hover {
+  color: var(--text);
+  background: var(--bg-subtle);
+}
+
+.upload-v2__file-rows {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.upload-v2__frow {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.5rem 0.625rem;
+  background: var(--surface);
+  animation: upload-row-in var(--dur-2) ease-out;
+}
+
+.upload-v2__frow + .upload-v2__frow {
+  border-top: 1px solid var(--border-subtle, var(--border));
+}
+
+@keyframes upload-row-in {
+  from { opacity: 0; transform: translateY(-2px); }
+  to   { opacity: 1; transform: none; }
+}
+
+.upload-v2__frow-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--bg-subtle);
+  color: var(--text-tertiary);
+}
+
+.upload-v2__frow--queued .upload-v2__frow-icon {
+  background: var(--success-muted);
+  color: var(--success);
+}
+
+.upload-v2__frow--duplicate .upload-v2__frow-icon {
+  background: color-mix(in srgb, var(--warning) 8%, transparent);
+  color: var(--warning);
+}
+
+.upload-v2__frow--error {
+  background: color-mix(in srgb, var(--danger) 5%, var(--surface));
+}
+
+.upload-v2__frow--error .upload-v2__frow-icon {
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  color: var(--danger);
+}
+
+.upload-v2__frow-main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  flex: 1;
+  min-width: 0;
+}
+
+.upload-v2__frow-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--text);
+}
+
+.upload-v2__frow-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.upload-v2__frow-meta > span + span::before {
+  content: "·";
+  margin-right: 0.375rem;
+}
+
+.upload-v2__frow-file {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.upload-v2__frow-meta > span {
+  flex-shrink: 0;
+}
+
+/* The file name gives way first; the outcome is what the row is for. */
+.upload-v2__frow-meta > .upload-v2__frow-file {
+  flex-shrink: 1;
+}
+
+.upload-v2__frow-meta > .upload-v2__frow-status {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Narrow sheets: the extracted title is already on the row above, so the
+   file name is the first thing to go rather than a dangling separator. */
+@media (max-width: 479.98px) {
+  .upload-v2__frow-file,
+  .upload-v2__frow-file + span::before {
+    display: none;
+  }
+}
+
+.upload-v2__frow--queued .upload-v2__frow-status {
+  color: var(--success);
+  font-weight: 600;
+}
+
+.upload-v2__frow--duplicate .upload-v2__frow-status {
+  color: var(--warning);
+  font-weight: 600;
+}
+
+.upload-v2__frow--error .upload-v2__frow-status {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+/* An error is the one status worth reading in full: its own wrapping line. */
+.upload-v2__frow-error {
+  font-size: var(--fs-2xs);
+  line-height: var(--lh-snug);
+  color: var(--danger);
+}
+
+.upload-v2__frow-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-shrink: 0;
+}
+
+.upload-v2__frow-btn {
+  padding: 0.25rem 0.625rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+  transition: border-color var(--dur-1), background var(--dur-1);
+}
+
+.upload-v2__frow-btn:hover {
+  border-color: var(--border-strong);
+  background: var(--hover-bg);
+}
+
+.upload-v2__results-note {
+  margin: 0;
+  font-size: var(--fs-2xs);
+  line-height: var(--lh-snug);
+  color: var(--text-tertiary);
+}
+
+.upload-v2__inline-dismiss {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ctl-sm);
+  height: var(--ctl-sm);
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  flex-shrink: 0;
+  border-radius: var(--radius-sm);
+}
+
+.upload-v2__inline-dismiss:hover {
+  color: var(--text);
+  background: var(--bg-subtle);
+}
+
+.upload-v2__inline-dismiss:focus-visible,
+.upload-v2__frow-btn:focus-visible,
+.upload-v2__text-btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+/* ── Upload dialog: "or" divider before the link field ───────── */
+
+.upload-v2__or {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  font-family: var(--font-body);
+  color: var(--text-tertiary);
+}
+
+.upload-v2__or::before,
+.upload-v2__or::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
+/* ── Upload dialog: footer ───────────────────────────────────── */
+/* Secondary sources (Zotero, the extension) sit here as quiet links, so they
+   are findable without competing with the dropzone; the way out is on the
+   right and becomes primary once something is on its way. */
+
+.upload-v2__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-shrink: 0;
+  margin: 0 calc(-1 * var(--ud-px, 1.6rem)) calc(-1 * var(--ud-pb, 1.5rem));
+  padding: 0.75rem var(--ud-px, 1.6rem) calc(0.75rem + var(--ud-safe, 0px));
+  border-top: 1px solid var(--border);
+  background: var(--bg-subtle);
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+}
+
+.upload-v2__footer-links {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  min-width: 0;
+}
+
+.upload-v2__footer-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem 0.5rem;
+  margin-left: -0.5rem;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text-secondary);
+  text-decoration: none;
+  cursor: pointer;
+  transition: color var(--dur-1), background var(--dur-1);
+}
+
+.upload-v2__footer-link + .upload-v2__footer-link {
+  margin-left: 0;
+}
+
+.upload-v2__footer-link:hover {
+  color: var(--accent-text);
+  background: var(--surface-hover);
+}
+
+.upload-v2__footer-link:focus-visible,
+.upload-v2__done-btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.upload-v2__footer-link svg {
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+}
+
+.upload-v2__footer-link:hover svg {
+  color: inherit;
+}
+
+.upload-v2__done-btn {
+  flex-shrink: 0;
+  height: var(--ctl-lg);
+  padding: 0 1.125rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+  transition: background var(--dur-1), border-color var(--dur-1);
+}
+
+.upload-v2__done-btn:hover {
+  background: var(--surface-hover);
+}
+
+.upload-v2__done-btn--primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-on);
+}
+
+.upload-v2__done-btn--primary:hover {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+/* The session-expired screen shares the sign-in frame: components/LoginPage.css. */
+
+/* ── Overflow menu ───────────────────────────────────────────── */
+
+.doc-pane-overflow-wrapper {
+  position: relative;
+}
+
+.doc-pane-overflow-menu {
+  position: absolute;
+  /* The surface, type, spacing, corners and shadow come from .lib-tab-menu.
+     The document actions deliberately share that one menu language with the
+     collection tree instead of maintaining a lookalike here. */
+  z-index: 110;
+  /* Anchored to a 32px button at the pane's edge, so shrink-to-fit hands it
+     the min-content width and "Add to collections…" would break over two lines.
+     Size it to its longest label, the way the toolbar's ⋯ menu does. */
+  width: max-content;
+  max-width: min(20rem, calc(100vw - 1rem));
+}
+
+.doc-pane-overflow-menu > .lib-tab-menu__item {
+  white-space: nowrap;
+}
+
+.doc-pane-overflow-item--confirm {
+  /* The confirmation follows the collection menu's layout but keeps the
+     document-specific question and callbacks in the component. */
+  margin: 0;
+}
+
+.doc-pane-overflow-confirm-btn {
+  padding: 0.25rem 0.625rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  cursor: pointer;
+  color: var(--text);
+  transition: background var(--dur-1), border-color var(--dur-1), color var(--dur-1);
+}
+
+.doc-pane-overflow-confirm-btn:hover {
+  background: var(--bg-subtle);
+}
+
+.doc-pane-overflow-confirm-btn--danger {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+.doc-pane-overflow-confirm-btn--danger:hover {
+  background: var(--danger);
+  color: var(--danger-on);
+}
+
+/* ── Pane right-click context menu ───────────────────────────── */
+
+.doc-pane-ctx-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-menu);
+}
+
+.doc-pane-ctx-menu {
+  position: fixed;
+  min-width: 170px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+  padding: 0.25rem;
+  animation: dialog-pop-in var(--dur-1) ease-out;
+}
+
+.doc-pane-ctx-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: var(--ctl-md);
+  padding: 0 0.625rem;
+  line-height: var(--lh-snug);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+  cursor: pointer;
+  text-align: left;
+}
+
+.doc-pane-ctx-item:hover {
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+}
+
+/* ── Refetch-metadata modal ──────────────────────────────────── */
+
+.refetch-meta-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  background: var(--overlay-backdrop);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: dialog-backdrop-in var(--dur-1) ease-out;
+}
+
+.refetch-meta-dialog {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  width: 90%;
+  max-width: 440px;
+  max-height: 82vh;
+  overflow-y: auto;
+  padding: 1.5rem;
+  box-shadow: var(--shadow-xl);
+  animation: dialog-pop-in var(--dur-2) ease-out;
+  outline: none;
+}
+
+.refetch-meta-dialog__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.5rem;
+}
+
+.refetch-meta-dialog__header h3 {
+  font-family: var(--font-body);
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  color: var(--text);
+  margin: 0;
+}
+
+.refetch-meta-dialog__close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ctl-sm);
+  height: var(--ctl-sm);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition: background var(--dur-1), color var(--dur-1);
+}
+
+.refetch-meta-dialog__close:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.refetch-meta-dialog__doc-name {
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+  margin: 0 0 1rem 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.refetch-meta-dialog__loading {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+  padding: 0.75rem 0;
+}
+
+.refetch-meta-dialog__groups {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+}
+
+.refetch-meta-group__label {
+  font-family: var(--font-body);
+  font-size: var(--fs-3xs);
+  font-weight: 600;
+  color: var(--text-tertiary);
+  margin-bottom: 0.375rem;
+}
+
+.refetch-meta-group__rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.refetch-meta-row {
+  display: grid;
+  grid-template-columns: 18px 104px 1fr;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.375rem 0.375rem;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+}
+
+.refetch-meta-row--querying {
+  background: var(--bg-subtle);
+}
+
+.refetch-meta-row__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.refetch-meta-row__source {
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.refetch-meta-row__detail {
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.refetch-meta-row--skipped .refetch-meta-row__source,
+.refetch-meta-row--skipped .refetch-meta-row__detail,
+.refetch-meta-row--pending .refetch-meta-row__source,
+.refetch-meta-row--pending .refetch-meta-row__detail {
+  color: var(--text-tertiary);
+}
+
+.refetch-meta__icon--ok { color: var(--success); }
+.refetch-meta__icon--error { color: var(--danger); }
+.refetch-meta__icon--muted { color: var(--text-tertiary); }
+
+.refetch-meta__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--border);
+}
+
+.refetch-meta-dialog__summary {
+  margin: 1rem 0 0 0;
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  color: var(--text-secondary);
+  line-height: var(--lh-snug);
+}
+
+.refetch-meta-dialog__error {
+  margin: 0.5rem 0 0 0;
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  color: var(--danger);
+}
+
+.refetch-meta-dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 1.25rem;
+}
+
+.refetch-meta-dialog__btn {
+  padding: 0.375rem 0.875rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background var(--dur-1), color var(--dur-1);
+}
+
+.refetch-meta-dialog__btn:hover {
+  background: var(--bg-subtle);
+  color: var(--text);
+}
+
+/* ── Breadcrumb ──────────────────────────────────────────────── */
+
+/* Where the reader came from, above the title: a kicker rather than a band,
+   since it is one line of context that only appears while a filter is on. */
+.doc-pane-breadcrumb {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-bottom: 0.25rem;
+  min-width: 0;
+  font-family: var(--font-body);
+  font-size: var(--fs-3xs);
+  letter-spacing: 0.04em;
+  color: var(--text-tertiary);
+}
+
+.doc-summary-pane--reading .doc-pane-breadcrumb {
+  display: none;
+}
+
+.doc-pane-breadcrumb__root {
+  color: var(--text-tertiary);
+}
+
+.doc-pane-breadcrumb__sep {
+  color: var(--text-tertiary);
+  opacity: 0.5;
+}
+
+.doc-pane-breadcrumb__tag {
+  color: var(--accent-text);
+}
+
+.doc-pane-breadcrumb__search {
+  font-style: italic;
+}
+
+/* ── Editable fields ─────────────────────────────────────────── */
+
+.doc-pane-edit-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  cursor: pointer;
+  border-radius: var(--radius-xs);
+  padding: 0.125rem 0.25rem;
+  margin: -0.125rem -0.25rem;
+  transition: background var(--dur-1);
+}
+
+.doc-pane-edit-value:hover {
+  background: var(--bg-subtle);
+}
+
+.doc-pane-edit-icon {
+  opacity: 0;
+  transition: opacity var(--dur-1);
+  color: var(--text-tertiary);
+  flex-shrink: 0;
+}
+
+.doc-pane-edit-value:hover .doc-pane-edit-icon {
+  opacity: 0.6;
+}
+
+.doc-pane-edit-placeholder {
+  color: var(--text-tertiary);
+  font-style: italic;
+}
+
+.doc-pane-edit-input {
+  width: 100%;
+  padding: 0.25rem 0.375rem;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-xs);
+  background: var(--bg);
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  color: var(--text-primary);
+  outline: none;
+}
+
+/* One step above the row titles in the list behind the pane: clearly the
+   subject of the pane, on the same scale as the library it opened from,
+   rather than a page heading. */
+.doc-pane-edit-title {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--fs-lg);
+  letter-spacing: -0.012em;
+  color: var(--text-primary);
+  display: block;
+  width: 100%;
+  line-height: var(--lh-tight);
+  text-wrap: pretty;
+}
+
+/* Author names are people, not machine strings: they belong in the interface
+   sans with the rest of the prose, matching the library rows behind the pane;
+   mono marks the structural layer. */
+.doc-pane-edit-authors {
+  font-size: var(--fs-xs);
+  font-family: var(--font-body);
+  color: var(--text-secondary);
+  margin-top: 0.25rem;
+  display: block;
+  width: 100%;
+}
+
+/* ── Clickable author chips ───────────────────────────────────── */
+
+.doc-pane-authors-field {
+  display: block;
+  width: 100%;
+  line-height: var(--lh-normal);
+}
+
+/* Authors render as light inline text, not pills — commas separate them,
+   each name still links to that author's papers. */
+.doc-pane-author-chips {
+  display: inline;
+}
+
+.doc-pane-author-chip {
+  /* Resets so the <button> variant reads as inline text identical to the <a>. */
+  display: inline;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+  color: var(--text-secondary);
+  text-decoration: none;
+  transition: color var(--dur-1);
+}
+
+.doc-pane-author-chip:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.doc-pane-author-sep {
+  color: var(--text-tertiary);
+}
+
+.doc-pane-authors-field {
+  line-height: var(--lh-snug);
+}
+
+.doc-pane-authors-edit-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  margin-left: 0.25rem;
+  padding: 0.125rem;
+  border: none;
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  border-radius: var(--radius-xs);
+  opacity: 0;
+  transition: opacity var(--dur-1), background var(--dur-1);
+}
+
+.doc-pane-authors-field:hover .doc-pane-authors-edit-btn {
+  opacity: 0.7;
+}
+
+.doc-pane-authors-edit-btn:hover {
+  opacity: 1;
+  background: var(--bg-subtle);
+}
+
+.doc-pane-authors-editors-toggle {
+  display: inline;
+  margin-left: 0.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-tertiary);
+  font: inherit;
+  font-size: var(--fs-2xs);
+  cursor: pointer;
+}
+
+.doc-pane-authors-editors-toggle:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+/* A role other than author is worth a word, so an edited volume does not read
+   as one its editors wrote. */
+.doc-pane-author-role {
+  color: var(--text-tertiary);
+  font-size: 0.85em;
+}
+
+/* ── Structured creator editor ────────────────────────────────── */
+
+.doc-pane-creators {
+  display: block;
+  width: 100%;
+  margin: 0.25rem 0 0.375rem;
+  padding: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+}
+
+.doc-pane-creators__rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+/* One name per row: reorder controls, the name itself, how it is spelled, and
+   what the person did. Wraps rather than scrolls, so the pane stays usable in
+   the narrow slide-over. */
+.doc-pane-creator-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.doc-pane-creator-row__order {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.doc-pane-creator-row__move {
+  border: none;
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  line-height: 1;
+  padding: 0 0.125rem;
+  font-size: var(--fs-2xs);
+  border-radius: var(--radius-xs);
+}
+
+.doc-pane-creator-row__move:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--surface);
+}
+
+.doc-pane-creator-row__move:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.doc-pane-creator-row__given,
+.doc-pane-creator-row__family {
+  flex: 1 1 6rem;
+  min-width: 5rem;
+}
+
+.doc-pane-creator-row__literal {
+  flex: 1 1 12rem;
+  min-width: 8rem;
+}
+
+.doc-pane-creator-row__literal-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.doc-pane-creator-row__role {
+  font-size: var(--fs-xs);
+  padding: 0.125rem 0.25rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  background: var(--surface);
+  color: var(--text-secondary);
+}
+
+.doc-pane-creator-row__remove {
+  border: none;
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  font-size: var(--fs-md);
+  line-height: 1;
+  padding: 0 0.25rem;
+  border-radius: var(--radius-xs);
+}
+
+.doc-pane-creator-row__remove:hover:not(:disabled) {
+  color: var(--danger);
+  background: var(--surface);
+}
+
+.doc-pane-creators__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin-top: 0.5rem;
+}
+
+.doc-pane-creators__spacer {
+  flex: 1;
+}
+
+.doc-pane-creators__add,
+.doc-pane-creators__cancel,
+.doc-pane-creators__save {
+  font: inherit;
+  font-size: var(--fs-sm);
+  height: var(--ctl-sm);
+  padding: 0 0.5rem;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.doc-pane-creators__save {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-on);
+}
+
+.doc-pane-creators__add:disabled,
+.doc-pane-creators__cancel:disabled,
+.doc-pane-creators__save:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* ── Author discover page ─────────────────────────────────────── */
+
+.author-discover-page {
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 1.5rem 1.5rem 3rem;
+}
+
+/* Docked into the library's detail column (or the narrow slide-over), the panel
+   drops the standalone route's centered marketing layout and adopts the paper
+   detail pane's gutters, so swapping a paper for an author keeps the column's
+   rhythm instead of shifting everything down and inward. */
+.library-author-pane .author-discover-page {
+  max-width: none;
+  margin: 0;
+  padding: 0.875rem 1rem 2rem;
+}
+
+.author-discover-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  margin-bottom: 1.125rem;
+  /* Pinned to the top of the scroll container so a slim title survives once the
+     results scroll, mirroring the paper detail pane's collapsing header. */
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--surface);
+  padding: 0.5rem 0 0.5rem;
+  border-bottom: 1px solid transparent;
+  transition: padding var(--dur-3) var(--ease-out),
+    border-color var(--dur-2) ease;
+}
+
+.author-discover-title-block {
+  flex: 1;
+  min-width: 0;
+}
+
+.author-discover-close {
+  margin-top: -0.125rem;
+}
+
+.author-discover-title {
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+  line-height: var(--lh-tight);
+  transition: font-size var(--dur-3) var(--ease-out);
+}
+
+.author-discover-meta {
+  margin-top: 0.25rem;
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+  overflow: hidden;
+  max-height: 3rem;
+  opacity: 1;
+  transition: max-height var(--dur-3) var(--ease-out), opacity var(--dur-2) ease,
+    margin-top var(--dur-3) var(--ease-out);
+}
+
+.author-discover-meta__link {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.author-discover-meta__link:hover { color: var(--text-secondary); }
+
+/* Said when the list is a name's, not a person's. */
+.author-discover-meta--note {
+  max-width: 34rem;
+  line-height: var(--lh-snug, 1.4);
+}
+
+/* Collapsed: tighten the bar, shrink the title to a single quiet line, and
+   fold the match-count meta away — the same trade the detail pane makes to
+   reclaim reading room. */
+.author-discover-page--head-collapsed .author-discover-header {
+  border-bottom-color: var(--border);
+}
+.author-discover-page--head-collapsed .author-discover-title {
+  font-size: var(--fs-sm);
+  line-height: var(--lh-tight);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.author-discover-page--head-collapsed .author-discover-meta {
+  max-height: 0;
+  margin-top: 0;
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .author-discover-header,
+  .author-discover-title,
+  .author-discover-meta { transition: none; }
+}
+
+/* The "Add to Library" action is quieted to an accent outline inside the author
+   panel so the row list stays calm; it still fills on hover. The filled-muted
+   treatment is reserved for the paper-discovery surface that shares the class. */
+.author-discover-page .discover-import-btn {
+  background: transparent;
+}
+
+.author-discover-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid color-mix(in srgb, var(--danger) 30%, transparent);
+  border-radius: var(--radius-sm);
+  background: var(--danger-muted);
+  color: var(--danger);
+  margin-bottom: 1rem;
+  font-size: var(--fs-sm);
+}
+
+.author-discover-error-retry {
+  flex: 0 0 auto;
+  padding: 0.25rem 0.75rem;
+  border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--danger);
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background var(--dur-1);
+}
+
+.author-discover-error-retry:hover {
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+}
+
+/* List, rows, pagination, loading, and empty states are shared with the
+   paper-discovery surface (.discover-ref-list / ReferenceRow / Paginator /
+   .discover-loading / .discover-empty). The author page renders the same
+   components, so there is no author-specific list styling here. */
+
+/* ── Discovery master-detail split ──────────────────────────────
+   Selecting a paper opens a second pane with its OpenAlex metadata. Two
+   surfaces share this scaffold:
+   - the author page (.author-discover-page): inert until a wide panel has a
+     selection, then the detail docks beside the list as a sticky column;
+   - the phone's citation feed (.discover-page), where the scaffold is inert
+     and the detail is a sheet. The desktop feed has its own workspace
+     (25-discover-workspace.css).
+   Narrow panels (the library dock) render the detail as a fixed slide-over
+   instead (DiscoverDetailPane, docked={false}). */
+.discover-split { display: contents; }
+
+.author-discover-page--split { max-width: 1180px; }
+
+.author-discover-page--split .discover-split {
+  display: flex;
+  align-items: flex-start;
+  gap: 1.5rem;
+}
+
+.author-discover-page--split .discover-split__main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Sticky sidebar: the page keeps its window-scroll model, so opening the detail
+   never jumps the list. The pane pins to the viewport and scrolls its own body. */
+.discover-split__detail {
+  flex: 0 0 clamp(360px, 38%, 540px);
+  min-width: 0;
+  position: sticky;
+  top: 0;
+  align-self: flex-start;
+  height: 100vh;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--border);
+}
+
+.discover-split__detail .discover-detail-pane { border-left: none; }
+
+/* The citation-graph discovery page (.discover-page) keeps the list column's
+   column-with-gap rhythm in both layouts. */
+.discover-page .discover-split__main {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+/* Selectable rows pick up a pointer + an accent rail when active. */
+.discover-ref-row--selectable { cursor: pointer; }
+.discover-ref-row--selectable:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+  border-radius: var(--radius-sm);
+}
+/* Selection mirrors the library row (.lib-card--selected): a muted-accent fill
+   and an amber title carry the open state — no side stripe, no glow. */
+.discover-ref-row--selected {
+  background: var(--selected-bg);
+}
+.discover-ref-row--selected .discover-ref-row__title {
+  color: var(--text);
+}
+
+/* The discovery detail pane's own styles live with the rest of the discovery
+   surface in 05-discovery.css. Only its position in the split (above) belongs
+   here. */
+
+/* ── Saved indicator for inline edits ─────────────────────────── */
+
+.doc-pane-edit-saved {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: var(--fs-2xs);
+  font-family: var(--font-body);
+  color: var(--success);
+  opacity: 0;
+  animation: editSavedFade 1.8s ease-out forwards;
+  margin-left: 0.375rem;
+}
+
+@keyframes editSavedFade {
+  0%   { opacity: 0; transform: translateY(2px); }
+  15%  { opacity: 1; transform: translateY(0); }
+  70%  { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/* ── Export toast (highlights) ────────────────────────────────── */
+
+/* ── Tags (pane) ─────────────────────────────────────────────── */
+
+.doc-pane-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.375rem 1rem;
+}
+
+.doc-pane-tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.125rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  color: var(--text-secondary);
+  background: var(--bg-subtle);
+}
+
+.doc-pane-tag-chip__remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: none;
+  padding: 0;
+  margin-left: 0.125rem;
+  cursor: pointer;
+  font-size: var(--fs-xs);
+  color: inherit;
+  opacity: 0.5;
+  line-height: 1;
+}
+
+.doc-pane-tag-chip__remove:hover {
+  opacity: 1;
+}
+
+.doc-pane-tag-add-wrapper {
+  position: relative;
+}
+
+.doc-pane-tag-add-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.125rem 0.5rem;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-full);
+  background: transparent;
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition: border-color var(--dur-1), color var(--dur-1);
+}
+
+.doc-pane-tag-add-btn:hover {
+  border-color: var(--text-tertiary);
+  color: var(--text-secondary);
+}
+
+.doc-pane-tag-dropdown {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  min-width: 200px;
+  max-height: 220px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-md);
+  z-index: 120;
+  display: flex;
+  flex-direction: column;
+}
+
+.doc-pane-tag-dropdown__input {
+  padding: 0.375rem 0.625rem;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  color: var(--text-primary);
+  outline: none;
+}
+
+.doc-pane-tag-dropdown__list {
+  overflow-y: auto;
+  max-height: 170px;
+  padding: 0.25rem;
+}
+
+.doc-pane-tag-dropdown__item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 0.375rem 0.5rem;
+  border: none;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.doc-pane-tag-dropdown__row {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.doc-pane-tag-dropdown__row .doc-pane-tag-dropdown__item {
+  flex: 1;
+}
+
+.doc-pane-tag-dropdown__delete,
+.doc-pane-tag-dropdown__manage-item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  border: 0;
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+
+.doc-pane-tag-dropdown__delete {
+  width: var(--ctl-sm);
+  height: var(--ctl-sm);
+  padding: 0;
+  border-radius: var(--radius-xs);
+}
+
+.doc-pane-tag-dropdown__delete svg,
+.doc-pane-tag-dropdown__manage-item svg {
+  width: 12px;
+  height: 12px;
+}
+
+.doc-pane-tag-dropdown__delete:hover,
+.doc-pane-tag-dropdown__manage-item:hover {
+  color: var(--danger);
+  background: var(--danger-muted);
+}
+
+.doc-pane-tag-dropdown__manage {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  padding: 0.5rem 0.25rem 0.125rem;
+  border-top: 1px solid var(--border);
+}
+
+.doc-pane-tag-dropdown__manage-label {
+  padding: 0.125rem 0.25rem 0.25rem;
+  color: var(--text-tertiary);
+  font-family: var(--font-body);
+  font-size: var(--fs-3xs);
+  font-weight: 600;
+}
+
+.doc-pane-tag-dropdown__manage-item {
+  width: 100%;
+  padding: 0.25rem 0.25rem;
+  text-align: left;
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  border-radius: var(--radius-xs);
+}
+
+.doc-pane-tag-dropdown__item:hover {
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+}
+
+.doc-pane-tag-dropdown__item--create {
+  color: var(--accent-text);
+  font-weight: 500;
+}
+
+.doc-pane-tag-dropdown__empty {
+  padding: 0.5rem;
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+  text-align: center;
+  font-family: var(--font-body);
+}
+
+/* ── Tags (library filter pills) ─────────────────────────────── */
+
+.lib-tag-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem 0.5rem;
+  min-height: 1.6rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: transparent;
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background var(--dur-1), border-color var(--dur-1);
+}
+
+.lib-tag-pill:hover {
+  background: var(--bg-subtle);
+}
+
+.lib-tag-pill--active {
+  background: var(--bg-subtle);
+  border-color: var(--border-strong);
+  color: var(--text);
+  font-weight: 500;
+}
+
+/* ── Tags (card) ─────────────────────────────────────────────── */
+
+/* The tags trail the bibliographic facts on the card's meta line rather than
+   claiming a fourth row of their own. A hair of extra left gap sets them off
+   from the facts without a separator glyph. */
+.lib-card__tags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  margin-left: 0.125rem;
+  min-width: 0;
+}
+
+/* Topic tags: a faint fill in the tag's own hue with a matching hairline, so a
+   row of tags reads as cohesive chips rather than hollow stickers. The label
+   stays in readable ink (not the saturated hue) to hold contrast in both
+   themes; the color lives in the fill and border as a secondary cue. */
+.lib-card__tag {
+  display: inline-block;
+  padding: 0.0625rem 0.5rem;
+  border: 1px solid color-mix(in srgb, var(--tag-col, var(--border)) 40%, var(--border));
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--tag-col, transparent) 8%, transparent);
+  font-family: var(--font-body);
+  font-size: var(--fs-3xs);
+  color: var(--text-secondary);
+}
+
+.lib-card__tag--more {
+  border-style: dashed;
+  border-color: var(--border);
+  background: transparent;
+  color: var(--text-tertiary);
+}
+
+/* ── Abstract ────────────────────────────────────────────────── */
+
+.doc-pane-abstract {
+  padding: 0 0 1.25rem;
+}
+
+.doc-pane-abstract__label {
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  font-family: var(--font-body);
+  color: var(--text-secondary);
+  margin: 0 0 0.5rem;
+}
+
+.doc-pane-abstract__text {
+  font-size: var(--fs-md);
+  line-height: var(--lh-prose);
+  color: var(--text);
+  margin: 0;
+}
+
+/* Clamped until asked for in full. The cut is four lines rather than a
+   character count so it lands on a line boundary at every pane width. */
+.doc-pane-abstract__text--clamped {
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.doc-pane-abstract__more {
+  margin-top: 0.125rem;
+  padding: 0;
+  border: none;
+  background: none;
+  font-family: inherit;
+  font-size: var(--fs-sm);
+  color: var(--accent-text);
+  cursor: pointer;
+}
+
+.doc-pane-abstract__more:hover {
+  text-decoration: underline;
+}
+
+/* Summary section */
+
+.doc-ai-summary-section {
+  padding-top: 0.25rem;
+  border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+}
+
+/* ── The summary as labelled sections ─────────────────────────────
+   The generated summary comes back under fixed headings — Overview,
+   Methodology, Results, Limitations. A small caption sits
+   directly above each paragraph rather than in a fixed margin column: the
+   prose keeps the full width of the pane, and short labels like "Results"
+   leave no dead gutter beside them the width of the longest one. */
+.doc-ai-rows {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+}
+
+.doc-ai-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.doc-ai-row__label {
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  color: var(--text-tertiary);
+  line-height: var(--lh-snug);
+}
+
+.doc-ai-row__body {
+  margin: 0;
+  min-width: 0;
+}
+
+.doc-ai-row__body > :first-child { margin-top: 0; }
+.doc-ai-row__body > :last-child { margin-bottom: 0; }
+
+/* The heading says where the text came from in words, not with an icon. */
+.doc-ai-summary-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  color: var(--text);
+  margin-top: 1.25rem;
+}
+.doc-ai-summary-note {
+  font-weight: 400;
+  color: var(--text-tertiary);
+}
+
+.doc-ai-summary-section .doc-summary-pane-content {
+  padding-top: 0.125rem;
+}
+
+/* ── Citation trends ─────────────────────────────────────────── */
+
+.doc-pane-citation-trends {
+  padding: 0.5rem 0 0.25rem;
+}
+
+.doc-pane-citation-source {
+  font-size: var(--fs-3xs);
+  font-family: var(--font-body);
+  color: var(--text-tertiary);
+  text-align: right;
+  margin-top: 0.25rem;
+}
+
+/* ── Skeleton loading ────────────────────────────────────────── */
+
+.doc-summary-skeleton {
+  padding: 0.25rem 0 0.5rem;
+}
+
+.skeleton-line {
+  height: 0.75em;
+  background: linear-gradient(90deg, var(--bg-subtle) 25%, var(--bg-hover, var(--border)) 50%, var(--bg-subtle) 75%);
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.4s ease-in-out infinite;
+  border-radius: var(--radius-xs);
+  margin-bottom: 0.6em;
+  width: 100%;
+}
+
+.skeleton-line--80 { width: 80%; }
+.skeleton-line--90 { width: 90%; }
+.skeleton-line--70 { width: 70%; }
+.skeleton-line--60 { width: 60%; }
+
+@keyframes skeleton-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+/* ── Notes editor (Tiptap) ─────────────────────────────────── */
+
+.notes-editor-container {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.notes-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0.375rem 0.5rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-subtle);
+  flex-shrink: 0;
+}
+
+.notes-toolbar-group {
+  display: flex;
+  gap: 1px;
+}
+
+.notes-toolbar-sep {
+  width: 1px;
+  height: 18px;
+  background: var(--border);
+  margin: 0 0.375rem;
+}
+
+.notes-toolbar-btn {
+  all: unset;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--ctl-sm);
+  height: var(--ctl-sm);
+  padding: 0 0.25rem;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background var(--dur-1), color var(--dur-1);
+  user-select: none;
+}
+.notes-toolbar-btn:hover {
+  background: var(--bg-hover, var(--border-subtle));
+  color: var(--text);
+}
+.notes-toolbar-btn--active {
+  background: var(--selected-bg);
+  color: var(--text);
+}
+
+.notes-editor-content {
+  flex: 1;
+  overflow-y: auto;
+  padding: 1rem;
+  min-height: 0;
+}
+
+.notes-editor-content .tiptap {
+  outline: none;
+  font-family: var(--font-body);
+  font-size: var(--fs-md);
+  line-height: var(--lh-prose);
+  color: var(--text);
+  min-height: 200px;
+}
+
+.notes-editor-content .tiptap p {
+  margin: 0 0 0.5em;
+}
+
+.notes-editor-content .tiptap h1,
+.notes-editor-content .tiptap h2,
+.notes-editor-content .tiptap h3 {
+  font-weight: 600;
+  line-height: var(--lh-tight);
+  margin: 1.25em 0 0.5em;
+  color: var(--text);
+}
+.notes-editor-content .tiptap h1 { font-size: var(--fs-xl); }
+.notes-editor-content .tiptap h2 { font-size: var(--fs-lg); }
+.notes-editor-content .tiptap h3 { font-size: var(--fs-md); }
+.notes-editor-content .tiptap h1:first-child,
+.notes-editor-content .tiptap h2:first-child,
+.notes-editor-content .tiptap h3:first-child {
+  margin-top: 0;
+}
+
+.notes-editor-content .tiptap ul,
+.notes-editor-content .tiptap ol {
+  padding-left: 1.5em;
+  margin: 0 0 0.5em;
+}
+
+.notes-editor-content .tiptap li {
+  margin: 0.15em 0;
+}
+
+.notes-editor-content .tiptap ul[data-type="taskList"] {
+  list-style: none;
+  padding-left: 0;
+}
+.notes-editor-content .tiptap ul[data-type="taskList"] li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5em;
+}
+.notes-editor-content .tiptap ul[data-type="taskList"] li label {
+  flex-shrink: 0;
+  margin-top: 0.15em;
+}
+.notes-editor-content .tiptap ul[data-type="taskList"] li[data-checked="true"] > div > p {
+  text-decoration: line-through;
+  color: var(--text-tertiary);
+}
+
+.notes-editor-content .tiptap blockquote {
+  border-left: 3px solid var(--accent);
+  margin: 0.5em 0;
+  padding: 0.25em 0 0.25em 1em;
+  color: var(--text-secondary);
+}
+
+.notes-editor-content .tiptap code {
+  font-family: var(--font-mono);
+  font-size: 0.8em;
+  background: var(--bg-subtle);
+  padding: 0.15em 0.35em;
+  border-radius: var(--radius-sm);
+  color: var(--text);
+}
+
+.notes-editor-content .tiptap pre {
+  background: var(--bg-subtle);
+  border-radius: var(--radius-md);
+  padding: 0.75em 1em;
+  margin: 0.5em 0;
+  overflow-x: auto;
+}
+.notes-editor-content .tiptap pre code {
+  background: none;
+  padding: 0;
+  font-size: var(--fs-xs);
+  color: var(--text);
+}
+
+.notes-editor-content .tiptap hr {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 1em 0;
+}
+
+.notes-editor-content .tiptap a {
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.notes-editor-content .tiptap p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  color: var(--text-tertiary);
+  pointer-events: none;
+  height: 0;
+}
+
+/* Collaboration cursors */
+.collaboration-cursor__caret {
+  position: relative;
+  border-left: 2px solid;
+  border-color: inherit;
+  margin-left: -1px;
+  margin-right: -1px;
+  pointer-events: none;
+  word-break: normal;
+}
+
+.collaboration-cursor__label {
+  position: absolute;
+  top: -1.4em;
+  left: -1px;
+  font-family: var(--font-body);
+  font-size: var(--fs-3xs);
+  font-weight: 600;
+  line-height: 1;
+  padding: 0.15em 0.4em;
+  border-radius: var(--radius-xs) var(--radius-xs) var(--radius-xs) 0;
+  white-space: nowrap;
+  color: #fff;
+  user-select: none;
+  pointer-events: none;
+}
+
+.notes-readonly-badge {
+  position: absolute;
+  bottom: 0.75rem;
+  right: 0.75rem;
+  font-family: var(--font-body); font-variant-numeric: tabular-nums;
+  font-size: var(--fs-3xs);
+  color: var(--text-tertiary);
+  background: var(--bg-subtle);
+  padding: 0.2em 0.5em;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+}
+
+/* ── Import from a link or DOI ─────────────────────────────── */
+.import-link {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  margin: 0;
+}
+.import-link__label {
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+.import-link__row {
+  display: flex;
+  gap: 0.5rem;
+}
+.import-link__input {
+  /* A zero basis: an input's intrinsic ~20ch width otherwise sets the row's
+     minimum, which would push the whole sheet wider than a 320px screen. */
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+  height: var(--ctl-lg);
+  padding: 0 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+}
+.import-link__input:focus {
+  outline: none;
+  border-color: var(--field-focus);
+  box-shadow: 0 0 0 3px var(--field-ring);
+}
+.import-link__btn {
+  flex: 0 0 auto;
+  height: var(--ctl-lg);
+  padding: 0 1rem;
+  border: none;
+  border-radius: var(--radius-md);
+  background: var(--accent);
+  color: var(--accent-on);
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+.import-link__btn:disabled {
+  background: var(--bg-subtle);
+  color: var(--text-tertiary);
+  cursor: not-allowed;
+}
+.import-link__msg {
+  margin: 0;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-snug);
+  color: var(--text-tertiary);
+}
+.import-link__msg--done {
+  color: var(--success, var(--text-secondary));
+}
+.import-link__msg--error {
+  color: var(--danger);
+}
+
+/* ── Auto destination ──
+   Where Auto filed a file. The destination only: no reasons are shown. */
+.upload-v2__frow-dest {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+  font-size: var(--fs-2xs);
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.upload-v2__frow-dest svg {
+  flex-shrink: 0;
+  width: 12px;
+  height: 12px;
+}
+
+.upload-v2__auto-tag {
+  flex-shrink: 0;
+  padding: 0 0.375rem;
+  border-radius: var(--radius-sm);
+  background: var(--accent-subtle);
+  color: var(--accent-text);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+/* A shared-collection suggestion waits for an explicit OK. */
+.upload-v2__frow--confirm-shared {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  background: color-mix(in srgb, var(--accent) 5%, var(--surface));
+}
+
+.upload-v2__frow--confirm-shared .upload-v2__frow-icon {
+  background: var(--accent-subtle);
+  color: var(--accent-text);
+}
+
+.upload-v2__frow--confirm-shared .upload-v2__frow-status {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.upload-v2__shared-warn {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-snug);
+  color: var(--text);
+  white-space: normal;
+}
+
+.upload-v2__shared-warn-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+/* Inline "delete this tag?" step — replaces the dropdown's contents so the
+   question sits where the click happened, in the app's own chrome. */
+.doc-pane-tag-dropdown--confirm {
+  width: 240px;
+  max-height: none;
+  padding: 0.625rem 0.75rem;
+  gap: 0.625rem;
+}
+
+.doc-pane-tag-confirm__text {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.doc-pane-tag-confirm__text strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.doc-pane-tag-confirm__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.375rem;
+}
+
+/* Follow an identified author (AuthorDiscoverPanel). */
+.author-follow {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.author-follow__error {
+  font-size: var(--fs-xs);
+  color: var(--danger);
+}

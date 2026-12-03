@@ -1,0 +1,724 @@
+/* The sign-in page and the "you already have an account" page. The card
+   matches the pending-approval screen, which is where a new account lands
+   next. */
+
+.login-page {
+  padding-inline: 16px;
+  padding-bottom: 4.5rem; /* room for the footer */
+  /* Keeps the backdrop's negative z-index inside this page instead of
+     behind the body's own background. */
+  isolation: isolate;
+  overflow: hidden;
+}
+
+/* ── Backdrop ─────────────────────────────────────────────────
+   A blurred capture of the library (list only, no detail pane), so the page
+   shows where signing in leads. A scrim of the canvas colour, densest behind
+   the card, keeps the text on top at full contrast. The image is scaled up a
+   little so the blur's soft edge falls outside the viewport. Phones get the
+   phone capture, whose layout matches what they will see; the query is the
+   app's own phone breakpoint (lib/loginTransition.ts preloads the same). */
+.login-page__backdrop {
+  --login-shot: url("/screenshots/login/library-light.webp");
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  /* The picture stands alone in its declaration: the scrim is a separate
+     layer below, so a browser that cannot parse the scrim's colours still
+     paints the library. */
+  background-color: var(--bg);
+  background-image: var(--login-shot);
+  background-position: center top;
+  background-size: cover;
+  background-repeat: no-repeat;
+  filter: blur(9px) saturate(1.1);
+  transform: scale(1.06);
+  animation: login-fade-in 0.6s ease-out both;
+}
+
+/* The scrim: an even wash of the canvas colour, plus a denser pool behind
+   the card. Opacity rather than color-mix() keeps it to features every
+   supported browser has. */
+.login-page__backdrop::before,
+.login-page__backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.login-page__backdrop::before {
+  background: var(--bg);
+  opacity: 0.12;
+}
+
+.login-page__backdrop::after {
+  background: radial-gradient(ellipse 60% 70% at 50% 50%, var(--bg), transparent);
+  opacity: 0.5;
+}
+
+:root.theme-dark .login-page__backdrop {
+  --login-shot: url("/screenshots/login/library-dark.webp");
+}
+
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  .login-page__backdrop {
+    --login-shot: url("/screenshots/login/phone-library-light.webp");
+    filter: blur(8px) saturate(1.1);
+  }
+  /* The card covers most of a phone, so the scrim only needs to be light
+     around it for the rows of papers to still read as a library. */
+  .login-page__backdrop::before { opacity: 0.2; }
+  .login-page__backdrop::after { display: none; }
+  :root.theme-dark .login-page__backdrop {
+    --login-shot: url("/screenshots/login/phone-library-dark.webp");
+  }
+}
+
+/* ── Brand ─────────────────────────────────────────────────── */
+.login-brand {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.625rem;
+  margin-bottom: 1.5rem;
+  color: var(--text);
+  text-decoration: none;
+  border-radius: var(--radius-md);
+}
+
+.login-brand:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+
+.login-brand__name {
+  font-size: var(--fs-xl);
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  color: var(--text-secondary);
+}
+
+/* ── Card ──────────────────────────────────────────────────── */
+.auth-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 1rem;
+  width: 100%;
+  max-width: 420px;
+  min-height: 12rem;
+  margin: 0 auto 2rem;
+  padding: 2.5rem 2rem 1.75rem;
+  /* Slightly translucent over the backdrop, frosted so the library behind
+     it never competes with the text. */
+  background: var(--bg-subtle);
+  background: color-mix(in srgb, var(--bg-subtle) 86%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 12px 40px -12px rgb(0 0 0 / 0.18);
+  text-align: center;
+  animation: login-card-in 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) 0.05s both;
+}
+
+.auth-card__title {
+  font-family: var(--font-display);
+  font-size: var(--fs-2xl);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  color: var(--text);
+  margin: 0;
+  text-wrap: balance;
+}
+
+.auth-card__title.is-pending {
+  visibility: hidden;
+}
+
+.auth-card__body {
+  font-size: var(--fs-md);
+  color: var(--text-secondary);
+  line-height: 1.6;
+  margin: 0;
+  text-wrap: balance;
+}
+
+.auth-card__body--placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6rem;
+  padding-block: 0.35rem;
+}
+
+.auth-card__email {
+  color: var(--text);
+  overflow-wrap: break-word;
+}
+
+.auth-card__alert,
+.auth-card__notice {
+  padding: 0.75rem 0.875rem;
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  text-align: left;
+  color: var(--text);
+  border-radius: var(--radius-sm);
+}
+
+.auth-card__alert {
+  background: var(--danger-muted);
+  border: 1px solid var(--danger);
+}
+
+.auth-card__notice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  background: var(--accent-muted);
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.auth-card__notice p {
+  margin: 0;
+}
+
+.auth-card__copy {
+  min-height: 36px;
+  padding: 0.375rem 0.75rem;
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.auth-card__copy:hover {
+  border-color: var(--text-tertiary);
+}
+
+.auth-card__copy:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.auth-card__providers {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  margin-top: 0.25rem;
+}
+
+.auth-provider-btn {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.625rem;
+  min-height: 44px;
+  padding: 0.625rem 1rem;
+  font-family: var(--font-body);
+  font-size: var(--fs-md);
+  font-weight: 500;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  text-decoration: none;
+  transition: border-color 0.15s, background 0.15s, opacity 0.15s;
+}
+
+.auth-provider-btn:hover {
+  border-color: var(--text-tertiary);
+}
+
+.auth-provider-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.auth-provider-btn.is-busy {
+  cursor: progress;
+  border-color: var(--text-tertiary);
+}
+
+.auth-provider-btn[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+  pointer-events: none;
+}
+
+.auth-provider-btn__badge {
+  position: absolute;
+  top: -0.55rem;
+  right: 0.75rem;
+  padding: 0.05rem 0.45rem;
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--accent-on);
+  background: var(--accent);
+  border-radius: var(--radius-full);
+}
+
+.auth-spinner {
+  width: 18px;
+  height: 18px;
+  border: 2px solid color-mix(in srgb, var(--text) 20%, transparent);
+  border-top-color: var(--text);
+  border-radius: 50%;
+  animation: login-spin 0.7s linear infinite;
+}
+
+/* Placeholders while the providers and the invite are being asked about. */
+.auth-skeleton {
+  display: block;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  animation: login-pulse 1.4s ease-in-out infinite;
+}
+
+.auth-skeleton--button {
+  height: 44px;
+}
+
+.auth-skeleton--line {
+  width: 90%;
+  height: 0.85em;
+}
+
+.auth-skeleton--short {
+  width: 60%;
+}
+
+.auth-card__fineprint {
+  margin: 0.25rem 0 0;
+}
+
+.auth-card__link {
+  align-self: center;
+  padding: 0;
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  color: var(--text-tertiary);
+  background: none;
+  border: 0;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.auth-card__link:hover {
+  color: var(--text-secondary);
+}
+
+/* ── Footer ────────────────────────────────────────────────── */
+.login-footer {
+  position: absolute;
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  font-size: var(--fs-sm);
+  color: var(--text-tertiary);
+}
+
+.login-footer a {
+  padding: 0.25rem;
+  color: var(--text-secondary);
+  text-decoration: none;
+}
+
+.login-footer a:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+/* ── Motion ────────────────────────────────────────────────── */
+@keyframes login-fade-in {
+  from { opacity: 0; }
+}
+
+@keyframes login-card-in {
+  from { opacity: 0; transform: translateY(8px); }
+}
+
+@keyframes login-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes login-pulse {
+  50% { opacity: 0.45; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-page__backdrop,
+  .auth-card,
+  .auth-skeleton {
+    animation: none;
+  }
+  .auth-spinner {
+    animation-duration: 1.6s;
+  }
+}
+
+/* Landing page → sign-in (lib/loginTransition.ts): the pages cross-fade and
+   the brand glyph in the landing header grows into the logo here. The
+   landing page names its own glyph. */
+html.vt-login .login-brand__glyph {
+  view-transition-name: brand-glyph;
+}
+
+html.vt-login::view-transition-group(root) {
+  animation-duration: 320ms;
+}
+
+html.vt-login::view-transition-group(brand-glyph) {
+  animation-duration: 420ms;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* The card's own entrance would run behind the transition's snapshot and be
+   over before anyone sees it; the cross-fade stands in for it. */
+html.vt-login .auth-card {
+  animation: none;
+}
+
+/* Less transparency: the picture stays (it is a backdrop, not a see-through
+   surface), but the card turns solid so nothing shows through it. */
+@media (prefers-reduced-transparency: reduce) {
+  .auth-card {
+    background: var(--bg-subtle);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+/* Forced colours replace every colour with the system's own: the picture
+   would only be noise behind the text, so the page goes back to the plain
+   canvas. */
+@media (forced-colors: active) {
+  .login-page__backdrop { display: none; }
+  .auth-card {
+    background: Canvas;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    box-shadow: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .auth-card {
+    padding: 2rem 1.25rem 1.5rem;
+  }
+}
+
+/* ── Account gates ─────────────────────────────────────────────
+   Waiting for approval, turned down, suspended (AccountGate.tsx).
+   Same frame and card as sign-in, so arriving here from the provider is a
+   continuation of the page the reader left, not a different one. */
+.gate-card {
+  max-width: 440px;
+}
+
+.gate-card__hint {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-normal);
+  color: var(--text-secondary);
+  text-wrap: pretty;
+}
+.gate-card__hint strong {
+  font-weight: 600;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+/* The admin's note on a denied request, quoted as theirs. */
+.gate-card__reason {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border-left: 2px solid var(--border);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-normal);
+  color: var(--text-secondary);
+  text-align: left;
+}
+
+/* Where the request stands: done, in progress, still to come. */
+.gate-steps {
+  display: flex;
+  flex-direction: column;
+  margin: 0.25rem 0;
+  padding: 0.25rem 0;
+  list-style: none;
+  text-align: left;
+  border-block: 1px solid var(--border);
+}
+.gate-steps__step {
+  position: relative;
+  display: flex;
+  gap: 0.75rem;
+  padding: 0.625rem 0;
+}
+/* The line joining one mark to the next. */
+.gate-steps__step + .gate-steps__step::before {
+  content: "";
+  position: absolute;
+  left: calc(0.625rem - 0.5px);
+  top: -0.5rem;
+  height: 1.25rem;
+  width: 1px;
+  background: var(--border);
+}
+.gate-steps__mark {
+  position: relative;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-top: 0.0625rem;
+  border-radius: var(--radius-full);
+  border: 1.5px solid var(--border);
+  background: var(--bg-subtle);
+  color: var(--accent-on);
+}
+.gate-steps__step--done .gate-steps__mark {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.gate-steps__step--current .gate-steps__mark {
+  border-color: var(--accent);
+}
+.gate-steps__step--current .gate-steps__mark::after {
+  content: "";
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+}
+.gate-steps__copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.0625rem;
+  min-width: 0;
+}
+.gate-steps__title {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  line-height: var(--lh-snug);
+  color: var(--text);
+}
+.gate-steps__step:not(.gate-steps__step--done):not(.gate-steps__step--current) .gate-steps__title {
+  color: var(--text-secondary);
+}
+.gate-steps__hint {
+  font-size: var(--fs-xs);
+  line-height: var(--lh-snug);
+  color: var(--text-tertiary);
+  overflow-wrap: anywhere;
+}
+
+.gate-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+}
+.gate-card__btn {
+  height: var(--ctl-lg);
+  padding: 0 1rem;
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--accent-on);
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: background var(--dur-1) ease-out, border-color var(--dur-1) ease-out;
+}
+.gate-card__btn:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+.gate-card__btn:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+/* Unticked boxes, not work in progress. */
+.gate-card__btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.gate-card__btn--quiet {
+  font-weight: 500;
+  color: var(--text);
+  background: var(--surface);
+  border-color: var(--border);
+}
+.gate-card__btn--quiet:hover:not(:disabled) {
+  background: var(--surface-hover);
+  border-color: var(--text-tertiary);
+}
+/* Holds its line whether or not there is anything to say, so an answer to
+   "Check now" does not push the card taller. */
+.gate-card__status {
+  min-height: 1.25rem;
+  margin: -0.25rem 0 0;
+  font-size: var(--fs-xs);
+  line-height: 1.25rem;
+  color: var(--text-tertiary);
+}
+
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  .gate-card__btn { height: var(--tap-min, 44px); flex: 1 1 auto; }
+}
+
+/* ── Arrival ───────────────────────────────────────────────────
+   The sign-in frame held over the app while its first data lands, then
+   dissolved into it (components/ArrivalVeil.tsx). The backdrop is a blurred
+   picture of a library, so letting it go reads as that picture coming into
+   focus as the reader's own. */
+.arrival-veil {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-critical);
+  background: var(--bg);
+  overflow: hidden;
+}
+/* Just let through from the waiting screen, or back from the provider over
+   the backdrop index.html painted (#boot-arrival): the frame is already on
+   screen, so nothing here makes an entrance (fading the backdrop in again
+   would read as the page blinking). */
+.arrival-veil--signin .login-page__backdrop,
+.arrival-veil--approved .login-page__backdrop,
+.arrival-veil--approved .auth-card {
+  animation: none;
+}
+.arrival-veil__card {
+  min-height: 0;
+}
+.arrival-veil__note {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+  animation: login-fade-in 0.4s ease-out 0.3s both;
+}
+.arrival-veil--out {
+  pointer-events: none;
+  animation: arrival-out 650ms var(--ease-std, ease) both;
+}
+.arrival-veil--out .login-page {
+  animation: arrival-lift 650ms var(--ease-std, ease) both;
+}
+@keyframes arrival-out {
+  to { opacity: 0; }
+}
+@keyframes arrival-lift {
+  to { transform: scale(1.03); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .arrival-veil--out,
+  .arrival-veil--out .login-page,
+  .arrival-veil__note {
+    animation: none;
+  }
+}
+
+/* ── Signed out mid-session ────────────────────────────────────
+   The sign-in frame (SessionExpiredModal.tsx) over a heavily blurred page. */
+.session-veil {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-critical);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem 16px;
+  overflow-y: auto;
+  /* Nothing behind this is live — it is only what the browser had already
+     drawn. Without backdrop-filter the wash is nearly opaque so the page cannot
+     be read; with it, a heavy blur does the hiding and the wash can thin. */
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  animation: session-veil-in 0.5s ease-out both;
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .session-veil {
+    background:
+      radial-gradient(ellipse 60% 70% at 50% 50%, color-mix(in srgb, var(--bg) 55%, transparent), transparent),
+      color-mix(in srgb, var(--bg) 35%, transparent);
+    backdrop-filter: blur(28px) saturate(1.1);
+    -webkit-backdrop-filter: blur(28px) saturate(1.1);
+  }
+}
+/* Everything else on the page, dialogs included, is blurred and inert. */
+body.session-expired > *:not(.session-veil):not(script):not(style) {
+  filter: blur(14px);
+  pointer-events: none;
+  user-select: none;
+}
+@media (prefers-reduced-transparency: reduce) {
+  body.session-expired > *:not(.session-veil) { filter: none; }
+}
+.session-veil__card {
+  min-height: 0;
+  margin-bottom: 0;
+  outline: none;
+}
+@keyframes session-veil-in {
+  from { opacity: 0; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .session-veil {
+    background: var(--bg);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .session-veil { animation: none; }
+}
+
+/* Single-user sign-in: one password field above the button. */
+.auth-password {
+  display: block;
+}
+
+.auth-password__input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.625rem 0.875rem;
+  font-family: var(--font-body);
+  font-size: var(--fs-md);
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  box-sizing: border-box;
+}
+
+.auth-password__input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-color: transparent;
+}
+
+.auth-provider-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}

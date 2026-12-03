@@ -1,0 +1,328 @@
+package conversation
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"sort"
+	"strings"
+
+	"go.opentelemetry.io/otel/attribute"
+	oteltrace "go.opentelemetry.io/otel/trace"
+
+	"github.com/Jumpst3r/amberglow/backend/logging"
+	"github.com/Jumpst3r/amberglow/backend/rerank"
+)
+
+// When research runs (research.go).
+//
+// Nobody switches it on: the pipeline decides per question, after the first
+// library search, from two signals. The query planner says whether one
+// search is likely enough (queryPlan.research), and the evidence gate says
+// how well that search did. A question one search answers well goes straight
+// to the answer, as fast as ever; one that needs several searches, asks about
+// work beyond the library, or found too little, is researched first.
+//
+// Looking outside the library (OpenAlex) needs the reader's OpenAlex
+// integration on, and either a library-wide chat or a question that asks
+// about work beyond the library: a chat scoped to a collection stays in it
+// unless the question itself looks outward.
+
+// researchSettings is what this request allows research to do.
+type researchSettings struct {
+	// enabled is the install's RESEARCH_MODE (researchModeEnabled).
+	enabled bool
+	// openAlex is the reader's OpenAlex integration setting, or, when set,
+	// lookup reads it (on first use).
+	openAlex bool
+	lookup   func() bool
+}
+
+func (rs researchSettings) allowsOpenAlex() bool {
+	if rs.lookup != nil {
+		return rs.lookup()
+	}
+	return rs.openAlex
+}
+
+// researchModeEnabled reads RESEARCH_MODE: "off" turns research off for the
+// install (each research question costs several more model calls); anything
+// else, unset included, leaves it to decide per question.
+func researchModeEnabled() bool {
+	return !strings.EqualFold(strings.TrimSpace(os.Getenv("RESEARCH_MODE")), "off")
+}
+
+// Why an answer was researched (AnswerStats.ResearchTrigger).
+const (
+	triggerDeepen       = "deepen"
+	triggerBeyond       = "beyond_library"
+	triggerThinEvidence = "thin_evidence"
+	triggerNoEvidence   = "no_evidence"
+)
+
+// researchDecision returns why this question should be researched ("" when
+// it should not) and whether research may look outside the library.
+func researchDecision(plan queryPlan, ret retrieval, evidence evidenceLevel, scope CollectionScope, rs researchSettings) (trigger string, external bool) {
+	// A reworked answer reuses its passages, and a degraded rerank has no
+	// scores for research to rank against: neither is worth researching.
+	if !rs.enabled || ret.reused || ret.degraded {
+		return "", false
+	}
+	external = (scope.Empty() || plan.research == researchBeyond) && rs.allowsOpenAlex()
+	switch {
+	case plan.research == researchBeyond:
+		return triggerBeyond, external
+	case plan.research == researchDeepen && !(plan.intent == intentCompare && evidence == evidenceStrong):
+		// A comparison already searched each compared item on its own
+		// (retrieveCompare): with strong evidence that is the deeper search.
+		return triggerDeepen, external
+	case evidence == evidenceWeak:
+		return triggerThinEvidence, external
+	case evidence == evidenceNone && (external || len(ret.sources) > 0):
+		return triggerNoEvidence, external
+	}
+	return "", false
+}
+
+// researchFirstStepResult is the reader-facing result of the first search
+// once research has decided to go on: why it is going on.
+func researchFirstStepResult(trigger, found string) string {
+	switch trigger {
+	case triggerThinEvidence, triggerNoEvidence:
+		return found + ", not enough to answer well"
+	case triggerBeyond:
+		return found + "; the question reaches beyond your library"
+	default:
+		return found + "; the question needs more than one search"
+	}
+}
+
+// researchRun is one answer's research plumbing, set up before the first
+// search so an action can start alongside it.
+type researchRun struct {
+	question string
+	tools    researchTools
+	steps    *stepCounter
+	onStep   func(agentStep)
+	// first is the first library search's step, as last reported.
+	first agentStep
+	// seed is an OpenAlex search started before the planner asked for it.
+	seed *pendingAction
+}
+
+func newResearchRun(question, userID string, scope CollectionScope, emit func(SSEEvent)) *researchRun {
+	return &researchRun{
+		question: question,
+		tools:    newLiveResearchTools(userID, scope, question),
+		steps:    &stepCounter{},
+		onStep:   agentStepEmitter(emit),
+	}
+}
+
+// startFirstSearch reports the first library search as running.
+func (r *researchRun) startFirstSearch() {
+	r.first = agentStep{Step: r.steps.next(), Action: actSearchLibrary, Label: "Searching your library", Status: "running"}
+	r.onStep(r.first)
+}
+
+// finishFirstSearch reports what the first library search found.
+func (r *researchRun) finishFirstSearch(ret retrieval, failed bool) {
+	s := r.first
+	switch {
+	case failed:
+		s.Status, s.Result = "failed", "Didn't complete"
+	case ret.reused:
+		s.Label, s.Status = "Reusing the previous answer's sources", "done"
+		s.Result = foundSummary(ret.sources)
+	default:
+		s.Label, s.Status = "Searched your library", "done"
+		s.Result = foundSummary(ret.sources)
+	}
+	s.Papers = stepPapersFrom(ret.sources)
+	r.first = s
+	r.onStep(s)
+}
+
+func foundSummary(sources []Source) string {
+	if len(sources) == 0 {
+		return "Nothing relevant found"
+	}
+	docs := map[string]bool{}
+	for _, s := range sources {
+		docs[s.DocID] = true
+	}
+	return fmt.Sprintf("Found %d passage%s in %d paper%s", len(sources), plural(len(sources)), len(docs), plural(len(docs)))
+}
+
+// startSeed starts an OpenAlex search for the question without waiting for
+// the planner to ask: for a question that plainly reaches beyond the library
+// it runs alongside the first library search, otherwise alongside the
+// planner's first decision. The loop collects it with its first round.
+func (r *researchRun) startSeed(ctx context.Context, plan queryPlan) {
+	if r.seed != nil {
+		return
+	}
+	query := plan.searchQuery
+	if strings.TrimSpace(query) == "" {
+		query = r.question
+	}
+	a := researchAction{Action: actSearchExternal, Query: query, YearFrom: plan.filter.YearFrom, YearTo: plan.filter.YearTo}
+	a, _ = normalizeAction(a)
+	step := agentStep{Step: r.steps.next(), Action: a.Action, Label: actionLabel(a, "")}
+	r.seed = startAction(ctx, r.tools, r.question, a, nil, step, r.onStep)
+}
+
+// skipSeed reports a seed as not needed when research does not run after all.
+func (r *researchRun) skipSeed() {
+	if r.seed == nil {
+		return
+	}
+	r.seed.cancel()
+	s := r.seed.step
+	s.Status, s.Result = "skipped", "Not needed"
+	r.onStep(s)
+	r.seed = nil
+}
+
+// seedEarly reports whether an OpenAlex search can start with the first
+// library search: the planner says the question reaches beyond the library,
+// and the reader allows it. researchDecision then always researches, with
+// external access, unless the first search turns out degraded.
+func seedEarly(plan queryPlan, rs researchSettings) bool {
+	return rs.enabled && plan.research == researchBeyond && rs.allowsOpenAlex()
+}
+
+// researchFurther runs the research loop from the first search's results
+// and returns the answer's sources: everything gathered, ranked once against
+// the question.
+//
+// SSE: a "research" stage (with the trigger as its reason) around the loop,
+// "agent_step" events, then "rerank" again for the final ranking.
+func researchFurther(ctx context.Context, id string, scope CollectionScope, hist answerHistory, plan queryPlan, first retrieval, trigger string, external bool, run *researchRun, emit func(SSEEvent)) (sources []Source, degraded bool) {
+	span := oteltrace.SpanFromContext(ctx)
+	span.SetAttributes(
+		attribute.Bool("rag.research", true),
+		attribute.String("rag.research.trigger", trigger),
+		attribute.Bool("rag.research.external_allowed", external),
+	)
+	emitResearchStage(emit, "running", trigger)
+
+	// Too little in the library: look outside at once rather than after the
+	// planner's first decision.
+	if external && (trigger == triggerThinEvidence || trigger == triggerNoEvidence || trigger == triggerBeyond) {
+		run.startSeed(ctx, plan)
+	}
+
+	st := newResearchState(run.question)
+	obs, _, _ := libraryObservation(st, first.sources)
+	// The first search was reranked against this same question, except a
+	// comparison's per-item searches.
+	if !first.reused && plan.intent != intentCompare && sameQuery(plan.searchQuery, run.question) {
+		st.markScored(first.sources)
+	}
+	st.steps = append(st.steps, researchStep{action: researchAction{Action: actSearchLibrary, Query: plan.searchQuery}, observation: obs})
+	firstStep := run.first
+	firstStep.Result = researchFirstStepResult(trigger, firstStep.Result)
+	run.onStep(firstStep)
+
+	loop := researchLoop{
+		allowExternal: external,
+		conversation:  hist.plannerContext(),
+		scope:         scope.PromptContext(),
+		decide:        llmResearchDecider,
+		tools:         run.tools,
+		onStep:        run.onStep,
+		steps:         run.steps,
+	}
+	if run.seed != nil {
+		loop.seeds = []*pendingAction{run.seed}
+		run.seed = nil
+	}
+	actions, stop := loop.run(ctx, st)
+	emitResearchStage(emit, "done", trigger)
+
+	// One ranking of everything gathered against the question, so passages
+	// found by different searches, and abstracts, compete on one scale.
+	emitStage(emit, "rerank", "running")
+	sources, degraded = selectResearchSources(ctx, run.question, st.sources, st.scored)
+	emitStage(emit, "rerank", "done")
+	if degraded {
+		logging.Ctx(ctx).Warnf("[conversation %s] research: final ranking degraded", id)
+	}
+	stats := statsFrom(ctx)
+	stats.recordResearch(trigger, actions, stop, sources)
+	span.SetAttributes(attribute.Int("rag.research.final_sources", len(sources)))
+	return sources, degraded
+}
+
+func emitResearchStage(emit func(SSEEvent), status, reason string) {
+	data, _ := json.Marshal(map[string]string{"stage": "research", "status": status, "reason": reason})
+	emit(SSEEvent{Event: "stage", Data: string(data)})
+}
+
+// emitPlan sends the query plan: what the question was read as and the
+// searches it will run, for the reader's timeline.
+func emitPlan(emit func(SSEEvent), plan queryPlan) {
+	queries := plan.queries
+	if len(queries) > 4 {
+		queries = queries[:4]
+	}
+	data, _ := json.Marshal(map[string]interface{}{
+		"standalone": plan.standalone,
+		"queries":    queries,
+		"intent":     string(plan.intent),
+		"research":   string(plan.research),
+	})
+	emit(SSEEvent{Event: "plan", Data: string(data)})
+}
+
+// selectResearchSources ranks the gathered pool against the question and
+// keeps the answer's context. Passages already reranked against the question
+// (scored) keep their scores; only the rest are sent to the reranker, and all
+// then compete on the one scale.
+//
+// If that ranking fails, each passage keeps the score its own search gave it
+// (every action reranks what it finds), so the evidence gate still has scores
+// to judge: degraded then only means the reader is warned, not that the
+// answer is refused.
+func selectResearchSources(ctx context.Context, question string, pool []Source, scored map[string]bool) ([]Source, bool) {
+	if len(pool) == 0 {
+		return nil, false
+	}
+	var kept, fresh []Source
+	for _, s := range pool {
+		if scored[sourceKey(s)] && rerank.Configured() {
+			kept = append(kept, s)
+		} else {
+			fresh = append(fresh, s)
+		}
+	}
+	ranked, degraded := kept, false
+	if len(fresh) > 0 {
+		topK := researchTopK
+		if len(kept) > 0 {
+			topK = len(fresh) // every fresh passage needs its score to compete
+		}
+		r, d, err := rerankSources(ctx, question, fresh, topK, researchTopK, nil)
+		if err != nil || d {
+			if err != nil {
+				logging.Ctx(ctx).Warnf("[research] final ranking failed (keeping each search's scores): %v", err)
+			}
+			r, d = fresh, true
+		}
+		ranked, degraded = append(append([]Source(nil), kept...), r...), d
+	}
+	if len(kept) > 0 || degraded {
+		sort.SliceStable(ranked, func(i, j int) bool { return ranked[i].Score > ranked[j].Score })
+	}
+	ranked = demoteNoiseSections(ranked)
+	return diversifyTopK(ranked, researchTopK, researchPerDoc), degraded
+}
+
+func agentStepEmitter(emit func(SSEEvent)) func(agentStep) {
+	return func(s agentStep) {
+		data, _ := json.Marshal(s)
+		emit(SSEEvent{Event: "agent_step", Data: string(data)})
+	}
+}

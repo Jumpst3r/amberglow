@@ -1,0 +1,147 @@
+import { useJobsOptional } from "../../hooks/JobsContext";
+import { EXAMPLE_FIRST_QUESTION } from "../../lib/firstQuestion";
+import { stageProgressMidpoint } from "./UploadProgress";
+
+/** How a pipeline stage reads to someone who has never seen the pipeline. */
+function stageLabel(stage: string | undefined): string {
+  switch (stage) {
+    case undefined: return "Fetching";
+    case "queued": return "Waiting its turn";
+    case "processing":
+    case "extracting": return "Reading the text";
+    case "embedding":
+    case "indexing": return "Preparing for questions";
+    case "saving": return "Almost ready";
+    default: return "Working";
+  }
+}
+
+const ROWS_SHOWN = 8;
+
+const EXAMPLE_QUESTIONS = [
+  EXAMPLE_FIRST_QUESTION,
+  "What goes into Kimera's 3D dynamic scene graph?",
+  "How does memory help parse a video scene frame to frame?",
+];
+const OWN_QUESTIONS = [
+  "What are the main claims of this paper, and what evidence supports them?",
+  "Which methods does it use, and what are their limits?",
+  "How do these papers disagree with one another?",
+];
+
+interface Row {
+  key: string;
+  title: string;
+  label: string;
+  /** 0..1 through the pipeline. */
+  progress: number;
+  state: "working" | "ready" | "failed";
+}
+
+/**
+ * The library while a new account's very first papers are still being
+ * imported.
+ *
+ * Says what is happening to each paper and what the reader can do once it is
+ * done, instead of an empty list while the first import runs.
+ *
+ * For papers of the reader's own it only stands in for an empty list: the
+ * first one to land brings the real list back, with the rest in the dock.
+ * The example shelf is different. It is one thing being set up, so this view
+ * stays until every paper on it is in, counting them off, and the dock stays
+ * hidden for as long as it does.
+ */
+export default function FirstImportProgress() {
+  const jobs = useJobsOptional();
+  const shelf = jobs?.exampleShelf;
+  const cards = jobs?.placeholderCards ?? [];
+  const isExample = !!shelf?.active;
+  if (!isExample && cards.length === 0) return null;
+
+  let rows: Row[];
+  let hidden = 0;
+  if (isExample) {
+    rows = shelf.rows.map(({ paper, status, stage }) => ({
+      key: paper.arxivId,
+      title: paper.title,
+      label: status === "ready" ? "Ready" : status === "failed" ? "Couldn't import" : stageLabel(stage),
+      progress: status === "ready" ? 1 : status === "failed" ? 0 : stage ? stageProgressMidpoint(stage) : 0.03,
+      state: status === "ready" ? "ready" : status === "failed" ? "failed" : "working",
+    }));
+  } else {
+    rows = cards.slice(0, ROWS_SHOWN).map((card) => {
+      const job = jobs?.jobByFileName.get(card.fileName);
+      return {
+        key: card.localId,
+        title: card.title || card.fileName,
+        label: stageLabel(job?.stage),
+        progress: job ? stageProgressMidpoint(job.stage) : 0.03,
+        state: "working",
+      };
+    });
+    hidden = cards.length - rows.length;
+  }
+
+  const questions = isExample ? EXAMPLE_QUESTIONS : OWN_QUESTIONS;
+  const many = isExample || cards.length > 1;
+  const ready = rows.filter((r) => r.state === "ready").length;
+  const settled = rows.filter((r) => r.state !== "working").length;
+  const overall = rows.length ? rows.reduce((sum, r) => sum + (r.state === "failed" ? 1 : r.progress), 0) / rows.length : 0;
+
+  return (
+    <section className="first-import" aria-labelledby="first-import-title">
+      <h2 id="first-import-title" className="first-import__title">
+        {isExample ? "Loading the example papers" : many ? `Reading your ${cards.length} papers` : "Reading your paper"}
+      </h2>
+      <p className="first-import__sub">
+        {isExample
+          ? "Usually under a minute."
+          : many
+            ? "Papers appear as they finish. Usually a minute or two."
+            : "Usually under a minute."}
+      </p>
+
+      {isExample && (
+        <div className="first-import__overall">
+          <div
+            className="first-import__overall-bar"
+            role="progressbar"
+            aria-label="Example papers imported"
+            aria-valuemin={0}
+            aria-valuemax={rows.length}
+            aria-valuenow={settled}
+            aria-valuetext={`${ready} of ${rows.length} papers ready`}
+          >
+            <span style={{ width: `${Math.round(overall * 100)}%` }} />
+          </div>
+          <p className="first-import__overall-count" role="status">
+            {ready} of {rows.length} ready
+          </p>
+        </div>
+      )}
+
+      <ul className="first-import__rows" aria-label="Papers being imported">
+        {rows.map((row) => (
+          <li key={row.key} className={`first-import__row first-import__row--${row.state}`}>
+            <span className="first-import__row-title" title={row.title}>{row.title}</span>
+            <span className="first-import__row-stage">{row.label}</span>
+            <span className="first-import__bar" aria-hidden="true">
+              <span style={{ width: `${Math.round(row.progress * 100)}%` }} />
+            </span>
+          </li>
+        ))}
+        {hidden > 0 && <li className="first-import__row first-import__row--more">and {hidden} more</li>}
+      </ul>
+
+      <div className="first-import__next">
+        <p className="first-import__next-label">Once they are in, ask things like</p>
+        <ul className="first-import__questions">
+          {questions.map((q) => <li key={q}>{q}</li>)}
+        </ul>
+        <p className="first-import__next-hint">
+          You can leave this page.
+        </p>
+      </div>
+    </section>
+  );
+}

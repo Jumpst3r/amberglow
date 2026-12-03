@@ -1,0 +1,140 @@
+package db
+
+import (
+	"fmt"
+	"regexp"
+	"strings"
+
+	"github.com/lib/pq"
+)
+
+// ListConversationThread returns the most recent turns of the conversation
+// thread that id belongs to, oldest first, at most limit of them. A thread is
+// a root conversation and every follow-up saved with it as parent; id may
+// name the root or any follow-up. Only rows of email are read, so a parent id
+// from another account yields nothing.
+func ListConversationThread(id, email string, limit int) ([]Conversation, error) {
+	if limit <= 0 {
+		return nil, nil
+	}
+	rows, err := DB.Query(`
+		WITH root AS (
+			SELECT COALESCE(parent_conversation_id, id) AS id
+			FROM conversations WHERE id = $1 AND user_email = $2
+		)
+		SELECT c.id, c.query, COALESCE(c.answer, ''), COALESCE(c.structured_answer, ''), c.sources, COALESCE(c.error, ''), c.created_at
+		FROM conversations c, root
+		WHERE c.user_email = $2 AND (c.id = root.id OR c.parent_conversation_id = root.id)
+		  AND COALESCE(c.error, '') = ''
+		ORDER BY c.created_at DESC
+		LIMIT $3
+	`, id, email, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []Conversation
+	for rows.Next() {
+		var c Conversation
+		if err := rows.Scan(&c.ID, &c.Query, &c.Answer, &c.StructuredAnswer, &c.Sources, &c.Error, &c.CreatedAt); err != nil {
+			return nil, err
+		}
+		c.UserEmail = email
+		out = append(out, c)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
+		out[i], out[j] = out[j], out[i]
+	}
+	return out, nil
+}
+
+// maxMetadataMatches bounds how many papers a metadata filter may name. The
+// ids go into a retrieval filter; a filter that matches this many papers no
+// longer narrows anything worth narrowing.
+const maxMetadataMatches = 500
+
+// FilterDocumentsByMetadata returns the ids of userID's papers that match
+// every given constraint: an author list naming at least one of authors (as a
+// whole word, case-insensitive), and a publication year within
+// [yearFrom, yearTo] (0 leaves that bound open). Papers without a recorded
+// year never match a year constraint. With no constraint at all it returns
+// nil without querying. truncated is set when more than maxMetadataMatches
+// papers matched and only that many were returned.
+func FilterDocumentsByMetadata(userID string, authors []string, yearFrom, yearTo int) (ids []string, truncated bool, err error) {
+	patterns := make([]string, 0, len(authors))
+	for _, a := range authors {
+		a = strings.TrimSpace(a)
+		if len([]rune(a)) < 2 {
+			continue
+		}
+		// \m and \M are Postgres word boundaries; QuoteMeta's escapes are
+		// valid in its advanced regular expressions.
+		patterns = append(patterns, `\m`+regexp.QuoteMeta(a)+`\M`)
+	}
+	if len(patterns) == 0 && yearFrom <= 0 && yearTo <= 0 {
+		return nil, false, nil
+	}
+	var authorArg interface{}
+	if len(patterns) > 0 {
+		authorArg = pq.Array(patterns)
+	}
+	rows, err := DB.Query(`
+		SELECT id FROM documents
+		WHERE user_id = $1 AND deleted_at IS NULL
+		  AND ($2::text[] IS NULL OR EXISTS (
+		        SELECT 1 FROM unnest($2::text[]) AS p(pattern)
+		        WHERE COALESCE(authors, '') ~* p.pattern))
+		  AND ($3::int <= 0 OR (CASE WHEN COALESCE(pub_year, '') ~ '^[0-9]{4}' THEN left(pub_year, 4)::int END) >= $3::int)
+		  AND ($4::int <= 0 OR (CASE WHEN COALESCE(pub_year, '') ~ '^[0-9]{4}' THEN left(pub_year, 4)::int END) <= $4::int)
+		ORDER BY created_at DESC
+		LIMIT $5
+	`, userID, authorArg, yearFrom, yearTo, maxMetadataMatches+1)
+	if err != nil {
+		return nil, false, fmt.Errorf("filter documents by metadata: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, false, err
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, false, err
+	}
+	if len(ids) > maxMetadataMatches {
+		return ids[:maxMetadataMatches], true, nil
+	}
+	return ids, false, nil
+}
+
+// LiveDocumentIDs returns which of ids are userID's papers and not in the
+// trash. A follow-up that reuses an earlier answer's passages checks them
+// against it, so a paper deleted since is not answered from.
+func LiveDocumentIDs(userID string, ids []string) (map[string]bool, error) {
+	live := make(map[string]bool, len(ids))
+	if len(ids) == 0 {
+		return live, nil
+	}
+	rows, err := DB.Query(`
+		SELECT id FROM documents
+		WHERE user_id = $1 AND deleted_at IS NULL AND id::text = ANY($2)
+	`, userID, pq.Array(ids))
+	if err != nil {
+		return nil, fmt.Errorf("live document ids: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		live[id] = true
+	}
+	return live, rows.Err()
+}

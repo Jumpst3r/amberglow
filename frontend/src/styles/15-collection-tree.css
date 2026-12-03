@@ -1,0 +1,1197 @@
+/* Collections: the tree in the sidebar, and the line that names the open
+   shelf above the list. */
+
+/* The tree is the Library section's whole panel: the collections take the
+   column's full height and scroll inside it. */
+
+/* ── The tree ────────────────────────────────────────────────── */
+.ctree {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  font-family: var(--font-body);
+  /* Each level steps in by this much. Small on purpose: the guide lines do the
+     work of showing depth, so the indent only has to keep them apart. */
+  --ctree-step: 0.75rem;
+}
+
+/* ── The shelves ─────────────────────────────────────────────── */
+/* Four rows, always the same four, above the collections. Outside the scrolling
+   list: they are the rail's fixed points, and a bin that scrolls away under
+   forty collections is a bin nobody finds. */
+.ctree__shelves {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  padding: 1px 0;
+}
+
+/* ── The collections' own heading ────────────────────────────── */
+/* It sits between the shelves and the collections because it names the
+   collections only. */
+.ctree__head {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-shrink: 0;
+  margin-top: 0.25rem;
+  padding: 0.375rem 0.5rem 0.125rem 1rem;
+  border-top: 1px solid var(--border);
+}
+
+.ctree__head-label {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-body);
+  font-size: var(--fs-3xs);
+  font-weight: 600;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.ctree__head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.125rem;
+  flex-shrink: 0;
+}
+
+/* The head's controls (fold all, new collection) are visible at rest: a
+   control that only appears on hover cannot be found on a touch screen. */
+.ctree__head-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ctl-sm);
+  height: var(--ctl-sm);
+  flex-shrink: 0;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition: background var(--dur-1), color var(--dur-1);
+}
+
+.ctree__head-btn svg { width: 14px; height: 14px; }
+
+.ctree__head-btn:hover {
+  background: var(--chrome-hover);
+  color: var(--text);
+}
+
+.ctree__head-btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.ctree__head-btn--new { color: var(--text-secondary); }
+
+.ctree__folder-editor {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin: 0.125rem 0.5rem 0.25rem 0.75rem;
+}
+
+.ctree__folder-editor input {
+  flex: 1;
+  min-width: 0;
+  height: var(--ctl-md);
+  padding: 0 0.375rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--fs-xs);
+}
+
+.ctree__folder-editor button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ctl-md);
+  height: var(--ctl-md);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.ctree__folder-editor button:hover { background: var(--chrome-hover); color: var(--text); }
+.ctree__folder-editor svg { width: 13px; height: 13px; }
+
+/* Folders are real rows rather than headings, so an empty folder remains
+   visible and can accept a collection drop. The actions stay quiet until the
+   row is hovered or focused, matching collection-row controls. */
+.ctree__folder-row,
+.ctree__folder-edit {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: var(--ctl-md);
+  margin: 0.125rem 0.375rem;
+  padding: 0 0.5rem;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+}
+
+/* Keep the folder count in the same column as collection counts. Folder
+   actions are wider than a collection's single menu button; taking them out
+   of the flex flow prevents their hidden width from shifting the count left. */
+.ctree__folder-row {
+  position: relative;
+  padding-right: calc(0.375rem + var(--ctl-sm) + 0.25rem);
+}
+
+.ctree__folder-row:hover,
+.ctree__folder-row:focus-visible {
+  background: var(--hover-bg);
+  color: var(--text);
+  outline: none;
+}
+
+.ctree__folder-row > svg,
+.ctree__folder-edit > form > svg { width: 14px; height: 14px; flex-shrink: 0; color: var(--text-tertiary); }
+
+.ctree__folder-twisty {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.125rem;
+  height: 1.125rem;
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+}
+
+.ctree__folder-twisty svg { width: 11px; height: 11px; }
+
+.ctree__folder-twisty-spacer {
+  width: 1.125rem;
+  height: 1.125rem;
+  flex-shrink: 0;
+}
+
+.ctree__folder-row:hover .ctree__folder-twisty,
+.ctree__folder-row:focus-visible .ctree__folder-twisty { color: var(--text); }
+
+.ctree__folder-actions,
+.ctree__folder-confirm {
+  position: absolute;
+  right: 0.375rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.125rem;
+  flex-shrink: 0;
+  opacity: 0;
+}
+
+.ctree__folder-row:hover .ctree__folder-actions,
+.ctree__folder-row:focus-visible .ctree__folder-actions,
+.ctree__folder-actions.visible,
+.ctree__folder-confirm { opacity: 1; }
+
+.ctree__folder-actions button,
+.ctree__folder-confirm button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--ctl-sm);
+  height: var(--ctl-sm);
+  padding: 0 0.25rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  font-size: var(--fs-3xs);
+}
+
+.ctree__folder-actions button:hover,
+.ctree__folder-confirm button:hover { background: var(--chrome-hover); color: var(--text); }
+.ctree__folder-actions svg { width: 12px; height: 12px; }
+.ctree__folder-confirm .ctree__folder-delete { color: var(--danger); }
+
+.ctree__folder-edit { flex-direction: column; align-items: stretch; gap: 0.125rem; }
+.ctree__folder-edit > form { display: flex; align-items: center; gap: 0.25rem; }
+.ctree__folder-edit input { flex: 1; min-width: 0; height: var(--ctl-md); padding: 0 0.375rem; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); }
+.ctree__folder-edit form button { display: inline-flex; align-items: center; justify-content: center; width: var(--ctl-sm); height: var(--ctl-sm); padding: 0; border: 0; background: transparent; color: var(--text-secondary); cursor: pointer; }
+.ctree__folder-edit form button:hover { color: var(--text); background: var(--chrome-hover); }
+
+.ctree-create-menu { min-width: 12rem; }
+.ctree-create-menu .lib-tab-menu__submenu-label { display: block; border-bottom: 1px solid var(--border); }
+
+/* ── Finding one by name ─────────────────────────────────────── */
+/* Only past a few dozen collections — see FILTER_FROM in CollectionTree. */
+.ctree__find {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-shrink: 0;
+  margin: 0.125rem 0.375rem 0.25rem;
+  padding: 0 0.375rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  color: var(--text-tertiary);
+}
+
+.ctree__find:focus-within {
+  border-color: var(--field-focus);
+  background: var(--surface);
+}
+
+.ctree__find > svg { width: 11px; height: 11px; flex-shrink: 0; }
+
+.ctree__find-input {
+  flex: 1;
+  min-width: 0;
+  height: var(--ctl-md);
+  border: none;
+  outline: none;
+  background: transparent;
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  color: var(--text);
+}
+
+.ctree__find-input::placeholder { color: var(--text-tertiary); }
+
+.ctree__find-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.125rem;
+  height: 1.125rem;
+  flex-shrink: 0;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+
+.ctree__find-clear svg { width: 10px; height: 10px; }
+.ctree__find-clear:hover { background: var(--chrome-hover); color: var(--text); }
+
+.ctree__list {
+  display: flex;
+  flex-direction: column;
+  /* The one part of the rail that gives way: the shelves, the heading and the
+     find box keep their height and the collections scroll inside what is
+     left. */
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  /* Room for the focus ring on the first and last rows, which an overflow box
+     clips on the block axis. */
+  padding: 1px 0;
+}
+
+.ctree__slot {
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── A row ───────────────────────────────────────────────────── */
+.ctree__row {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: var(--ctl-md);
+  /* The indent is drawn by the guides, not by padding — see below. */
+  padding: 0 0.375rem 0 0.25rem;
+  margin: 0 0.375rem;
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--text-secondary);
+  cursor: pointer;
+  user-select: none;
+  transition: background var(--dur-1), color var(--dur-1);
+}
+
+.ctree__row:hover {
+  background: var(--hover-bg);
+  color: var(--text);
+}
+
+.ctree__row:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+/* The open shelf. Tinted in the collection's own colour where it has one, so
+   the row and the breadcrumb above the list agree without being told. */
+.ctree__row--active {
+  color: var(--text);
+  font-weight: 600;
+  background: color-mix(in srgb, var(--ctree-col, var(--ctree-base, var(--accent))) 13%, transparent);
+}
+
+.ctree__row--active:hover {
+  background: color-mix(in srgb, var(--ctree-col, var(--ctree-base, var(--accent))) 18%, transparent);
+}
+
+/* In the library the rail's icon already says "Library" in amber, and the
+   Add button is amber: a shelf with no colour of its own (All papers, Read
+   later, Unfiled …) is chosen in ink, so the amber stays for the mark, the
+   section and the one thing to do next. Discovery and Watching keep their
+   hue here: there it is the only colour on the panel. */
+.ctree:not(.ctree--discover):not(.ctree--watching) {
+  --ctree-base: color-mix(in srgb, var(--text) 75%, transparent);
+}
+
+/* An ancestor of the open shelf: folded up, its children are out of sight, so
+   the row carries a hint of where you are. */
+.ctree__row--on-path {
+  color: var(--text);
+}
+
+.ctree__row--on-path .ctree__dot {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ctree-col, var(--accent)) 22%, transparent);
+}
+
+/* ── Depth guides ────────────────────────────────────────────── */
+/* One per level above this row: a fixed step with a hairline down the middle of
+   it. Drawn rather than implied by padding, so a child three levels down can be
+   traced back to its parent by eye. */
+.ctree__guide {
+  position: relative;
+  width: var(--ctree-step);
+  flex-shrink: 0;
+  align-self: stretch;
+}
+
+.ctree__guide::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  background: var(--border);
+}
+
+.ctree__row:hover .ctree__guide::before {
+  background: var(--text-tertiary);
+  opacity: 0.5;
+}
+
+/* The open row's fill reads as one pill; hairlines ruled across it cut it into
+   slices. The rows above and below still carry the line past it. */
+.ctree__row--active .ctree__guide::before {
+  opacity: 0;
+}
+
+/* ── Twisty ──────────────────────────────────────────────────── */
+.ctree__twisty {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.125rem;
+  height: 1.125rem;
+  flex-shrink: 0;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition: background var(--dur-1), color var(--dur-1);
+}
+
+.ctree__twisty svg { width: 11px; height: 11px; }
+
+/* The fold turns rather than swaps (IconChevron in CollectionTree.tsx). */
+.ctree__chev {
+  transition: transform var(--dur-1) var(--ease-std);
+}
+
+.ctree__chev--open {
+  transform: rotate(90deg);
+}
+
+/* Rows an unfold just revealed, or a collection just made, settle in under
+   their parent, a few milliseconds apart so the eye reads them as children
+   arriving rather than the list jumping. */
+.ctree__slot--reveal {
+  animation: ctree-reveal var(--dur-2) var(--ease-out) both;
+  animation-delay: calc(var(--reveal-i, 0) * 18ms);
+}
+
+@keyframes ctree-reveal {
+  from { opacity: 0; transform: translateY(-3px); }
+  to   { opacity: 1; transform: none; }
+}
+
+.ctree__twisty:hover {
+  background: var(--chrome-hover);
+  color: var(--text);
+}
+
+/* Rows without children keep the twisty's width, so every label on a level
+   starts at the same x. */
+.ctree__twisty-spacer {
+  width: 1.125rem;
+  flex-shrink: 0;
+}
+
+/* ── Row contents ────────────────────────────────────────────── */
+.ctree__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  opacity: 0.75;
+}
+
+.ctree__icon svg { width: 14px; height: 14px; }
+
+.ctree__dot {
+  /* 7px + 3.5px either side fills the 14px an icon takes, so a collection's
+     name lines up with the smart lists' names above it. */
+  width: 7px;
+  height: 7px;
+  flex-shrink: 0;
+  margin: 0 3.5px;
+  border-radius: 50%;
+  background: var(--ctree-col, var(--text-tertiary));
+}
+
+.ctree__shared-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+}
+
+.ctree__shared-icon svg { width: 12px; height: 12px; }
+
+.ctree__label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ctree__count {
+  flex-shrink: 0;
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-tertiary);
+}
+
+.ctree__row--active .ctree__count { color: var(--text-secondary); }
+
+/* The shelves (All papers, Read later, …) have no ⋯ button, so they reserve
+   the same slot the folder rows do and all counts share one column. */
+.ctree__row--shelf {
+  padding-right: calc(0.375rem + var(--ctl-sm) + 0.25rem);
+}
+
+/* An empty shelf shows no count, and gives its slot to the name: names are
+   left-aligned, so holding the slot open would only cut long names off early. */
+.ctree__count--zero { display: none; }
+/* A collection is different: every one shows its count, so an empty one
+   says 0 (quietly) rather than looking like a row that failed to load. */
+.ctree__count--empty { opacity: 0.6; }
+
+/* Kept on screen only because something inside it matched the filter. */
+.ctree__row--faded { opacity: 0.55; }
+
+/* While its menu is open the row stays lit, so the menu has something to
+   belong to. */
+.ctree__row--menu-open { background: var(--accent-subtle); color: var(--text); }
+
+.ctree__row--archived {
+  color: var(--text-tertiary);
+  /* Archived collections remain available for housekeeping, but should recede
+     behind the active library. The icon carries the state; italics would make
+     the label feel like an alert. */
+  font-style: normal;
+  opacity: 0.68;
+}
+
+.ctree__row--archived:hover,
+.ctree__row--archived:focus-visible,
+.ctree__row--archived.ctree__row--menu-open { opacity: 0.92; }
+
+.ctree__row--archived.ctree__row--active {
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+}
+
+.ctree__archive-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  margin: 0 0.125rem;
+  color: var(--text-tertiary);
+}
+
+.ctree__archive-icon svg { width: 12px; height: 12px; }
+
+/* What this drop would do, in place of the count, on the row under the
+   pointer. The count is not the question being asked mid-drag. */
+.ctree__drop-hint {
+  flex-shrink: 0;
+  max-width: 8.5rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-body);
+  font-size: var(--fs-3xs);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--accent-text);
+}
+
+.ctree__badge {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+}
+
+.ctree__badge svg { width: 11px; height: 11px; }
+
+/* The "⋯". Hidden until the row is pointed at or focused — a column of them
+   would read as a row of glyphs with collections between, and the count is the
+   thing being scanned. It keeps its width either way so nothing shifts. */
+.ctree__more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ctl-sm);
+  height: var(--ctl-sm);
+  flex-shrink: 0;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--dur-1), background var(--dur-1), color var(--dur-1);
+}
+
+.ctree__more svg { width: 13px; height: 13px; }
+
+.ctree__row:hover .ctree__more,
+.ctree__row:focus-visible .ctree__more,
+.ctree__row--active .ctree__more,
+/* A menu opened by right-clicking the row leaves the "⋯" saying nothing about
+   itself, so the row says it instead. */
+.ctree__row--menu-open .ctree__more,
+.ctree__more[aria-expanded="true"] {
+  opacity: 1;
+}
+
+.ctree__more:hover,
+.ctree__more[aria-expanded="true"] {
+  background: var(--chrome-hover);
+  color: var(--text);
+}
+
+@media (hover: none) {
+  /* Nothing hovers on a touch screen, so the command has to be there at rest —
+     and big enough to hit without catching the collection name. */
+  .ctree__more { opacity: 1; width: 1.75rem; height: 1.75rem; }
+  .ctree__row--shelf { padding-right: calc(0.375rem + 1.75rem + 0.25rem); }
+}
+
+/* ── Leaving a shared collection ─────────────────────────────── */
+.ctree__leave {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-shrink: 0;
+}
+
+.ctree__leave-yes,
+.ctree__leave-no {
+  padding: 0.125rem 0.375rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  font-family: var(--font-body);
+  font-size: var(--fs-3xs);
+  font-weight: 600;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.ctree__leave-yes {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.ctree__leave-yes:hover { background: var(--danger); color: var(--danger-on); }
+.ctree__leave-no:hover { background: var(--bg-subtle); color: var(--text); }
+
+/* ── Drop targets ────────────────────────────────────────────── */
+/* While a drag is in flight every row that can take it lights up faintly on
+   hover, and the one under the pointer takes a ring: the question a drag asks
+   is "where will this land", and the answer has to be one row, unambiguously. */
+.ctree--dragging .ctree__row {
+  transition: background var(--dur-1), box-shadow var(--dur-1);
+}
+
+.ctree__row--drop {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+  color: var(--text);
+}
+
+.ctree__row--dragging {
+  opacity: 0.45;
+}
+
+/* A collection cannot be dropped into itself or into its own subtree. Saying so
+   while the drag is over the rail beats refusing the drop afterwards. */
+.ctree--dragging .ctree__row--no-drop {
+  opacity: 0.4;
+}
+
+/* What the pointer carries out of the library list: the paper's title, or a
+   count once it is more than one. The browser's own ghost is a full-width
+   screenshot of the row, which tells you nothing about where it is going. */
+.lib-drag-ghost {
+  position: fixed;
+  top: -1000px;
+  left: -1000px;
+  max-width: 18rem;
+  padding: 0.25rem 0.625rem;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+/* ── Inline editor (rename, and "new collection") ────────────── */
+.ctree__editor {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  margin: 0.125rem 0.375rem;
+}
+
+.ctree__editor-form {
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+  padding: 0 0.25rem 0 0.375rem;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.ctree__editor-input {
+  flex: 1;
+  min-width: 0;
+  height: 1.6rem;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+
+.ctree__editor-input::placeholder { color: var(--text-tertiary); }
+
+.ctree__editor-ok,
+.ctree__editor-cancel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.3rem;
+  height: 1.3rem;
+  flex-shrink: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background var(--dur-1), color var(--dur-1);
+}
+
+.ctree__editor-ok svg,
+.ctree__editor-cancel svg { width: 12px; height: 12px; }
+
+.ctree__editor-ok { color: var(--accent-text); }
+.ctree__editor-ok:hover:not(:disabled) { background: var(--hover-bg); }
+.ctree__editor-ok:disabled { color: var(--text-tertiary); cursor: default; }
+.ctree__editor-cancel:hover { background: var(--chrome-hover); color: var(--text); }
+
+.ctree__error {
+  padding: 0 0.375rem;
+  font-family: var(--font-body);
+  font-size: var(--fs-3xs);
+  color: var(--danger);
+}
+
+/* ── Nothing here yet ────────────────────────────────────────── */
+/* The only other place that offers to make a collection, and it is only here
+   while there are none: an empty rail needs a way in that is bigger than the
+   "+" in its head. Once one exists, the head's "+" is the single control. */
+.ctree__blank {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.125rem;
+}
+
+.ctree__blank-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 1.75rem;
+  margin: 0 0.75rem 0.25rem;
+  padding: 0 0.625rem;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: color var(--dur-1), border-color var(--dur-1), background var(--dur-1);
+}
+
+.ctree__blank-cta svg { width: 12px; height: 12px; flex-shrink: 0; }
+
+.ctree__blank-cta:hover {
+  border-color: var(--border-strong);
+  background: var(--hover-bg);
+  color: var(--text);
+}
+
+.ctree__empty {
+  margin: 0.25rem 0.75rem 0.5rem;
+  font-size: var(--fs-2xs);
+  line-height: var(--lh-snug);
+  color: var(--text-tertiary);
+}
+
+/* ── What just happened ──────────────────────────────────────── */
+/* Empty at rest and takes no height; a drop or a move fills it for a few
+   seconds. It is the only place in the rail that speaks, so it speaks quietly
+   and carries the way back. */
+.ctree__status {
+  display: flex;
+  align-items: baseline;
+  gap: 0.375rem;
+  flex-shrink: 0;
+  padding: 0 0.75rem;
+}
+
+.ctree__status:empty { display: none; }
+
+.ctree__status-text {
+  flex: 1;
+  min-width: 0;
+  padding: 0.25rem 0;
+  font-size: var(--fs-2xs);
+  line-height: var(--lh-tight);
+  color: var(--text-secondary);
+}
+
+.ctree__status-undo {
+  flex-shrink: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  font-family: var(--font-body);
+  font-size: var(--fs-3xs);
+  font-weight: 600;
+  color: var(--accent-text);
+  cursor: pointer;
+}
+
+.ctree__status-undo:hover { text-decoration: underline; }
+
+/* ── The menu's trimmings ────────────────────────────────────── */
+/* The menu itself is .lib-tab-menu, shared with the library's toolbar. */
+
+/* Which collection the menu is acting on. A menu opened by right-clicking a row
+   can end up anywhere on screen, including over a different row than the one it
+   belongs to — so it says its own subject rather than relying on where it
+   landed. */
+.ctree-menu__title {
+  display: block;
+  padding: 0.25rem 0.625rem 0.25rem;
+  margin-bottom: 0.125rem;
+  border-bottom: 1px solid var(--border);
+  font-family: var(--font-body);
+  font-size: var(--fs-3xs);
+  font-weight: 600;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* On a phone the same menu is a bottom sheet: the component drops its measured
+   coordinates entirely at that width and the sheet rules in 12-mobile.css lay
+   it out, rather than a stylesheet trying to out-shout an inline `top`. */
+.ctree-menu--sheet .ctree-menu__title {
+  padding-block: 0.375rem 0.5rem;
+  font-size: var(--fs-2xs);
+}
+
+/* Keyboard hints and the drag hint say nothing on a touch screen — there is no
+   F2 to press and no drag to make. */
+.ctree-menu--sheet .ctree-menu__kbd,
+.ctree-menu--sheet .ctree-menu__hint {
+  display: none;
+}
+
+.ctree-menu__kbd {
+  margin-left: auto;
+  padding: 0 0.25rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  font-family: var(--font-mono);
+  font-size: var(--fs-3xs);
+  color: var(--text-tertiary);
+}
+
+.ctree-menu__hint {
+  margin-left: auto;
+  font-size: var(--fs-3xs);
+  color: var(--text-tertiary);
+}
+
+/* ── The tree inside the phone's filter sheet ────────────────── */
+/* Same component, same state as the rail — a phone has no rail to put it in, so
+   it leads the sort-and-filter sheet instead. What changes is the size: every
+   row here is something a thumb has to hit. */
+.ctree--sheet {
+  --ctree-step: 1rem;
+}
+
+.ctree--sheet .ctree__list {
+  max-height: 50vh;
+}
+
+.ctree--sheet .ctree__row {
+  min-height: 2.5rem;
+  margin-inline: 0;
+  font-size: var(--fs-md);
+}
+
+.ctree--sheet .ctree__twisty,
+.ctree--sheet .ctree__twisty-spacer {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+
+.ctree--sheet .ctree__editor { margin-inline: 0; }
+.ctree--sheet .ctree__editor-input { height: 2.1rem; }
+
+/* The sheet's own heading names the whole section; this one still has to say
+   where the shelves stop and the collections start. Thumb-sized controls. */
+.ctree--sheet .ctree__head {
+  padding-inline: 0;
+}
+
+.ctree--sheet .ctree__head-btn {
+  width: var(--tap-min, 2.75rem);
+  height: 2.25rem;
+  border: 1px solid var(--border);
+}
+
+.ctree--sheet .ctree__head-btn svg { width: 16px; height: 16px; }
+
+.ctree--sheet .ctree__find { margin-inline: 0; }
+.ctree--sheet .ctree__find-input { height: 2.25rem; font-size: var(--fs-sm); }
+
+.ctree--sheet .ctree__blank-cta {
+  min-height: 2.5rem;
+  margin-inline: 0;
+  font-size: var(--fs-sm);
+}
+
+.ctree--sheet .ctree__status { padding-inline: 0; }
+
+/* ── The line above the list that names the open shelf ───────── */
+/* The open shelf names itself over the rows it scopes, with its ancestors
+   as the way back up; the rail can be hovered shut, and on a phone it is a
+   drawer. */
+.lib-scopebar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  padding: 0.5rem 0 0.375rem;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 0.25rem;
+}
+
+/* Desktop: the line is chrome, not content. It pins to the top of the list's
+   box on the toolbar's own material, so the shelf stays named while its rows
+   travel under it, and the two read as one band rather than as a toolbar with
+   a stray heading loose underneath.
+
+   It bleeds to the pane's edges and re-insets its text to the title column's
+   left edge, so the shelf's name starts exactly where the titles it is naming
+   do. One line, always: the crumbs clip rather than wrap, because a strip that
+   changes height moves everything pinned below it. */
+.library-unified--table.library-unified--split .library-list-col > .lib-scopebar {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  height: var(--lib-scope-h);
+  flex-wrap: nowrap;
+  margin-inline: calc(var(--lib-gutter) * -1);
+  margin-bottom: 0;
+  padding: 0 calc(var(--lib-gutter) + 0.45rem);
+  background: var(--chrome);
+  border-bottom: none;
+}
+
+/* The column heads carry the band's bottom edge. Where there are none — the
+   trash, an empty result, a query that matched nothing — the line comes back
+   to the scope bar, so the band always ends on a rule rather than trailing
+   off into the canvas. */
+.library-unified--table.library-unified--split .library-list-col:not(:has(.lib-table__head)) > .lib-scopebar {
+  border-bottom: 1px solid var(--border);
+}
+
+.lib-scopebar__crumbs {
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+/* One line means the crumbs have to be able to lose: a deep path clips at the
+   end of the trail rather than wrapping the strip to two lines and moving
+   everything pinned below it. Each crumb keeps its own ellipsis. */
+.library-unified--table.library-unified--split .lib-scopebar__crumbs {
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+
+.library-unified--table.library-unified--split .lib-scopebar__crumb-wrap {
+  min-width: 0;
+}
+
+.lib-scopebar__crumb-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.lib-scopebar__crumb {
+  max-width: 14rem;
+  padding: 0.125rem 0.25rem;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: color var(--dur-1), background var(--dur-1);
+}
+
+.lib-scopebar__crumb:hover:not(:disabled) {
+  background: var(--chrome-hover);
+  color: var(--text);
+}
+
+/* "Library" with nothing after it is where you already are, not a way back. */
+.lib-scopebar__crumb:disabled {
+  cursor: default;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.lib-scopebar__sep {
+  color: var(--text-tertiary);
+  opacity: 0.55;
+  font-size: var(--fs-xs);
+}
+
+.lib-scopebar__here {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  max-width: 22rem;
+  margin: 0;
+  padding: 0.125rem 0.25rem 0.125rem 0.125rem;
+  font-family: var(--font-body);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lib-scopebar__dot {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--scope-col, var(--text-tertiary));
+}
+
+.lib-scopebar__meta {
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+.lib-scopebar__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-left: auto;
+}
+
+/* The breadcrumb borrows the tree's "⋯" so the same glyph opens the same menu
+   in both places; here it is always visible, since there is only one of it. */
+.lib-scopebar .ctree__more {
+  opacity: 1;
+  width: var(--ctl-sm);
+  height: var(--ctl-sm);
+  color: var(--text-tertiary);
+}
+
+.lib-scopebar__rename,
+.lib-scopebar__compose {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.125rem;
+  padding: 0 0.25rem 0 0.375rem;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.lib-scopebar__compose { margin-left: auto; }
+
+.lib-scopebar__rename-input {
+  width: 11rem;
+  height: 1.6rem;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.lib-scopebar__rename-ok,
+.lib-scopebar__rename-cancel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.3rem;
+  height: 1.3rem;
+  flex-shrink: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.lib-scopebar__rename-ok svg,
+.lib-scopebar__rename-cancel svg { width: 12px; height: 12px; }
+
+.lib-scopebar__rename-ok { color: var(--accent-text); }
+.lib-scopebar__rename-ok:hover:not(:disabled) { background: var(--hover-bg); }
+.lib-scopebar__rename-ok:disabled { color: var(--text-tertiary); cursor: default; }
+.lib-scopebar__rename-cancel:hover { background: var(--chrome-hover); color: var(--text); }
+
+.lib-scopebar__error {
+  font-family: var(--font-body);
+  font-size: var(--fs-3xs);
+  color: var(--danger);
+  white-space: nowrap;
+}
+
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  /* A phone reads the shelf's name and its count; the actions are in the tree
+     inside the filter sheet, where the collection itself is. */
+  .lib-scopebar {
+    padding-top: 0.35rem;
+    gap: 0.35rem;
+  }
+  .lib-scopebar__crumb { max-width: 9rem; }
+  .lib-scopebar__here { max-width: 13rem; }
+}
+
+/* ── Reduced motion ──────────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  .ctree__row,
+  .ctree__more,
+  .ctree__head-btn,
+  .ctree__blank-cta {
+    transition: none;
+  }
+}
+
+/* Something needs acting on (the admin panel's approval queue): the count is
+   a filled pill rather than a quiet number. */
+.ctree__count--alert {
+  min-width: 1.25rem;
+  padding: 0.125rem 0.375rem;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  color: var(--accent-on);
+  font-weight: 600;
+  text-align: center;
+  line-height: 1.2;
+}
+
+.ctree__row--active .ctree__count--alert { color: var(--accent-on); }
+
+/* The admin panel's rows are links (each is a page), styled as the same rows
+   the buttons elsewhere in the tree are. */
+a.ctree__row { text-decoration: none; }

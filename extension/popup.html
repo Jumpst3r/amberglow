@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Save to Amberglow</title>
+  <link rel="stylesheet" href="tokens.css" />
+  <style>
+    /* Laid out like the Word add-in's pane: a warm chrome bar, a stone
+       canvas with white cards, ink for hover and selection, and amber only
+       on the save button. */
+    body { width: 360px; }
+
+    header {
+      display: flex; align-items: center; justify-content: space-between;
+      min-height: 46px;
+      padding: 6px 8px 6px 14px;
+      border-bottom: 1px solid var(--border);
+      background: var(--chrome);
+    }
+
+    main { padding: 14px; }
+
+    /* The page being saved, as a card with its site's icon in a tile. */
+    .document-preview {
+      display: flex; align-items: center; gap: 10px;
+      padding: 10px 12px; margin-bottom: 14px;
+      border: 1px solid var(--border); border-radius: var(--radius-lg);
+      background: var(--surface); min-width: 0;
+      box-shadow: var(--shadow-sm);
+    }
+    .document-preview__mark {
+      display: grid; place-items: center; flex: none;
+      width: 32px; height: 32px;
+      border-radius: var(--radius-md);
+      background: var(--chrome);
+    }
+    .document-preview__mark img { display: block; width: 16px; height: 16px; }
+    .document-preview__body { min-width: 0; flex: 1; }
+    .document-preview strong, .document-preview span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .document-preview strong { font-size: var(--fs-xs); font-weight: 600; line-height: 1.35; }
+    .document-preview span { margin-top: 1px; font-size: var(--fs-2xs); color: var(--text-secondary); }
+
+    .field-label { display: block; margin: 0 2px 7px; }
+
+    /* Destination picker — a real tree makes parent/child destinations
+       scannable at a glance. */
+    .collection-picker {
+      overflow: hidden;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      background: var(--surface);
+      box-shadow: var(--shadow-sm);
+    }
+    .collection-filter {
+      display: block;
+      width: calc(100% - 16px);
+      margin: 8px 8px 2px;
+      background: var(--bg);
+    }
+    .collection-tree {
+      max-height: 184px;
+      overflow-y: auto;
+      padding: 4px;
+      scrollbar-width: thin;
+      scrollbar-color: var(--border-strong) transparent;
+    }
+    .collection-row {
+      display: flex;
+      align-items: center;
+      min-height: 32px;
+      padding: 1px 3px;
+      border-radius: var(--radius-sm);
+      transition: background var(--dur-1);
+    }
+    .collection-row:hover { background: var(--hover-bg); }
+    .collection-row--selected, .collection-row--selected:hover { background: var(--selected-bg); }
+    .collection-row__toggle, .collection-row__spacer {
+      width: 22px; height: 26px;
+      flex: 0 0 22px;
+    }
+    .collection-row__toggle {
+      display: inline-grid;
+      place-items: center;
+      padding: 0;
+      border: 0;
+      border-radius: var(--radius-xs);
+      color: var(--text-tertiary);
+      background: transparent;
+      cursor: pointer;
+    }
+    .collection-row__toggle:hover { color: var(--text); background: var(--hover-bg); }
+    .collection-row__chevron { transition: transform var(--dur-2) var(--ease-out); }
+    .collection-row__toggle[aria-expanded="false"] .collection-row__chevron { transform: rotate(-90deg); }
+    .collection-row__target {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      width: 100%;
+      padding: 5px 7px;
+      background: transparent;
+      border: 0;
+      border-radius: var(--radius-xs);
+      font-size: var(--fs-xs);
+      color: var(--text-secondary);
+      cursor: pointer;
+      text-align: left;
+      transition: color var(--dur-1);
+    }
+    .collection-row__target:hover { color: var(--text); }
+    .collection-row__target:focus-visible { outline-offset: 0; }
+    .collection-row__dot { width: 8px; height: 8px; flex: 0 0 auto; border-radius: 50%; background: var(--text-tertiary); }
+    .collection-row__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .collection-row__check { margin-left: auto; flex: 0 0 auto; color: var(--text); }
+    .collection-row--selected .collection-row__target { color: var(--text); font-weight: 600; }
+    .collection-root {
+      display: flex; align-items: center; gap: 8px;
+      width: 100%; min-height: 34px; padding: 6px 10px;
+      border: 0; border-radius: var(--radius-sm);
+      background: transparent; color: var(--text-secondary);
+      font-size: var(--fs-xs); text-align: left; cursor: pointer;
+      transition: background var(--dur-1), color var(--dur-1);
+    }
+    .collection-root:hover { background: var(--hover-bg); color: var(--text); }
+    .collection-root--selected, .collection-root--selected:hover { color: var(--text); font-weight: 600; background: var(--selected-bg); }
+    .collection-root__icon { flex: 0 0 auto; color: var(--text-tertiary); }
+    .collection-root .collection-row__check { margin-left: auto; }
+
+    /* Auto-filing: the suggested row, and a shared suggestion's card. */
+    .collection-row__suggested {
+      flex: 0 0 auto;
+      margin-left: auto;
+      padding: 1px 7px;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-full);
+      color: var(--text-secondary);
+      font-size: var(--fs-3xs);
+      font-weight: 600;
+      line-height: 1.5;
+    }
+    .collection-row__suggested + .collection-row__check { margin-left: 6px; }
+    .suggest-card {
+      display: flex; flex-direction: column; gap: 8px;
+      margin: 0 0 10px; padding: 10px 12px;
+      border: 1px solid var(--border); border-left: 3px solid var(--warning);
+      border-radius: var(--radius-md);
+      background: var(--surface);
+    }
+    .suggest-card__text { margin: 0; font-size: var(--fs-xs); line-height: 1.45; color: var(--text-secondary); }
+    .suggest-card__text strong { color: var(--text); font-weight: 600; }
+    .suggest-card__btn {
+      align-self: flex-start;
+      min-height: 28px;
+      padding: 0 10px;
+      border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+      background: var(--surface); color: var(--text);
+      font-size: var(--fs-2xs); font-weight: 600; cursor: pointer;
+      transition: background var(--dur-1), border-color var(--dur-1);
+    }
+    .suggest-card__btn:hover:not(:disabled) { background: var(--hover-bg); border-color: var(--text-tertiary); }
+    .suggest-card__btn:disabled { color: var(--text-secondary); cursor: default; }
+    .shared-warning {
+      align-items: flex-start; gap: 7px;
+      margin: 10px 2px 0;
+      font-size: var(--fs-2xs); line-height: 1.45; color: var(--text-secondary);
+    }
+    .shared-warning svg { flex: 0 0 auto; margin-top: 2px; color: var(--warning); }
+
+    /* Inline new-collection composer. */
+    .collection-create {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin: 4px 8px 8px;
+      padding: 3px 4px 3px 10px;
+      border: 1px solid var(--field-focus);
+      border-radius: var(--radius-sm);
+      background: var(--bg);
+      box-shadow: 0 0 0 3px var(--field-ring);
+    }
+    .collection-create__input {
+      flex: 1;
+      min-width: 0;
+      height: 26px;
+      border: none;
+      outline: none;
+      background: transparent;
+      font-size: var(--fs-xs);
+      color: var(--text);
+    }
+    .collection-create__input::placeholder { color: var(--text-tertiary); }
+    .collection-create__btn {
+      display: inline-grid;
+      place-items: center;
+      width: 26px; height: 26px;
+      flex-shrink: 0;
+      border: none;
+      border-radius: var(--radius-xs);
+      background: transparent;
+      cursor: pointer;
+      transition: background var(--dur-1), color var(--dur-1);
+    }
+    .collection-create__confirm { color: var(--text); }
+    .collection-create__cancel { color: var(--text-tertiary); }
+    .collection-create__btn:hover:not(:disabled) { background: var(--hover-bg); color: var(--text); }
+    .collection-create__btn:disabled { opacity: 0.5; cursor: default; }
+    .collection-create__error {
+      flex-basis: 100%;
+      padding: 0 0 3px;
+      font-size: var(--fs-3xs);
+      color: var(--danger-text);
+    }
+    .collection-create__error:empty { display: none; }
+
+    .collection-new {
+      display: flex; align-items: center; gap: 8px;
+      width: calc(100% - 8px); margin: 0 4px 4px;
+      min-height: 32px; padding: 0 10px;
+      border: 0; border-top: 1px solid var(--border);
+      border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+      background: transparent;
+      color: var(--text-secondary); font-size: var(--fs-xs); font-weight: 500;
+      text-align: left; cursor: pointer; white-space: nowrap;
+      transition: background var(--dur-1), color var(--dur-1);
+    }
+    .collection-new:hover { background: var(--hover-bg); color: var(--text); }
+    .collection-new__hint { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-tertiary); font-size: var(--fs-3xs); font-weight: 400; }
+
+    .collections-skeleton {
+      height: 26px;
+      margin: 6px;
+      border-radius: var(--radius-sm);
+      background: linear-gradient(90deg, var(--bg-subtle) 0%, var(--hover-bg) 50%, var(--bg-subtle) 100%);
+      background-size: 200% 100%;
+      animation: shimmer 1.4s linear infinite;
+    }
+    @keyframes shimmer { to { background-position: -200% 0; } }
+
+    .collections-empty, .collections-no-match {
+      font-size: var(--fs-xs);
+      color: var(--text-secondary);
+      padding: 12px 10px;
+      text-align: center;
+    }
+
+    /* Save button — the one amber thing, full width. */
+    button.save {
+      width: 100%;
+      min-height: 42px;
+      margin-top: 14px;
+      font-size: var(--fs-md);
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    button.save.success, button.save.success:hover:not(:disabled) {
+      background: var(--success);
+      color: #fff;
+    }
+    button.save.failure, button.save.failure:hover:not(:disabled) {
+      background: transparent;
+      border-color: var(--danger);
+      color: var(--danger-text);
+    }
+    button.save .spinner { border-color: rgba(0, 0, 0, 0.2); border-top-color: currentColor; }
+
+    #status:empty { display: none; }
+    #status { margin-bottom: 12px; }
+
+    /* Empty states: a tile, a serif heading, one line, one action. */
+    .empty {
+      text-align: center;
+      padding: 22px 12px 8px;
+    }
+    .empty .glyph {
+      width: 48px; height: 48px;
+      margin: 0 auto 14px;
+      display: grid; place-items: center;
+      background: var(--chrome); color: var(--text-secondary);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      font-weight: 700;
+    }
+    .empty h2 {
+      font-family: var(--font-display);
+      font-weight: 600;
+      font-size: 19px;
+      line-height: 1.25;
+      letter-spacing: -0.01em;
+      margin: 0 0 6px;
+    }
+    .empty p {
+      font-size: var(--fs-xs);
+      color: var(--text-secondary);
+      max-width: 34ch;
+      margin: 0 auto 16px;
+    }
+
+    .checking {
+      display: flex; align-items: center; justify-content: center;
+      gap: 9px;
+      padding: 36px 16px;
+      color: var(--text-secondary);
+      font-size: var(--fs-xs);
+    }
+
+    @keyframes fadeSlideIn {
+      from { opacity: 0; transform: translateY(2px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    .queued-label { animation: fadeSlideIn var(--dur-2) var(--ease-out) both; }
+
+    /* Retry, in the same row language as the collection tree. */
+    .result-actions {
+      display: flex; flex-direction: column; gap: 2px;
+      margin: 0 0 12px;
+      padding: 4px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      background: var(--surface);
+      box-shadow: var(--shadow-md);
+    }
+    .result-actions button {
+      display: flex;
+      align-items: center;
+      width: 100%;
+      min-height: 34px;
+      border: 0;
+      border-radius: var(--radius-sm);
+      background: transparent;
+      color: var(--text);
+      cursor: pointer;
+      font-size: var(--fs-xs);
+      font-weight: 600;
+      padding: 0 10px;
+      text-align: left;
+      transition: background var(--dur-1);
+    }
+    .result-actions button:hover { background: var(--hover-bg); }
+    #access-note { margin-bottom: 12px; }
+  </style>
+</head>
+<body>
+  <header>
+    <span class="brand">
+      <svg class="brand__glyph" viewBox="24 24 208 208" aria-hidden="true"><path d="M88 32H168A24 24 0 0 1 192 56V214A8 8 0 0 1 179.3 220.5L132.7 186.4A8 8 0 0 0 123.3 186.4L76.7 220.5A8 8 0 0 1 64 214V56A24 24 0 0 1 88 32ZM86 104A42 42 0 1 0 170 104A42 42 0 1 0 86 104Z" fill="currentColor" fill-rule="evenodd"/><path d="M102 104A26 26 0 1 0 154 104A26 26 0 1 0 102 104Z" fill="#f59e0b"/></svg>
+      <span class="wordmark">amberglow</span>
+    </span>
+    <button class="icon-btn" id="open-options" title="Settings" aria-label="Settings">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    </button>
+  </header>
+
+  <main>
+    <!-- View: not configured (the one place a primary action invites the user in) -->
+    <div id="view-empty" class="empty" style="display:none">
+      <div class="glyph">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
+      </div>
+      <h2>Connect your library</h2>
+      <p>Paste a setup key from the Browser extension page in your Amberglow library to get started.</p>
+      <button class="btn-primary" id="empty-open-options">Open setup</button>
+    </div>
+
+    <div id="view-reconnect" class="empty" style="display:none">
+      <div class="glyph" aria-hidden="true">!</div>
+      <h2>Reconnect your library</h2>
+      <p>Your setup key has expired or was revoked. Add a new key to save papers again.</p>
+      <button class="btn-primary" id="reconnect-open-options">Open settings</button>
+    </div>
+
+    <!-- View: reading the current tab (no network request) -->
+    <div id="view-checking" class="checking" style="display:none">
+      <span class="spinner"></span>
+      <span>Checking page…</span>
+    </div>
+
+    <!-- View: not a PDF (informational, not error) -->
+    <div id="view-not-pdf" class="empty" style="display:none">
+      <div class="glyph">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+      </div>
+      <h2 id="not-pdf-title">This page can't be saved</h2>
+      <p id="not-pdf-text">The browser doesn't let extensions read this tab. Open a web page or a PDF, then click the icon again.</p>
+    </div>
+
+    <!-- View: ready -->
+    <div id="view-ready" style="display:none">
+      <div class="document-preview" id="document-preview">
+        <span class="document-preview__mark"><img id="document-favicon" width="16" height="16" alt="" /></span>
+        <div class="document-preview__body"><strong id="document-title"></strong><span id="document-host"></span></div>
+      </div>
+      <div id="access-note" class="status info" role="note" style="display:none"></div>
+      <div id="result-actions" class="result-actions" style="display:none"></div>
+      <div id="status" role="status" aria-live="polite"></div>
+
+      <label class="field-label kicker" for="collection-filter">Save in</label>
+      <div id="suggestion-slot"></div>
+      <div class="collection-picker">
+        <input id="collection-filter" class="collection-filter ctl" type="search" placeholder="Find a collection…" aria-label="Find a collection" style="display:none" />
+        <div id="collection-tree" class="collection-tree" role="tree" aria-label="Choose a collection">
+          <div class="collections-skeleton"></div>
+          <div class="collections-skeleton" style="width: 82%"></div>
+          <div class="collections-skeleton" style="width: 68%"></div>
+        </div>
+        <div id="collection-create-slot"></div>
+      </div>
+
+      <div id="shared-warning" class="shared-warning" role="note" style="display:none">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        <span></span>
+      </div>
+
+      <button id="save" class="btn-primary save" disabled>
+        <span id="save-label">Save to library</span>
+      </button>
+    </div>
+  </main>
+
+  <script src="shared.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,425 @@
+/* ── Design tokens ─────────────────────────────────────────── */
+:root {
+  color-scheme: light dark;
+
+  /* Layout. The sidebar is two columns: an icon rail that is always on
+     screen, and a panel beside it that shows one section at a time. */
+  --rail-w: 56px;
+  --panel-w: 272px;
+  --sidebar-w: calc(var(--rail-w) + var(--panel-w));
+  /* Left edge of the content area, so floating banners centre on the view
+     rather than the window. 0 where there is no sidebar (and on phones). */
+  --content-left: 0px;
+
+  /* Light palette (default) */
+  --bg:             #fafaf9;
+  --bg-subtle:      #f5f5f4;
+  --surface:        #ffffff;
+  --surface-hover:  #f5f5f4;
+  /* Chrome: the recessed control plane (sidebar + library toolbar). A warm
+     stone frame, one clear step off the cream canvas, so controls read as a
+     distinct operating surface beneath the white document cards. */
+  --chrome:         #f1efec;
+  --chrome-hover:   #e9e6e2;
+  /* The two planes of the sidebar. The rail sits one step below the panel it
+     carries, so the active section reads as lifted out of it. */
+  --rail:           #e8e5e0;
+  --panel:          #f4f2ef;
+  --text:           #1c1917;
+  /* The muted text levels clear WCAG AA (4.5:1) on every surface in the
+     palette, including the rail and toolbar: secondary >= 5.5:1,
+     tertiary >= 4.5:1. */
+  --text-secondary: #5f5853;
+  --text-tertiary:  #6b6560;
+  --border:         #e7e5e4;
+  --border-subtle:  #f5f5f4;
+  /* The brand amber: the glow in the mark (brand/README.md, Amber 500), and
+     every amber fill, dot and tint in the app is this one colour. Amber 500 is
+     a fill colour, not an ink: on the light canvas it is 2.1:1, so text and
+     thin lines that must be read take the deeper shades below. */
+  --brand-amber:    #f59e0b;
+  --accent:         var(--brand-amber);
+  --accent-hover:   #e8930a;
+  /* The library's tints are ink, not amber: a pale amber wash read as a
+     muddy orange behind selections and badges. Amber is solid or nothing
+     (the mark's glow, the one primary button, a dot); Discovery and Watching
+     re-scope these to their own hue. */
+  --accent-muted:   color-mix(in srgb, var(--text) 8%, transparent);
+  --accent-subtle:  color-mix(in srgb, var(--text) 4%, transparent);
+  --accent-text:    #9a4a07;   /* >= 4.98:1 on the rail */
+  /* Keyboard focus: amber, but deep enough to clear 3:1 as a 2px line. */
+  --focus:          #b45309;
+  --accent2:        #0d9488;
+  --accent2-muted:  rgba(13, 148, 136, 0.08);
+  --accent2-subtle: rgba(13, 148, 136, 0.04);
+  --accent2-text:   #0e6f67;   /* >= 4.79:1 on the rail */
+  --accent2-hover:  #0f766e;
+  --accent2-ring:   rgba(13, 148, 136, 0.22);
+  /* Discovery's filled control (the pick's "Add to …"): white on the deep
+     teal clears AA (5.4:1). */
+  --accent2-solid:  #0f766e;
+  --accent2-on:     #fff;
+  /* Discovery's chrome: the same stone band, cooled toward teal, so the
+     discovery workspace reads as its own place rather than a second library.
+     Muted text keeps AA on it (tertiary >= 4.6:1, accent2-text >= 4.8:1). */
+  --discover-chrome:       color-mix(in srgb, #0d9488 6%, #f1efec);
+  --discover-chrome-hover: color-mix(in srgb, #0d9488 9%, #e9e6e2);
+  /* Watching's hue: library amber, discovery teal, watching violet. White on
+     the violet clears AA (5.7:1); the text shade clears it on the tinted
+     chrome (>= 6:1). */
+  --accent3:        #7c3aed;
+  --accent3-hover:  #6d28d9;
+  --accent3-muted:  rgba(124, 58, 237, 0.08);
+  --accent3-subtle: rgba(124, 58, 237, 0.04);
+  --accent3-text:   #6227c9;
+  --accent3-ring:   rgba(124, 58, 237, 0.22);
+  --accent3-on:     #fff;
+  --watch-chrome:       color-mix(in srgb, #7c3aed 5%, #f1efec);
+  --watch-chrome-hover: color-mix(in srgb, #7c3aed 8%, #e9e6e2);
+  --danger:         #dc2626;
+  --danger-muted:   rgba(220, 38, 38, 0.08);
+  --success:        #16a34a;
+  --success-muted:  rgba(22, 163, 74, 0.08);
+  --success-text:   #15803d;   /* >= 4.5:1 on every light surface */
+  --warning:        #b45309;
+  /* Venue-type badges: journal and conference are told apart by hue, so they
+     carry their own pair rather than borrowing an accent. */
+  --venue-journal:    #3b5b8c;
+  --venue-conference: #9a4a23;
+  --ring:           rgba(245, 158, 11, 0.28);
+  /* Colour roles. An accent says one of three things: where you are (the
+     area's tint and its active nav item), what to do next (one filled
+     primary per view) and that something needs you (small dots, live
+     progress). Everything else is drawn in ink:
+       --hover-bg      what a pointer is over: a neutral wash on any surface
+       --selected-bg   a chosen row, tab, chip or toggle
+       --border-strong a hovered control's border
+       --field-focus   a text field being typed in (mouse focus); keyboard
+                       focus keeps the accent ring from :focus-visible
+     They mix from --text so they hold on the canvas, the chrome and the
+     tinted area chromes alike. */
+  --hover-bg:       color-mix(in srgb, var(--text) 5%, transparent);
+  --selected-bg:    color-mix(in srgb, var(--text) 8%, transparent);
+  --border-strong:  #d6d3d1;
+  --field-focus:    var(--text-tertiary);
+  --field-ring:     color-mix(in srgb, var(--text) 9%, transparent);
+
+  --shadow-sm:      0 1px 2px rgba(0,0,0,0.05);
+  --shadow-md:      0 4px 12px rgba(0,0,0,0.08);
+  --shadow-lg:      0 8px 24px rgba(0,0,0,0.12);
+  /* Floating menus, popovers and dialogs that sit above everything else. */
+  --shadow-xl:      0 12px 40px rgba(0,0,0,0.18);
+  /* A sheet rising from the bottom edge: the same elevation as --shadow-xl,
+     cast upward. */
+  --shadow-sheet:   0 -8px 32px rgba(0,0,0,0.2);
+  --overlay-backdrop: rgba(0, 0, 0, 0.45);
+  --z-detail-backdrop: 99;
+  --z-detail-pane: 100;
+  --z-menu: 260;
+  --z-modal: 2000;
+  --z-page-modal: 9600;
+  --z-critical: 9999;
+  --z-mobile-backdrop: 9199;
+  --z-mobile-sheet: 9200;
+  --z-mobile-layer: 9300;
+  --radius-xs:      0.25rem;   /* keys, badges, swatches                       */
+  --radius-sm:      0.375rem;
+  --radius-md:      0.5rem;
+  --radius-lg:      0.75rem;
+  --radius-xl:      1rem;
+  --radius-full:    999px;     /* pills and round buttons                      */
+
+  /* Motion. One vocabulary for the whole interface, so a menu, a pane and a
+     page arrive with the same physics. Anything the reader triggers answers
+     within --dur-2; --dur-3 is for entrances nobody is waiting on.
+       --ease-out    arrivals: quick start, long gentle settle
+       --ease-in     departures: leave without lingering
+       --ease-std    things that move from one place to another */
+  --ease-out:  cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in:   cubic-bezier(0.4, 0, 1, 1);
+  --ease-std:  cubic-bezier(0.4, 0, 0.2, 1);
+  --dur-1:     120ms;   /* menus, popovers, presses */
+  --dur-2:     200ms;   /* panes, dialogs, rows */
+  --dur-3:     320ms;   /* page and section entrances */
+
+  /* Semantic aliases used across the stylesheets */
+  --bg-card:        var(--surface);
+  --bg-hover:       var(--surface-hover);
+  --bg-secondary:   var(--bg-subtle);
+  --text-primary:   var(--text);
+  --accent-on:      #000;           /* text on accent background */
+  --danger-on:      #fff;           /* text on danger background */
+  --accent-bg:      var(--accent-muted);
+  --error:          var(--danger);
+
+  /* PDF reading overlay — near-opaque so backdrop blur shows subtly around pages */
+  --pdf-overlay-bg: rgba(250, 250, 249, 0.97);
+
+  /* Typography */
+  --font-body:    "DM Sans", system-ui, -apple-system, sans-serif;
+  --font-display: "DM Sans", system-ui, -apple-system, sans-serif;
+  --font-mono:    "JetBrains Mono", "SF Mono", "Fira Code", monospace;
+
+  /* Type scale. Ten steps, each a whole pixel at the 16px root. The interface
+     band runs 11-15px in 1px steps (UI default 14px, content 15px); the
+     ratio opens up above it for display sizes. Nothing renders below 11px,
+     and nothing below 12px is a full sentence. */
+  --fs-3xs: 0.6875rem;  /* 11px — micro caps: column heads, kickers, keys    */
+  --fs-2xs: 0.75rem;    /* 12px — meta micro: chips, counts, timestamps      */
+  --fs-xs:  0.8125rem;  /* 13px — supporting: authors, venue, year, tabs     */
+  --fs-sm:  0.875rem;   /* 14px — UI default: controls, nav, menus, tabs     */
+  --fs-md:  0.9375rem;  /* 15px — content: row titles, pane prose            */
+  --fs-lg:  1.0625rem;  /* 17px — section and dialog headings                */
+  --fs-xl:  1.25rem;    /* 20px — dialog titles, page-level counts           */
+  --fs-2xl: 1.5rem;     /* 24px — page-level display                         */
+  --fs-3xl: 2rem;       /* 32px — landing and answer headlines               */
+  --fs-4xl: 2.75rem;    /* 44px — the hero on a marketing page               */
+
+  /* Sizes relative to their container stay in `em` and are not on this ladder:
+     code inside prose, sup/sub, and headings inside a markdown answer whose
+     base size the reader controls. They scale with what encloses them, which
+     is the point — pinning them to a rem step would break that. */
+
+  /* Line heights, by the job the text is doing. */
+  --lh-tight:  1.3;     /* titles and headings                               */
+  --lh-snug:   1.45;    /* UI labels, meta lines, single-line controls       */
+  --lh-prose:  1.65;    /* running text: summaries, notes, abstracts         */
+  --lh-normal: 1.6;     /* the document default                              */
+
+  /* Control heights. Four sizes, so a row of controls lines up without each
+     one arriving at its height by a different sum of padding and line-height.
+     Each pairs with a type size: give a control an explicit height from here
+     and zero vertical padding, rather than letting padding decide. */
+  --ctl-xs: 1.375rem;   /* 22px — micro buttons inside a row (icon only)     */
+  --ctl-sm: 1.75rem;    /* 28px — icon buttons, pagination, chips  · 13px    */
+  --ctl-md: 2rem;       /* 32px — menu rows, secondary controls    · 14px    */
+  --ctl-lg: 2.25rem;    /* 36px — the primary control row          · 14px    */
+  --ctl-xl: 2.5rem;     /* 40px — inside the hero search, marketing · 15px   */
+
+  /* Standard breakpoints (sm/md/lg). Reference only — used in @media rules. */
+  /* sm: 640px  md: 768px  lg: 1024px */
+
+  /* iOS / Android safe-area insets — zero on devices that don't expose them */
+  --safe-top:    env(safe-area-inset-top, 0px);
+  --safe-right:  env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left:   env(safe-area-inset-left, 0px);
+
+  /* Minimum touch target per WCAG 2.5.5 AAA / Apple HIG */
+  --tap-min: 44px;
+
+  /* The phone tab bar's height, without its safe-area padding. Anything that
+     has to stop above the bar — a sheet, a banner, the bottom of a scrolling
+     page — measures from here rather than restating the number. */
+  --tabbar-h: 3.5rem;
+}
+
+/* Body-scroll lock when a sheet/drawer is open. Components add this class.
+   Do not use `touch-action: none` here: touch-action is intersected with the
+   root for the whole gesture, which also disables native scrolling inside a
+   sheet. Individual sheets own their overscroll boundary instead. */
+html.scroll-locked,
+html.scroll-locked body {
+  overflow: hidden;
+}
+
+/* Prevent iOS 100vh jumps and let viewport units track the dynamic viewport */
+@supports (height: 100dvh) {
+  body { min-height: 100dvh; }
+}
+
+/* Dark theme — applied via class on <html> */
+:root.theme-dark {
+  color-scheme: dark;
+  /* Warm stone family — the same hue as the light palette, inverted and lifted
+     off near-black so surfaces read as comfortably dim rather than crushed.
+     Elevation rises with luminance: canvas → chrome (sidebar) → surface (cards). */
+  --bg:             #1a1715;
+  --bg-subtle:      #201d1a;
+  --surface:        #2a2623;
+  --surface-hover:  #34302b;
+  --chrome:         #242120;
+  --chrome-hover:   #2d2926;
+  --rail:           #1c1a18;
+  --panel:          #242120;
+  --text:           #ece9e4;
+  /* Same AA rule as the light palette, with secondary kept a visible step
+     above tertiary. */
+  --text-secondary: #bdb4ab;
+  --text-tertiary:  #a89f96;
+  --border:         #383230;
+  --border-subtle:  #2a2623;
+  /* The brand amber, exactly the mark's glow. On the near-black canvas it
+     reads as text too (8.6:1 on the rail), so text and focus use it as is. */
+  --accent:         var(--brand-amber);
+  --accent-hover:   #fbbf24;
+  --accent-muted:   color-mix(in srgb, var(--text) 10%, transparent);
+  --accent-subtle:  color-mix(in srgb, var(--text) 5%, transparent);
+  --accent-text:    var(--brand-amber);
+  --focus:          var(--brand-amber);
+  --accent2:        #2dd4bf;
+  --accent2-muted:  rgba(45, 212, 191, 0.12);
+  --accent2-subtle: rgba(45, 212, 191, 0.06);
+  --accent2-text:   #5eead4;
+  --accent2-hover:  #14b8a6;
+  --accent2-ring:   rgba(45, 212, 191, 0.25);
+  --accent2-solid:  #2dd4bf;
+  --accent2-on:     #000;
+  --discover-chrome:       color-mix(in srgb, #2dd4bf 7%, #242120);
+  --discover-chrome-hover: color-mix(in srgb, #2dd4bf 10%, #2d2926);
+  --accent3:        #a78bfa;
+  --accent3-hover:  #8b5cf6;
+  --accent3-muted:  rgba(167, 139, 250, 0.13);
+  --accent3-subtle: rgba(167, 139, 250, 0.06);
+  --accent3-text:   #c4b5fd;
+  --accent3-ring:   rgba(167, 139, 250, 0.28);
+  --accent3-on:     #000;
+  --watch-chrome:       color-mix(in srgb, #a78bfa 6%, #242120);
+  --watch-chrome-hover: color-mix(in srgb, #a78bfa 9%, #2d2926);
+  --danger:         #ef4444;
+  --danger-muted:   rgba(239, 68, 68, 0.12);
+  --success:        #22c55e;
+  --success-muted:  rgba(34, 197, 94, 0.12);
+  --success-text:   #4ade80;
+  --hover-bg:       color-mix(in srgb, var(--text) 6%, transparent);
+  --selected-bg:    color-mix(in srgb, var(--text) 10%, transparent);
+  --border-strong:  #4d4642;
+  --field-ring:     color-mix(in srgb, var(--text) 12%, transparent);
+  --warning:        #fbbf24;
+  --venue-journal:    #9db5d9;
+  --venue-conference: #e0a07c;
+  --ring:           rgba(245, 158, 11, 0.28);
+  --shadow-sm:      0 1px 2px rgba(0,0,0,0.3);
+  --shadow-md:      0 4px 12px rgba(0,0,0,0.4);
+  --shadow-lg:      0 8px 24px rgba(0,0,0,0.5);
+  --shadow-xl:      0 12px 40px rgba(0,0,0,0.55);
+  --shadow-sheet:   0 -8px 32px rgba(0,0,0,0.5);
+  --accent-on:      #000;
+  --pdf-overlay-bg: rgba(26, 23, 21, 0.97);
+}
+
+/* ── Reset & base ─────────────────────────────────────────── */
+*,
+*::before,
+*::after {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+/* Buttons and form controls otherwise default to the platform UI font at the
+   browser's own 13.3333px. Everything here is drawn in DM Sans, so let them
+   inherit rather than making every rule remember to say so. */
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
+html {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+/* Smooth theme transitions — only the cheap, paint-only properties cross-fade.
+   Animating box-shadow/fill/stroke across every element janks the swap; icons
+   ride along via `color` since they're drawn with currentColor. */
+html.theme-transitioning,
+html.theme-transitioning *,
+html.theme-transitioning *::before,
+html.theme-transitioning *::after {
+  transition: background-color 0.18s ease-out, color 0.18s ease-out,
+              border-color 0.18s ease-out !important;
+}
+
+/* The base every unstyled element inherits: a step on the type ladder. */
+body {
+  font-family: var(--font-body);
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  min-height: 100dvh;
+  line-height: var(--lh-normal);
+  font-size: var(--fs-md);
+}
+
+/* Headings even out their lines; running text avoids leaving one word alone
+   on the last line. Both only change where a line breaks, never the size. */
+h1, h2, h3, h4 {
+  text-wrap: balance;
+}
+
+p, li, dd, blockquote {
+  text-wrap: pretty;
+}
+
+/* ── Scrollbar ────────────────────────────────────────────── */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-tertiary);
+}
+
+/* ── Selection ────────────────────────────────────────────── */
+::selection {
+  background: var(--accent-muted);
+  color: var(--accent-text);
+}
+
+/* ── Focus-visible (keyboard users) ──────────────────────── */
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Remove default focus outline for mouse users */
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* ── Shared motion ───────────────────────────────────────
+   Every dropdown, menu and popover arrives the same way: a short fade and a
+   4px travel away from the control that opened it. Only opacity and
+   translate move, so a menu that measures itself to fit the window reads its
+   true size even mid-animation. menu-rise is for the ones that open upward. */
+@keyframes menu-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to   { opacity: 1; transform: none; }
+}
+
+@keyframes menu-rise {
+  from { opacity: 0; transform: translateY(4px); }
+  to   { opacity: 1; transform: none; }
+}
+
+/* ── Reduced motion ──────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ── Firefox scrollbar ───────────────────────────────────── */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}

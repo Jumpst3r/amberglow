@@ -1,0 +1,1415 @@
+/* Phone layer — everything that only applies on a small touchscreen.
+ *
+ * It is imported after the desktop-first files it corrects (see App.css), and
+ * source order is what lets it do that without an `!important` on every line.
+ * It is scoped two ways and
+ * the distinction matters:
+ *
+ *   @media (pointer: coarse)   — the input device is a finger. Tap targets,
+ *                                press feedback, and hiding keyboard-only
+ *                                affordances belong here; they apply to a
+ *                                tablet and to a touchscreen laptop too.
+ *   @media (max-width: 767.98px) — the viewport is phone-sized. Layout,
+ *                                type scale, and the bottom tab bar belong
+ *                                here. Matches the sidebar drawer breakpoint
+ *                                in 01-shell-and-sidebar.css; keep them in
+ *                                step.
+ *
+ * `--tap-min` (44px) and the `--safe-*` insets are defined in index.css.
+ */
+
+/* ══════════════════════════════════════════════════════════════
+   1. TOUCH FOUNDATIONS
+   ══════════════════════════════════════════════════════════════ */
+
+@media (pointer: coarse) {
+  /* The grey flash Chrome paints over a tapped element lags the touch by
+     ~100ms and lands on whatever box the browser picked, which reads as the
+     wrong thing lighting up. Suppressed here and replaced with :active states
+     below, which fire immediately and land on the control we chose. */
+  * {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Opting out of double-tap-to-zoom removes the 300ms click delay browsers
+     otherwise hold every tap for, waiting to see if a second one arrives.
+     This single line is most of the difference between "web page" and "app".
+     Not on the document: pinch-zoom on a PDF page must keep working. */
+  button,
+  a,
+  [role="button"],
+  [role="tab"],
+  [role="option"],
+  [role="menuitem"],
+  label,
+  summary,
+  input,
+  select,
+  textarea {
+    touch-action: manipulation;
+  }
+
+  /* A long press on a label or icon selects the text and raises the copy
+     callout — never what someone wants from a toolbar. Chrome text keeps its
+     selection; only controls opt out. */
+  button,
+  [role="button"],
+  [role="tab"],
+  .ctree__row,
+  .sidebar-rail__btn,
+  .mobile-tabbar,
+  .doc-summary-pane-tabs,
+  .lib-card__rail,
+  .conversation-label {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  /* Press feedback. A native control acknowledges the finger before the
+     navigation resolves; without this every tap feels like it was dropped. */
+  button:active,
+  [role="button"]:active,
+  .lib-card:active,
+  .sidebar-rail__btn:active,
+  .sidebar-conversation-item:active {
+    transform: scale(0.975);
+  }
+  button,
+  [role="button"],
+  .lib-card,
+  .sidebar-rail__btn {
+    transition: transform 0.08s ease-out;
+  }
+  /* Controls whose transform is load-bearing (fixed positioning, chevron
+     rotation, the drawer itself) must not be scaled out from under it. */
+  .cookie-banner:active,
+  .conversation-sidebar:active,
+  .mobile-tabbar__tab:active,
+  .doc-summary-pane:active {
+    transform: none;
+  }
+
+  /* Hover styling on a touchscreen sticks after the tap: the browser leaves
+     the element in :hover until something else is touched, so the last thing
+     tapped stays lit like it is still selected. */
+  .lib-card:hover {
+    transform: none;
+  }
+}
+
+@media (pointer: coarse) and (prefers-reduced-motion: reduce) {
+  button:active,
+  [role="button"]:active,
+  .lib-card:active,
+  .sidebar-rail__btn:active,
+  .sidebar-conversation-item:active {
+    transform: none;
+  }
+}
+
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  /* Rotating to landscape makes Safari inflate body text to fill the wider
+     column, so the same page renders at two different sizes. */
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  /* A page shorter than the viewport still rubber-bands on iOS, exposing the
+     grey behind the document and making the app look like it came unstuck. */
+  body {
+    overscroll-behavior-y: none;
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   2. NO KEYBOARD, NO MOUSE, NO CHROME FOR EITHER
+   ══════════════════════════════════════════════════════════════ */
+
+/* The dropzone carries both readings of its instruction and the pointer
+   media query picks one, so the copy matches the device rather than the
+   build. Default to the pointer wording: a browser that reports neither
+   still has a cursor more often than not. */
+.upload-v2__dropzone-label-touch {
+  display: none;
+}
+@media (pointer: coarse) {
+  .upload-v2__dropzone-label-pointer {
+    display: none;
+  }
+  .upload-v2__dropzone-label-touch {
+    display: inline;
+  }
+}
+
+/* Shortcut legends, key badges and hover hints are instructions for hardware
+   the device does not have. They cost real estate and imply a capability that
+   is not there. */
+@media (pointer: coarse) {
+  .lib-searchbar__kbd,              /* the "/" badge inside the Discover field */
+  .lib-overflow__shortcuts,         /* Keyboard legend in the ⋯ menu */
+  .sidebar-pin-btn {                /* pinning has no meaning for a drawer */
+    display: none !important;
+  }
+
+  /* The ⋯ menu is only the shortcut legend plus its rule once that is gone. */
+  .lib-overflow__menu > div[role="menu"] {
+    border-bottom: none;
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   3. FORM FIELDS — 16px or Safari zooms
+   ══════════════════════════════════════════════════════════════ */
+
+/* Focusing an input whose font-size is under 16px makes iOS Safari zoom the
+   whole page in, and it does not zoom back out on blur. The user is left on a
+   page that no longer fits, having done nothing but tap a search box. 16px is
+   the documented threshold, not a preference. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   4. BOTTOM TAB BAR
+   ══════════════════════════════════════════════════════════════ */
+
+.mobile-tabbar {
+  display: none;
+}
+
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  .mobile-tabbar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 220;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    align-items: stretch;
+    background: color-mix(in srgb, var(--chrome) 88%, transparent);
+    -webkit-backdrop-filter: saturate(180%) blur(16px);
+    backdrop-filter: saturate(180%) blur(16px);
+    border-top: 1px solid var(--border);
+    padding-bottom: var(--safe-bottom);
+    padding-left: var(--safe-left);
+    padding-right: var(--safe-right);
+  }
+
+  .mobile-tabbar__tab {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.1875rem;
+    min-height: var(--tap-min);
+    padding: 0.4375rem 0.25rem 0.375rem;
+    background: none;
+    border: none;
+    color: var(--text-tertiary);
+    text-decoration: none;
+    cursor: pointer;
+    transition: color 0.12s ease-out;
+  }
+
+  .mobile-tabbar__icon {
+    display: block;
+    width: 22px;
+    height: 22px;
+  }
+  .mobile-tabbar__icon svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .mobile-tabbar__label {
+    font-size: var(--fs-3xs);
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    line-height: 1;
+  }
+
+  .mobile-tabbar__tab--active {
+    color: var(--accent-text);
+  }
+
+  .mobile-tabbar__tab:active {
+    opacity: 0.6;
+  }
+
+  /* Every scrolling surface has to clear the bar, or its last row sits under
+     it permanently and looks like the list simply ends there. */
+  .app-content {
+    padding-bottom: calc(var(--tabbar-h) + var(--safe-bottom));
+  }
+
+  /* Surfaces that take over the whole screen supply their own bottom padding
+     and are above the bar, so the reservation would be dead space. */
+  body:has(.pdf-viewer-wrap) .app-content,
+  body:has(.doc-summary-pane) .app-content {
+    padding-bottom: 0;
+  }
+
+  /* The bar is primary navigation for the app underneath. A sheet, dialog or
+     reader that owns the screen has its own way out, and a nav bar floating
+     over it navigates the wrong layer. */
+  body:has([aria-modal="true"]:not(.mscreen)) .mobile-tabbar,
+  body:has(.doc-summary-pane) .mobile-tabbar,
+  body:has(.paper-chat-backdrop) .mobile-tabbar,
+  body:has(.pdf-viewer-wrap) .mobile-tabbar,
+  body:has(.conversation-sidebar.expanded) .mobile-tabbar {
+    display: none;
+  }
+
+  /* The keyboard is up (useKeyboardInset). The bar would either ride on top
+     of it, eating a sixth of what is left of the screen, or sit underneath it
+     while everything docked above it holds its height in reserve. It goes,
+     and the two lengths every bottom offset is built from go with it — the
+     keyboard covers the home indicator too. */
+  :root.kb-open {
+    --tabbar-h: 0px;
+    --safe-bottom: 0px;
+  }
+  :root.kb-open .mobile-tabbar {
+    display: none;
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   5. NAVIGATION
+
+   The tab bar and its screens are the navigation at this width;
+   ConversationSidebar is not mounted on a phone. The screens' own styling
+   lives in 16-mobile-app.css.
+   ══════════════════════════════════════════════════════════════ */
+
+/* ══════════════════════════════════════════════════════════════
+   6. ANCHORED MENUS → BOTTOM SHEETS
+   ══════════════════════════════════════════════════════════════ */
+
+/* These menus are absolutely positioned against their trigger with
+   `right: 0`, which is right on a wide toolbar where the trigger sits at the
+   right end. On a phone the same toolbar is 390px wide and its triggers are
+   scattered across it, so no single anchor keeps every menu on screen: one
+   side or the other gets clipped.
+
+   A phone has an anchor that always works — the bottom of the screen. These
+   become sheets: full width, above the tab bar, out from under the thumb that
+   opened them. The trigger's `position: relative` stops mattering, so it does
+   not matter where in the toolbar the trigger sits.
+
+   What is left here is Discovery's sort menu and the ⋯ menus — the library's
+   facet popovers do not exist on a phone at all, they are sections of
+   MobileFilterSheet, which is a sheet by construction.
+
+   `position: fixed` resolves against the viewport here because the only
+   positioned ancestor is `.lib-sticky-controls`, and `position: sticky` does
+   not create a containing block for fixed descendants (only transform,
+   filter and perspective do). */
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  /* `.lib-sticky-controls` is `position: sticky; z-index: 10`, which is a
+     stacking context: a sheet inside it paints at an effective 10 however
+     high its own z-index, so the tab bar (220) would cover its lower half. While
+     one of these is open the toolbar is promoted above the bar; the moment it
+     closes it drops back and stops shadowing the page. */
+  .lib-sticky-controls:has(.lib-tab-menu) {
+    z-index: var(--z-mobile-sheet);
+  }
+
+  .lib-tab-menu {
+    position: fixed;
+    top: auto;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    max-height: 72dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0.375rem 0.5rem calc(var(--safe-bottom) + 0.5rem);
+    border: none;
+    border-top: 1px solid var(--border);
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    box-shadow: var(--shadow-sheet);
+    /* Above the tab bar (220) and the cookie banner (9000). */
+    z-index: var(--z-mobile-sheet);
+    animation: mobile-sheet-up 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  /* The per-collection ⋯ menu is portalled to the body with fixed coordinates
+     measured from its trigger, and inline styles would win over the sheet rule
+     above. At this width the component renders no coordinates at all (it
+     knows it is a sheet, see CollectionRowMenu), so the rule lands on an
+     unpositioned box. Anything else portalled in here needs the same, not an
+     `!important`. */
+  .lib-tab-menu--portal {
+    max-width: none;
+    max-height: 72dvh;
+  }
+
+  /* The sheet's backdrop: a tap anywhere off the sheet closes it, which on a
+     phone is most of the screen and the first thing a thumb reaches for. */
+  .ctree-menu__backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 9199;
+    background: var(--overlay-backdrop);
+    animation: fsheet-fade 0.15s ease;
+  }
+
+  /* Grab handle, so the sheet reads as one — same affordance the document
+     sheet already uses. */
+  .lib-tab-menu::before {
+    content: "";
+    display: block;
+    width: 36px;
+    height: 4px;
+    margin: 0.125rem auto 0.5rem;
+    border-radius: 2px;
+    background: var(--text-tertiary);
+    opacity: 0.4;
+  }
+
+  /* Menu rows are the one place a mis-tap is expensive — it runs a command
+     rather than just navigating to something you can back out of. */
+  .lib-tab-menu__item,
+  .lib-export-menu__item,
+  .sidebar-dropdown-item {
+    min-height: var(--tap-min);
+    display: flex;
+    align-items: center;
+  }
+
+  /* The export list is a nested in-flow disclosure inside the overflow menu,
+     not a menu of its own — it must not become a second sheet. */
+  .lib-export-menu__list {
+    position: static;
+  }
+}
+
+@keyframes mobile-sheet-up {
+  from { transform: translateY(1rem); opacity: 0; }
+  to   { transform: translateY(0);    opacity: 1; }
+}
+
+@keyframes fsheet-fade {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lib-tab-menu,
+  .lib-fsheet,
+  .lib-fsheet-backdrop {
+    animation: none;
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   7. LIBRARY
+   ══════════════════════════════════════════════════════════════ */
+
+/* The phone layout of the library — one-row toolbar, edge-bleed collection
+   strip, stacked cards — lives in the 767.98px block of
+   11-read-later-and-admin.css. What follows is that layout's own controls
+   (the sort-and-filter trigger, the applied-filter row and the sheet behind
+   them, none of which exist at cursor size) and what the block above leaves
+   at cursor size. */
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  /* Discovery's sort trigger and the library's ⋯ get a full touch target: every
+     neighbour in the row is a different command. */
+  .lib-topbar-icon-btn {
+    min-height: var(--tap-min);
+  }
+  .lib-topbar-icon-btn {
+    width: var(--tap-min);
+  }
+
+  /* ── Sort & filter: the trigger ───────────────────────────────
+     Everything that shapes the list, behind one button, because a phone
+     toolbar has room for one. Quiet at rest so the amber Upload square beside
+     it stays the only thing shouting; tinted and badged the moment a facet is
+     on, which is the only signal in the toolbar that the list is filtered. */
+  .lib-filter-btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: var(--tap-min);
+    height: var(--tap-min);
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+    color: var(--text-secondary);
+    cursor: pointer;
+  }
+  .lib-filter-btn:active {
+    background: var(--chrome-hover);
+  }
+  .lib-filter-btn--active {
+    border-color: var(--border-strong);
+    background: var(--selected-bg);
+    color: var(--text);
+  }
+  /* Sits on the corner rather than beside the glyph: the button is a square
+     and the count must not move the glyph off its centre. */
+  .lib-filter-btn__badge {
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    min-width: 15px;
+    height: 15px;
+    padding: 0 3px;
+    border-radius: var(--radius-full);
+    background: var(--text);
+    color: var(--bg);
+    font-family: var(--font-body); font-variant-numeric: tabular-nums;
+    font-size: var(--fs-3xs);
+    font-weight: 600;
+    line-height: 15px;
+    text-align: center;
+  }
+
+  /* ── Applied filters ──────────────────────────────────────────
+     The row the toolbar does not have at rest. A desktop shows what is
+     filtering in the pills themselves; a phone keeps them in a sheet, so
+     without this the only trace of an active filter would be a badge on a
+     44px square. Count first — the answer to "did that do anything" — then
+     one chip per filter, each of which takes itself off.
+
+     Scrolls sideways rather than wrapping: a library with four tags on would
+     otherwise push the list down by three lines. */
+  .lib-applied {
+    order: 3;
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    flex: 1 1 100%;
+    min-width: 0;
+    margin-top: 0.1rem;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+  .lib-applied::-webkit-scrollbar { display: none; }
+  .lib-applied > * { flex-shrink: 0; }
+
+  /* A chip is its own dismiss button — the whole thing is the target, so the
+     × is a sign rather than a 12px hit area of its own. 34px tall with 5px
+     between chips: Material's filter-chip size, and the row is a strip of
+     removals rather than a toolbar of commands. */
+  .lib-applied__chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    min-height: 2.125rem;
+    padding: 0 0.55rem;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-full);
+    background: var(--selected-bg);
+    color: var(--text);
+    font-family: var(--font-body);
+    font-size: var(--fs-xs);
+    font-weight: 500;
+    max-width: 60vw;
+    cursor: pointer;
+  }
+  .lib-applied__chip:active {
+    background: var(--accent-subtle);
+  }
+  .lib-applied__label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .lib-applied__chip svg {
+    flex-shrink: 0;
+    opacity: 0.75;
+  }
+  .lib-applied__dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .lib-applied__clear {
+    min-height: 2.125rem;
+    padding: 0 0.5rem;
+    border: none;
+    background: none;
+    color: var(--text-secondary);
+    font-family: var(--font-body);
+    font-size: var(--fs-xs);
+    font-weight: 500;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+  }
+
+  /* ── Sort & filter: the sheet ─────────────────────────────────
+     One sheet holding every facet as a section of chips, instead of four
+     dropdowns that could only be opened one at a time. Choices apply as they
+     are tapped, so this is not a form: the footer button is a way out that
+     says what it will leave behind, and the count on it moves as you go. */
+  .lib-fsheet-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-mobile-sheet);
+    display: flex;
+    align-items: flex-end;
+    background: var(--overlay-backdrop);
+    animation: fsheet-fade 0.16s ease-out;
+  }
+
+  .lib-fsheet {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    /* Tall enough to hold sort plus a facet or two without scrolling, short
+       enough that the list it filters stays visible behind it. */
+    max-height: 82dvh;
+    padding-bottom: var(--safe-bottom);
+    border-top: 1px solid var(--border);
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    background: var(--surface);
+    box-shadow: var(--shadow-sheet);
+    animation: sheetSlideUp 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .lib-fsheet__grab {
+    width: 36px;
+    height: 4px;
+    margin: 0.5rem auto 0;
+    border-radius: 2px;
+    background: var(--text-tertiary);
+    opacity: 0.4;
+  }
+
+  .lib-fsheet__head {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 0.5rem 0.5rem 1rem;
+  }
+  .lib-fsheet__title {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    font-size: var(--fs-lg);
+    font-weight: 600;
+    color: var(--text);
+  }
+  .lib-fsheet__reset {
+    min-height: var(--tap-min);
+    padding: 0 0.5rem;
+    border: none;
+    background: none;
+    color: var(--accent-text);
+    font-family: var(--font-body);
+    font-size: var(--fs-sm);
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .lib-fsheet__close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: var(--tap-min);
+    height: var(--tap-min);
+    padding: 0;
+    border: none;
+    border-radius: var(--radius-md);
+    background: none;
+    color: var(--text-secondary);
+    cursor: pointer;
+  }
+  .lib-fsheet__close:active { background: var(--chrome-hover); }
+
+  .lib-fsheet__body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    /* Reaching the end of the sheet must not scroll the library behind it. */
+    overscroll-behavior: contain;
+    padding: 0 1rem 0.5rem;
+  }
+
+  .lib-fsheet__group + .lib-fsheet__group {
+    margin-top: 1.1rem;
+  }
+  .lib-fsheet__group-title {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    margin: 0 0 0.5rem;
+    font-family: var(--font-body);
+    font-size: var(--fs-3xs);
+    font-weight: 600;
+    color: var(--text-tertiary);
+  }
+  .lib-fsheet__group-clear {
+    margin-left: auto;
+    padding: 0.25rem 0;
+    border: none;
+    background: none;
+    color: var(--accent-text);
+    font-family: var(--font-body);
+    font-size: var(--fs-xs);
+    font-weight: 500;
+    letter-spacing: 0;
+    text-transform: none;
+    cursor: pointer;
+  }
+
+  .lib-fsheet__chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+
+  /* Chips rather than menu rows: a facet's values are short and a phone is
+     narrow, so a wrapping row shows eight of them in the height two rows
+     would take, and the whole filter state stays on one screen. 40px tall
+     with 6.4px between them — the gap is part of the target, and mis-taps
+     here only toggle a filter you can see toggle. */
+  .lib-fchip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    min-height: 2.5rem;
+    padding: 0 0.7rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-full);
+    background: var(--surface);
+    color: var(--text-secondary);
+    font-family: var(--font-body);
+    font-size: var(--fs-sm);
+    font-weight: 500;
+    max-width: 100%;
+    cursor: pointer;
+    transition: background 0.1s, border-color 0.1s, color 0.1s;
+  }
+  .lib-fchip:active {
+    background: var(--chrome-hover);
+  }
+  .lib-fchip--on {
+    border-color: var(--border-strong);
+    background: var(--selected-bg);
+    color: var(--text);
+  }
+  /* A value nothing matches stays selectable — it is how you find out it
+     matches nothing — but it does not compete with the ones that do. */
+  .lib-fchip--empty {
+    opacity: 0.45;
+  }
+  .lib-fchip__label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .lib-fchip__count {
+    font-family: var(--font-body); font-variant-numeric: tabular-nums;
+    font-size: var(--fs-2xs);
+    color: var(--text-tertiary);
+  }
+  .lib-fchip--on .lib-fchip__count {
+    color: inherit;
+    opacity: 0.8;
+  }
+  .lib-fchip__dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .lib-fsheet__more {
+    min-height: 2.5rem;
+    padding: 0 0.5rem;
+    border: none;
+    background: none;
+    color: var(--accent-text);
+    font-family: var(--font-body);
+    font-size: var(--fs-sm);
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .lib-fsheet__foot {
+    flex-shrink: 0;
+    padding: 0.6rem 1rem calc(0.6rem + var(--safe-bottom));
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+  }
+  /* Solid amber with dark ink on it, the same as Upload — white on this
+     amber is under 4.5:1 in both themes. */
+  .lib-fsheet__apply {
+    width: 100%;
+    min-height: var(--tap-min);
+    border: none;
+    border-radius: var(--radius-md);
+    background: var(--accent);
+    color: var(--accent-on);
+    font-family: var(--font-body);
+    font-size: var(--fs-md);
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .lib-fsheet__apply:active {
+    background: var(--accent-hover);
+  }
+
+  /* Page numbers get the same 44px target the arrows beside them get from the
+     .icon-btn floor, so both halves of the control are sized for one hand. */
+  .discover-paginator__page {
+    min-width: var(--tap-min);
+    height: var(--tap-min);
+    font-size: var(--fs-md);
+  }
+
+  .lib-tag-pill {
+    min-height: 1.875rem;
+  }
+
+  /* Author names on a card are 19px-tall links laid across the middle of a
+     row whose whole surface opens the paper. With a fingertip they are not a
+     choice between two actions, they are a coin toss — and the one that wins
+     more often is the one nobody meant, because it routes away to an author
+     page. Widening them would make that worse, so on a phone the card is one
+     target and the names are text. The detail sheet keeps its own author
+     links, which is where tapping a name is unambiguous. */
+  .lib-card__authors .author-link {
+    pointer-events: none;
+    color: inherit;
+    text-decoration: none;
+  }
+
+  /* Read-later is a real toggle and the one control that should survive on
+     the card, so it gets a real target. Negative margins keep the 44px box
+     from stretching the rail it sits in. */
+  .lib-card__readlater-btn {
+    width: var(--tap-min);
+    height: var(--tap-min);
+    margin: calc((var(--tap-min) - 24px) / -2);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* Selection mode replaces the read-later toggle with a 15px checkbox in the
+     same slot. The row as a whole toggles the selection, so nothing is
+     unreachable, but the box is the affordance that says so. Same 44px box as
+     the toggle, same negative margins, and the glyph grows enough to read at
+     arm's length. */
+  .lib-card__bulk-check {
+    width: var(--tap-min);
+    height: var(--tap-min);
+    margin: calc((var(--tap-min) - 24px) / -2);
+    justify-content: center;
+  }
+  .lib-card__bulk-check input[type="checkbox"] {
+    width: 20px;
+    height: 20px;
+  }
+
+  /* ── The list runs to both edges ────────────────────────────────
+     The library sits inside three nested gutters — the page main, the library
+     container, and the list's own 820px centred measure — which a desktop
+     layout needs to hold the list off the window frame. On a phone they add
+     up to a stripe of empty canvas down each side of the only content on
+     screen, and they make each row read as a floating card rather than as a
+     row in a list, which is not how a phone shows a list of things.
+
+     Cancelling each gutter by name would mean tracking all three (and they
+     already differ between the 480px and 768px blocks). `50% - 50vw` cancels
+     however many there are, as long as they are symmetric, which they are.
+
+     The row is what goes edge to edge: its background, its hairline and its
+     press state reach the bezel. The text does not — the gutter is handed
+     to the row as padding, so the title column stays where it was and only
+     the row's surface grows. `max()` keeps it clear of a notch in landscape. */
+  .library-unified:not(.library-unified--split) .lib-card-list,
+  .lib-card-list,
+  .lib-sticky-controls {
+    width: 100vw;
+    margin-inline: calc(50% - 50vw);
+    max-width: none;
+  }
+
+  .lib-card,
+  .lib-section-header,
+  .lib-section-header--plain,
+  .lib-sticky-controls {
+    padding-left: max(1rem, var(--safe-left));
+    padding-right: max(1rem, var(--safe-right));
+  }
+
+  .lib-card {
+    /* A rounded corner is what makes a row look like a card. Flush to the
+       edge there is no corner left to round. */
+    border-radius: 0;
+  }
+}
+
+/* ── The band between the phone layout and a toolbar that fits ──────
+   The phone layout stops at 767.98px, but the desktop toolbar needs about
+   791px to lay out in one row: between those two widths — a 768pt tablet in
+   portrait, the narrowest laptop split — the row would run past the viewport
+   and put a horizontal scrollbar on the whole page. Letting it wrap costs one
+   row and removes the sideways scroll. */
+@media (min-width: 768px) and (max-width: 800px) {
+  .lib-filterbar--top {
+    flex-wrap: wrap;
+    row-gap: 0.5rem;
+  }
+  .lib-actions {
+    flex-wrap: wrap;
+  }
+}
+
+/* The author line is `white-space: nowrap` with `overflow: hidden`, but the
+   card body it sits in is a flex item, and a flex item's default `min-width:
+   auto` grows to its widest unbreakable content instead of clipping it. So
+   the card, not the text, would overflow. */
+.lib-card__body,
+.lib-card__authors {
+  min-width: 0;
+}
+
+/* ══════════════════════════════════════════════════════════════
+   8. ASK / SEARCH
+   ══════════════════════════════════════════════════════════════ */
+
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  .main {
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+
+}
+
+/* ══════════════════════════════════════════════════════════════
+   9. CONVERSATION
+   ══════════════════════════════════════════════════════════════ */
+
+.conversation-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: var(--tap-min);
+  margin: -0.5rem 0 1.25rem -0.5rem;
+  padding: 0 0.5rem;
+  background: none;
+  border: none;
+  font-family: var(--font-body);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-decoration: none;
+}
+.conversation-back:hover {
+  color: var(--text);
+}
+
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  .conversation-content {
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+
+  /* At the desktop display size a one-line question takes five lines and half
+     the viewport before the answer begins. */
+  .conversation-query p,
+  .conversation-query h1 {
+    font-size: var(--fs-xl);
+    line-height: 1.3;
+  }
+
+  .conversation-answer__head {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .answer-toolbar {
+    gap: 0.125rem;
+  }
+
+  .answer-toolbar .answer-tool-btn {
+    height: 2.25rem;
+    padding: 0 0.5rem;
+  }
+
+  /* Citation superscripts open the source PDF at the cited passage — the most
+     valuable link on the page, drawn at 12x14. Padding widens the target
+     without changing how the number sits in the sentence. */
+  .citation-ref {
+    padding: 0.375rem 0.25rem;
+    margin: -0.375rem -0.0625rem;
+  }
+
+  .reference-toggle {
+    min-height: 2.25rem;
+  }
+
+  .reference-icon-btn {
+    width: 2.25rem;
+    height: 2.25rem;
+  }
+
+  /* The title and the author list stack on a phone instead of sharing a line. */
+  .reference-group__label {
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .reference-group__title {
+    white-space: normal;
+  }
+
+  /* Author lists wrap; on one unbreakable line everything past the second
+     name would be out of reach. */
+  .reference-group__authors {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    min-width: 0;
+  }
+
+  .feedback-btn {
+    width: var(--tap-min);
+    height: var(--tap-min);
+  }
+
+  .conversation-back {
+    margin-bottom: 0.25rem;
+  }
+  .conversation-back:active {
+    color: var(--text);
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   10. DOCUMENT SHEET
+   ══════════════════════════════════════════════════════════════ */
+
+/* The sheet geometry — bottom-anchored, 92dvh, grab handle, one-line
+   metadata band — is in 11-read-later-and-admin.css. */
+@media (pointer: coarse) {
+  /* The pencil beside the title and the author line is revealed on hover, so
+     on a touchscreen it is drawn at zero opacity over a live tap target: the
+     edit affordance is both invisible and, if you find it, indistinguishable
+     from the text it sits next to. Shown at rest, like the card's read-later
+     toggle, which has the same reason. */
+  .doc-pane-authors-edit-btn {
+    opacity: 0.7;
+  }
+  .doc-pane-edit-icon {
+    opacity: 0.6;
+  }
+}
+
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  /* Tabs and the paper's actions stay put while the body scrolls, so
+     switching to Notes or citing the paper never means scrolling back up
+     first. */
+  .doc-pane-tabbar {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--surface);
+  }
+  .doc-summary-pane-tabs button {
+    min-height: var(--tap-min);
+  }
+
+  /* Reaching the end of the sheet must not hand the scroll to the library
+     behind it — the sheet stays put and the list underneath moves. */
+  .doc-summary-pane-body {
+    overscroll-behavior: contain;
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   10b. UPLOAD DIALOG
+   ══════════════════════════════════════════════════════════════ */
+
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  /* The header is stacked to a column at this width, which drops the close
+     button out of the corner and leaves it floating on its own line under the
+     subtitle, left-aligned, reading as a stray glyph rather than a way out.
+     The title block stacks; the close stays pinned where a close belongs. */
+  .upload-v2__header {
+    flex-direction: row;
+    align-items: flex-start;
+    justify-content: space-between;
+  }
+  .upload-v2__header-text {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 0;
+  }
+  .upload-v2__close-btn {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--tap-min);
+    height: var(--tap-min);
+    margin: -0.5rem -0.5rem 0 0;
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   11. PDF READING MODE
+   ══════════════════════════════════════════════════════════════ */
+
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  /* The reading toolbar is nine controls in one non-wrapping flex row that
+     measures 504px; on a 390px screen the overflow would push the leading
+     controls off the left edge and drag the page pane with them.
+
+     Scrolling contains the overflow. It is the controls that scroll, not the
+     bar: the close button must never be somewhere you have to go looking for,
+     so it sits outside that scroller, at the end of the bar (riding over the
+     row on `position: sticky` would slice whichever control is under it). */
+  .pdf-reading-toolbar {
+    gap: 0.25rem;
+    padding-left: max(var(--safe-left), 0.5rem);
+    padding-right: max(var(--safe-right), 0.5rem);
+  }
+
+  .pdf-reading-toolbar__scroll {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+  .pdf-reading-toolbar__scroll::-webkit-scrollbar {
+    display: none;
+  }
+  .pdf-reading-toolbar__scroll > * {
+    flex-shrink: 0;
+  }
+
+  /* The title is the one item that can go: it is already truncated to nothing
+     by the flex squeeze, and the sheet behind the reader names the paper. */
+  .pdf-reading-title {
+    display: none;
+  }
+
+  /* A little more air than the row's own gap, so the fixed control reads as
+     separate from the ones scrolling past it. */
+  .pdf-reading-close-btn {
+    flex-shrink: 0;
+    margin-left: 0.25rem;
+  }
+
+  /* Pinch on a page is the expected gesture here — but the browser's own pinch
+     zooms the viewport, which drags the toolbar along, blows the canvas up past
+     its resolution and leaves the reader zoomed away from every control. The
+     viewer handles the gesture itself instead (usePdfZoomGestures), re-drawing
+     the page at the new width, so the surface opts out of the browser's.
+     `pan-x pan-y` keeps one-finger scrolling native in both directions — the
+     page is wider than the screen once a column has been zoomed to fit. */
+  .pdf-reading-body,
+  .pdf-reading-content {
+    touch-action: pan-x pan-y;
+    overscroll-behavior: contain;
+  }
+
+  /* One row, one height. The icon buttons take the 44px touch target, and the
+     page indicator and the zoom readout are buttons here too, so they get the
+     same box rather than the tablet layer's 36px. */
+  .pdf-reading-toolbar-btn,
+  .pdf-reading-close-btn,
+  .pdf-reading-zoom-btn {
+    min-width: var(--tap-min);
+    min-height: var(--tap-min);
+  }
+
+  .pdf-reading-pageind-btn,
+  .pdf-reading-pageind-input,
+  .pdf-reading-zoom-level {
+    height: var(--tap-min);
+    min-height: var(--tap-min);
+  }
+
+  /* The zoom glyphs match the 18px icons — the same box with a smaller mark in
+     it reads as a smaller button. */
+  .pdf-reading-zoom-btn svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  /* Both readouts are the widest non-button things in the row; "12 / 340" and
+     "100%" both fit well inside this. What is saved comes off the scroll. */
+  .pdf-reading-pageind-btn {
+    padding-left: 0.4rem;
+    padding-right: 0.4rem;
+  }
+
+  .pdf-reading-zoom-level {
+    min-width: 3rem;
+    padding-left: 0.25rem;
+    padding-right: 0.25rem;
+  }
+
+  .pdf-reading-pageind-input {
+    width: 4rem;
+  }
+
+  /* Fit-width and the zoom readout do the same thing on a phone, where the
+     reader's resting zoom *is* fit-width — so the row keeps the one that also
+     says where it is, and gives the other's 44px back to the scroll. */
+  .pdf-reading-zoom-fit {
+    display: none;
+  }
+
+  /* Pinch zooms the page here (usePdfZoomGestures), so the −/100%/+ group is
+     a second way to do the same thing, and it would push notes, chat and
+     download off the end of the row. Without it every control fits at 375px
+     and up.
+     On the narrowest phones the row can still scroll, and the fade on its
+     trailing edge says so. */
+  .pdf-reading-zoom {
+    display: none;
+  }
+  .pdf-reading-toolbar__scroll {
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 1.25rem), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 1.25rem), transparent);
+  }
+  @media (min-width: 360px) {
+    .pdf-reading-toolbar__scroll {
+      -webkit-mask-image: none;
+      mask-image: none;
+    }
+  }
+
+  /* The notes pane is a 440px side rail beside the page; on a 390px screen
+     there is no beside. Notes take the screen here, and the PDF is one tap
+     behind them. */
+  .pdf-reading-notes-pane {
+    --notes-pane-w: 100%;
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .pdf-reading-notes-resize {
+    display: none;
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   11b. PDF IN THE PAPER SHEET AND THE ANSWER
+
+   The inline viewer is the PDF tab of a paper and the pane a citation opens
+   from an answer. On a desktop it is a rail as wide as a page wants to be; on
+   a phone it is the whole screen, and a Letter page fitted to 390px draws a
+   9pt body face at about 5.5px. So the page here is something the reader
+   moves — pinch, double-tap, or the zoom pill — and the chrome around it gives
+   up as much height as it can to the page.
+   ══════════════════════════════════════════════════════════════ */
+
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  /* Same trade as reading mode: the viewer draws the zoom itself. */
+  .pdf-viewer-container,
+  .public-pdf-viewer {
+    touch-action: pan-x pan-y;
+    overscroll-behavior: contain;
+  }
+
+  /* The header is three lines of bibliography above the paper the reader is
+     already looking at. The title earns its line; the authors are in the sheet
+     behind this one, and the venue rides with the citation key. */
+  .pdf-meta-header {
+    gap: 0.4rem;
+    padding: 0.4rem 0.6rem;
+    align-items: center;
+  }
+
+  .pdf-meta-header .pdf-meta-authors {
+    display: none;
+  }
+
+  .pdf-meta-actions {
+    flex-wrap: nowrap;
+    align-items: center;
+  }
+
+  /* A citation key is a handle for a desktop bibliography workflow, and it is
+     the widest thing in the row. Reading mode is what the row is for here. */
+  .pdf-meta-btn {
+    min-height: var(--tap-min);
+    padding: 0.25rem 0.5rem;
+  }
+
+  .pdf-meta-btn:not(.pdf-meta-btn--reading) {
+    max-width: 7.5rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* ── Zoom pill ──────────────────────────────────────────────
+     Bottom-right, over the page, clear of the thumb's path down the middle
+     of the screen. Quiet until the page is zoomed, since a reader at
+     fit-width has nothing to undo. */
+  .pdf-mobile-zoom {
+    position: absolute;
+    right: max(var(--safe-right), 0.6rem);
+    bottom: calc(max(var(--safe-bottom), 0.6rem) + 0.4rem);
+    z-index: 4;
+    display: flex;
+    align-items: center;
+    gap: 0.1rem;
+    padding: 0.15rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-full);
+    background: color-mix(in srgb, var(--surface) 88%, transparent);
+    backdrop-filter: blur(8px);
+    box-shadow: var(--shadow-md);
+    opacity: 0.55;
+    transition: opacity 0.15s;
+  }
+
+  .pdf-mobile-zoom--active {
+    opacity: 1;
+  }
+
+  .pdf-mobile-zoom__btn,
+  .pdf-mobile-zoom__level {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--tap-min);
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    border-radius: var(--radius-full);
+    cursor: pointer;
+  }
+
+  .pdf-mobile-zoom__btn {
+    min-width: var(--tap-min);
+  }
+
+  .pdf-mobile-zoom__btn svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .pdf-mobile-zoom__level {
+    min-width: 3.25rem;
+    padding: 0 0.2rem;
+    font-family: var(--font-body);
+    font-size: var(--fs-2xs);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pdf-mobile-zoom__btn:active,
+  .pdf-mobile-zoom__level:active {
+    background: var(--bg-subtle);
+  }
+
+  /* A zoomed page is wider than the pane, so the pane scrolls sideways. Keep
+     that scroll inside the viewer: the sheet behind it must not travel when a
+     reader pans across a column. */
+  .pdf-viewer-wrap--zoomed .pdf-viewer-container {
+    overscroll-behavior: contain;
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   12. COOKIE BANNER
+   ══════════════════════════════════════════════════════════════ */
+
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  /* Anchored to the viewport bottom, the banner would sit on top of the tab bar
+     and over the last card of every list until it was dismissed. */
+  .cookie-banner {
+    left: 0.75rem;
+    right: 0.75rem;
+    bottom: calc(var(--tabbar-h) + var(--safe-bottom) + 0.5rem);
+    transform: none;
+    max-width: none;
+  }
+  @keyframes cookie-slide-up {
+    from { transform: translateY(1rem); opacity: 0; }
+    to   { transform: translateY(0);    opacity: 1; }
+  }
+  .cookie-banner-accept {
+    min-height: var(--tap-min);
+  }
+}
+
+/* ── Discovery rows on a phone ────────────────────────────────────
+   The rank column and the right rail together take roughly a third of a 390px
+   row, so the title wraps after four words and the rail's two badges sit in a
+   column of their own. On a phone the row belongs to the title: the rail drops
+   under the body and reads left-to-right like everything else. */
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  .discover-ref-row {
+    grid-template-columns: 1.75rem minmax(0, 1fr);
+    gap: 0 0.7rem;
+  }
+
+  .discover-ref-row--norank {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .discover-ref-row__rail {
+    grid-column: -2;
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+    margin-top: 0.45rem;
+    text-align: left;
+  }
+
+  .discover-ref-row__rail-top { min-height: 0; }
+}
+
+/* Conversation top row: Back on the left, a one-click New chat on the right. */
+.conversation-topbar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.conversation-new {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: var(--tap-min);
+  margin: -0.5rem -0.5rem 1.25rem 0;
+  padding: 0 0.75rem;
+  border-radius: var(--radius-md);
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.conversation-new:hover { color: var(--text); background: var(--bg-hover); }
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  .conversation-new { margin-bottom: 0.25rem; }
+}

@@ -1,0 +1,2 @@
+ALTER TABLE pending_uploads
+    ADD COLUMN IF NOT EXISTS page_count INTEGER NOT NULL DEFAULT 0;

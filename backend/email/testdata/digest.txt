@@ -1,0 +1,41 @@
+4 new papers this week
+
+Hi Rita, here are this week's new papers for 3D Vision, the authors you follow and your topic watches.
+
+
+3D VISION (THESIS)
+
+Open-Vocabulary Scene Graphs
+Ada Lovelace, Alan Turing, Grace Hopper
+CVPR, 2026
+https://app.example.com/library/citations?collection=Thesis%2F3D%20Vision
+
+Points & <Pixels>
+Bo Li
+2025
+https://app.example.com/library/citations?collection=Thesis%2F3D%20Vision
+
+
+AUTHORS YOU FOLLOW
+
+A Followed Result
+Ada Lovelace, Bo Li
+https://app.example.com/library/citations
+
+
+YOUR TOPIC WATCHES
+
+Watched Work
+https://app.example.com/library/citations?collection=Thesis%2F3D%20Vision
+
+
+See everything in Discover: https://app.example.com/library/citations
+
+--
+You get this email every week because you turned on the discovery digest in Amberglow settings.
+Open Amberglow: https://app.example.com/library
+Settings: https://app.example.com/settings
+Unsubscribe: https://app.example.com/api/email/unsubscribe?t=cmVhZGVy.REHZUwgVrhqJmeCBGxHkew
+
+Terms of Use: https://app.example.com/terms
+Privacy Policy: https://app.example.com/privacy

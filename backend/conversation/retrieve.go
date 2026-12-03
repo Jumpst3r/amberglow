@@ -1,0 +1,521 @@
+package conversation
+
+import (
+	"context"
+	"fmt"
+	"strconv"
+	"strings"
+	"sync"
+
+	"go.opentelemetry.io/otel/attribute"
+	oteltrace "go.opentelemetry.io/otel/trace"
+	"golang.org/x/sync/errgroup"
+
+	"github.com/Jumpst3r/amberglow/backend/db"
+	"github.com/Jumpst3r/amberglow/backend/logging"
+	"github.com/Jumpst3r/amberglow/backend/rag"
+	"github.com/Jumpst3r/amberglow/backend/rerank"
+)
+
+// The multi-paper retrieval stage. It turns a query plan into the passages
+// the answer is written from, according to how the question relates to the
+// conversation and what kind of answer it wants:
+//
+//   - a reformat follow-up reuses the previous answer's passages and
+//     retrieves nothing;
+//   - a drill-down searches only the papers the previous answer cited,
+//     falling back to the whole scope when they hold nothing relevant;
+//   - an elaborating follow-up searches the whole scope but adds ranked
+//     lists from those papers to the fusion, so they are favoured;
+//   - an author or year the question names narrows the search to the
+//     matching papers, unless that leaves nothing relevant;
+//   - a comparison is retrieved per compared item, each with a guaranteed
+//     share of the context;
+//   - a survey or list of papers retrieves for breadth (see shapeFor).
+
+// retrieval is what the retrieval stage hands to answer generation.
+type retrieval struct {
+	sources  []Source
+	degraded bool
+	// reused is set when the passages were carried over from the previous
+	// turn and nothing was retrieved.
+	reused bool
+	// strategy names what ran, for traces and stats: "reuse", "drill_down",
+	// "compare", "breadth" or "standard", with "+focus" or "+filter" when a
+	// focus or metadata filter applied.
+	strategy string
+	metrics  *pipelineMetrics
+}
+
+// evidenceLevel grades what retrieval found against the answer gate.
+type evidenceLevel int
+
+const (
+	// evidenceNone: nothing to answer from; the reader gets a refusal that
+	// names the closest papers.
+	evidenceNone evidenceLevel = iota
+	// evidenceWeak: only loosely related passages; the answer says what is
+	// missing and gives what they support (weakEvidenceAppendix).
+	evidenceWeak
+	// evidenceStrong: at least one passage clears minimumAnswerEvidenceScore.
+	evidenceStrong
+)
+
+func (l evidenceLevel) String() string {
+	switch l {
+	case evidenceStrong:
+		return "strong"
+	case evidenceWeak:
+		return "weak"
+	default:
+		return "none"
+	}
+}
+
+// minimumPartialEvidenceScore is the reranker score below which retrieval is
+// treated as having found nothing. Between it and minimumAnswerEvidenceScore
+// the question is answered in thin-evidence mode instead of refused. Like
+// minimumAnswerEvidenceScore it is a gate on the best passage's own score,
+// not the relevance threshold (which keeps a floor of weak tail results and
+// so says nothing about whether any passage is relevant). Recalibrate both on
+// evaluation data when the reranker model changes.
+const minimumPartialEvidenceScore float32 = 0.2
+
+// assessEvidence is the evidence gate, the server-side second half of the
+// request guard: a router can be fooled or mistaken, but it cannot authorize
+// an answer without a relevant, successfully reranked corpus passage. A weak
+// passage authorizes only a thin-evidence answer, which must say what the
+// library lacks; either way grounding is enforced again on the answer side,
+// where every part shown must carry a quote verified against the sources.
+//
+// A degraded rerank has no scores to grade and is refused. An install
+// without a reranker has no score on this scale: there any retrieved text
+// counts, and grounding rests on the answer side alone.
+func assessEvidence(sources []Source, rerankDegraded bool) evidenceLevel {
+	if rerankDegraded {
+		return evidenceNone
+	}
+	scored := rerank.Configured()
+	best := float32(-1)
+	for _, s := range sources {
+		if strings.TrimSpace(s.Text) == "" {
+			continue
+		}
+		if !scored {
+			return evidenceStrong
+		}
+		if s.Score > best {
+			best = s.Score
+		}
+	}
+	switch {
+	case best >= minimumAnswerEvidenceScore:
+		return evidenceStrong
+	case best >= minimumPartialEvidenceScore:
+		return evidenceWeak
+	default:
+		return evidenceNone
+	}
+}
+
+// reusedSources returns the previous turn's passages for another answer,
+// minus any whose paper has since left userID's library (trashed, deleted):
+// stored text is not a reason to keep answering from a paper the reader
+// removed. nil when none remain or the check fails; the caller retrieves.
+func reusedSources(ctx context.Context, userID string, prev []Source) []Source {
+	var ids []string
+	seen := make(map[string]bool)
+	for _, s := range prev {
+		if s.DocID != "" && !seen[s.DocID] {
+			seen[s.DocID] = true
+			ids = append(ids, s.DocID)
+		}
+	}
+	// An external paper (from research) was never in the library: its
+	// abstract carries over as it was.
+	live, err := db.LiveDocumentIDs(userID, libraryDocIDs(ids))
+	if err != nil {
+		logging.Ctx(ctx).Warnf("[retrieval] checking reused passages failed (retrieving instead): %v", err)
+		return nil
+	}
+	var out []Source
+	for _, s := range prev {
+		if strings.TrimSpace(s.Text) == "" {
+			continue
+		}
+		if live[s.DocID] || s.External {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// retrieveMultiDoc runs the retrieval stage for the multi-paper pipelines.
+//
+// onSearched, when set, is called once, when the first search has returned
+// and reranking begins (the streaming pipeline marks its stages with it).
+func retrieveMultiDoc(ctx context.Context, plan queryPlan, hist answerHistory, userID string, scope CollectionScope, onSearched func()) (retrieval, error) {
+	span := oteltrace.SpanFromContext(ctx)
+	// searched reports the search as done once, however many of the
+	// speculative searches below finish. It calls the caller's callback, not
+	// itself: a sync.Once whose function calls Do again deadlocks.
+	var searchedOnce sync.Once
+	searched := func() {
+		if onSearched != nil {
+			searchedOnce.Do(onSearched)
+		}
+	}
+	last := hist.last()
+
+	if plan.followUp == followUpReformat && last != nil && len(last.Sources) > 0 {
+		if prev := reusedSources(ctx, userID, last.Sources); len(prev) > 0 {
+			span.SetAttributes(attribute.String("rag.retrieval.strategy", "reuse"))
+			searched()
+			return retrieval{sources: prev, reused: true, strategy: "reuse", metrics: &pipelineMetrics{}}, nil
+		}
+	}
+
+	shape := shapeFor(plan.intent)
+	filter := scope.Filter()
+	filtered := false
+	if !plan.filter.empty() {
+		// Embed the queries while the filter is looked up: the search then
+		// finds them in the request's cache (embedQueries).
+		go func() { _, _ = embedQueries(ctx, plan.queries) }()
+		ids, truncated, err := db.FilterDocumentsByMetadata(userID, plan.filter.Authors, plan.filter.YearFrom, plan.filter.YearTo)
+		switch {
+		case err != nil:
+			logging.Ctx(ctx).Warnf("[retrieval] metadata filter failed (searching without it): %v", err)
+		case len(ids) == 0:
+			// The question names an author or year no paper matches: the
+			// planner may have misread a method name, or the library has
+			// none. Search without it; the answer prompt still attributes
+			// every claim, so a mismatch shows.
+			span.SetAttributes(attribute.Bool("rag.filter.unmatched", true))
+		case truncated:
+			// Too broad to narrow anything; not worth a long filter.
+			span.SetAttributes(attribute.Bool("rag.filter.too_broad", true))
+		default:
+			filter.Within = ids
+			filtered = true
+			span.SetAttributes(attribute.Int("rag.filter.docs", len(ids)))
+		}
+	}
+
+	var focus []string
+	if last != nil && (plan.followUp == followUpDrillDown || plan.followUp == followUpElaborate) {
+		focus = last.focusDocIDs()
+	}
+
+	// The scope search, narrowed by the metadata filter when there is one.
+	// A filtered search that finds nothing falls back to the unfiltered one;
+	// both run at once, and the unfiltered one is cancelled as soon as the
+	// filtered one is found to hold evidence.
+	usedFilter := filtered
+	scopeSearch := func(ctx context.Context) (retrieval, error) {
+		unfiltered := filter
+		unfiltered.Within = nil
+		plain := func(ctx context.Context) (retrieval, error) {
+			return retrieveScope(ctx, plan, userID, unfiltered, shape, focus, searched)
+		}
+		if !filtered {
+			return plain(ctx)
+		}
+		r, fellBack, err := speculate(ctx, func(ctx context.Context) (retrieval, error) {
+			return retrieveScope(ctx, plan, userID, filter, shape, focus, searched)
+		}, plain)
+		if fellBack {
+			// The named author's or year's papers hold nothing on the question.
+			span.SetAttributes(attribute.Bool("rag.filter.fallback", true))
+			usedFilter = false
+		}
+		return r, err
+	}
+
+	var r retrieval
+	var err error
+	drill, drillOK := filter, false
+	if plan.followUp == followUpDrillDown && len(focus) > 0 {
+		drill, drillOK = withinFocus(filter, focus)
+	}
+	if drillOK {
+		// A drill-down searches the papers under discussion first, and the
+		// whole scope when they hold nothing on it: both at once.
+		var fellBack bool
+		r, fellBack, err = speculate(ctx, func(ctx context.Context) (retrieval, error) {
+			r, err := searchAndRerank(ctx, plan.queries, plan.searchQuery, userID, drill, shape, searchOptions{}, true, searched)
+			if err != nil {
+				logging.Ctx(ctx).Warnf("[retrieval] drill-down search failed (searching the scope): %v", err)
+			}
+			return r, err
+		}, scopeSearch)
+		if err != nil {
+			return retrieval{}, err
+		}
+		if !fellBack {
+			r.strategy = "drill_down"
+			span.SetAttributes(attribute.String("rag.retrieval.strategy", r.strategy))
+			return r, nil
+		}
+		span.SetAttributes(attribute.Bool("rag.retrieval.drill_down_fallback", true))
+	} else if r, err = scopeSearch(ctx); err != nil {
+		return retrieval{}, err
+	}
+	if len(focus) > 0 {
+		r.strategy += "+focus"
+	}
+	if usedFilter {
+		r.strategy += "+filter"
+	}
+	span.SetAttributes(attribute.String("rag.retrieval.strategy", r.strategy))
+	return r, nil
+}
+
+// speculate runs a search and its fallback at once and returns the search's
+// result when it holds evidence, or else the fallback's, so a fallback costs
+// no extra wait. The fallback is cancelled as soon as it is not needed.
+func speculate(ctx context.Context, primary, fallback func(context.Context) (retrieval, error)) (r retrieval, fellBack bool, err error) {
+	fctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	type result struct {
+		r   retrieval
+		err error
+	}
+	fb := make(chan result, 1)
+	go func() {
+		r, err := fallback(fctx)
+		fb <- result{r, err}
+	}()
+	r, err = primary(ctx)
+	if err == nil && assessEvidence(r.sources, r.degraded) != evidenceNone {
+		return r, false, nil
+	}
+	select {
+	case f := <-fb:
+		return f.r, true, f.err
+	case <-ctx.Done():
+		return retrieval{}, true, ctx.Err()
+	}
+}
+
+// retrieveScope searches the whole (possibly metadata-filtered) scope.
+func retrieveScope(ctx context.Context, plan queryPlan, userID string, filter rag.CollectionFilter, shape retrievalShape, focus []string, searched func()) (retrieval, error) {
+	opts := searchOptions{candidates: shape.candidates, perDocCap: shape.candidatePerDoc, focusDocIDs: focus}
+	if plan.intent == intentCompare && len(plan.compareTargets) >= 2 {
+		return retrieveCompare(ctx, plan, userID, filter, shape, opts, searched)
+	}
+	r, err := searchAndRerank(ctx, plan.queries, plan.searchQuery, userID, filter, shape, opts, true, searched)
+	if err != nil {
+		return retrieval{}, err
+	}
+	r.strategy = "standard"
+	if shape.candidatePerDoc > 0 {
+		r.strategy = "breadth"
+	}
+	return r, nil
+}
+
+// searchAndRerank is one search → rerank → diversify pass. The reranker
+// scores against rerankQuery, the natural-language question, not a keyword
+// variant: it is a cross-encoder trained on question/passage pairs, and a bag
+// of keywords both ranks worse and depresses the scores the gates read.
+// diversify applies shape.perDoc; callers that merge several passes do that
+// themselves.
+func searchAndRerank(ctx context.Context, queries []string, rerankQuery, userID string, filter rag.CollectionFilter, shape retrievalShape, opts searchOptions, diversify bool, searched func()) (retrieval, error) {
+	metrics := &pipelineMetrics{}
+	if opts.candidates == 0 {
+		opts.candidates = shape.candidates
+	}
+	candidates, err := multiQuerySearchFiltered(ctx, queries, userID, filter, opts, metrics)
+	if err != nil {
+		return retrieval{}, fmt.Errorf("vector search: %w", err)
+	}
+	if searched != nil {
+		searched()
+	}
+	sources, degraded, err := rerankSources(ctx, rerankQuery, candidates, shape.topK, shape.topK, metrics)
+	if err != nil {
+		return retrieval{}, fmt.Errorf("rerank: %w", err)
+	}
+	sources = demoteNoiseSections(sources)
+	if diversify {
+		sources = diversifyTopK(sources, shape.topK, shape.perDoc)
+	}
+	return retrieval{sources: sources, degraded: degraded, metrics: metrics}, nil
+}
+
+// compareTargetCandidates is the candidate pool searched for each compared
+// item: one variant per item, so a smaller pool than a full search.
+const compareTargetCandidates = 40
+
+// retrieveCompare retrieves a comparison side by side. Each compared item is
+// searched and reranked against its own query and guaranteed a share of the
+// context; the question as a whole is searched as usual and fills the rest.
+// Without this the side the corpus says more about crowds out the other, and
+// the answer compares one item against an absence.
+func retrieveCompare(ctx context.Context, plan queryPlan, userID string, filter rag.CollectionFilter, shape retrievalShape, opts searchOptions, searched func()) (retrieval, error) {
+	targets := plan.compareTargets
+	quota := shape.topK / (len(targets) + 1)
+	if quota < 2 {
+		quota = 2
+	}
+	targetShape := retrievalShape{topK: quota, perDoc: shape.perDoc, candidates: compareTargetCandidates}
+
+	perTarget := make([]retrieval, len(targets))
+	var main retrieval
+	g, gCtx := errgroup.WithContext(ctx)
+	for i, t := range targets {
+		g.Go(func() error {
+			topts := searchOptions{candidates: compareTargetCandidates, focusDocIDs: opts.focusDocIDs}
+			r, err := searchAndRerank(gCtx, []string{t}, t, userID, filter, targetShape, topts, true, searched)
+			if err != nil {
+				// One side missing is better than no answer: the main
+				// search below still covers the question as a whole.
+				logging.Ctx(ctx).Warnf("[retrieval] compare target %d failed (continuing): %v", i+1, err)
+				return nil
+			}
+			perTarget[i] = r
+			return nil
+		})
+	}
+	g.Go(func() error {
+		r, err := searchAndRerank(gCtx, plan.queries, plan.searchQuery, userID, filter, shape, opts, true, searched)
+		if err != nil {
+			return err
+		}
+		main = r
+		return nil
+	})
+	if err := g.Wait(); err != nil {
+		return retrieval{}, err
+	}
+
+	lists := make([][]Source, len(perTarget))
+	degraded := main.degraded
+	for i, r := range perTarget {
+		lists[i] = r.sources
+		degraded = degraded || r.degraded
+	}
+	sources := mergeWithQuotas(lists, main.sources, quota, shape.topK)
+	oteltrace.SpanFromContext(ctx).SetAttributes(
+		attribute.Int("rag.compare.targets", len(targets)),
+		attribute.Int("rag.compare.quota", quota),
+	)
+	return retrieval{sources: sources, degraded: degraded, strategy: "compare", metrics: main.metrics}, nil
+}
+
+// mergeWithQuotas interleaves the per-item lists, up to quota passages from
+// each, then fills from fill (the whole-question search) up to topK. A
+// passage is kept once, at its first position.
+func mergeWithQuotas(lists [][]Source, fill []Source, quota, topK int) []Source {
+	seen := make(map[string]bool)
+	var out []Source
+	add := func(s Source) bool {
+		key := s.DocID + ":" + strconv.Itoa(s.ChunkIndex)
+		if seen[key] || len(out) >= topK {
+			return false
+		}
+		seen[key] = true
+		out = append(out, s)
+		return true
+	}
+	taken := make([]int, len(lists))
+	next := make([]int, len(lists))
+	for progressed := true; progressed; {
+		progressed = false
+		for i, l := range lists {
+			for taken[i] < quota && next[i] < len(l) {
+				s := l[next[i]]
+				next[i]++
+				if add(s) {
+					taken[i]++
+					progressed = true
+					break
+				}
+			}
+		}
+	}
+	for _, s := range fill {
+		add(s)
+	}
+	return out
+}
+
+// closestPapersNote lists the papers retrieval came closest with, for a
+// refusal: the reader sees where the library stands on the question instead
+// of a dead end. Titles only, from the reader's own library.
+func closestPapersNote(sources []Source, limit int) string {
+	seen := make(map[string]bool)
+	var titles []string
+	for _, s := range sources {
+		if s.DocID == "" || seen[s.DocID] || strings.TrimSpace(s.Text) == "" {
+			continue
+		}
+		seen[s.DocID] = true
+		title := strings.TrimSpace(s.Description)
+		if title == "" {
+			title = strings.TrimSpace(s.FileName)
+		}
+		if title == "" {
+			continue
+		}
+		titles = append(titles, title)
+		if len(titles) == limit {
+			break
+		}
+	}
+	if len(titles) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("The closest papers in your library were:\n")
+	for _, t := range titles {
+		fmt.Fprintf(&b, "\n- %s", escapeMarkdownLine(t))
+	}
+	return b.String()
+}
+
+// escapeMarkdownLine keeps a title from being read as markdown structure.
+func escapeMarkdownLine(s string) string {
+	s = strings.Join(strings.Fields(s), " ")
+	return strings.NewReplacer("\\", "\\\\", "*", "\\*", "_", "\\_", "[", "\\[", "]", "\\]", "`", "\\`", "<", "&lt;", ">", "&gt;").Replace(s)
+}
+
+// insufficientEvidenceResponse is the refusal when retrieval found nothing to
+// answer from, naming the closest papers when there were any.
+func insufficientEvidenceResponse(id, query, traceID string, sources []Source) *createResponse {
+	resp := guardedResponse(id, query, traceID, RequestAllow)
+	note := closestPapersNote(sources, 3)
+	if note == "" {
+		return resp
+	}
+	return cannedResponse(id, query, traceID, resp.Status,
+		"I couldn't find enough support for this in your research library.",
+		"The retrieved papers do not provide enough verified support for that request. Try naming a paper, collection, concept, method, or result to investigate.\n\n"+note)
+}
+
+// singleDocQueries is the search variants for chat-with-paper: the plan's
+// variants plus, for a comparison within the paper, one per compared item.
+func singleDocQueries(plan queryPlan) []string {
+	queries := append([]string(nil), plan.queries...)
+	return append(queries, plan.compareTargets...)
+}
+
+// reusedSingleDocSources returns the previous answer's passages from docID
+// when the plan reads the question as a reformat, else nil.
+func reusedSingleDocSources(ctx context.Context, plan queryPlan, hist answerHistory, userID, docID string) []Source {
+	last := hist.last()
+	if plan.followUp != followUpReformat || last == nil {
+		return nil
+	}
+	var fromDoc []Source
+	for _, s := range last.Sources {
+		if s.DocID == docID {
+			fromDoc = append(fromDoc, s)
+		}
+	}
+	if len(fromDoc) == 0 {
+		return nil
+	}
+	return reusedSources(ctx, userID, fromDoc)
+}

@@ -1,0 +1,949 @@
+/* ── Watching ─────────────────────────────────────────────────────
+   Topic watches and followed authors, laid out as discovery and the library
+   are: the toolbar band across the top, a scope line and column heads pinned
+   over one-line rows, and the open paper as a sheet on the right. The page
+   reuses discovery's workspace classes (`.dsc-*`, 25-discover-workspace.css)
+   for all of that; this file holds what only Watching has, its own colour,
+   its dialogs, the sidebar panel's additions and the phone layer.
+
+   Each section has a hue so a reader always knows which one they are in:
+   the library amber, discovery teal, Watching violet. As discovery does, the
+   page re-points the accent tokens, so every shared rule follows. */
+
+.console-content-full:has(> .wch) {
+  padding: 0;
+}
+
+.wch-mark {
+  width: 1.125em;
+  height: 1.125em;
+  flex-shrink: 0;
+}
+
+/* ── Watching's own colour ─────────────────────────────────────── */
+.wch,
+.ctree--watching,
+.wch-menu,
+.page-modal--watch,
+.dsc-dsec--watch,
+.dsc-src__wch {
+  --accent:        var(--accent3);
+  --accent-hover:  var(--accent3-hover);
+  --accent-muted:  var(--accent3-muted);
+  --accent-subtle: var(--accent3-subtle);
+  --accent-text:   var(--accent3-text);
+  --accent-bg:     var(--accent3-muted);
+  --accent-on:     var(--accent3-on);
+  --ring:          var(--accent3-ring);
+  --focus:         var(--accent3-text);
+}
+
+.wch {
+  --chrome:       var(--watch-chrome);
+  --chrome-hover: var(--watch-chrome-hover);
+  /* The paper sheet is discovery's and speaks in discovery's teal; inside
+     Watching it speaks in Watching's violet. */
+  --accent2:        var(--accent3);
+  --accent2-hover:  var(--accent3-hover);
+  --accent2-muted:  var(--accent3-muted);
+  --accent2-subtle: var(--accent3-subtle);
+  --accent2-text:   var(--accent3-text);
+  --accent2-ring:   var(--accent3-ring);
+  --accent2-solid:  var(--accent3);
+  --accent2-on:     var(--accent3-on);
+}
+
+/* Watching's papers on Discover's front page, and its topics and authors in
+   the Sources sheet, are Watching's wherever they are drawn. */
+.dsc-dsec--watch,
+.dsc-src__wch {
+  --accent2:        var(--accent3);
+  --accent2-muted:  var(--accent3-muted);
+  --accent2-text:   var(--accent3-text);
+  --accent2-on:     var(--accent3-on);
+}
+
+.wch .dsc-bar { box-shadow: inset 0 2px 0 var(--accent3); }
+
+.sidebar-rail__btn--watching.active {
+  color: var(--accent3-text);
+  background: var(--accent3-muted);
+}
+
+/* Something arrived since the last visit. */
+.sidebar-rail__dot,
+.ctree__fresh {
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.sidebar-rail__dot {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid var(--rail);
+  pointer-events: none;
+}
+
+.sidebar-rail__btn--watching .sidebar-rail__dot { background: var(--accent3); }
+
+.sidebar-rail__btn--watching .wch-mark { width: 20px; height: 20px; }
+
+/* ── The bar ───────────────────────────────────────────────────── */
+.wch-toolbar .wch-follow { height: var(--lib-control-h); }
+.wch-follow svg { width: 14px; height: 14px; }
+
+/* ── The scope line ────────────────────────────────────────────── */
+.wch .dsc-scope .dsc-scope__home { color: var(--accent3-text); }
+.wch .dsc-scope .dsc-scope__home .wch-mark { width: 0.9375rem; height: 0.9375rem; }
+
+.wch-scope__icon {
+  display: inline-flex;
+  color: var(--text-tertiary);
+}
+.wch-scope__icon svg { width: 13px; height: 13px; }
+
+.wch-scope .lib-scopebar__meta { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.wch-scope__more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: var(--ctl-sm);
+  height: var(--ctl-sm);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+.wch-scope__more:hover { background: var(--chrome-hover); color: var(--text); }
+.wch-scope__more:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+
+/* ── Table: what only Watching's rows carry ────────────────────── */
+.wch-thead .dsc-th--num,
+.wch-row .wch-cell--figure,
+.wch-row .wch-cell--new {
+  justify-content: flex-end;
+  text-align: right;
+}
+
+.wch-thead .dsc-th--num .lib-th__btn {
+  margin-left: auto;
+  margin-right: -0.25rem;
+  flex-direction: row-reverse;
+}
+
+/* New since the last visit: the title's weight, as in the library. */
+.wch-row__title--new { font-weight: 600; }
+
+/* Figures: the paper count carries the weight discovery gives its ties. */
+.wch-row .wch-cell--figure { font-weight: 600; color: var(--text); }
+.wch-row .wch-cell--new { font-weight: 600; color: var(--accent-text); }
+
+.wch-row__icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+}
+.wch-row__icon svg { width: 13px; height: 13px; }
+.wch-row--paused .dsc-row__title { color: var(--text-tertiary); }
+
+/* Why a paper is here: its topics and authors, as quiet tags that narrow
+   the list to their own papers. */
+.wch-cell--from {
+  gap: 0.25rem;
+  overflow: hidden;
+}
+
+.wch-src {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+  max-width: 100%;
+  height: 1.25rem;
+  padding: 0 0.4375rem;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--text-secondary) 10%, transparent);
+  font: inherit;
+  font-size: var(--fs-3xs);
+  font-weight: 600;
+  color: var(--text-secondary);
+  cursor: pointer;
+  flex-shrink: 1;
+}
+.wch-src:first-child { flex-shrink: 0; max-width: 100%; }
+.wch-src svg { width: 10px; height: 10px; flex-shrink: 0; opacity: 0.75; }
+.wch-src__text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wch-src--topic {
+  background: var(--accent-muted);
+  color: var(--accent-text);
+}
+.wch-src:hover { background: var(--hover-bg); color: var(--text); box-shadow: inset 0 0 0 1px var(--border-strong); }
+
+/* Two quiet tools at the row's end: the menu and "not interested". */
+.wch-cell--actions { gap: 0.125rem; }
+.wch-row__more svg { width: 14px; height: 14px; }
+.dsc-row--focused .wch-row__more,
+.dsc-row:focus-within .dsc-row__hide { opacity: 1; }
+
+/* A section line across the table: "New since your last visit 4". */
+.wch-sect {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  height: 1.875rem;
+  padding: 0.5rem calc(var(--dsc-gutter) + 0.75rem) 0;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--fs-3xs);
+  font-weight: 600;
+  color: var(--text-tertiary);
+}
+.wch-sect__n { font-weight: 500; font-variant-numeric: tabular-nums; }
+.wch-sect--new { color: var(--accent-text); }
+.wch-sect__dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+
+.wch-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 0;
+  padding: 0.875rem calc(var(--dsc-gutter) + 0.75rem) 2.5rem;
+}
+.wch-foot__count { font-size: var(--fs-xs); color: var(--text-tertiary); }
+
+.wch-menu .wch-menu__ext { margin-left: auto; font-size: var(--fs-2xs); color: var(--text-tertiary); }
+.wch-menu a.lib-tab-menu__item { text-decoration: none; }
+
+/* ── Controls shared by the page and its dialogs ────────────────── */
+.wch-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  flex-shrink: 0;
+  height: var(--ctl-md);
+  padding: 0 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: transparent;
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  line-height: 1;
+  color: var(--text);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--dur-1), border-color var(--dur-1), color var(--dur-1);
+}
+
+.wch-btn svg { width: 14px; height: 14px; }
+.wch-btn:hover:not(:disabled) { background: var(--bg-subtle); border-color: var(--text-tertiary); }
+
+.wch-btn:disabled { opacity: 0.5; cursor: default; }
+.wch-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+.wch-btn--primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  font-weight: 600;
+  color: var(--accent-on);
+}
+
+.wch-btn--primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+
+.wch-btn--sm {
+  height: var(--ctl-sm);
+  padding: 0 0.625rem;
+  font-size: var(--fs-xs);
+  box-shadow: none;
+}
+
+/* An action inside a sentence (a paused watch's "Resume"). */
+.wch-inline-link {
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: var(--accent-text);
+  cursor: pointer;
+}
+.wch-inline-link:hover { text-decoration: underline; text-underline-offset: 2px; }
+.wch-inline-link:disabled { opacity: 0.6; cursor: default; }
+/* ── Empty states ───────────────────────────────────────────────── */
+.wch-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: 30rem;
+  margin: 3.5rem auto 0;
+  padding: 2rem 1.5rem;
+  text-align: center;
+}
+
+.wch-empty__mark {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin-bottom: 0.25rem;
+  border-radius: var(--radius-full);
+  background: var(--accent-muted);
+  font-size: var(--fs-xl);
+  color: var(--text-secondary);
+}
+
+.wch-empty__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+
+.wch-empty__text {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-prose);
+  color: var(--text-secondary);
+}
+
+.wch-empty__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+/* ── Topic status and collection labels ─────────────────────────── */
+.wch-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3125rem;
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.wch-status::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-tertiary);
+}
+
+.wch-status--pending::before { background: var(--accent); }
+.wch-status--orphaned { color: var(--warning); }
+.wch-status--orphaned::before { background: var(--warning); }
+
+.wch-coll {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+  max-width: 100%;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.wch-coll__dot {
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--wch-col, var(--text-tertiary));
+}
+
+.wch-coll--missing .dsc-row__clip { text-decoration: line-through; color: var(--text-tertiary); }
+.wch-coll--missing .wch-coll__dot { background: none; box-shadow: inset 0 0 0 1.5px var(--text-tertiary); }
+.wch-status--warn { color: var(--warning); }
+.wch-status--warn::before { background: var(--warning); }
+
+/* ── The sidebar's panel ────────────────────────────────────────── */
+.ctree--watching .ctree__icon .wch-mark { width: 14px; height: 14px; }
+.ctree--watching .ctree__icon--person { opacity: 0.55; }
+.ctree--watching .ctree__row--paused .ctree__label { color: var(--text-tertiary); }
+.ctree--watching .ctree__fresh { margin-right: 0.125rem; }
+.ctree--watching .ctree__head-link {
+  flex: 0 1 auto;
+  padding: 0;
+  border: none;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.ctree--watching .ctree__head-link:hover { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
+.ctree--watching .ctree__head-link--active { color: var(--accent-text); }
+/* Two lists share the panel, so neither takes the rest of its height. */
+.ctree--watching { overflow-y: auto; }
+.ctree--watching .ctree__list { flex: none; overflow: visible; }
+
+/* ── The dialogs ────────────────────────────────────────────────── */
+.page-modal--watch {
+  width: min(520px, 100%);
+}
+
+/* On a phone the dialogs are sheets (PageModal's `sheet`), full width. */
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  .page-modal--watch.page-modal--sheet { width: 100%; }
+  .page-modal--sheet .watch-dialog { padding: 0.25rem 1rem 1rem; }
+  /* Thumb-sized, side by side, primary on the right where the thumb is. */
+  .page-modal--sheet .watch-dialog__foot .wch-btn { flex: 1; min-height: var(--tap-min); }
+}
+
+.watch-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1.125rem 1.25rem 1.25rem;
+}
+
+.watch-dialog__lede {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-prose);
+  color: var(--text-secondary);
+}
+
+.watch-dialog__field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.watch-dialog__input {
+  width: 100%;
+  min-width: 0;
+  height: var(--ctl-lg);
+  padding: 0 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+
+.watch-dialog__input:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--ring);
+}
+
+.watch-dialog__select { cursor: pointer; }
+
+.watch-dialog__search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  color: var(--text-tertiary);
+}
+
+.watch-dialog__search > svg {
+  position: absolute;
+  left: 0.75rem;
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
+}
+
+.watch-dialog__search .watch-dialog__input { padding-left: 2.125rem; }
+
+.watch-dialog__hint,
+.watch-dialog__muted {
+  margin: 0;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-snug);
+  color: var(--text-tertiary);
+}
+
+.watch-dialog__error {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--danger);
+}
+
+.watch-dialog__section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+}
+
+.watch-dialog__label {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.watch-dialog__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.watch-dialog__chip {
+  max-width: 100%;
+  padding: 0.25rem 0.625rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--bg-subtle);
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.watch-dialog__chip:hover { border-color: var(--border-strong); }
+.watch-dialog__chip:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+
+.watch-dialog__list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.watch-dialog__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+  padding-block: 0.375rem;
+}
+
+.watch-dialog__item + .watch-dialog__item { border-top: 1px solid var(--border-subtle); }
+
+.watch-dialog__who {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.watch-dialog__query {
+  min-width: 0;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.watch-dialog__meta {
+  min-width: 0;
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.watch-dialog__done {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-shrink: 0;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--success);
+}
+
+.watch-dialog__done svg { width: 12px; height: 12px; }
+
+.watch-dialog__lookup {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: var(--ctl-lg);
+  padding: 0.375rem 0.75rem;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-md);
+  background: none;
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.watch-dialog__lookup svg { width: 14px; height: 14px; flex-shrink: 0; }
+.watch-dialog__lookup > span:first-of-type { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.watch-dialog__lookup:hover { border-style: solid; border-color: var(--border-strong); color: var(--text); }
+.watch-dialog__lookup:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+
+.watch-dialog__foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding-top: 0.25rem;
+}
+
+/* ── Phones ────────────────────────────────────────────────────────
+   The same frame, scrolling with the document above the tab bar. Rows keep
+   one line: the columns that do not fit have already left. */
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  .wch.dsc { height: auto; min-height: 100dvh; overflow: visible; }
+  .console-content-full:has(> .wch) { height: auto; overflow: visible; }
+  .wch .dsc-bar { position: sticky; top: 0; padding: 0.625rem 1rem 0.125rem; }
+  .wch .dsc-list { --dsc-gutter: 0.25rem; overflow: visible; padding-bottom: calc(var(--bottom-chrome, 0px) + 2rem); }
+  .wch .dsc-scope { top: 0; position: relative; }
+  .wch .dsc-thead { position: relative; top: 0; }
+  /* The field gets its own line; the view, "From" and the two actions
+     share the next. */
+  .wch-toolbar .lib-searchbar__input-wrap--signature { flex: 1 1 100%; max-width: none; min-width: 0; }
+  .wch-toolbar .lib-toolbar__end { margin-left: auto; }
+  /* No hover on a touch screen: the menu (which holds "Not interested")
+     stays drawn, and the second tool goes. */
+  .wch .wch-cell--actions .dsc-row__hide:not(.wch-row__more) { display: none; }
+  .wch-follow__label,
+  .wch-toolbar .lib-upload-btn__label { display: none; }
+  .wch { --wch-actions-w: 2.25rem; }
+  .wch .dsc-row { min-height: var(--tap-min, 2.75rem); }
+  .wch .dsc-row__hide { opacity: 1; width: var(--ctl-md); height: var(--ctl-md); }
+}
+
+@media (max-width: 1100px) and (min-width: 768px) {
+  .wch-follow__label { display: none; }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   Watching on a phone (WatchesPage's phone branch, WatchPhoneParts)
+   ══════════════════════════════════════════════════════════════
+   Not the desktop table at 390px: discovery's phone page, in Watching's
+   violet. The bar (field, "+", the three views) stays; under it a row of
+   every topic and author to narrow by, the scope line with the order, and
+   cards. Everything here is inside `.wch-phone`, which is a
+   `.discover-page`, so it takes discovery's phone gutters, its bottom
+   clearance for the tab bar and its card rules unchanged. */
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  /* Under the Discover tab's head, whose chips are what stays: the field
+     and its "+" scroll away with the papers, as a feed's field does. */
+  .wch-phone .wch-pbar {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+    padding: 0.625rem max(0.875rem, var(--safe-right)) 0.25rem max(0.875rem, var(--safe-left));
+  }
+
+  .wch-pbar__row {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    flex-wrap: nowrap;
+  }
+
+  .wch-pbar__row .lib-searchbar__input-wrap--signature {
+    order: 0;
+    flex: 1 1 6rem;
+    min-width: 0;
+    max-width: none;
+  }
+
+  .wch-padd {
+    order: 1;
+    flex: none;
+    background: var(--accent);
+    border-color: transparent;
+    color: var(--accent-on);
+  }
+  .wch-padd:active { background: var(--accent-hover); }
+  .wch-padd svg { width: 18px; height: 18px; }
+
+  /* ── Topics and authors, one tap to narrow by ─────────────────── */
+  .wch-chips {
+    display: flex;
+    gap: 0.5rem;
+    padding: 0.625rem max(1rem, var(--safe-right)) 0.625rem max(1rem, var(--safe-left));
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .wch-chips::-webkit-scrollbar { display: none; }
+
+  .wch-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    flex: none;
+    max-width: 15rem;
+    min-height: 2.25rem;
+    padding: 0 0.875rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-full);
+    background: var(--surface);
+    font-family: var(--font-body);
+    font-size: var(--fs-sm);
+    font-weight: 500;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .wch-chip:active { background: var(--surface-hover); }
+
+  .wch-chip--on {
+    border-color: transparent;
+    background: var(--selected-bg);
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .wch-chip--paused { opacity: 0.6; }
+
+  .wch-chip__icon { display: inline-flex; flex: none; }
+  .wch-chip__icon svg { width: 12px; height: 12px; }
+  .wch-chip--topic .wch-chip__icon { color: var(--wch-col, currentColor); }
+
+  .wch-chip__label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .wch-chip__fresh {
+    flex: none;
+    min-width: 1.125rem;
+    padding: 0 0.3rem;
+    border-radius: var(--radius-full);
+    background: var(--accent);
+    color: var(--accent-on);
+    font-size: var(--fs-3xs);
+    font-weight: 700;
+    line-height: 1.125rem;
+    text-align: center;
+  }
+
+  .wch-chip--add {
+    width: 2.25rem;
+    padding: 0;
+    justify-content: center;
+    border-style: dashed;
+    color: var(--text-tertiary);
+  }
+  .wch-chip--add svg { width: 14px; height: 14px; }
+
+  /* ── Scope line ───────────────────────────────────────────────── */
+  .wch-pscope { border-top: 1px solid var(--border-subtle, var(--border)); }
+  .wch-chips + .wch-pscope { border-top: 0; }
+
+  /* Narrowed to one topic or author, the name is the point of the line and
+     gets one of its own (two at most); the count, menu and order go under. */
+  .wch-pscope--named {
+    flex-wrap: wrap;
+    row-gap: 0;
+    padding-top: 0.5rem;
+  }
+  .wch-pscope--named .dsc-pscope__title {
+    flex: 1 0 100%;
+    align-items: flex-start;
+    font-size: var(--fs-lg);
+    line-height: var(--lh-tight);
+  }
+  .wch-pscope--named .dsc-pscope__label {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+  }
+  .wch-pscope--named .dsc-pscope__dot,
+  .wch-pscope--named .wch-scope__icon { margin-top: 0.4rem; }
+
+  .wch-pscope .wch-scope__icon { display: inline-flex; color: var(--text-secondary); }
+  .wch-pscope .wch-scope__icon svg { width: 16px; height: 16px; }
+
+  .wch-pscope__more {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: var(--tap-min);
+    height: var(--tap-min);
+    margin: -0.25rem -0.5rem;
+    border: 0;
+    border-radius: var(--radius-full);
+    background: none;
+    color: var(--text-secondary);
+  }
+  .wch-pscope__more:active { background: var(--chrome-hover); }
+
+  .wch-papplied {
+    padding: 0.5rem max(1rem, var(--safe-left)) 0;
+  }
+
+  /* ── Cards ────────────────────────────────────────────────────── */
+  .wch-phone .wch-sect {
+    height: auto;
+    padding: 0.875rem max(1rem, var(--safe-left)) 0.375rem;
+    border-bottom: 1px solid var(--border-subtle, var(--border));
+    font-size: var(--fs-xs);
+    letter-spacing: 0.01em;
+  }
+
+  .wch-card__dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin: 0 0.4375rem 0.125rem 0;
+    border-radius: 50%;
+    background: var(--accent);
+    vertical-align: middle;
+  }
+
+  .wch-card .dsc-card__tags { gap: 0.375rem; }
+  .wch-card .wch-src {
+    height: 1.625rem;
+    max-width: 100%;
+    padding: 0 0.5rem;
+    border-radius: var(--radius-full);
+    font-size: var(--fs-xs);
+  }
+  .wch-card .wch-src svg { width: 11px; height: 11px; }
+
+  /* ── Topics and authors as lists ──────────────────────────────── */
+  .wch-lrow {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 4rem;
+    padding: 0.625rem 0.25rem 0.625rem max(1rem, var(--safe-left));
+    border-bottom: 1px solid var(--border-subtle, var(--border));
+    outline: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .wch-lrow:active,
+  .wch-lrow[data-pressing] { background: var(--chrome-hover); }
+  .wch-lrow:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+
+  .wch-lrow__icon {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: var(--radius-full);
+    background: var(--accent-muted);
+    color: var(--text-secondary);
+  }
+  .wch-lrow__icon svg { width: 15px; height: 15px; }
+
+  .wch-lrow__text {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1875rem;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .wch-lrow__title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    font-size: var(--fs-md);
+    font-weight: 600;
+    line-height: var(--lh-tight);
+    color: var(--text);
+  }
+
+  .wch-lrow__meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.125rem 0.625rem;
+    min-width: 0;
+    font-size: var(--fs-xs);
+    color: var(--text-tertiary);
+  }
+
+  .wch-lrow__coll {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3125rem;
+    min-width: 0;
+    color: var(--text-secondary);
+  }
+
+  .wch-lrow__aff {
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text-secondary);
+  }
+
+  .wch-lrow--dim .wch-lrow__title { color: var(--text-secondary); }
+  .wch-lrow--dim .wch-lrow__icon { background: var(--bg-subtle); color: var(--text-tertiary); }
+
+  .wch-lrow__fresh {
+    flex: none;
+    min-width: 1.5rem;
+    padding: 0 0.4375rem;
+    border-radius: var(--radius-full);
+    background: var(--accent);
+    color: var(--accent-on);
+    font-size: var(--fs-2xs);
+    font-weight: 700;
+    line-height: 1.375rem;
+    text-align: center;
+  }
+
+  .wch-lrow__more {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: var(--tap-min);
+    height: var(--tap-min);
+    border: 0;
+    border-radius: var(--radius-full);
+    background: none;
+    color: var(--text-tertiary);
+  }
+  .wch-lrow__more svg { width: 16px; height: 16px; }
+  .wch-lrow__more:active { background: var(--chrome-hover); color: var(--text); }
+
+  .wch-lrows__foot {
+    margin: 0;
+    padding: 1rem max(1rem, var(--safe-left));
+    font-size: var(--fs-xs);
+    line-height: var(--lh-snug);
+    color: var(--text-tertiary);
+  }
+
+  .wch-phone .wch-empty { margin-top: 1.5rem; }
+  .wch-phone .wch-empty__actions { flex-wrap: wrap; justify-content: center; }
+  .wch-phone .wch-empty__actions .wch-btn { min-height: var(--tap-min); }
+
+  /* A menu row whose icon slot is empty (the unchecked sort orders). */
+  .wch-menu__blank { display: inline-block; width: 14px; height: 14px; flex: none; }
+}
