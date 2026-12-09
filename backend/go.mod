@@ -14,7 +14,7 @@ require (
 	github.com/langchain-ai/langsmith-go v0.33.1
 	github.com/lib/pq v1.12.3
 	github.com/modelcontextprotocol/go-sdk v1.8.0
-	github.com/qdrant/go-client v1.20.2
+	github.com/qdrant/go-client v1.20.3
 	github.com/signintech/gopdf v0.38.7
 	go.opentelemetry.io/otel v1.47.0
 	go.opentelemetry.io/otel/sdk v1.47.0
