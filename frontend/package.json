@@ -30,7 +30,7 @@
     "@tiptap/starter-kit": "^3.35.1",
     "@tiptap/y-tiptap": "^3.0.12",
     "citeproc": "^2.4.63",
-    "dompurify": "^3.4.14",
+    "dompurify": "^3.5.1",
     "katex": "^0.19.1",
     "lib0": "^0.2.117",
     "mermaid": "^12.2.0",
