@@ -58,11 +58,10 @@ behaviour behind one of these hooks rather than a flag in core.
 
 ## Rules
 
-- **Licenses:** core is AGPL-3.0 (`LICENSE`); `extension/` is MIT. The name
-  and logo are trademarks (`TRADEMARKS.md`). After changing Go dependencies run
-  `backend/scripts/third-party-notices.sh`; the frontend's notices are built
-  by `vite-plugin-licenses.ts`. Never guess a license: read the package's
-  LICENSE file.
+- **Licenses:** core is AGPL-3.0 (`LICENSE`); `extension/` is MIT. After
+  changing Go dependencies run `backend/scripts/third-party-notices.sh`; the
+  frontend's notices are built by `vite-plugin-licenses.ts`. Never guess a
+  license: read the package's LICENSE file.
 - **No third-party data in the repo:** DBLP data is downloaded by the operator
   (`DBLP_DUMP_FILE`). Test fixtures may use real bibliographic metadata
   (titles, authors, venues, identifiers), but never abstracts, full text or
