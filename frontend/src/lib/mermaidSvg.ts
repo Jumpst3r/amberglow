@@ -81,6 +81,8 @@ export function sanitizeMermaidSvg(svg: string): string {
     // real attributes instead of pattern-matching serialized markup.
     RETURN_DOM_FRAGMENT: true,
   });
+  // DOMPurify types a fragment result as nullable: nothing to show then.
+  if (!fragment) return "";
 
   for (const el of fragment.querySelectorAll("*")) {
     for (const attr of Array.from(el.attributes)) {
