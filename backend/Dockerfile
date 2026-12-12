@@ -6,7 +6,7 @@
 # official golang images set GOTOOLCHAIN=local, so a go.mod ahead of this image
 # fails the build instead of downloading a toolchain at build time: bump the
 # image (tag and digest) together with the directive.
-FROM golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS build
+FROM golang:1.27.5-alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 AS build
 WORKDIR /app
 COPY go.mod go.sum ./
 RUN go mod download
