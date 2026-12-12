@@ -85,13 +85,6 @@ Back up the `files`, `postgres_data`, `qdrant_data` and `secrets` volumes.
 Keep `secrets` with `postgres_data`: the database only opens with the keys it
 was created with.
 
-## Branding
-
-The Amberglow name and the bookmark logo are trademarks. The code's license
-doesn't cover them. Use them to refer to the project; if you run a modified
-version for others, give it a different name and logo. See
-[TRADEMARKS.md](TRADEMARKS.md) and the [brand assets](brand/).
-
 ## License
 
 Amberglow is free software under the [GNU AGPL v3](LICENSE): if you run a
