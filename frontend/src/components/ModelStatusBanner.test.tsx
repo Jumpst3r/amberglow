@@ -31,7 +31,7 @@ const failing = {
   checked_at: "2026-12-14T10:00:00Z",
   problems: [
     { component: "chat", message: "Ollama has no model llama3.1: run `ollama pull llama3.1`." },
-    { component: "context", message: "Ollama runs qwen3:8b with a 4096-token context; answers need at least 16384." },
+    { component: "context", message: "Ollama runs qwen3:8b with a 4096-token context; answers need at least 24576 (32768 is better)." },
   ],
 };
 

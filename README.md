@@ -77,18 +77,20 @@ and GPU name. Without `--pull` it shows its choice first; pass `--ram`,
 
 Ollama runs models with a small context window unless told otherwise (often
 4096 tokens) and cuts longer prompts short without an error, but an answer's
-prompt holds many passages of your papers. So the script also creates
-`amberglow-<model>`, the same model with a 16384-token window (`--context`),
-and sets `LLM_CONTEXT_TOKENS` so Amberglow fits its prompts into it. If you
-pick a model yourself, do the same:
+prompt holds many passages of your papers: it needs at least 24576 tokens. So
+the script also creates `amberglow-<model>`, the same model with a
+32768-token window (`--context`), and sets `LLM_CONTEXT_TOKENS`, so Amberglow
+answers a question about whole papers from their full text only when they
+fit. If you pick a model yourself,
+do the same (or start Ollama with `OLLAMA_CONTEXT_LENGTH=32768`):
 
 ```sh
-printf 'FROM llama3.1:8b\nPARAMETER num_ctx 16384\n' > Modelfile
+printf 'FROM llama3.1:8b\nPARAMETER num_ctx 32768\n' > Modelfile
 ollama create amberglow-llama3.1:8b -f Modelfile
 ```
 
 and set `OPENAI_BASE_URL=http://host.docker.internal:11434/v1`,
-`LLM_MODEL=amberglow-llama3.1:8b`, `LLM_CONTEXT_TOKENS=16384` and
+`LLM_MODEL=amberglow-llama3.1:8b`, `LLM_CONTEXT_TOKENS=32768` and
 `EMBEDDING_MODEL=nomic-embed-text`. Without a GPU, a small `LLM_MODEL_LIGHT`
 such as `llama3.2:3b` keeps summaries fast. [canirun.ai](https://canirun.ai/)
 also ranks models for your hardware in the browser.

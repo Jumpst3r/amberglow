@@ -31,8 +31,12 @@ import (
 // MinContextTokens is the smallest context window answers fit in. A retrieval
 // answer's prompt (system prompt, up to ~20 sources with their neighbouring
 // passages, the question) runs to 12-20k tokens, and the answer needs room
-// after it.
-const MinContextTokens = 16384
+// after it. RecommendedContextTokens leaves room for the larger ones;
+// scripts/pick-local-model.sh gives local models that much.
+const (
+	MinContextTokens         = 24576
+	RecommendedContextTokens = 32768
+)
 
 const (
 	// recheckInterval is how often a failing check runs again.

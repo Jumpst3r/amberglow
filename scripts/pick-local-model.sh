@@ -8,7 +8,7 @@
 #   --pull           also `ollama pull` the chosen models, and give them the
 #                    context window Amberglow needs (--context)
 #   --context TOKENS the context window to run the chat models with (default
-#                    16384; 0 leaves Ollama's own)
+#                    32768; 0 leaves Ollama's own)
 #   --use-case NAME  canirun.ai category to choose from (default: chat)
 #   --ram GB         system memory, instead of detecting it
 #   --gpu NAME       GPU or Apple chip, e.g. "RTX 4070" or "Apple M3 Pro"
@@ -50,7 +50,7 @@ die() { say "pick-local-model: $*"; exit 1; }
 usage() { awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0" >&2; exit "${1:-0}"; }
 below() { awk -v a="$1" -v b="$2" 'BEGIN { exit !(a < b) }'; }
 
-pull=0 use_case=chat ram='' gpu='' vram='' no_gpu=0 write='' context=16384
+pull=0 use_case=chat ram='' gpu='' vram='' no_gpu=0 write='' context=32768
 while [ $# -gt 0 ]; do
 	case $1 in
 	--pull) pull=1 ;;

@@ -94,7 +94,7 @@ func TestCheckReadsOllamaContextAndWarnsWhenSmall(t *testing.T) {
 	if got := strings.Join(*pinged, ","); got != "heavy,light" {
 		t.Errorf("pinged %q, want heavy,light", got)
 	}
-	want := "Ollama runs qwen3:8b with a 4096-token context; answers need at least 16384."
+	want := "Ollama runs qwen3:8b with a 4096-token context; answers need at least 24576 (32768 is better)."
 	if len(r.Problems) != 1 || r.Problems[0].Component != "context" || !strings.Contains(r.Problems[0].Message, want) ||
 		!strings.Contains(r.Problems[0].Message, "See README: Local models") {
 		t.Errorf("problems:\n%s\nwant one context problem saying %q", messages(r), want)
@@ -226,6 +226,8 @@ func TestDescribeMessages(t *testing.T) {
 	noKey.hasKey = false
 	local := ollama
 	local.base = "http://localhost:11434/v1"
+	derived := ollama
+	derived.model = "amberglow-llama3.1:8b"
 
 	cases := []struct {
 		name string
@@ -239,6 +241,8 @@ func TestDescribeMessages(t *testing.T) {
 			"OpenAI wants an API key (401): set OPENAI_API_KEY."},
 		{"model missing on Ollama", ollama, &aiprovider.StatusError{Kind: "chat", Status: 404, Body: `{"error":{"message":"model \"llama3.1\" not found, try pulling it first"}}`},
 			"Ollama has no model llama3.1: run `ollama pull llama3.1`."},
+		{"copy with a larger context missing on Ollama", derived, &aiprovider.StatusError{Kind: "chat", Status: 404, Body: `{"error":{"message":"model \"amberglow-llama3.1:8b\" not found, try pulling it first"}}`},
+			"Ollama has no model amberglow-llama3.1:8b, the copy of llama3.1:8b with a larger context window: run scripts/pick-local-model.sh"},
 		{"model missing on OpenAI", openai, &aiprovider.StatusError{Kind: "chat", Status: 404, Body: `{"error":{"message":"The model ` + "`gpt-4.1x`" + ` does not exist or you do not have access to it.","code":"model_not_found"}}`},
 			"OpenAI has no model gpt-4.1"},
 		{"wrong path", vllm, &aiprovider.StatusError{Kind: "embedding", Status: 404, Body: `404 page not found`},
@@ -286,8 +290,8 @@ func TestContextProblems(t *testing.T) {
 		{0, 32768, nil},
 		{32768, 0, nil},
 		{0, 4096, []string{"Ollama runs m with a 4096-token context"}},
-		{8192, 0, []string{"LLM_CONTEXT_TOKENS is 8192; answers need at least 16384"}},
-		{32768, 8192, []string{"Ollama runs m with a 8192-token context", "LLM_CONTEXT_TOKENS is 32768, but Ollama runs m with a 8192-token context"}},
+		{8192, 0, []string{"LLM_CONTEXT_TOKENS is 8192; answers need at least 24576 tokens of context (32768 is better)"}},
+		{32768, 8192, []string{"Ollama runs m with a 8192-token context"}},
 		{65536, 32768, []string{"lower LLM_CONTEXT_TOKENS to 32768"}},
 	}
 	for _, tc := range cases {
@@ -357,5 +361,15 @@ func TestStartSkipsADeploymentsOwnSetup(t *testing.T) {
 	}
 	if got := RecheckNow(context.Background()); !got.Skipped {
 		t.Errorf("RecheckNow = %+v, want the skipped status", got)
+	}
+}
+
+func TestResultAddsAMessageOnce(t *testing.T) {
+	var r Result
+	r.add("chat", "Ollama isn't reachable")
+	r.add("chat", "Ollama isn't reachable")
+	r.add("embedding", "something else")
+	if len(r.Problems) != 2 {
+		t.Errorf("got %d problems, want 2: %+v", len(r.Problems), r.Problems)
 	}
 }

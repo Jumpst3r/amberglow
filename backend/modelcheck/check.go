@@ -11,6 +11,10 @@ import (
 	"github.com/Jumpst3r/amberglow/backend/aiprovider"
 )
 
+// contextModelPrefix names the models scripts/pick-local-model.sh creates:
+// amberglow-<model> is <model> with a larger context window.
+const contextModelPrefix = "amberglow-"
+
 // Deps is what Check talks to; tests replace the model calls.
 type Deps struct {
 	Config *aiprovider.Config
@@ -36,7 +40,14 @@ type Result struct {
 	DetectedContextTokens int
 }
 
+// add records a problem, once: the light model on the same server as the
+// answer model fails the same way.
 func (r *Result) add(component, message string) {
+	for _, p := range r.Problems {
+		if p.Message == message {
+			return
+		}
+	}
 	r.Problems = append(r.Problems, Problem{Component: component, Message: message})
 }
 
@@ -137,15 +148,16 @@ func ping(ctx context.Context, d Deps, r *Result, t target, tier string) bool {
 func contextProblems(configured, detected int, model string) []string {
 	var out []string
 	if detected > 0 && detected < MinContextTokens {
-		out = append(out, fmt.Sprintf("Ollama runs %s with a %d-token context; answers need at least %d. "+
+		out = append(out, fmt.Sprintf("Ollama runs %s with a %d-token context; answers need at least %d (%d is better). "+
 			"Longer prompts are cut off without warning, so answers miss most of their sources. See README: Local models.",
-			model, detected, MinContextTokens))
+			model, detected, MinContextTokens, RecommendedContextTokens))
 	}
 	if configured > 0 && configured < MinContextTokens && (detected == 0 || detected >= MinContextTokens) {
-		out = append(out, fmt.Sprintf("LLM_CONTEXT_TOKENS is %d; answers need at least %d tokens of context. "+
-			"Use a model with a larger context window (see README: Local models).", configured, MinContextTokens))
+		out = append(out, fmt.Sprintf("LLM_CONTEXT_TOKENS is %d; answers need at least %d tokens of context (%d is better). "+
+			"Use a model with a larger context window (see README: Local models).", configured, MinContextTokens, RecommendedContextTokens))
 	}
-	if configured > 0 && detected > 0 && configured > detected {
+	// Lowering the setting only helps when the window Ollama runs is enough.
+	if configured > 0 && detected >= MinContextTokens && configured > detected {
 		out = append(out, fmt.Sprintf("LLM_CONTEXT_TOKENS is %d, but Ollama runs %s with a %d-token context, so longer prompts are cut off. "+
 			"Raise Ollama's context length (see README: Local models) or lower LLM_CONTEXT_TOKENS to %d.",
 			configured, model, detected, detected))
@@ -191,6 +203,12 @@ func describeStatus(t target, status int, body string) string {
 			(strings.Contains(lower, "not found") || strings.Contains(lower, "does not exist") || strings.Contains(lower, "not_found"))
 		switch {
 		case t.ollama && modelMissing:
+			if base, ok := strings.CutPrefix(t.model, contextModelPrefix); ok {
+				// scripts/pick-local-model.sh makes these from a pulled model
+				// with a larger context window: there is nothing to pull.
+				return fmt.Sprintf("Ollama has no model %s, the copy of %s with a larger context window: "+
+					"run scripts/pick-local-model.sh --pull --write .env, or create it as README: Local models shows.", t.model, base)
+			}
 			return fmt.Sprintf("Ollama has no model %s: run `ollama pull %s`.", t.model, t.model)
 		case modelMissing:
 			return fmt.Sprintf("%s has no model %s (%s). Check %s.", provider(t), t.model, msg, t.modelEnv)
