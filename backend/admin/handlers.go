@@ -38,6 +38,8 @@ func RegisterRoutes(r *gin.RouterGroup) {
 	r.POST("/failed-jobs/:id/retry", retryFailedJobHandler)
 	r.POST("/failed-jobs/dismiss", dismissFailedJobsHandler)
 	r.PUT("/documents/:id/license", setDocumentLicenseHandler)
+	r.GET("/model-status", modelStatusHandler)
+	r.POST("/model-status/check", modelStatusCheckHandler)
 }
 
 func statsHandler(c *gin.Context) {

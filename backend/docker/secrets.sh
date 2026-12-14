@@ -2,6 +2,11 @@
 # The install's secrets, for docker-compose.yml: so that a first start needs
 # none of them in .env.
 #
+# It is part of the backend images (/usr/local/lib/amberglow/secrets.sh). The
+# setup service copies it into the secrets volume, where the services that run
+# other images (Postgres, Qdrant) find it: docker-compose.yml needs no file
+# beside it.
+#
 #   secrets.sh init               generate whichever are missing (the setup
 #                                 service), and say how to sign in
 #   secrets.sh run ROLE -- CMD... start CMD with ROLE's secrets in its
@@ -49,6 +54,9 @@ init() {
 			mv "$DIR/$name.tmp" "$DIR/$name"
 		fi
 	done
+	# This script, for the services whose images don't have it.
+	cp "$0" "$DIR/secrets.sh.tmp"
+	mv "$DIR/secrets.sh.tmp" "$DIR/secrets.sh"
 	# Owned by the app's user (the API and the worker run as it); Postgres and
 	# Qdrant read them as root before they start.
 	chown 10001:10001 "$DIR" "$DIR"/*

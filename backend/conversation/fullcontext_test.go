@@ -81,3 +81,30 @@ func TestFullContextPromptCarriesEveryChunkAsCitableBlock(t *testing.T) {
 		t.Error("system prompt missing the full-text appendix")
 	}
 }
+
+func TestFullContextFitsTheWindow(t *testing.T) {
+	cases := []struct {
+		name                         string
+		chars, blocks, contextTokens int
+		want                         bool
+	}{
+		{"unknown window, within the backstop", fullContextMaxChars, 300, 0, true},
+		{"unknown window, over the backstop", fullContextMaxChars + 1, 300, 0, false},
+		{"Ollama's default 4k window", 2_000, 2, 4096, false},
+		{"one short paper in 32k", 40_000, 25, 32768, true},
+		{"three papers in 32k", 150_000, 90, 32768, false},
+		{"three papers in 128k", 150_000, 90, 131072, true},
+		{"a large window keeps the backstop", fullContextMaxChars + 1, 300, 1_000_000, false},
+	}
+	for _, tc := range cases {
+		if got := fullContextFits(tc.chars, tc.blocks, tc.contextTokens); got != tc.want {
+			t.Errorf("%s: fullContextFits(%d, %d, %d) = %t, want %t", tc.name, tc.chars, tc.blocks, tc.contextTokens, got, tc.want)
+		}
+	}
+
+	// The documented example: a 32k window leaves room for about 63k
+	// characters of text.
+	if !fullContextFits(60_000, 0, 32768) || fullContextFits(66_000, 0, 32768) {
+		t.Error("a 32k window should hold ~63k characters of text")
+	}
+}

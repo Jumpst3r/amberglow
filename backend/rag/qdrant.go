@@ -9,6 +9,9 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
 
 	pb "github.com/qdrant/go-client/qdrant"
 )
@@ -44,15 +47,76 @@ func pointKey(id *pb.PointId) string {
 var (
 	client         *pb.Client
 	collectionName string
+	// collectionReady is set once EnsureCollection has seen the collection
+	// exist or created it, so UpsertChunks only checks until then.
+	collectionReady atomic.Bool
 )
 
-// vectorSize is the embedding model's vector length (EMBEDDING_DIMENSIONS),
-// which a collection is created with and cannot change afterwards.
-func vectorSize() uint64 {
+// configuredVectorSize is EMBEDDING_DIMENSIONS (or the deployment's
+// configured size), 0 when the size is to be detected.
+func configuredVectorSize() int {
 	if cfg, err := aiprovider.Load(); err == nil && cfg != nil && cfg.EmbeddingDimensions > 0 {
-		return uint64(cfg.EmbeddingDimensions)
+		return cfg.EmbeddingDimensions
 	}
-	return 3072
+	return 0
+}
+
+// resolveVectorSize decides the vector size of the collection. A collection
+// that exists keeps its size (it cannot change), and mismatch says so when it
+// differs from a configured size. A new one is created with the configured
+// size, or, with none configured, the length of a vector the embedding model
+// returns (probe).
+func resolveVectorSize(configured, existing int, probe func() (int, error)) (size int, mismatch string, err error) {
+	if existing > 0 {
+		if configured > 0 && configured != existing {
+			mismatch = fmt.Sprintf("EMBEDDING_DIMENSIONS is %d but the Qdrant collection %q holds %d-dimensional vectors: "+
+				"uploads will fail if the embedding model returns %d. Set EMBEDDING_DIMENSIONS=%d (or leave it unset to use the collection's size), "+
+				"or, to change embedding model, re-index the library (Admin > Maintenance > Re-embed all).",
+				configured, collectionName, existing, configured, existing)
+		}
+		return existing, mismatch, nil
+	}
+	if configured > 0 {
+		return configured, "", nil
+	}
+	n, err := probe()
+	if err != nil {
+		return 0, "", fmt.Errorf("EMBEDDING_DIMENSIONS is not set and the embedding model could not be asked for its vector size: %w", err)
+	}
+	return n, "", nil
+}
+
+// probeVectorSize asks the embedding model for one vector, within a minute.
+func probeVectorSize() (int, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	return ProbeEmbeddingSize(ctx)
+}
+
+// CollectionVectorSize returns the dense vector size of the collection, and
+// whether it exists.
+func CollectionVectorSize(ctx context.Context) (size int, exists bool, err error) {
+	if client == nil {
+		return 0, false, fmt.Errorf("qdrant client not initialised")
+	}
+	exists, err = client.CollectionExists(ctx, collectionName)
+	if err != nil || !exists {
+		return 0, exists, err
+	}
+	info, err := client.GetCollectionInfo(ctx, collectionName)
+	if err != nil {
+		return 0, true, fmt.Errorf("collection info: %w", err)
+	}
+	return denseVectorSize(info.GetConfig().GetParams().GetVectorsConfig()), true, nil
+}
+
+// denseVectorSize reads the size of the "text" named vector (or of the single
+// unnamed vector of an older collection).
+func denseVectorSize(vc *pb.VectorsConfig) int {
+	if p := vc.GetParamsMap().GetMap()[vecText]; p != nil {
+		return int(p.GetSize())
+	}
+	return int(vc.GetParams().GetSize())
 }
 
 // Named vector keys used in the collection.
@@ -99,22 +163,39 @@ func Init() {
 	logging.Infof("Connected to Qdrant at %s:%d (collection: %s)", host, port, collectionName)
 }
 
-// EnsureCollection creates the collection if it doesn't exist.
+// EnsureCollection creates the collection if it doesn't exist, sized as
+// resolveVectorSize says. An existing collection whose size differs from
+// EMBEDDING_DIMENSIONS is logged as an error: every upload would fail.
 func EnsureCollection() error {
 	if client == nil {
 		return nil
 	}
 	ctx := context.Background()
 
-	exists, err := client.CollectionExists(ctx, collectionName)
+	existing, exists, err := CollectionVectorSize(ctx)
 	if err != nil {
 		return err
 	}
 	if exists {
-		return EnsurePayloadIndexes(ctx)
+		if _, mismatch, _ := resolveVectorSize(configuredVectorSize(), existing, nil); mismatch != "" {
+			logging.Errorf("%s", mismatch)
+		}
+		if err := EnsurePayloadIndexes(ctx); err != nil {
+			return err
+		}
+		collectionReady.Store(true)
+		return nil
 	}
 
-	return createCollection(ctx)
+	size, _, err := resolveVectorSize(configuredVectorSize(), 0, probeVectorSize)
+	if err != nil {
+		return err
+	}
+	if err := createCollection(ctx, size); err != nil {
+		return err
+	}
+	collectionReady.Store(true)
+	return nil
 }
 
 // payloadIndexes are the payload fields retrieval filters on. Every search is
@@ -183,26 +264,38 @@ func RecreateCollection() error {
 	}
 	ctx := context.Background()
 
+	// The new collection is sized for the model configured now, which is how
+	// a library moves to another embedding model. Decided before the old one
+	// is dropped, so a model that does not answer leaves the index alone.
+	size, _, err := resolveVectorSize(configuredVectorSize(), 0, probeVectorSize)
+	if err != nil {
+		return err
+	}
 	exists, err := client.CollectionExists(ctx, collectionName)
 	if err != nil {
 		return fmt.Errorf("check collection: %w", err)
 	}
 	if exists {
+		collectionReady.Store(false)
 		if err := client.DeleteCollection(ctx, collectionName); err != nil {
 			return fmt.Errorf("delete collection: %w", err)
 		}
 		logging.Ctx(ctx).Infof("Deleted existing Qdrant collection %q", collectionName)
 	}
-	return createCollection(ctx)
+	if err := createCollection(ctx, size); err != nil {
+		return err
+	}
+	collectionReady.Store(true)
+	return nil
 }
 
-func createCollection(ctx context.Context) error {
+func createCollection(ctx context.Context, size int) error {
 	m := pb.Modifier_Idf
 	err := client.CreateCollection(ctx, &pb.CreateCollection{
 		CollectionName: collectionName,
 		VectorsConfig: pb.NewVectorsConfigMap(map[string]*pb.VectorParams{
-			vecText:    {Size: vectorSize(), Distance: pb.Distance_Cosine},
-			vecHeading: {Size: vectorSize(), Distance: pb.Distance_Cosine},
+			vecText:    {Size: uint64(size), Distance: pb.Distance_Cosine},
+			vecHeading: {Size: uint64(size), Distance: pb.Distance_Cosine},
 		}),
 		SparseVectorsConfig: pb.NewSparseVectorsConfig(map[string]*pb.SparseVectorParams{
 			vecTextSparse:    {Modifier: &m},
@@ -212,14 +305,35 @@ func createCollection(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	logging.Ctx(ctx).Infof("Created Qdrant collection %q with named vectors %q, %q (%d-dim cosine) and sparse vectors %q, %q", collectionName, vecText, vecHeading, vectorSize(), vecTextSparse, vecHeadingSparse)
+	logging.Ctx(ctx).Infof("Created Qdrant collection %q with named vectors %q, %q (%d-dim cosine) and sparse vectors %q, %q", collectionName, vecText, vecHeading, size, vecTextSparse, vecHeadingSparse)
 	return EnsurePayloadIndexes(ctx)
+}
+
+// ensureCollectionMu keeps concurrent pipelines from creating the collection
+// twice (the second create would fail).
+var ensureCollectionMu sync.Mutex
+
+func ensureCollectionOnce() error {
+	ensureCollectionMu.Lock()
+	defer ensureCollectionMu.Unlock()
+	if collectionReady.Load() {
+		return nil
+	}
+	return EnsureCollection()
 }
 
 // UpsertChunks upserts a batch of points into the collection.
 func UpsertChunks(points []*pb.PointStruct) error {
 	if client == nil || len(points) == 0 {
 		return nil
+	}
+	// A worker that could not create the collection at startup (the
+	// embedding model was not answering yet, so its size was unknown) creates
+	// it here, now that the model has embedded these points.
+	if !collectionReady.Load() {
+		if err := ensureCollectionOnce(); err != nil {
+			return fmt.Errorf("ensure collection: %w", err)
+		}
 	}
 	ctx := context.Background()
 	_, err := client.Upsert(ctx, &pb.UpsertPoints{

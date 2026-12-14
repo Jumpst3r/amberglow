@@ -1,9 +1,14 @@
 #!/bin/sh
-# Picks the Ollama models for this machine and prints them as .env lines.
+# Picks the Ollama models for this machine and writes their settings.
 #
-#   scripts/pick-local-model.sh [options] > .env
+#   scripts/pick-local-model.sh --pull --write .env
 #
-#   --pull           also `ollama pull` the chosen models
+#   --write FILE     set the model settings in FILE (a .env) and keep the rest
+#                    of it; without --write they are printed as .env lines
+#   --pull           also `ollama pull` the chosen models, and give them the
+#                    context window Amberglow needs (--context)
+#   --context TOKENS the context window to run the chat models with (default
+#                    32768; 0 leaves Ollama's own)
 #   --use-case NAME  canirun.ai category to choose from (default: chat)
 #   --ram GB         system memory, instead of detecting it
 #   --gpu NAME       GPU or Apple chip, e.g. "RTX 4070" or "Apple M3 Pro"
@@ -17,8 +22,19 @@
 # size and the GPU's name go to canirun.ai. canirun.ai doesn't cover embedding
 # models: the embedding model is nomic-embed-text, which runs anywhere.
 #
-# The .env lines go to stdout and everything else to stderr. Needs curl and
-# jq. CANIRUN_URL points it at another instance of the API.
+# Ollama runs a model with a small context window unless told otherwise (often
+# 4096 tokens), and cuts a longer prompt short without an error. An answer's
+# prompt holds many passages of your papers, so --pull also creates
+# amberglow-<model>: the same model with the --context window (a Modelfile's
+# num_ctx). The settings name that one, and LLM_CONTEXT_TOKENS tells the app
+# the window's size.
+#
+# A FILE that already names an embedding model keeps it: changing it means
+# re-indexing the library.
+#
+# Messages go to stderr. Needs curl, and jq or else Docker (it then runs jq's
+# image). CANIRUN_URL points it at another instance of the API, OLLAMA_HOST at
+# an Ollama that doesn't listen on 127.0.0.1:11434.
 set -eu
 
 CANIRUN_URL=${CANIRUN_URL:-https://canirun.ai}
@@ -27,16 +43,19 @@ LIGHT_BELOW=20   # tok/s; a slower main model gets a small LLM_MODEL_LIGHT
 LIGHT_MAX_B=4    # largest LLM_MODEL_LIGHT, in billions of parameters
 EMBEDDING_MODEL=nomic-embed-text
 EMBEDDING_DIMENSIONS=768
+JQ_IMAGE=ghcr.io/jqlang/jq:1.8.2@sha256:b9c68867e5766576263a222e91db3de422d802069c7af70440e667a95344e486
 
 say() { printf '%s\n' "$*" >&2; }
 die() { say "pick-local-model: $*"; exit 1; }
 usage() { awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0" >&2; exit "${1:-0}"; }
 below() { awk -v a="$1" -v b="$2" 'BEGIN { exit !(a < b) }'; }
 
-pull=0 use_case=chat ram= gpu= vram= no_gpu=0
+pull=0 use_case=chat ram='' gpu='' vram='' no_gpu=0 write='' context=32768
 while [ $# -gt 0 ]; do
 	case $1 in
 	--pull) pull=1 ;;
+	--write) write=${2:?--write needs a file}; shift ;;
+	--context) context=${2:?--context needs a number}; shift ;;
 	--use-case) use_case=${2:?--use-case needs a value}; shift ;;
 	--ram) ram=${2:?--ram needs a value}; shift ;;
 	--gpu) gpu=${2:?--gpu needs a value}; shift ;;
@@ -48,11 +67,52 @@ while [ $# -gt 0 ]; do
 	shift
 done
 
-for tool in curl jq; do
-	command -v "$tool" >/dev/null 2>&1 || die "needs $tool"
-done
-[ "$pull" = 0 ] || command -v ollama >/dev/null 2>&1 ||
-	die "--pull needs ollama: https://ollama.com/download"
+case $context in '' | *[!0-9]*) die "--context wants a number of tokens" ;; esac
+command -v curl >/dev/null 2>&1 || die "needs curl"
+if ! command -v jq >/dev/null 2>&1; then
+	{ command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; } ||
+		die "needs jq (https://jqlang.org/download/), or Docker to run it"
+	say "jq isn't installed: running it with Docker, which is slower"
+	# Stdin goes to the container only when jq reads it: with -n it would
+	# take the caller's (a loop's input, or `curl | sh`'s script).
+	jq() {
+		for a; do
+			case $a in
+			--*) ;;
+			-*n*) docker run --rm "$JQ_IMAGE" "$@" </dev/null; return ;;
+			*) break ;;
+			esac
+		done
+		docker run --rm -i "$JQ_IMAGE" "$@"
+	}
+fi
+if [ "$pull" = 1 ]; then
+	command -v ollama >/dev/null 2>&1 ||
+		die "--pull needs Ollama: install it from https://ollama.com/download"
+	ollama_url=${OLLAMA_HOST:-127.0.0.1:11434}
+	case $ollama_url in http://* | https://*) ;; *) ollama_url=http://$ollama_url ;; esac
+	curl -fsS -m 5 "$ollama_url/api/version" >/dev/null 2>&1 ||
+		die "Ollama isn't running at $ollama_url: start the Ollama app (or 'ollama serve') and try again"
+fi
+
+# .env files. get_env FILE KEY prints KEY's value; set_env FILE KEY VALUE
+# replaces any KEY= (or export KEY=) line with KEY=VALUE; del_env FILE KEY
+# drops them.
+get_env() {
+	[ -f "$1" ] || return 0
+	sed -n "s/^[[:space:]]*\(export[[:space:]][[:space:]]*\)\{0,1\}$2=//p" "$1" | tail -n 1 |
+		sed -e 's/[[:space:]]#.*$//' -e 's/[[:space:]]*$//' -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'\$/\1/"
+}
+del_env() {
+	[ -f "$1" ] || return 0
+	grep -v "^[[:space:]]*\(export[[:space:]][[:space:]]*\)\{0,1\}$2=" "$1" >"$1.tmp" || true
+	cat "$1.tmp" >"$1"
+	rm -f "$1.tmp"
+}
+set_env() {
+	del_env "$1" "$2"
+	printf '%s=%s\n' "$2" "$3" >>"$1"
+}
 
 # ── Hardware ────────────────────────────────────────────────
 
@@ -101,7 +161,7 @@ Linux)
 	;;
 *) [ -n "$ram" ] || die "can't detect memory on $(uname -s): pass --ram (and --gpu/--vram)" ;;
 esac
-[ "$no_gpu" = 0 ] || { gpu= vram=; }
+[ "$no_gpu" = 0 ] || { gpu='' vram=''; }
 [ -n "$ram" ] || die "can't detect memory: pass --ram"
 
 hardware=$(jq -nc --arg ram "$ram" --arg gpu "$gpu" --arg vram "$vram" '
@@ -145,12 +205,12 @@ cands=$(printf '%s' "$recs" | jq -r --argjson min "$MIN_TOKS" '
 # The first with an Ollama tag is LLM_MODEL. When it is slow, the first small
 # one after it is LLM_MODEL_LIGHT, for titles and summaries.
 tab=$(printf '\t')
-heavy= light=
+heavy='' light=''
 while IFS=$tab read -r id status params toks name; do
 	[ -n "$id" ] || continue
 	[ "$toks" != - ] || toks=
 	if [ -n "$heavy" ]; then
-		[ "$status" = comfortable ] && ! below "$LIGHT_MAX_B" "$params" || continue
+		if [ "$status" != comfortable ] || below "$LIGHT_MAX_B" "$params"; then continue; fi
 	fi
 	tag=$(get "api/models/$(jq -rn --arg s "$id" '$s | @uri')" | jq -r '.ollamaId // empty') || continue
 	[ -n "$tag" ] || continue
@@ -174,20 +234,70 @@ done <<EOF
 $cands
 EOF
 [ -n "$heavy" ] || die "no model with an Ollama tag fits this machine; a hosted API (see README) will do better"
-say "EMBEDDING_MODEL $EMBEDDING_MODEL"
 
-if [ "$pull" = 1 ]; then
-	for tag in "$heavy" $light "$EMBEDDING_MODEL"; do
-		ollama pull "$tag" >&2
-	done
+# A library is indexed with its embedding model: keep the one FILE names.
+embedding=$EMBEDDING_MODEL dims=$EMBEDDING_DIMENSIONS
+if [ -n "$write" ] && [ -n "$(get_env "$write" EMBEDDING_MODEL)" ]; then
+	embedding=$(get_env "$write" EMBEDDING_MODEL)
+	dims=$(get_env "$write" EMBEDDING_DIMENSIONS)
+	say "EMBEDDING_MODEL $embedding  (kept from $write: changing it means re-indexing)"
 else
-	say "Pull them with: ollama pull $heavy${light:+ && ollama pull $light} && ollama pull $EMBEDDING_MODEL"
+	say "EMBEDDING_MODEL $embedding"
 fi
 
-cat <<EOF
-OPENAI_BASE_URL=http://host.docker.internal:11434/v1
-LLM_MODEL=$heavy
-${light:+LLM_MODEL_LIGHT=$light
-}EMBEDDING_MODEL=$EMBEDDING_MODEL
-EMBEDDING_DIMENSIONS=$EMBEDDING_DIMENSIONS
-EOF
+# with_context TAG: the name of TAG run with the --context window.
+with_context() {
+	if [ "$context" = 0 ]; then
+		printf '%s' "$1"
+	else
+		printf 'amberglow-%s' "$1"
+	fi
+}
+llm=$(with_context "$heavy")
+llm_light=
+[ -z "$light" ] || llm_light=$(with_context "$light")
+
+if [ "$pull" = 1 ]; then
+	for tag in "$heavy" $light "$embedding"; do
+		ollama pull "$tag" >&2
+	done
+	if [ "$context" != 0 ]; then
+		modelfile=$(mktemp)
+		trap 'rm -f "$modelfile"' EXIT
+		for tag in "$heavy" $light; do
+			printf 'FROM %s\nPARAMETER num_ctx %s\n' "$tag" "$context" >"$modelfile"
+			ollama create "$(with_context "$tag")" -f "$modelfile" >&2
+		done
+	fi
+else
+	say "Pull them with: ollama pull $heavy${light:+ && ollama pull $light} && ollama pull $embedding"
+	if [ "$context" != 0 ]; then
+		for tag in "$heavy" $light; do
+			say "then give $tag a $context-token context window:"
+			say "  printf 'FROM $tag\\nPARAMETER num_ctx $context\\n' > Modelfile && ollama create $(with_context "$tag") -f Modelfile"
+		done
+	fi
+fi
+
+if [ -n "$write" ]; then
+	set_env "$write" OPENAI_BASE_URL http://host.docker.internal:11434/v1
+	set_env "$write" LLM_MODEL "$llm"
+	if [ -n "$llm_light" ]; then
+		set_env "$write" LLM_MODEL_LIGHT "$llm_light"
+	else
+		del_env "$write" LLM_MODEL_LIGHT
+	fi
+	set_env "$write" EMBEDDING_MODEL "$embedding"
+	if [ -n "$dims" ]; then
+		set_env "$write" EMBEDDING_DIMENSIONS "$dims"
+	fi
+	if [ "$context" != 0 ]; then
+		set_env "$write" LLM_CONTEXT_TOKENS "$context"
+	fi
+	say "Wrote the model settings to $write"
+else
+	printf '%s\n' "OPENAI_BASE_URL=http://host.docker.internal:11434/v1" "LLM_MODEL=$llm"
+	[ -z "$llm_light" ] || printf '%s\n' "LLM_MODEL_LIGHT=$llm_light"
+	printf '%s\n' "EMBEDDING_MODEL=$embedding" "EMBEDDING_DIMENSIONS=$dims"
+	[ "$context" = 0 ] || printf '%s\n' "LLM_CONTEXT_TOKENS=$context"
+fi

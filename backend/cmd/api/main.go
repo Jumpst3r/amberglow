@@ -33,6 +33,7 @@ import (
 	"github.com/Jumpst3r/amberglow/backend/logging"
 	"github.com/Jumpst3r/amberglow/backend/mcpserver"
 	"github.com/Jumpst3r/amberglow/backend/middleware"
+	"github.com/Jumpst3r/amberglow/backend/modelcheck"
 	"github.com/Jumpst3r/amberglow/backend/notes"
 	"github.com/Jumpst3r/amberglow/backend/oafetch"
 	"github.com/Jumpst3r/amberglow/backend/parserexec"
@@ -78,6 +79,10 @@ func main() {
 	}
 	llm.Init()
 	rerank.Init()
+	// Tell a self-hoster early when their models do not answer, rather than
+	// when the first paper fails to process. In the background, and skipped
+	// for a deployment's own model setup (see modelcheck.Start).
+	modelcheck.Start()
 	// Payload indexes for filtered search. The worker also creates them when
 	// it starts, but it may not be running, so the API does it too rather than
 	// leave a new install unindexed until the next upload. In the background:
@@ -142,11 +147,7 @@ func main() {
 		c.Next()
 	})
 
-	corsOrigins := os.Getenv("CORS_ORIGINS")
-	if corsOrigins == "" {
-		corsOrigins = "http://localhost:5173"
-	}
-	allowedOrigins := strings.Split(corsOrigins, ",")
+	allowedOrigins := middleware.AllowedOrigins()
 	r.Use(cors.New(cors.Config{
 		AllowOriginFunc: func(origin string) bool {
 			// Browser extensions (chrome-extension://, moz-extension://) call the
@@ -154,12 +155,7 @@ func main() {
 			if strings.HasPrefix(origin, "chrome-extension://") || strings.HasPrefix(origin, "moz-extension://") {
 				return true
 			}
-			for _, o := range allowedOrigins {
-				if strings.TrimSpace(o) == origin {
-					return true
-				}
-			}
-			return false
+			return middleware.OriginAllowed(origin, allowedOrigins)
 		},
 		AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
 		AllowHeaders:     []string{"Content-Type", "Authorization", shareViewerHeader},

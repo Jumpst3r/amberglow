@@ -11,7 +11,11 @@
 //	EMBEDDING_BASE_URL    default OPENAI_BASE_URL
 //	EMBEDDING_API_KEY     default OPENAI_API_KEY
 //	EMBEDDING_MODEL       default text-embedding-3-large
-//	EMBEDDING_DIMENSIONS  the model's vector size; default 3072
+//	EMBEDDING_DIMENSIONS  the model's vector size; optional. Unset, it is read
+//	                      from the existing index, or else asked of the model
+//	LLM_CONTEXT_TOKENS    the chat model's context window in tokens; optional.
+//	                      Unset, it is read from Ollama when the chat API is
+//	                      Ollama, and otherwise unknown (no limit is applied)
 //	RERANK_URL            a Cohere-v2-compatible rerank API (optional)
 //	RERANK_MODEL
 //	RERANK_API_KEY
@@ -65,9 +69,15 @@ type Config struct {
 	LightModel string
 	HeavyModel string
 
-	Embeddings          API
-	EmbeddingModel      string
+	Embeddings     API
+	EmbeddingModel string
+	// EmbeddingDimensions sizes a new vector index. 0 means detect it: the
+	// existing index's size, else the length of a vector the model returns.
 	EmbeddingDimensions int
+
+	// ContextTokens is the chat model's context window, prompt and answer
+	// together. 0 means unknown: prompts are not fitted to a window.
+	ContextTokens int
 
 	// Rerank is nil when there is no reranker: retrieval order stands.
 	Rerank *Rerank
@@ -108,13 +118,13 @@ func FromEnv() (*Config, error) {
 
 	embBase := strings.TrimRight(envOr("EMBEDDING_BASE_URL", base), "/")
 	embKey := envOr("EMBEDDING_API_KEY", key)
-	dims := 3072
-	if v := strings.TrimSpace(os.Getenv("EMBEDDING_DIMENSIONS")); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil || n <= 0 {
-			return nil, fmt.Errorf("EMBEDDING_DIMENSIONS=%q: want a positive number", v)
-		}
-		dims = n
+	dims, err := optionalPositive("EMBEDDING_DIMENSIONS")
+	if err != nil {
+		return nil, err
+	}
+	contextTokens, err := optionalPositive("LLM_CONTEXT_TOKENS")
+	if err != nil {
+		return nil, err
 	}
 
 	c := &Config{
@@ -124,6 +134,7 @@ func FromEnv() (*Config, error) {
 		Embeddings:          OpenAI(embBase, embKey),
 		EmbeddingModel:      envOr("EMBEDDING_MODEL", "text-embedding-3-large"),
 		EmbeddingDimensions: dims,
+		ContextTokens:       contextTokens,
 	}
 	if u := strings.TrimSpace(os.Getenv("RERANK_URL")); u != "" {
 		attempts, err := MaxAttempts("RERANK_MAX_ATTEMPTS")
@@ -173,6 +184,19 @@ func MaxAttempts(env string) (uint, error) {
 	return uint(n), nil
 }
 
+// optionalPositive reads a positive number from env, 0 when it is unset.
+func optionalPositive(env string) (int, error) {
+	v := strings.TrimSpace(os.Getenv(env))
+	if v == "" {
+		return 0, nil
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n <= 0 {
+		return 0, fmt.Errorf("%s=%q: want a positive number", env, v)
+	}
+	return n, nil
+}
+
 func envOr(key, def string) string {
 	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
 		return v
@@ -189,6 +213,21 @@ func SetForTest(c *Config) func() {
 		once = sync.Once{}
 		loaded, err = nil, nil
 	}
+}
+
+// StatusError is a model API's answer other than 200. Its message is the one
+// the chat and embedding clients have always returned ("chat API returned
+// 404: ..."), so the startup check (package modelcheck) can tell a rejected
+// key from a missing model without parsing it.
+type StatusError struct {
+	// Kind is "chat" or "embedding".
+	Kind   string
+	Status int
+	Body   string
+}
+
+func (e *StatusError) Error() string {
+	return fmt.Sprintf("%s API returned %d: %s", e.Kind, e.Status, e.Body)
 }
 
 // System is the gen_ai.system trace attribute for chat calls: the configured
