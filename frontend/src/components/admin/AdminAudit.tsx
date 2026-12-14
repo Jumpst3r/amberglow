@@ -26,6 +26,7 @@ const ACTION_TEXT: Record<string, string> = {
   "POST /failed-jobs/:id/retry": "Retried a failed upload",
   "POST /failed-jobs/dismiss": "Dismissed failed jobs",
   "POST /reembed-all": "Re-embedded every PDF",
+  "POST /model-status/check": "Re-checked the model setup",
   "POST /tracing": "Toggled LangSmith tracing",
 };
 

@@ -1,8 +1,15 @@
+# Images: each release publishes them to ghcr.io (AMBERGLOW_REGISTRY), tagged
+# with its version; AMBERGLOW_VERSION picks one, latest by default. This file
+# needs nothing beside it but .env, so scripts/install.sh downloads it alone.
+# In a checkout, `docker compose up --build` builds the images from source
+# instead, and so does a plain `up` when the images can't be pulled.
+#
 # Secrets: the setup service generates whichever of AMBERGLOW_PASSWORD,
 # JWT_SECRET, POSTGRES_PASSWORD and QDRANT_API_KEY .env leaves empty, keeps
 # them in the secrets volume, and prints the password
 # (docker compose logs setup). Each service below that needs them starts
-# through docker/secrets.sh, which fills them in.
+# through backend/docker/secrets.sh, which fills them in: from the backend
+# images, or from the copy the setup service puts in the secrets volume.
 x-gateway-build: &gateway-build
   context: ./backend
   dockerfile: Dockerfile
@@ -13,7 +20,7 @@ x-gateway-build: &gateway-build
 
 services:
   setup:
-    image: amberglow-egress-gateway:local
+    image: ${AMBERGLOW_REGISTRY:-ghcr.io/jumpst3r}/amberglow-gateway:${AMBERGLOW_VERSION:-latest}
     build: *gateway-build
     entrypoint: ["sh", "/usr/local/lib/amberglow/secrets.sh", "init"]
     environment:
@@ -22,7 +29,6 @@ services:
       OIDC_ISSUER: ${OIDC_ISSUER:-}
     volumes:
       - secrets:/run/amberglow-secrets
-      - ./docker/secrets.sh:/usr/local/lib/amberglow/secrets.sh:ro
     # Root, to hand the files to the app's user: CHOWN for that, and
     # DAC_OVERRIDE and FOWNER to read, add to and set the mode of them once
     # they are its.
@@ -40,11 +46,15 @@ services:
     restart: "no"
 
   frontend:
+    image: ${AMBERGLOW_REGISTRY:-ghcr.io/jumpst3r}/amberglow-frontend:${AMBERGLOW_VERSION:-latest}
     build:
       context: ./frontend
       dockerfile: Dockerfile
+    # This machine only, by default. AMBERGLOW_BIND=0.0.0.0 opens it to your
+    # network (then set CORS_ORIGINS to the address others use);
+    # AMBERGLOW_PORT moves it off port 80.
     ports:
-      - "80:80"
+      - "${AMBERGLOW_BIND:-127.0.0.1}:${AMBERGLOW_PORT:-80}:80"
     networks:
       - frontend-net
     depends_on:
@@ -61,6 +71,7 @@ services:
       start_period: 10s
 
   backend:
+    image: ${AMBERGLOW_REGISTRY:-ghcr.io/jumpst3r}/amberglow-api:${AMBERGLOW_VERSION:-latest}
     build:
       context: ./backend
       dockerfile: Dockerfile
@@ -121,9 +132,9 @@ services:
       FRONTEND_URL: ${FRONTEND_URL:-/}
       # The address(es) the browser opens the app at: requests from any other
       # origin are refused, sign-in included.
-      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost,http://127.0.0.1}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:${AMBERGLOW_PORT:-80},http://127.0.0.1:${AMBERGLOW_PORT:-80}}
       DEV_MODE: "true"
-      # Infra (Docker hostnames). docker/secrets.sh makes POSTGRES_URL of these.
+      # Infra (Docker hostnames). secrets.sh makes POSTGRES_URL of these.
       POSTGRES_USER: ${POSTGRES_USER:-technorag}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
       POSTGRES_DB: ${POSTGRES_DB:-technorag}
@@ -136,10 +147,13 @@ services:
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       LLM_MODEL: ${LLM_MODEL:-gpt-4.1}
       LLM_MODEL_LIGHT: ${LLM_MODEL_LIGHT:-}
+      # The chat model's context window in tokens, when it is small (a local
+      # model): answers then fit their sources into it. Detected from Ollama.
+      LLM_CONTEXT_TOKENS: ${LLM_CONTEXT_TOKENS:-}
       EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL:-}
       EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-text-embedding-3-large}
-      EMBEDDING_DIMENSIONS: ${EMBEDDING_DIMENSIONS:-3072}
+      EMBEDDING_DIMENSIONS: ${EMBEDDING_DIMENSIONS:-}
       # Optional reranker: a Cohere-v2-compatible API (Cohere, vLLM, LiteLLM).
       RERANK_URL: ${RERANK_URL:-}
       RERANK_MODEL: ${RERANK_MODEL:-}
@@ -170,7 +184,6 @@ services:
     volumes:
       - ${DBLP_INDEX_HOST_DIR:-dblp-index}:/data/dblp-index:ro
       - secrets:/run/amberglow-secrets:ro
-      - ./docker/secrets.sh:/usr/local/lib/amberglow/secrets.sh:ro
       - files:/data/storage
     # Least privilege for the container that shells out to qpdf/Poppler over
     # untrusted PDFs. The image already runs as a non-root UID; here
@@ -203,6 +216,7 @@ services:
       start_period: 15s
 
   ingestion-worker:
+    image: ${AMBERGLOW_REGISTRY:-ghcr.io/jumpst3r}/amberglow-worker:${AMBERGLOW_VERSION:-latest}
     build:
       context: ./backend
       dockerfile: Dockerfile
@@ -237,7 +251,7 @@ services:
       DEV_MODE: "true"
       WORKER_PIPELINES: ${WORKER_PIPELINES:-8}
       EMBEDDING_CONCURRENCY: ${EMBEDDING_CONCURRENCY:-8}
-      # Infra (Docker hostnames). docker/secrets.sh makes POSTGRES_URL of these.
+      # Infra (Docker hostnames). secrets.sh makes POSTGRES_URL of these.
       POSTGRES_USER: ${POSTGRES_USER:-technorag}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
       POSTGRES_DB: ${POSTGRES_DB:-technorag}
@@ -253,10 +267,13 @@ services:
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       LLM_MODEL: ${LLM_MODEL:-gpt-4.1}
       LLM_MODEL_LIGHT: ${LLM_MODEL_LIGHT:-}
+      # The chat model's context window in tokens, when it is small (a local
+      # model): answers then fit their sources into it. Detected from Ollama.
+      LLM_CONTEXT_TOKENS: ${LLM_CONTEXT_TOKENS:-}
       EMBEDDING_BASE_URL: http://egress-gateway:8080/embedding
       EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-text-embedding-3-large}
-      EMBEDDING_DIMENSIONS: ${EMBEDDING_DIMENSIONS:-3072}
+      EMBEDDING_DIMENSIONS: ${EMBEDDING_DIMENSIONS:-}
       # Optional reranker: a Cohere-v2-compatible API (Cohere, vLLM, LiteLLM).
       RERANK_URL: ${RERANK_URL:+http://egress-gateway:8080/rerank}
       RERANK_MODEL: ${RERANK_MODEL:-}
@@ -280,16 +297,16 @@ services:
       DBLP_INDEX_DIR: /data/dblp-index
       STORAGE_DIR: /data/storage
     volumes:
-      - ./markdown-scratch:/data/markdown-scratch
       - ${DBLP_INDEX_HOST_DIR:-dblp-index}:/data/dblp-index:ro
       - secrets:/run/amberglow-secrets:ro
-      - ./docker/secrets.sh:/usr/local/lib/amberglow/secrets.sh:ro
       - files:/data/storage
     # Same least-privilege posture as the backend: this is the tier
     # that actually parses every uploaded PDF, and it holds the Postgres, blob,
     # Qdrant, and AI credentials. Non-root image UID + dropped caps + no
     # privilege escalation + read-only root filesystem. $TMPDIR lives on a
-    # tmpfs; the DEBUG_DUMP markdown scratch stays a normal writable mount.
+    # tmpfs. DEBUG_DUMP=1 writes each paper's extracted text to
+    # /data/markdown-scratch: mount a directory there (a
+    # docker-compose.override.yml) when you use it.
     read_only: true
     tmpfs:
       # Sized deliberately: archive extraction lands here, so this is
@@ -311,7 +328,7 @@ services:
   # egress allowlist's hosts only, refusing private addresses. It holds no
   # credentials: the worker's requests carry them.
   egress-gateway:
-    image: amberglow-egress-gateway:local
+    image: ${AMBERGLOW_REGISTRY:-ghcr.io/jumpst3r}/amberglow-gateway:${AMBERGLOW_VERSION:-latest}
     build: *gateway-build
     networks:
       - backend-net
@@ -346,7 +363,7 @@ services:
   # Desktop, or a server already listening on the bridge) it does nothing.
   # See backend/hostrelay.
   host-relay:
-    image: amberglow-egress-gateway:local
+    image: ${AMBERGLOW_REGISTRY:-ghcr.io/jumpst3r}/amberglow-gateway:${AMBERGLOW_VERSION:-latest}
     build: *gateway-build
     command: ["host-relay"]
     network_mode: host
@@ -373,6 +390,7 @@ services:
   # index is built from the current dump. A build takes a while and a few GB.
   dblp-index:
     profiles: ["dblp"]
+    image: ${AMBERGLOW_REGISTRY:-ghcr.io/jumpst3r}/amberglow-dblp-index:${AMBERGLOW_VERSION:-latest}
     build:
       context: ./backend
       dockerfile: Dockerfile
@@ -405,7 +423,8 @@ services:
 
   postgres:
     image: postgres:16-alpine
-    entrypoint: ["sh", "/usr/local/lib/amberglow/secrets.sh", "run", "postgres", "--", "docker-entrypoint.sh"]
+    # Their images don't have secrets.sh: the setup service put it in the volume.
+    entrypoint: ["sh", "/run/amberglow-secrets/secrets.sh", "run", "postgres", "--", "docker-entrypoint.sh"]
     command: ["postgres"]
     depends_on:
       setup:
@@ -419,7 +438,6 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - secrets:/run/amberglow-secrets:ro
-      - ./docker/secrets.sh:/usr/local/lib/amberglow/secrets.sh:ro
     restart: unless-stopped
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-technorag} -d ${POSTGRES_DB:-technorag}"]
@@ -430,7 +448,7 @@ services:
 
   qdrant:
     image: qdrant/qdrant:v1.13.4
-    entrypoint: ["sh", "/usr/local/lib/amberglow/secrets.sh", "run", "qdrant", "--"]
+    entrypoint: ["sh", "/run/amberglow-secrets/secrets.sh", "run", "qdrant", "--"]
     command: ["./entrypoint.sh"]
     depends_on:
       setup:
@@ -440,7 +458,6 @@ services:
     volumes:
       - qdrant_data:/qdrant/storage
       - secrets:/run/amberglow-secrets:ro
-      - ./docker/secrets.sh:/usr/local/lib/amberglow/secrets.sh:ro
     environment:
       QDRANT_API_KEY: ${QDRANT_API_KEY:-}
     restart: unless-stopped

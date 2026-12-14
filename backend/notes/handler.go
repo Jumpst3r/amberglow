@@ -4,8 +4,6 @@ import (
 	"encoding/base64"
 	"io"
 	"net/http"
-	"os"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
@@ -28,14 +26,8 @@ func allowedWSOrigin(r *http.Request) bool {
 	}
 	// Mirror the CORS allow-list used by the API (CORS_ORIGINS, comma-separated),
 	// defaulting to the dev frontend origin.
-	corsOrigins := os.Getenv("CORS_ORIGINS")
-	if corsOrigins == "" {
-		corsOrigins = "http://localhost:5173"
-	}
-	for _, o := range strings.Split(corsOrigins, ",") {
-		if strings.TrimSpace(o) == origin {
-			return true
-		}
+	if middleware.OriginAllowed(origin, middleware.AllowedOrigins()) {
+		return true
 	}
 	// Same-origin: Origin scheme+host matches the request Host.
 	if host := r.Host; host != "" {

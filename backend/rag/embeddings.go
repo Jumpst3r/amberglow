@@ -231,7 +231,7 @@ func callEmbeddingAPI(ctx context.Context, client *http.Client, gate chan struct
 
 		maxRetries := maxRetriesForStatus(resp.StatusCode)
 		if !shouldRetryStatus(resp.StatusCode) || attempt >= maxRetries {
-			return nil, fmt.Errorf("embedding API returned %d: %s", resp.StatusCode, string(respBody))
+			return nil, &aiprovider.StatusError{Kind: "embedding", Status: resp.StatusCode, Body: string(respBody)}
 		}
 
 		wait := retryDelay(resp.Header, attempt)
@@ -246,6 +246,49 @@ func callEmbeddingAPI(ctx context.Context, client *http.Client, gate chan struct
 		case <-timer.C:
 		}
 	}
+}
+
+// ProbeEmbeddingSize embeds one short string, once, and returns the length of
+// the vector the model gives back: its native size, since requests do not ask
+// for a size. No retries and no slot of the embedding gate: the startup check
+// and the index's first creation would rather hear about a failure now. A
+// refusal is an *aiprovider.StatusError.
+func ProbeEmbeddingSize(ctx context.Context) (int, error) {
+	cfg, err := aiprovider.Load()
+	if err != nil {
+		return 0, err
+	}
+	api, model := cfg.Embeddings, cfg.EmbeddingModel
+	req := embeddingRequest{Input: []string{"Amberglow embedding check"}}
+	if api.ModelInBody {
+		req.Model = model
+	}
+	body, err := json.Marshal(req)
+	if err != nil {
+		return 0, err
+	}
+	client := embeddingClient
+	if client == nil {
+		client = http.DefaultClient
+	}
+	resp, respBody, err := doEmbeddingRequest(ctx, client, api.URL("embeddings", model), api, body)
+	if err != nil {
+		return 0, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		return 0, &aiprovider.StatusError{Kind: "embedding", Status: resp.StatusCode, Body: string(respBody)}
+	}
+	var result embeddingResponse
+	if err := json.Unmarshal(respBody, &result); err != nil {
+		return 0, fmt.Errorf("embedding API answered with something other than embeddings: %w", err)
+	}
+	if result.Error != nil {
+		return 0, fmt.Errorf("embedding API error: %s", result.Error.Message)
+	}
+	if len(result.Data) == 0 || len(result.Data[0].Embedding) == 0 {
+		return 0, fmt.Errorf("embedding API returned no vector")
+	}
+	return len(result.Data[0].Embedding), nil
 }
 
 // doEmbeddingRequest performs a single embedding HTTP request and reads the
