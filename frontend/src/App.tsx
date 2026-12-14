@@ -17,6 +17,7 @@ import { AdminConsole, McpServer, ExtensionPage, SettingsPage } from "./lib/rout
 import { hosted, hasAdminPages, type AccountInfo } from "./ext";
 import { accountGateFor } from "./lib/accountGateFor";
 import InstallBanner from "./components/InstallBanner";
+import ModelStatusBanner from "./components/ModelStatusBanner";
 import RouteFallback from "./components/RouteFallback";
 import LazyPaneFallback from "./components/LazyPaneFallback";
 import PageModal from "./components/PageModal";
@@ -850,6 +851,7 @@ function App() {
       )}
       {user && hosted.Chrome && <hosted.Chrome />}
       <InstallBanner enabled={isApproved} />
+      <ModelStatusBanner enabled={!!user && isApproved && isAdmin} />
       {overlayPath && (
         <PageModal
           title={OVERLAY_TITLES[overlayPath]}
