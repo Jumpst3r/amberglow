@@ -16,62 +16,82 @@
 
 ## Quick start
 
-You need [Docker](https://docs.docker.com/get-docker/) with Compose.
-
-With an [OpenAI](https://platform.openai.com/) key:
+You need [Docker](https://docs.docker.com/get-docker/). On Linux or macOS (on
+Windows, in [WSL](https://learn.microsoft.com/windows/wsl/install)):
 
 ```sh
-git clone https://github.com/Jumpst3r/amberglow.git && cd amberglow
+curl -fsSL https://raw.githubusercontent.com/Jumpst3r/amberglow/main/scripts/install.sh | sh
+```
+
+It asks whether answers should come from OpenAI (with your API key) or from
+local models with [Ollama](https://ollama.com/), which it picks for your
+hardware and downloads. Then it starts Amberglow in `~/amberglow` and prints
+its address and password. Run it again to update; your settings are kept.
+
+To answer the question up front, pass `--openai` (with `OPENAI_API_KEY` set)
+or `--local`: `curl ... | sh -s -- --local`. `--dir`, `--port` and
+`--version` are there too; see the top of
+[`scripts/install.sh`](scripts/install.sh).
+
+### Without the installer
+
+Put [`docker-compose.yml`](docker-compose.yml) in a folder, with a `.env`
+beside it naming your models, and start it:
+
+```sh
 echo "OPENAI_API_KEY=sk-..." > .env
-docker compose up -d
+docker compose up -d --wait
+docker compose logs setup   # the password
 ```
 
-Or fully local, with [Ollama](https://ollama.com/):
-
-```sh
-ollama pull llama3.1 && ollama pull nomic-embed-text
-git clone https://github.com/Jumpst3r/amberglow.git && cd amberglow
-cat > .env <<EOF
-OPENAI_BASE_URL=http://host.docker.internal:11434/v1
-LLM_MODEL=llama3.1
-EMBEDDING_MODEL=nomic-embed-text
-EMBEDDING_DIMENSIONS=768
-EOF
-docker compose up -d
-```
-
-To pick models that suit your hardware instead, see [Local models](#local-models).
-
-Open <http://localhost> and sign in with the password from
-`docker compose logs setup`.
+Then open <http://localhost>. In a clone of this repository,
+`docker compose up -d --build --wait` builds the images from source instead.
 
 ## Self-hosting
 
 Every setting is listed in [`.example.env`](.example.env). Anything you put
-in `.env` wins, including your own `AMBERGLOW_PASSWORD`.
+in `.env` wins, including your own `AMBERGLOW_PASSWORD`. Amberglow listens on
+port 80 of this machine only: `AMBERGLOW_PORT` moves it, and
+`AMBERGLOW_BIND=0.0.0.0` opens it to your network (then set `CORS_ORIGINS` to
+the address people use).
+
+If a model setting is wrong (a bad key, a model Ollama hasn't pulled), the
+backend's log says so when it starts, and so does a notice for admins in the
+app.
 
 ### Local models
 
-Not sure what your machine can handle? On Linux or macOS, let
-`scripts/pick-local-model.sh` choose: it reads your memory and GPU, asks
-[canirun.ai](https://canirun.ai/)'s API which models fit, and writes the
-settings for the best one Ollama has:
+The installer's `--local` runs
+[`scripts/pick-local-model.sh`](scripts/pick-local-model.sh), which you can
+also run yourself in a clone, on Linux or macOS:
 
 ```sh
-scripts/pick-local-model.sh --pull > .env
+scripts/pick-local-model.sh --pull --write .env
 ```
 
-It needs `curl` and `jq`, and tells canirun.ai only your memory size and GPU
-name. `--pull` downloads the models (several GB); leave it out to see the
-choice first, and pass `--ram`, `--gpu` or `--vram` when detection is wrong.
-`> .env` replaces your `.env`: use `>>` to keep it, after removing any model
-settings it already has.
+It reads your memory and GPU, asks [canirun.ai](https://canirun.ai/)'s API
+which models fit, pulls the best one Ollama has, and sets the models in
+`.env`, keeping the rest of the file. It tells canirun.ai only your memory size
+and GPU name. Without `--pull` it shows its choice first; pass `--ram`,
+`--gpu` or `--vram` when detection is wrong.
 
-Elsewhere, [canirun.ai](https://canirun.ai/) checks your hardware in the
-browser and ranks the models that fit. Pull the best one with Ollama and set
-`LLM_MODEL` to its name, like `llama3.1:8b`. Without a GPU, a small
-`LLM_MODEL_LIGHT` such as `llama3.2:3b` keeps summaries fast; the script sets
-one for you.
+Ollama runs models with a small context window unless told otherwise (often
+4096 tokens) and cuts longer prompts short without an error, but an answer's
+prompt holds many passages of your papers. So the script also creates
+`amberglow-<model>`, the same model with a 16384-token window (`--context`),
+and sets `LLM_CONTEXT_TOKENS` so Amberglow fits its prompts into it. If you
+pick a model yourself, do the same:
+
+```sh
+printf 'FROM llama3.1:8b\nPARAMETER num_ctx 16384\n' > Modelfile
+ollama create amberglow-llama3.1:8b -f Modelfile
+```
+
+and set `OPENAI_BASE_URL=http://host.docker.internal:11434/v1`,
+`LLM_MODEL=amberglow-llama3.1:8b`, `LLM_CONTEXT_TOKENS=16384` and
+`EMBEDDING_MODEL=nomic-embed-text`. Without a GPU, a small `LLM_MODEL_LIGHT`
+such as `llama3.2:3b` keeps summaries fast. [canirun.ai](https://canirun.ai/)
+also ranks models for your hardware in the browser.
 
 Pick the embedding model before adding papers: changing it later means
 re-indexing your library.
