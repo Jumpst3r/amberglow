@@ -34,6 +34,10 @@ COPY --from=build /app/THIRD_PARTY_NOTICES.txt /usr/share/doc/amberglow/THIRD_PA
 # Sourced via BuildKit additional context "extension" (see docker-compose.yml).
 COPY --from=extension . /app/extension/
 
+# docker-compose.yml's secrets (docker/secrets.sh): the setup service runs it
+# from here and copies it into the secrets volume for the other services.
+COPY docker/secrets.sh /usr/local/lib/amberglow/secrets.sh
+
 # Drop root. The runtime shells out to qpdf and Poppler (pdftotext) over
 # untrusted uploaded PDFs, and the worker also holds the Postgres,
 # blob, Qdrant, and AI credentials — so any parser memory-safety escape must

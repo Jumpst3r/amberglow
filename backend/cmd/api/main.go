@@ -142,11 +142,7 @@ func main() {
 		c.Next()
 	})
 
-	corsOrigins := os.Getenv("CORS_ORIGINS")
-	if corsOrigins == "" {
-		corsOrigins = "http://localhost:5173"
-	}
-	allowedOrigins := strings.Split(corsOrigins, ",")
+	allowedOrigins := middleware.AllowedOrigins()
 	r.Use(cors.New(cors.Config{
 		AllowOriginFunc: func(origin string) bool {
 			// Browser extensions (chrome-extension://, moz-extension://) call the
@@ -154,12 +150,7 @@ func main() {
 			if strings.HasPrefix(origin, "chrome-extension://") || strings.HasPrefix(origin, "moz-extension://") {
 				return true
 			}
-			for _, o := range allowedOrigins {
-				if strings.TrimSpace(o) == origin {
-					return true
-				}
-			}
-			return false
+			return middleware.OriginAllowed(origin, allowedOrigins)
 		},
 		AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
 		AllowHeaders:     []string{"Content-Type", "Authorization", shareViewerHeader},
