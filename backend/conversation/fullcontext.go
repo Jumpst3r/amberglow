@@ -47,6 +47,39 @@ const (
 	fullContextMaxChars = 480_000
 )
 
+// Fitting full-text mode into a known context window (llm.ContextTokens:
+// LLM_CONTEXT_TOKENS, or what Ollama reports). The papers' text is estimated
+// at fullContextCharsPerToken characters a token, plus
+// fullContextBlockOverheadChars for each [Source N] block's header and
+// markers. Out of the window, fullContextReserveTokens (the ~4k-token system
+// prompt and contract, the question, the conversation so far, the papers'
+// headers) and a further fullContextReserveShare of the window (the answer,
+// and a reasoning model's thinking, which share the window with the prompt)
+// are kept free. A 32k window so leaves ~18k tokens, about 63k characters or
+// a dozen pages; a 128k one is capped by fullContextMaxChars as before.
+// Papers that do not fit are answered through retrieval instead.
+const (
+	fullContextCharsPerToken      = 3.5
+	fullContextBlockOverheadChars = 80
+	fullContextReserveTokens      = 8192
+	fullContextReserveShare       = 0.2
+)
+
+// fullContextFits reports whether papers with textChars characters of text in
+// blocks chunks fit full-text mode, in a context window of contextTokens (0:
+// unknown, when only fullContextMaxChars applies).
+func fullContextFits(textChars, blocks, contextTokens int) bool {
+	if textChars > fullContextMaxChars {
+		return false
+	}
+	if contextTokens <= 0 {
+		return true
+	}
+	budget := float64(contextTokens)*(1-fullContextReserveShare) - fullContextReserveTokens
+	need := float64(textChars+blocks*fullContextBlockOverheadChars) / fullContextCharsPerToken
+	return need <= budget
+}
+
 // fullContextAppendix is appended to the multi-paper contract when the context
 // is the papers' full text rather than a retrieval sample. It narrows two
 // contract rules that assume retrieval, and nothing else.
@@ -96,10 +129,12 @@ func fullContextDocs(docID string, scope CollectionScope) []*db.Document {
 // loadFullContextSources reads every chunk of each paper, in paper order and
 // then reading order, as the answer's source list. It fails — sending the
 // caller back to retrieval — when a paper has no chunks yet or the combined
-// text is larger than its page count promised.
+// text is larger than its page count promised or than the answer model's
+// context window holds (fullContextFits).
 func loadFullContextSources(ctx context.Context, userID string, docs []*db.Document) ([]Source, error) {
 	var sources []Source
 	total := 0
+	window := llm.ContextTokens()
 	for _, doc := range docs {
 		chunks, err := rag.FetchDocChunks(ctx, userID, doc.ID)
 		if err != nil {
@@ -110,7 +145,10 @@ func loadFullContextSources(ctx context.Context, userID string, docs []*db.Docum
 		}
 		for _, c := range chunks {
 			total += len(c.Text)
-			if total > fullContextMaxChars {
+			if !fullContextFits(total, len(sources)+1, window) {
+				if window > 0 {
+					return nil, fmt.Errorf("papers exceed the full-text budget of a %d-token context window", window)
+				}
 				return nil, fmt.Errorf("papers exceed the full-text budget (%d chars)", fullContextMaxChars)
 			}
 			sources = append(sources, Source{

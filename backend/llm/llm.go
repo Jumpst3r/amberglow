@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Jumpst3r/amberglow/backend/aiprovider"
@@ -28,6 +29,12 @@ var (
 	deploymentLight string
 	deploymentHeavy string
 	httpClient      *http.Client
+
+	// configuredContextTokens is the configured context window
+	// (LLM_CONTEXT_TOKENS), 0 when unknown; detectedContextTokens is the one
+	// the startup check read from the model server (see ContextTokens).
+	configuredContextTokens int
+	detectedContextTokens   atomic.Int64
 )
 
 // Init reads the chat model configuration (package aiprovider).
@@ -39,6 +46,7 @@ func Init() {
 	chat = cfg.Chat
 	deploymentLight = cfg.LightModel
 	deploymentHeavy = cfg.HeavyModel
+	configuredContextTokens = cfg.ContextTokens
 
 	logging.Infof("LLM configured: api=%s, light=%s, heavy=%s", chat.Name, deploymentLight, deploymentHeavy)
 
@@ -53,6 +61,67 @@ func Init() {
 		}
 		httpClient.Transport = t
 	}
+}
+
+// ContextTokens is the answer model's context window in tokens, prompt and
+// answer together: LLM_CONTEXT_TOKENS when configured, else what the startup
+// check read from the model server (Ollama), else 0 for unknown, in which
+// case prompts are not fitted to a window.
+func ContextTokens() int {
+	if configuredContextTokens > 0 {
+		return configuredContextTokens
+	}
+	return int(detectedContextTokens.Load())
+}
+
+// SetDetectedContextTokens records the context window the model server
+// reports for the answer model (0 forgets it). A configured window wins.
+func SetDetectedContextTokens(n int) {
+	detectedContextTokens.Store(int64(max(n, 0)))
+}
+
+// pingRequest is the smallest completion: one token, when the API takes
+// max_tokens.
+type pingRequest struct {
+	Model     string    `json:"model,omitempty"`
+	Messages  []Message `json:"messages"`
+	MaxTokens int       `json:"max_tokens,omitempty"`
+}
+
+// Ping asks a model tier ("light" or "heavy") for a one-token completion,
+// once and without retries, so the startup check can tell whether it answers.
+// An API that refuses max_tokens (OpenAI's reasoning models want
+// max_completion_tokens, which Ollama ignores) is asked once more without
+// it. A refusal is an *aiprovider.StatusError.
+func Ping(ctx context.Context, model string) error {
+	deployment := DeploymentName(model)
+	req := pingRequest{Messages: []Message{{Role: "user", Content: "Reply with OK."}}, MaxTokens: 1}
+	if chat.ModelInBody {
+		req.Model = deployment
+	}
+	url := chat.URL("chat/completions", deployment)
+	status, body, _, err := postChatHeader(ctx, url, req)
+	if err == nil && status == http.StatusBadRequest && strings.Contains(string(body), "max_tokens") {
+		req.MaxTokens = 0
+		status, body, _, err = postChatHeader(ctx, url, req)
+	}
+	if err != nil {
+		return err
+	}
+	if status != http.StatusOK {
+		return &aiprovider.StatusError{Kind: "chat", Status: status, Body: string(body)}
+	}
+	var result chatResponse
+	if err := json.Unmarshal(body, &result); err != nil {
+		return fmt.Errorf("chat API answered with something other than a completion: %w", err)
+	}
+	if result.Error != nil {
+		return fmt.Errorf("chat API error: %s", result.Error.Message)
+	}
+	if len(result.Choices) == 0 {
+		return fmt.Errorf("no choices in response")
+	}
+	return nil
 }
 
 // Message represents a chat message.
@@ -211,7 +280,7 @@ func chatCompletionWithDeployment(ctx context.Context, messages []Message, deplo
 	}
 
 	if status != http.StatusOK {
-		return "", Usage{}, fmt.Errorf("chat API returned %d: %s", status, string(respBody))
+		return "", Usage{}, &aiprovider.StatusError{Kind: "chat", Status: status, Body: string(respBody)}
 	}
 
 	var result chatResponse
@@ -483,7 +552,7 @@ func chatCompletionStreamWithDeployment(ctx context.Context, messages []Message,
 			respBody, _ := io.ReadAll(resp.Body)
 			resp.Body.Close()
 			if !reasoningEffortRejected(resp.StatusCode, respBody) {
-				deltaCh <- StreamDelta{Err: fmt.Errorf("chat API returned %d: %s", resp.StatusCode, string(respBody))}
+				deltaCh <- StreamDelta{Err: &aiprovider.StatusError{Kind: "chat", Status: resp.StatusCode, Body: string(respBody)}}
 				return
 			}
 			markReasoningEffortUnsupported(deployment, streamReq.ReasoningEffort)
@@ -498,7 +567,7 @@ func chatCompletionStreamWithDeployment(ctx context.Context, messages []Message,
 
 		if resp.StatusCode != http.StatusOK {
 			respBody, _ := io.ReadAll(resp.Body)
-			deltaCh <- StreamDelta{Err: fmt.Errorf("chat API returned %d: %s", resp.StatusCode, string(respBody))}
+			deltaCh <- StreamDelta{Err: &aiprovider.StatusError{Kind: "chat", Status: resp.StatusCode, Body: string(respBody)}}
 			return
 		}
 

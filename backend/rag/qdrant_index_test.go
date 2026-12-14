@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Jumpst3r/amberglow/backend/aiprovider"
 	pb "github.com/qdrant/go-client/qdrant"
 )
 
@@ -34,6 +35,9 @@ func TestEnsurePayloadIndexes(t *testing.T) {
 		_ = c.DeleteCollection(context.Background(), collectionName)
 		client, collectionName = prevClient, prevName
 	})
+
+	// A configured size: the test has no embedding model to ask.
+	t.Cleanup(aiprovider.SetForTest(&aiprovider.Config{EmbeddingDimensions: 3072}))
 
 	ctx := context.Background()
 	if err := EnsureCollection(); err != nil {
