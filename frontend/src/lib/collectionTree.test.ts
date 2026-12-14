@@ -1,7 +1,5 @@
 import { describe, it, expect } from "vitest";
 import {
-  collectionMatches,
-  filterCollectionNodes,
   compareCollectionPaths,
   buildCollectionTree,
   visibleCollectionNodes,
@@ -154,43 +152,5 @@ describe("validMoveTargets", () => {
       docs,
     );
     expect(validMoveTargets(tree, "Thesis").map((n) => n.path)).toEqual(["Teaching"]);
-  });
-});
-
-describe("filterCollectionNodes", () => {
-  const tree = buildCollectionTree(
-    ["Thesis", "Thesis/Related Work", "Thesis/Related Work/Seminal", "Teaching"],
-    docs,
-  );
-
-  it("keeps every collection when nothing has been typed", () => {
-    expect(filterCollectionNodes(tree, "").length).toBe(tree.length);
-    expect(filterCollectionNodes(tree, "   ").length).toBe(tree.length);
-  });
-
-  it("holds a match's ancestors up so the tree still draws its nesting", () => {
-    expect(filterCollectionNodes(tree, "seminal").map((n) => n.path)).toEqual([
-      "Thesis", "Thesis/Related Work", "Thesis/Related Work/Seminal",
-    ]);
-  });
-
-  it("matches the collection's own name, not the path it hangs off", () => {
-    // "Thesis" is an ancestor of two of these, but only the collection whose
-    // own name says "work" is an answer to the query.
-    expect(filterCollectionNodes(tree, "work").map((n) => n.path)).toEqual([
-      "Thesis", "Thesis/Related Work",
-    ]);
-    expect(filterCollectionNodes(tree, "thesis/").map((n) => n.path)).toEqual([]);
-  });
-
-  it("tells a match apart from an ancestor kept for context", () => {
-    const kept = filterCollectionNodes(tree, "seminal");
-    expect(kept.map((n) => collectionMatches(n, "seminal"))).toEqual([false, false, true]);
-    // With no query every node counts as its own match.
-    expect(kept.every((n) => collectionMatches(n, ""))).toBe(true);
-  });
-
-  it("finds nothing when nothing matches", () => {
-    expect(filterCollectionNodes(tree, "zzz")).toEqual([]);
   });
 });

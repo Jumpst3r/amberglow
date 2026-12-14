@@ -227,60 +227,6 @@
 .ctree-create-menu { min-width: 12rem; }
 .ctree-create-menu .lib-tab-menu__submenu-label { display: block; border-bottom: 1px solid var(--border); }
 
-/* ── Finding one by name ─────────────────────────────────────── */
-/* Only past a few dozen collections — see FILTER_FROM in CollectionTree. */
-.ctree__find {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-  flex-shrink: 0;
-  margin: 0.125rem 0.375rem 0.25rem;
-  padding: 0 0.375rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--bg-subtle);
-  color: var(--text-tertiary);
-}
-
-.ctree__find:focus-within {
-  border-color: var(--field-focus);
-  background: var(--surface);
-}
-
-.ctree__find > svg { width: 11px; height: 11px; flex-shrink: 0; }
-
-.ctree__find-input {
-  flex: 1;
-  min-width: 0;
-  height: var(--ctl-md);
-  border: none;
-  outline: none;
-  background: transparent;
-  font-family: var(--font-body);
-  font-size: var(--fs-xs);
-  color: var(--text);
-}
-
-.ctree__find-input::placeholder { color: var(--text-tertiary); }
-
-.ctree__find-clear {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 1.125rem;
-  height: 1.125rem;
-  flex-shrink: 0;
-  padding: 0;
-  border: none;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text-tertiary);
-  cursor: pointer;
-}
-
-.ctree__find-clear svg { width: 10px; height: 10px; }
-.ctree__find-clear:hover { background: var(--chrome-hover); color: var(--text); }
-
 .ctree__list {
   display: flex;
   flex-direction: column;
@@ -512,9 +458,6 @@
 /* A collection is different: every one shows its count, so an empty one
    says 0 (quietly) rather than looking like a row that failed to load. */
 .ctree__count--empty { opacity: 0.6; }
-
-/* Kept on screen only because something inside it matched the filter. */
-.ctree__row--faded { opacity: 0.55; }
 
 /* While its menu is open the row stays lit, so the menu has something to
    belong to. */
@@ -934,8 +877,6 @@
 
 .ctree--sheet .ctree__head-btn svg { width: 16px; height: 16px; }
 
-.ctree--sheet .ctree__find { margin-inline: 0; }
-.ctree--sheet .ctree__find-input { height: 2.25rem; font-size: var(--fs-sm); }
 
 .ctree--sheet .ctree__blank-cta {
   min-height: 2.5rem;
