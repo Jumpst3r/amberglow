@@ -3,7 +3,8 @@ name: Release
 # release-please keeps a release pull request open against main. Every merge to
 # main updates it: the next version, worked out from the Conventional Commit
 # titles merged since the last release, and their CHANGELOG.md entries. Merging
-# that pull request tags vX.Y.Z and publishes the GitHub release.
+# that pull request tags vX.Y.Z and publishes the GitHub release, and the
+# images jobs below publish that release's images to ghcr.io.
 #
 # Configuration: release-please-config.json and .release-please-manifest.json.
 # release-please itself is pinned, with its dependencies, by
@@ -12,6 +13,13 @@ name: Release
 on:
   push:
     branches: [main]
+  # Publishes the images of a release again (a failed run, a lost tag).
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release tag to publish images for, like v0.2.0
+        required: true
+        type: string
 
 # Deny by default; the job opts in to exactly what it needs.
 permissions: {}
@@ -25,8 +33,10 @@ jobs:
   release-please:
     # Releases are cut from the public repository only; a copy of this
     # workflow anywhere else does nothing.
-    if: github.repository == 'Jumpst3r/amberglow'
+    if: github.repository == 'Jumpst3r/amberglow' && github.event_name == 'push'
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.released.outputs.tag }}
     permissions:
       contents: write       # the release branch, tags and GitHub releases
       pull-requests: write  # opens and updates the release pull request
@@ -69,3 +79,123 @@ jobs:
         run: |
           .github/release-please/node_modules/.bin/release-please release-pr \
             --token="$GITHUB_TOKEN" --repo-url="$GITHUB_REPOSITORY"
+
+      # The release a merged release PR publishes is tagged on the commit this
+      # workflow runs for. Any other push has no tag, and publishes no images.
+      - name: Find the release this push published
+        id: released
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" \
+            --jq ".[] | select(.object.sha == \"$GITHUB_SHA\") | .ref | ltrimstr(\"refs/tags/\")" | head -n 1)
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "Release: ${tag:-none}"
+
+  # The images docker-compose.yml runs, for each release: built natively on an
+  # x86-64 and an ARM runner (Apple silicon, Raspberry Pi, Graviton), each
+  # pushed as <version>-amd64 and <version>-arm64, then joined into one
+  # multi-platform <version>, <major>.<minor> and, for the newest release,
+  # latest. A package GitHub creates on the first push is private: make each
+  # one public in its settings (Package settings > Change visibility) for
+  # anyone to pull it without signing in to ghcr.io.
+  images:
+    needs: release-please
+    if: >-
+      !cancelled() && github.repository == 'Jumpst3r/amberglow' &&
+      (needs.release-please.outputs.tag != '' || github.event_name == 'workflow_dispatch')
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [api, worker, gateway, dblp-index, frontend]
+        arch: [amd64, arm64]
+        include:
+          - { image: api, context: backend, cmd: api }
+          - { image: worker, context: backend, cmd: worker }
+          - { image: gateway, context: backend, cmd: egressgateway }
+          - { image: dblp-index, context: backend, cmd: dblpindex }
+          - { image: frontend, context: frontend, cmd: '' }
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    permissions:
+      contents: read   # checks out the release
+      packages: write  # pushes to ghcr.io
+    env:
+      TAG: ${{ needs.release-please.outputs.tag || inputs.tag }}
+      IMAGE: ghcr.io/jumpst3r/amberglow-${{ matrix.image }}
+    steps:
+      - name: Check the tag
+        run: |
+          if ! printf '%s\n' "$TAG" | grep -Eqx 'v[0-9]+\.[0-9]+\.[0-9]+'; then
+            echo "::error::not a release tag: $TAG"
+            exit 1
+          fi
+          echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      # No build cache: a release image is built from the tagged source alone.
+      # Provenance and an SBOM go with each image as OCI attestations.
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ./${{ matrix.context }}
+          build-contexts: ${{ matrix.context == 'backend' && 'extension=./extension' || '' }}
+          build-args: ${{ matrix.cmd != '' && format('CMD={0}', matrix.cmd) || '' }}
+          platforms: linux/${{ matrix.arch }}
+          push: true
+          tags: ${{ env.IMAGE }}:${{ env.VERSION }}-${{ matrix.arch }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.version=${{ env.VERSION }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.licenses=AGPL-3.0-only
+          provenance: mode=max
+          sbom: true
+
+  publish-images:
+    needs: [release-please, images]
+    if: >-
+      !cancelled() && needs.images.result == 'success'
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [api, worker, gateway, dblp-index, frontend]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read   # reads which release is the newest
+      packages: write  # tags the joined images on ghcr.io
+    env:
+      TAG: ${{ needs.release-please.outputs.tag || inputs.tag }}
+      IMAGE: ghcr.io/jumpst3r/amberglow-${{ matrix.image }}
+    steps:
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Join the platforms and tag them
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${TAG#v}
+          set -- -t "$IMAGE:$version" -t "$IMAGE:${version%.*}"
+          # latest only for the newest release: republishing an older one
+          # must not move it back.
+          newest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          [ "$newest" != "$TAG" ] || set -- "$@" -t "$IMAGE:latest"
+          docker buildx imagetools create "$@" "$IMAGE:$version-amd64" "$IMAGE:$version-arm64"
+          docker buildx imagetools inspect "$IMAGE:$version"
+
