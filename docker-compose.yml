@@ -147,6 +147,9 @@ services:
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       LLM_MODEL: ${LLM_MODEL:-gpt-4.1}
       LLM_MODEL_LIGHT: ${LLM_MODEL_LIGHT:-}
+      # The chat model's context window in tokens, when it is small (a local
+      # model): answers then fit their sources into it. Detected from Ollama.
+      LLM_CONTEXT_TOKENS: ${LLM_CONTEXT_TOKENS:-}
       EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL:-}
       EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-text-embedding-3-large}
@@ -264,6 +267,9 @@ services:
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       LLM_MODEL: ${LLM_MODEL:-gpt-4.1}
       LLM_MODEL_LIGHT: ${LLM_MODEL_LIGHT:-}
+      # The chat model's context window in tokens, when it is small (a local
+      # model): answers then fit their sources into it. Detected from Ollama.
+      LLM_CONTEXT_TOKENS: ${LLM_CONTEXT_TOKENS:-}
       EMBEDDING_BASE_URL: http://egress-gateway:8080/embedding
       EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-text-embedding-3-large}
