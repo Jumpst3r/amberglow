@@ -33,6 +33,7 @@ import (
 	"github.com/Jumpst3r/amberglow/backend/logging"
 	"github.com/Jumpst3r/amberglow/backend/mcpserver"
 	"github.com/Jumpst3r/amberglow/backend/middleware"
+	"github.com/Jumpst3r/amberglow/backend/modelcheck"
 	"github.com/Jumpst3r/amberglow/backend/notes"
 	"github.com/Jumpst3r/amberglow/backend/oafetch"
 	"github.com/Jumpst3r/amberglow/backend/parserexec"
@@ -78,6 +79,10 @@ func main() {
 	}
 	llm.Init()
 	rerank.Init()
+	// Tell a self-hoster early when their models do not answer, rather than
+	// when the first paper fails to process. In the background, and skipped
+	// for a deployment's own model setup (see modelcheck.Start).
+	modelcheck.Start()
 	// Payload indexes for filtered search. The worker also creates them when
 	// it starts, but it may not be running, so the API does it too rather than
 	// leave a new install unindexed until the next upload. In the background:
