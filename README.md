@@ -40,6 +40,8 @@ EOF
 docker compose up -d
 ```
 
+To pick models that suit your hardware instead, see [Local models](#local-models).
+
 Open <http://localhost> and sign in with the password from
 `docker compose logs setup`.
 
@@ -50,11 +52,26 @@ in `.env` wins, including your own `AMBERGLOW_PASSWORD`.
 
 ### Local models
 
-Not sure what your machine can handle? [canirun.ai](https://canirun.ai/)
-checks your hardware in the browser and ranks the models that fit. Pull the
-best one with Ollama and set `LLM_MODEL` to its name, like `llama3.1:8b`.
-Without a GPU, a small `LLM_MODEL_LIGHT` such as `llama3.2:3b` keeps
-summaries fast.
+Not sure what your machine can handle? On Linux or macOS, let
+`scripts/pick-local-model.sh` choose: it reads your memory and GPU, asks
+[canirun.ai](https://canirun.ai/)'s API which models fit, and writes the
+settings for the best one Ollama has:
+
+```sh
+scripts/pick-local-model.sh --pull > .env
+```
+
+It needs `curl` and `jq`, and tells canirun.ai only your memory size and GPU
+name. `--pull` downloads the models (several GB); leave it out to see the
+choice first, and pass `--ram`, `--gpu` or `--vram` when detection is wrong.
+`> .env` replaces your `.env`: use `>>` to keep it, after removing any model
+settings it already has.
+
+Elsewhere, [canirun.ai](https://canirun.ai/) checks your hardware in the
+browser and ranks the models that fit. Pull the best one with Ollama and set
+`LLM_MODEL` to its name, like `llama3.1:8b`. Without a GPU, a small
+`LLM_MODEL_LIGHT` such as `llama3.2:3b` keeps summaries fast; the script sets
+one for you.
 
 Pick the embedding model before adding papers: changing it later means
 re-indexing your library.
