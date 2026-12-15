@@ -139,6 +139,11 @@ export default defineConfig({
   // from the app's origin so they reach the API without CORS. They share the
   // citation engine with the app, and nothing else.
   build: {
+    // Vite inlines assets under 4 KB as data: URLs, small font subsets
+    // (KaTeX's, JetBrains Mono's) among them. The pages' CSP has font-src
+    // 'self' with no data:, so the browser would refuse those and fall back
+    // to another font. Fonts stay files; the rest keeps Vite's default.
+    assetsInlineLimit: (file) => (/\.(woff2?|ttf|otf|eot)$/i.test(file) ? false : undefined),
     rollupOptions: {
       input: {
         main: path.resolve('index.html'),
