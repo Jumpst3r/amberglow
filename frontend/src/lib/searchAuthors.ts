@@ -5,8 +5,8 @@ import { normalizeText } from "./fuzzy";
 //
 // The library search lists, under the papers, the people whose names match
 // the query: taken from the bylines already in the library, so the section is
-// instant and needs no round trip. Who each name is — profile, ORCID,
-// affiliation — is looked up afterwards (see useAuthorIdentities).
+// instant and needs no round trip. Who each name is (profile, ORCID,
+// affiliation) is looked up afterwards (see useAuthorIdentities).
 
 /** Enough of a paper to read its byline from. */
 interface BylineSource {

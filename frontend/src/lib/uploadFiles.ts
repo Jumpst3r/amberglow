@@ -1,6 +1,6 @@
 /** Helpers for the upload dialog's file handling. */
 
-/** A PDF by extension or by the type the browser reports — some downloads
+/** A PDF by extension or by the type the browser reports: some downloads
  *  arrive without the extension, and some file managers drop the type. */
 export function isPdf(file: Pick<File, "name" | "type">): boolean {
   return file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");

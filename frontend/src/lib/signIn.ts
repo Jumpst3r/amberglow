@@ -80,7 +80,7 @@ export function lastProvider(): SignInProvider | null {
   }
 }
 
-/** Remember the provider so the sign-in page can point it out next time —
+/** Remember the provider so the sign-in page can point it out next time:
  *  the cheapest guard against creating a second account by accident. */
 export function rememberProvider(provider: SignInProvider): void {
   try {

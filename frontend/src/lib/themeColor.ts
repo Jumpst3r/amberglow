@@ -2,7 +2,7 @@
  *
  * On a phone, `<meta name="theme-color">` is what colours the status bar of an
  * installed app and the URL bar in the browser. index.html carries two of them,
- * keyed on `prefers-color-scheme`, which is the right no-JS default — but the
+ * keyed on `prefers-color-scheme`, which is the right no-JS default. But the
  * app's own theme is a three-way preference (light / dark / system, see
  * ThemeToggle) that is free to disagree with the OS, which would leave a light
  * bar on top of a dark app.
@@ -38,7 +38,7 @@ function syncThemeColor(): void {
  * Keep the bars in step with the theme for the life of the page.
  *
  * Watching the class on <html> rather than hooking ThemeToggle covers every
- * way the theme moves — the toggle (which is only mounted while a sidebar or
+ * way the theme moves: the toggle (which is only mounted while a sidebar or
  * menu is open), the OS flipping under a "system" preference, and the theme
  * arriving from the user's account on a second machine.
  *

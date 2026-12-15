@@ -8,7 +8,7 @@ const BOOT_WAIT_MS = 4000;
  * Run `cb` once the app has booted: the library list has arrived (or
  * BOOT_WAIT_MS has passed) and the browser is next idle.
  *
- * For reads nothing on the first screen waits on — badges, counts, the trash,
+ * For reads nothing on the first screen waits on: badges, counts, the trash,
  * warming the search backend. Fired at sign-in with everything else they
  * competed with the library's own requests for the connection, and their
  * responses queued behind its first render on the main thread. Returns a

@@ -1,7 +1,7 @@
 /** Where a question goes when it is asked, whichever composer asked it.
  *
- * The desktop search bar and the phone's ask screen are different controls —
- * one is a hero field, the other a docked composer — but they start the same
+ * The desktop search bar and the phone's ask screen are different controls
+ * (one is a hero field, the other a docked composer), but they start the same
  * conversation, and the shape of that hand-off (which collections, own or
  * shared, and the self-critique setting) is the part that must not drift
  * between them. */

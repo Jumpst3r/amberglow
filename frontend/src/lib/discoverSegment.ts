@@ -3,8 +3,8 @@
  *
  * On a phone the Discover tab is one screen narrowed by a row of chips
  * (DiscoverPhoneShell): All, Watching, then each collection with papers
- * waiting. Each chip is an address the app already had — "All" is the
- * discovery root, a collection is its feed, Watching is its own page — so
+ * waiting. Each chip is an address the app already had ("All" is the
+ * discovery root, a collection is its feed, Watching is its own page), so
  * links from the inbox, the sidebar and other people keep working, and the
  * chips are only a way of moving between them.
  *

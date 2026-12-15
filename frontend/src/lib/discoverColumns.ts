@@ -23,8 +23,8 @@ const TRACKS: Record<DiscoverColumn, string> = {
 /**
  * Which columns a list this wide can hold.
  *
- * Columns leave from the least load-bearing end as the list narrows — which is
- * what happens every time a paper is opened and the pane takes its share. The
+ * Columns leave from the least load-bearing end as the list narrows, which
+ * happens every time a paper is opened and the pane takes its share. The
  * title, the rank and the overlap never leave: they are what the row is, where
  * it stands and why it is here.
  */

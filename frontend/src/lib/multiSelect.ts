@@ -30,7 +30,7 @@ export function readMultiSelectMods(e: { shiftKey: boolean; ctrlKey: boolean; me
 interface MultiSelectInput {
   /** Every visible row id, in the order they are rendered. */
   orderedIds: readonly string[];
-  /** Ids eligible for selection — shared (collaborator-owned) docs are not. */
+  /** Ids eligible for selection. Shared (collaborator-owned) docs are not. */
   selectableIds: ReadonlySet<string>;
   /** Current selection. */
   selected: ReadonlySet<string>;

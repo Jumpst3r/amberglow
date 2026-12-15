@@ -40,7 +40,7 @@ export interface PaperGraphNode {
   venue?: string;
   /**
    * Peer-reviewed venue, or preprint server. Absent when neither is known,
-   * which is most outside papers until they have been looked up — "unknown"
+   * which is most outside papers until they have been looked up. "Unknown"
    * is a third answer here, never a default for either of the other two.
    */
   status?: PaperStatus;
@@ -99,9 +99,9 @@ export interface GraphNode extends PaperGraphNode {
  *   foundation — outside, cited BY the library: something several of the
  *                reader's papers build on that they do not hold.
  *
- * The last two are both "not in your library" and mean opposite things — one
+ * The last two are both "not in your library" and mean opposite things: one
  * is where the field went after the reader's papers, the other is where those
- * papers came from — so the map has to be able to tell them apart.
+ * papers came from. The map has to be able to tell them apart.
  */
 type NodeKind = "library" | "citer" | "foundation";
 
@@ -117,7 +117,7 @@ export interface GraphView {
  * The one piece of real work is `hidden`: the difference between the citations
  * a paper has and the ones the map drew. The cap that creates that difference
  * exists because a single much-cited paper otherwise buries the library under
- * its own citation cloud — but a cap nobody is told about is just a wrong
+ * its own citation cloud. But a cap nobody is told about is just a wrong
  * number on screen, so the gap is carried to the tooltip rather than smoothed
  * over.
  *
@@ -162,8 +162,8 @@ export function buildGraphView(resp: PaperGraphResponse): GraphView {
  * Whether a node stays lit while the reader points at one collection.
  *
  * Pointing at a collection asks "which of these are yours?", so its own papers
- * stay lit and everything else — other collections, and the whole outside
- * cloud — goes to grey. `null` is the resting state, where everything is lit.
+ * stay lit and everything else (other collections, and the whole outside
+ * cloud) goes to grey. `null` is the resting state, where everything is lit.
  *
  * An outside citer is never lit by a collection, because it is in none. The
  * temptation is to light the citers of the collection being pointed at, but
@@ -180,7 +180,7 @@ export function isLit(node: Pick<PaperGraphNode, "in_library" | "collection">, h
  *
  * It says three things at most, and only the ones it actually knows: which
  * collection the paper is in (or that it is outside the library), when it was
- * published, and how often it is cited — including the citations the cap kept
+ * published, and how often it is cited, including the citations the cap kept
  * off the canvas, because a node visibly carrying six edges while claiming 400
  * citations is otherwise the map contradicting itself.
  */
@@ -285,9 +285,9 @@ type Adjacency = Map<string, Neighbours>;
 /**
  * Index the links by paper, in both directions.
  *
- * Built once per view. Everything that answers "what is this connected to" —
- * the focus ring around a selected paper, the lists on its card, the bridges
- * between collections — reads from it rather than walking the link list again.
+ * Built once per view. Everything that answers "what is this connected to"
+ * (the focus ring around a selected paper, the lists on its card, the bridges
+ * between collections) reads from it rather than walking the link list again.
  */
 export function buildAdjacency(view: Pick<GraphView, "nodes" | "links">): Adjacency {
   const adj: Adjacency = new Map();
@@ -527,7 +527,7 @@ export function yearOf(node: Pick<PaperGraphNode, "year">): number | null {
  * citers, or what a selection turned out to share.
  *
  * Only what is new is added, and an edge is kept only if both its ends are on
- * the map afterwards — the server sends every edge an added paper has, and
+ * the map afterwards: the server sends every edge an added paper has, and
  * some of those run to library papers this map was never given. When nothing
  * is new the map that came in is the map that goes out, the same object, so
  * that nothing downstream mistakes a no-op for a change of shape.
@@ -575,8 +575,8 @@ interface Common {
  *
  * This is co-citation and bibliographic coupling, the two ways the literature
  * has of saying two papers belong together without either mentioning the
- * other. It reads only the drawn map, so for the reader's own papers — whose
- * outside citers are capped — it is a floor, and the surface asks the server
+ * other. It reads only the drawn map, so for the reader's own papers (whose
+ * outside citers are capped) it is a floor, and the surface asks the server
  * for the rest.
  */
 export function commonNeighbours(adj: Adjacency, ids: readonly string[]): Common {
@@ -607,7 +607,7 @@ export function commonNeighbours(adj: Adjacency, ids: readonly string[]): Common
  * Direction is ignored: "A cites X, and so does B" is as much a connection as
  * "A cites X cites B", and the reader asking how two papers are related wants
  * either. `blocked` is the papers not currently drawn, which a path must not
- * be routed through — a chain the reader cannot see is not an answer.
+ * be routed through: a chain the reader cannot see is not an answer.
  */
 export function shortestPath(
   adj: Adjacency,

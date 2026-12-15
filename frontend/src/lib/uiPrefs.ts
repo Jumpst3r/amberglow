@@ -9,7 +9,7 @@
  * whoever is listening that a value changed underneath them.
  *
  * The server holds the blob opaquely, so adding a preference here is the whole
- * change — no migration, no endpoint edit.
+ * change: no migration, no endpoint edit.
  */
 
 import { authFetch } from "./authFetch";
@@ -48,7 +48,7 @@ type Listener = (value: string | null) => void;
 const listeners = new Map<SyncedPrefKey, Set<Listener>>();
 
 /**
- * Watch one preference for changes that did not come from this component —
+ * Watch one preference for changes that did not come from this component:
  * the account's value arriving at sign-in, or another control on the settings
  * page writing the same key.
  *
@@ -186,7 +186,7 @@ export async function pullSyncedPrefs(): Promise<void> {
   }
 }
 
-/** Stop syncing — on sign-out, so the next account does not inherit a push. */
+/** Stop syncing. Called on sign-out, so the next account does not inherit a push. */
 export function stopSyncingPrefs(): void {
   syncEnabled = false;
   if (pushTimer) {

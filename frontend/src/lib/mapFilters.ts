@@ -8,8 +8,8 @@
  * reader loses the picture they were narrowing. What they asked was "which of
  * these", and the answer to that is the same picture with fewer lights on.
  *
- * The two switches that *do* take papers off the canvas — the citing cloud,
- * and the references the library leans on — are a different kind of control.
+ * The two switches that *do* take papers off the canvas (the citing cloud,
+ * and the references the library leans on) are a different kind of control.
  * They do not narrow the map, they change what it is a map of, and even they
  * leave the hidden papers in the layout so that turning one back on does not
  * rearrange the rest.
@@ -89,9 +89,9 @@ export function activeFilterCount(f: MapFilters): number {
  *
  * A paper the filter cannot place fails it: with a year range set, a paper
  * with no year is greyed, and with a citation floor set, so is one that has
- * never been looked up. The alternative — letting unknowns through — makes
- * every filter leak, and a reader who asked for 2020 onwards and sees undated
- * papers lit has no way to tell them from the ones that qualified.
+ * never been looked up. Letting unknowns through would make every filter
+ * leak: a reader who asked for 2020 onwards and saw undated papers lit would
+ * have no way to tell them from the ones that qualified.
  */
 export function passesFilters(node: GraphNode, f: MapFilters): boolean {
   if (f.yearFrom !== null || f.yearTo !== null) {

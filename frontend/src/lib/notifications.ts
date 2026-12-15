@@ -50,7 +50,7 @@ export async function markNotificationsSeen(seenAt?: string): Promise<boolean> {
 }
 
 /** Empties the inbox up to `clearedAt` (default: now). Collection activity
- *  itself stays — clearing only hides it for this reader. */
+ *  itself stays; clearing only hides it for this reader. */
 export async function clearNotifications(clearedAt?: string): Promise<boolean> {
   const res = await authFetch("/api/user/notifications/clear", {
     method: "POST",
@@ -241,7 +241,7 @@ interface NotificationView {
   glyph: NotificationGlyph;
   /** What within the source: the topic, the author, the collection. */
   context: string;
-  /** The line to read first — a paper title where there is one. */
+  /** The line to read first: a paper title where there is one. */
   headline: string;
   /** True when the headline is a paper title rather than prose. */
   isTitle: boolean;

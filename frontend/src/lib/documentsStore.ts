@@ -41,7 +41,7 @@ let inFlight: Promise<void> | null = null;
 let queued: Promise<void> | null = null;
 let debounceTimer: ReturnType<typeof setTimeout> | undefined;
 
-// Papers that turned up in a re-read of the list, by when they did — an import
+// Papers that turned up in a re-read of the list, by when they did: an import
 // finishing, a paper saved from the extension. The list washes their rows
 // once so the eye finds them; the very first load is the library as it was,
 // not news, and a re-read that brings in a crowd (an archive import) marks
@@ -128,7 +128,7 @@ export function refreshDocuments(): Promise<void> {
 
 /**
  * Re-read the list shortly, folding every call in the window into one fetch.
- * For signals that arrive in bursts — job events during an import — where
+ * For signals that arrive in bursts (job events during an import), where
  * reacting to each one would re-download the library dozens of times.
  */
 export function scheduleDocumentsRefresh(delayMs = 250): void {

@@ -8,7 +8,7 @@ import type { SortField } from "../types/library";
 // on every resize, because the same window gives the list 60% less room the
 // moment the detail pane docks beside it.
 //
-// A column the reader chose but that cannot fit is not silently forgotten — it
+// A column the reader chose but that cannot fit is not silently forgotten: it
 // stays selected, and the column menu says it is out of room, so widening the
 // window (or closing the detail pane) brings it straight back.
 
@@ -120,7 +120,7 @@ interface ColumnFit {
  * and the cited-by count should get both rather than lose them to the venue
  * that happened to sit between them.
  *
- * `listWidth <= 0` means "not measured yet" — the first paint assumes a
+ * `listWidth <= 0` means "not measured yet": the first paint assumes a
  * desktop-width list so the table does not flash a two-column stub.
  */
 export function fitColumns(

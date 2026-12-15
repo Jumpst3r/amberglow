@@ -2,7 +2,7 @@
  * Reads a paper reference out of whatever a reader pasted or shared.
  *
  * A phone's share sheet hands over a page title, a sentence and a URL in any
- * mix — "Check this out https://arxiv.org/abs/1706.03762" is typical — and a
+ * mix ("Check this out https://arxiv.org/abs/1706.03762" is typical), and a
  * reader typing by hand pastes a DOI as often as a link. This finds the first
  * usable reference in the text and says which kind it is.
  *

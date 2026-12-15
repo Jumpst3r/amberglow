@@ -4,7 +4,7 @@
 // list, so it has to forgive the way titles are actually written down:
 // punctuation ("AEX-Notify" vs "aex notify"), partial words ("notif"), a
 // dropped character ("notfy"). A plain `includes` answers none of those, and a
-// pure subsequence match answers all of them far too generously — "art" would
+// pure subsequence match answers all of them far too generously: "art" would
 // hit half a library.
 //
 // So the matcher is a ladder: each rung is a weaker kind of evidence and scores
@@ -26,7 +26,7 @@ export function normalizeText(input: string): string {
 export function boundedEditDistance(a: string, b: string, max: number): number {
   if (a === b) return 0;
   if (Math.abs(a.length - b.length) > max) return max + 1;
-  // Two rolling rows — the full matrix is never needed for a distance-only answer.
+  // Two rolling rows: the full matrix is never needed for a distance-only answer.
   let prev = new Array<number>(b.length + 1);
   let cur = new Array<number>(b.length + 1);
   for (let j = 0; j <= b.length; j++) prev[j] = j;
@@ -145,7 +145,7 @@ export function fuzzyMatches(query: string, text: string): boolean {
   return fuzzyScore(query, text) > 0;
 }
 
-/** Plain, punctuation-tolerant containment — for fields where a loose match
+/** Plain, punctuation-tolerant containment, for fields where a loose match
  *  would be noise (authors, venues, identifiers) but "St Pierre" should still
  *  find "St. Pierre". */
 export function looseIncludes(query: string, text: string): boolean {
@@ -170,7 +170,7 @@ function foldChar(ch: string): string {
  * drawing the match in a result list. It follows the same evidence as
  * fuzzyScore, loosely: each query word where it appears (preferring the start
  * of a word), else the query's characters as a subsequence. Purely
- * presentational — an empty result just means nothing is highlighted.
+ * presentational: an empty result just means nothing is highlighted.
  */
 export function fuzzyHighlight(query: string, text: string): [number, number][] {
   const folded = Array.from(text, foldChar).join("");
