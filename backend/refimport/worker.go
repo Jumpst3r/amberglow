@@ -338,8 +338,8 @@ func runImporting(item db.RefImportQueueItem, row *db.JobRow, job *jobs.Job) {
 				entryFailed(e, resolution, entry.Title, err)
 				continue
 			}
-			// Delete the existing matched documents (only after the new
-			// one is queued — keeps blast radius small if anything fails).
+			// Delete the existing matched documents only after the new one
+			// is queued, so a failed import leaves them where they were.
 			deleteMatchedDocs(e.Matches, userID)
 			replaced++
 			_ = db.MarkRefImportEntryDone(e.ID, "imported", docID, "")
@@ -506,7 +506,7 @@ func insertMetadataOnlyDoc(e RefEntry, userID, userName, collectionName, collect
 	}
 	colPath = collectionName
 	// A reference with no PDF still belongs to the collection it was imported
-	// into: every collection-scoped read — the library, the counts, a share —
+	// into: every collection-scoped read (the library, the counts, a share)
 	// works from collection_id, so a row with only the name is a paper filed
 	// nowhere.
 	if collectionID == "" && collectionName != "" {
@@ -650,7 +650,7 @@ func mergeIntoExisting(_ RefEntry, e db.RefImportEntry) error {
 //
 // They go to the trash rather than being purged: the user chose to replace a
 // paper they already had, and if the replacement turns out to be the worse copy
-// — a preprint over the published version, an import with thinner metadata —
+// (a preprint over the published version, an import with thinner metadata),
 // the original is still there, with its highlights and notes, for thirty days.
 func deleteMatchedDocs(matchesRaw json.RawMessage, userID string) {
 	if len(matchesRaw) == 0 {

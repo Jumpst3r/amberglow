@@ -479,8 +479,8 @@ func clip(s string, n int) string {
 func utf8RuneStart(b byte) bool { return b&0xC0 != 0x80 }
 
 // The cache spares a second model call when the same paper is asked about
-// twice in quick succession — the popup suggests, then the import repeats the
-// question — and when a dialog is reopened. It is per process and
+// twice in quick succession (the popup suggests, then the import repeats the
+// question) and when a dialog is reopened. It is per process and
 // short-lived; a miss only costs one light call.
 type cacheEntry struct {
 	s   Suggestion

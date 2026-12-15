@@ -551,7 +551,7 @@ func main() {
 
 	// Time out jobs whose worker never picked them up or died mid-run. This
 	// lives in the API rather than the worker so it still runs when no worker
-	// is up — which is exactly the case it exists to report.
+	// is up, which is the case it exists to report.
 	stallAfter := 20 * time.Minute
 	if v := os.Getenv("JOB_STALL_TIMEOUT_MINUTES"); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n > 0 {

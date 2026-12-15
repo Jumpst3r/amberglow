@@ -542,8 +542,8 @@ func Delete(ownerID, ref string, policy DocumentPolicy) (DeleteResult, error) {
 	// tab.
 	//
 	// Its children are not deleted with it: db.DeleteCollection lifts them up
-	// to take its place. Their paths do change — one level just disappeared
-	// from above them — so each promoted subtree is rewritten afterwards.
+	// to take its place. Their paths do change (one level just disappeared
+	// from above them), so each promoted subtree is rewritten afterwards.
 	if col != nil {
 		children, cerr := db.ListChildCollections(col.ID)
 		if cerr != nil {
@@ -600,8 +600,8 @@ func parentIDForTrash(policy DocumentPolicy, liftedTo string, col *db.Collection
 // RestoreDocument brings one trashed paper back into the library and makes
 // sure the collection it remembers still exists. A collection deleted while
 // the paper was in the trash would otherwise come back as a name with no
-// collection behind it — listed, filterable, but impossible to rename, move,
-// share or delete — so the paper is re-filed through the same path the move
+// collection behind it: listed and filterable, but impossible to rename, move,
+// share or delete. So the paper is re-filed through the same path the move
 // dialog uses, which recreates the collection. It reports the collection the
 // paper is in afterwards and whether that collection had to be recreated.
 func RestoreDocument(ownerID string, doc *db.Document) (path string, recreated bool, err error) {

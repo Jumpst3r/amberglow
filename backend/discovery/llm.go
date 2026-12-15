@@ -51,11 +51,11 @@ const (
 )
 
 // Profile is the description of ONE collection that the ranking prompt is
-// grounded in. Every field is optional — a user who skipped onboarding still
+// grounded in. Every field is optional: a user who skipped onboarding still
 // gets a useful ranking from the collection's own papers.
 //
-// What is deliberately absent is anything about the rest of the library. The
-// model is judging fit with this collection's subject; the names and papers of
+// It deliberately says nothing about the rest of the library. The model is
+// judging fit with this collection's subject; the names and papers of
 // neighbouring collections would only invite it to recommend across the
 // thematic line the user drew.
 type Profile struct {
@@ -117,11 +117,11 @@ type Ranking struct {
 // coverageFloor is how much of the current window a cached ranking must already
 // have judged for the cache to be reused.
 //
-// Reuse is a question about what the model has *seen*, not about the candidate
-// set being identical. Papers leave a feed constantly — the reader hides one,
-// imports one, a collaborator files one into the library — and a departure
-// cannot change the model's verdict on the papers that remain; it can only
-// pull a paper it never saw up into the window from below, so that is what is
+// Reuse depends on what the model has *seen*, not on the candidate set being
+// identical. Papers leave a feed constantly (the reader hides one, imports
+// one, a collaborator files one into the library), and a departure cannot
+// change the model's verdict on the papers that remain. It can only pull a
+// paper the model never saw up into the window from below, so that is what is
 // measured. A few of those are not worth a pass; a window that has
 // substantially turned over is.
 const coverageFloor = 0.9

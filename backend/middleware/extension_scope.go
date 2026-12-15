@@ -51,8 +51,7 @@ type extensionRoute struct {
 }
 
 // extensionAllowlist is exhaustive. Anything absent is refused for extension
-// principals even when the same route is perfectly legal for a cookie session —
-// notably /api/auth/token (which would launder a token into a 7-day JWT) and
+// principals even when the same route is legal for a cookie session, notably /api/auth/token (which would launder a token into a 7-day JWT) and
 // /api/user/extension-tokens (which would let a stolen key clone itself).
 var extensionAllowlist = []extensionRoute{
 	{http.MethodGet, "/api/user/collections", ScopeCollectionsRead},
