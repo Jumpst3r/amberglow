@@ -8,8 +8,8 @@ import {
   COLLECTION_DRAG_TYPE, SCOPE_ALL, SCOPE_ARCHIVE, SCOPE_READ_LATER, SCOPE_TRASH, SCOPE_UNCATEGORIZED,
 } from "../../lib/libraryScope";
 import {
-  buildCollectionTree, canMoveCollection, collectionLabel, collectionMatches,
-  filterCollectionNodes, isInCollection, parentCollectionPath,
+  buildCollectionTree, canMoveCollection, collectionLabel,
+  isInCollection, parentCollectionPath,
   visibleCollectionNodes, type CollectionNode,
 } from "../../lib/collectionTree";
 import { getCollectionColor } from "../../lib/collectionColors";
@@ -24,7 +24,7 @@ import CollectionRowMenu, {
 } from "./CollectionRowMenu";
 import ShareCollectionDialog from "./ShareCollectionDialog";
 import {
-  IconArchive, IconCheck, IconFolder, IconLeave, IconLock, IconPencil, IconPlus, IconSearch, IconReadLater, IconTrash, IconX } from "./icons";
+  IconArchive, IconCheck, IconFolder, IconLeave, IconLock, IconPencil, IconPlus, IconReadLater, IconTrash, IconX } from "./icons";
 
 /**
  * The library's collections, as a tree in the app's sidebar.
@@ -81,9 +81,6 @@ const SPRING_OPEN_MS = 550;
 
 /** How long an outcome (and its undo) stays on screen. */
 const STATUS_MS = 8000;
-
-/** How many collections it takes before the rail offers to filter them. */
-const FILTER_FROM = 8;
 
 /** A stack of papers, deliberately distinct from the "Library" link's book
  *  glyph in the rail above. */
@@ -177,7 +174,6 @@ export default function CollectionTree({ variant = "sidebar", onPick }: Props) {
   const [shareFor, setShareFor] = useState<CollectionNode | null>(null);
   const [confirmLeave, setConfirmLeave] = useState<string | null>(null);
   const [status, setStatus] = useState<{ text: string; undo?: () => void } | null>(null);
-  const [query, setQuery] = useState("");
   // Folders are visual groups, not another kind of collection. Keep their
   // open state local to the tree so clicking a folder is an immediate,
   // reversible navigation gesture and does not change the library scope.
@@ -205,14 +201,9 @@ export default function CollectionTree({ variant = "sidebar", onPick }: Props) {
     [collections, documents, collectionDetails],
   );
 
-  // While the reader is filtering, folds are ignored: a match three levels down
-  // inside something folded up is exactly the row they are looking for.
-  const filtering = query.trim().length > 0;
   const visible = useMemo(
-    () => (filtering
-      ? filterCollectionNodes(tree, query)
-      : visibleCollectionNodes(tree, collapsed)),
-    [tree, collapsed, filtering, query],
+    () => visibleCollectionNodes(tree, collapsed),
+    [tree, collapsed],
   );
 
   const readLaterCount = useMemo(() => documents.filter((d) => d.read_later).length, [documents]);
@@ -281,14 +272,12 @@ export default function CollectionTree({ variant = "sidebar", onPick }: Props) {
       }
       return undefined;
     };
-    const folders = collectionFolders.filter((folder) => {
-      if (scope === SCOPE_ARCHIVE && !ownVisible.some((node) => node.detail?.folder_id === folder.id)) return false;
-      return !filtering || ownVisible.some((node) => folderForPath(node.path) === folder.id);
-    });
+    const folders = collectionFolders.filter((folder) =>
+      scope !== SCOPE_ARCHIVE || ownVisible.some((node) => node.detail?.folder_id === folder.id));
     const out: Row[] = [];
     for (const folder of folders) {
       out.push({ kind: "folder", key: `folder:${folder.id}`, folder });
-      const isOpen = filtering || !collapsedFolders.has(folder.id);
+      const isOpen = !collapsedFolders.has(folder.id);
       if (isOpen) {
         out.push(...ownVisible
           .filter((node) => folderForPath(node.path) === folder.id)
@@ -301,49 +290,30 @@ export default function CollectionTree({ variant = "sidebar", onPick }: Props) {
       .filter((node) => !folderForPath(node.path))
       .map((node) => ({ kind: "collection" as const, key: node.path, node })));
     const sharedNodes = archiveMode ? [] : flattenSharedCollections(sharedCollections);
-    const needle = query.trim().toLowerCase();
-    const keep = new Set<string>();
-    if (filtering) {
-      const byID = new Map(sharedNodes.map(({ shared }) => [shared.id, shared]));
-      for (const { shared } of sharedNodes) {
-        if (!shared.name.toLowerCase().includes(needle)) continue;
-        let current: SharedCollection | undefined = shared;
-        while (current) {
-          keep.add(current.id);
-          current = current.parent_id ? byID.get(current.parent_id) : undefined;
-        }
-      }
-    }
     for (const { shared, depth } of sharedNodes) {
-      if (filtering && !keep.has(shared.id)) continue;
       out.push({ kind: "shared", key: `shared:${shared.id}`, shared, depth });
     }
     return out;
-  }, [visible, tree, collectionFolders, collectionDetails, scope, sharedCollections, filtering, query, collapsedFolders]);
+  }, [visible, tree, collectionFolders, collectionDetails, scope, sharedCollections, collapsedFolders]);
 
-  // One list for the arrow keys, in the order the rail draws them. A filter
-  // matches collection names only, so it hides the shelves.
+  // One list for the arrow keys, in the order the rail draws them.
   const rows = useMemo<Row[]>(
-    () => (filtering ? collectionRows : [...shelfRows, ...collectionRows]),
-    [filtering, shelfRows, collectionRows],
+    () => [...shelfRows, ...collectionRows],
+    [shelfRows, collectionRows],
   );
 
   // Rows that were not there on the last render — what an unfold revealed, or
   // a collection just made — ease in under their parent instead of popping.
-  // Not while a filter is narrowing or widening the list: that is a search
-  // result, and animating it on every keystroke would be noise.
   const seenRowKeys = useRef<Set<string> | null>(null);
-  const seenFiltering = useRef(filtering);
   const revealKeys = useMemo<ReadonlySet<string>>(() => {
     const prev = seenRowKeys.current;
-    if (!prev || filtering || seenFiltering.current !== filtering) return NO_KEYS;
+    if (!prev) return NO_KEYS;
     const fresh = collectionRows.filter((r) => !prev.has(r.key)).map((r) => r.key);
     return fresh.length ? new Set(fresh) : NO_KEYS;
-  }, [collectionRows, filtering]);
+  }, [collectionRows]);
   useEffect(() => {
     seenRowKeys.current = new Set(collectionRows.map((r) => r.key));
-    seenFiltering.current = filtering;
-  }, [collectionRows, filtering]);
+  }, [collectionRows]);
   const revealOrder = useMemo(() => [...revealKeys], [revealKeys]);
 
   /** Every collection with something inside it, and whether they are all folded
@@ -440,9 +410,6 @@ export default function CollectionTree({ variant = "sidebar", onPick }: Props) {
     setFormError(null);
     // A new collection inside a folded-up one would be composed out of sight.
     if (parentPath && collapsed.has(parentPath)) toggleCollapsed(parentPath);
-    // The composer is a row in the tree, and the filter hides rows: a name
-    // being typed is not a name that matches yet.
-    setQuery("");
     setComposing({ parentPath, value: "" });
   }, [collapsed, toggleCollapsed]);
 
@@ -910,7 +877,7 @@ export default function CollectionTree({ variant = "sidebar", onPick }: Props) {
     const action = dropAction(row);
     const memberCount = collectionDetails.filter((detail) => detail.folder_id === folder.id).length;
     const hasMembers = memberCount > 0;
-    const expanded = hasMembers && (filtering || !collapsedFolders.has(folder.id));
+    const expanded = hasMembers && !collapsedFolders.has(folder.id);
     if (renamingFolder?.id === folder.id) {
       return (
         <div key={row.key} className="ctree__folder-edit" role="treeitem" aria-label={`Rename folder ${folder.name}`}>
@@ -994,8 +961,6 @@ export default function CollectionTree({ variant = "sidebar", onPick }: Props) {
     const onPath = !active && isInCollection(scope, node.path);
     const sharedWith = node.detail?.member_count ?? 0;
     const action = dropAction(row);
-    // Kept only to hold a matching child up: it is context, not an answer.
-    const faded = filtering && !collectionMatches(node, query);
 
     if (renaming?.path === node.path) {
       return (
@@ -1027,7 +992,6 @@ export default function CollectionTree({ variant = "sidebar", onPick }: Props) {
           node.archived && "ctree__row--archived",
           active && "ctree__row--active",
           onPath && "ctree__row--on-path",
-          faded && "ctree__row--faded",
           dropKey === node.path && "ctree__row--drop",
           dragPath === node.path && "ctree__row--dragging",
           dragPath && !action && "ctree__row--no-drop",
@@ -1064,7 +1028,7 @@ export default function CollectionTree({ variant = "sidebar", onPick }: Props) {
         onDrop={onRowDrop(row)}
       >
         {guides(displayDepth)}
-        {node.hasChildren && !filtering ? (
+        {node.hasChildren ? (
           <button
             type="button"
             className="ctree__twisty"
@@ -1198,13 +1162,11 @@ export default function CollectionTree({ variant = "sidebar", onPick }: Props) {
       data-nav-zone="collection-sidebar"
     >
       {/* The shelves: their own tree, since they are not collections. */}
-      {!filtering && (
-        <div className="ctree__shelves" role="tree" aria-label="Library">
-          {shelfRows.map((row) => (
-            row.kind === "shelf" ? renderShelf(row, indexOf(row)) : null
-          ))}
-        </div>
-      )}
+      <div className="ctree__shelves" role="tree" aria-label="Library">
+        {shelfRows.map((row) => (
+          row.kind === "shelf" ? renderShelf(row, indexOf(row)) : null
+        ))}
+      </div>
 
       {/* The one place to make a top-level collection; the row menus make one
           *inside* a collection. */}
@@ -1227,7 +1189,7 @@ export default function CollectionTree({ variant = "sidebar", onPick }: Props) {
       <div className="ctree__head">
         <span className="ctree__head-label">Collections</span>
         <span className="ctree__head-actions">
-          {foldable.length > 0 && !filtering && (
+          {foldable.length > 0 && (
             <button
               type="button"
               className="ctree__head-btn"
@@ -1260,39 +1222,6 @@ export default function CollectionTree({ variant = "sidebar", onPick }: Props) {
           <button type="submit" aria-label="Save folder" disabled={!folderName.trim()}><IconCheck /></button>
           <button type="button" aria-label="Cancel" onClick={() => { setFolderComposing(false); setFolderName(""); setFormError(null); }}><IconX /></button>
         </form>
-      )}
-
-      {tree.length >= FILTER_FROM && (
-        <div className="ctree__find">
-          <IconSearch />
-          <input
-            className="ctree__find-input"
-            type="text"
-            value={query}
-            placeholder="Find a collection…"
-            aria-label="Find a collection"
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setQuery(""); }
-              if (e.key === "ArrowDown") {
-                e.preventDefault();
-                const first = rows[0];
-                if (first) focusRow(first.key);
-              }
-            }}
-          />
-          {query && (
-            <button
-              type="button"
-              className="ctree__find-clear"
-              aria-label="Clear"
-              title="Clear"
-              onClick={() => setQuery("")}
-            >
-              <IconX />
-            </button>
-          )}
-        </div>
       )}
 
       <div
@@ -1338,11 +1267,6 @@ export default function CollectionTree({ variant = "sidebar", onPick }: Props) {
           </div>
         ))}
 
-        {filtering && collectionRows.length === 0 && (
-          <p className="ctree__empty" role="status">
-            No collection matches “{query.trim()}”.
-          </p>
-        )}
       </div>
 
       {/* With no papers, "drag papers onto it" has nothing to drag: the

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { kindOf, type WorkKind } from "../../lib/workKind";
 import { createPortal } from "react-dom";
 import { getCollectionColor } from "../../lib/collectionColors";
@@ -12,6 +12,7 @@ import {
   IconSliders, IconOrganize,
 } from "./icons";
 import { venueMatchesTaxonomyVenue } from "../../lib/venueUtils";
+import { filterSuggestions, type FilterSuggestion } from "../../lib/searchSuggestions";
 import ExportMenu from "./ExportMenu";
 import FilterMenu, { type FacetOption } from "./FilterMenu";
 import MobileFilterSheet, { type SheetFacetGroup } from "./MobileFilterSheet";
@@ -105,6 +106,9 @@ const KIND_FACETS: { kind: WorkKind; label: string }[] = [
   { kind: "media", label: "Software, data & media" },
 ];
 
+/** How close together two Escapes have to be to clear every filter. */
+const DOUBLE_ESCAPE_MS = 450;
+
 function IconFolderSmall() {
   return (
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -116,6 +120,7 @@ function IconFolderSmall() {
 export default function LibraryHeader({
   documents, kindFacetDocs, collections, sharedCollections = [], filteredCount,
   search, setSearch, filterYearFrom, setFilterYearFrom,
+  filterVenues = [], setFilterVenues,
   filterCollection, setFilterCollection,
   filterTags, setFilterTags, sortField, sortDir, setSortField, setSortDir,
   onResetPaging, onUploadClick, onOrganize, organizeScope, allTags, searchInputRef,
@@ -291,7 +296,46 @@ export default function LibraryHeader({
   const facetFilterCount = [filterYearFrom > 0, filterTags.length > 0, filterTaxonomyVenueIDs.length > 0, filterMissingMetadata, filterKinds.length > 0].filter(Boolean).length;
 
   const clearFacets = () => { setFilterYearFrom(0); setFilterTags([]); setFilterTaxonomyVenueIDs?.([]); setFilterMissingMetadata?.(false); setFilterKinds?.([]); onResetPaging(); };
-  const clearFilters = () => { clearFacets(); setFilterCollection(""); setSearch(""); };
+  const clearFilters = () => { clearFacets(); setFilterVenues?.([]); setFilterCollection(""); setSearch(""); };
+
+  // Escape twice in quick succession clears the search and every filter,
+  // the collection included. The first press still does whatever Escape does
+  // where it lands (closes the paper, the suggestions); the second is the
+  // reset. Listened for in the capture phase, because the controls that use
+  // Escape stop it from reaching the document.
+  const [clearedNote, setClearedNote] = useState("");
+  const anythingToClear = activeFilterCount > 0 || filterVenues.length > 0;
+  const clearAllRef = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    clearAllRef.current = anythingToClear ? () => { clearFilters(); setClearedNote("Search and filters cleared"); } : null;
+  });
+  useEffect(() => {
+    if (!clearedNote) return;
+    const id = window.setTimeout(() => setClearedNote(""), 3000);
+    return () => window.clearTimeout(id);
+  }, [clearedNote]);
+  useEffect(() => {
+    let last = 0;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+      // A dialog or the reader owns its own Escapes: closing one is not half
+      // of a reset.
+      const t = e.target as Element | null;
+      if (t?.closest?.('[role="dialog"], [aria-modal="true"]') || document.querySelector(".pdf-reading-overlay")) {
+        last = 0;
+        return;
+      }
+      const now = performance.now();
+      if (last && now - last <= DOUBLE_ESCAPE_MS) {
+        last = 0;
+        clearAllRef.current?.();
+        return;
+      }
+      last = now;
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
   // The phone sheet holds the collection scope as well as the facets, so its
   // Reset takes back everything the sheet can set — a Reset that left the
   // scope on would be arguing with the section above it.
@@ -501,8 +545,57 @@ export default function LibraryHeader({
     </button>
   );
 
+  // Typing a collection's or a tag's name offers that filter under the field:
+  // picking it narrows the list to the shelf and gives the field back empty.
+  const suggestListId = useId();
+  const [suggestOpen, setSuggestOpen] = useState(false);
+  const [suggestIndex, setSuggestIndex] = useState(-1);
+  const suggestions = useMemo(() => filterSuggestions(search, {
+    collections,
+    sharedCollections,
+    tags: allTags,
+    activeCollection: filterCollection,
+    activeTags: filterTags,
+    collectionColor: (path) => getCollectionColor(path, collections).solid,
+  }), [search, collections, sharedCollections, allTags, filterCollection, filterTags]);
+  const showSuggestions = suggestOpen && suggestions.length > 0;
+  const activeSuggestion = showSuggestions && suggestIndex >= 0 && suggestIndex < suggestions.length ? suggestIndex : -1;
+
+  const applySuggestion = (s: FilterSuggestion) => {
+    if (s.kind === "collection") setFilterCollection(s.value);
+    else setFilterTags((prev) => (prev.includes(s.value) ? prev : [...prev, s.value]));
+    setSearch("");
+    onResetPaging();
+    setSuggestOpen(false);
+    setSuggestIndex(-1);
+  };
+
+  const onSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (!showSuggestions) {
+      if (e.key === "ArrowDown" && suggestions.length > 0) { e.preventDefault(); setSuggestOpen(true); setSuggestIndex(0); }
+      return;
+    }
+    const n = suggestions.length;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setSuggestIndex(activeSuggestion < n - 1 ? activeSuggestion + 1 : 0);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setSuggestIndex(activeSuggestion > 0 ? activeSuggestion - 1 : n - 1);
+    } else if (e.key === "Enter" && activeSuggestion >= 0) {
+      e.preventDefault();
+      applySuggestion(suggestions[activeSuggestion]);
+    } else if (e.key === "Escape") {
+      // Closes the menu and keeps the words; without this a search field's
+      // own Escape would empty it.
+      e.preventDefault();
+      setSuggestOpen(false);
+      setSuggestIndex(-1);
+    }
+  };
+
   const searchField = (
-    <div className="lib-searchbar__input-wrap lib-searchbar__input-wrap--signature">
+    <div className={`lib-searchbar__input-wrap lib-searchbar__input-wrap--signature${showSuggestions ? " lib-searchbar__input-wrap--suggesting" : ""}`}>
       <span className="lib-searchbar__icon"><IconSearch /></span>
       <input
         ref={searchInputRef}
@@ -510,9 +603,40 @@ export default function LibraryHeader({
         type="search"
         placeholder={isPhone ? (bulkMode ? "Refine selection" : "Search") : bulkMode ? "Refine selection…" : "Search titles, authors, abstracts, notes…"}
         value={search}
-        onChange={(e) => { setSearch(e.target.value); onResetPaging(); }}
+        onChange={(e) => { setSearch(e.target.value); onResetPaging(); setSuggestOpen(true); setSuggestIndex(-1); }}
+        onFocus={() => setSuggestOpen(true)}
+        onBlur={() => { setSuggestOpen(false); setSuggestIndex(-1); }}
+        onKeyDown={onSearchKeyDown}
+        role="combobox"
+        aria-autocomplete="list"
+        aria-expanded={showSuggestions}
+        aria-controls={showSuggestions ? suggestListId : undefined}
+        aria-activedescendant={activeSuggestion >= 0 ? `${suggestListId}-${activeSuggestion}` : undefined}
         aria-label="Search your library (press / to focus)"
       />
+      {showSuggestions && (
+        <ul id={suggestListId} className="lib-suggest" role="listbox" aria-label="Filter by">
+          {suggestions.map((s, i) => (
+            <li
+              key={`${s.kind}:${s.value}`}
+              id={`${suggestListId}-${i}`}
+              role="option"
+              aria-selected={i === activeSuggestion}
+              className={`lib-suggest__option${i === activeSuggestion ? " lib-suggest__option--active" : ""}`}
+              // Keep focus in the field, or its blur closes the menu before
+              // the click lands.
+              onMouseDown={(e) => e.preventDefault()}
+              onMouseEnter={() => setSuggestIndex(i)}
+              onClick={() => applySuggestion(s)}
+            >
+              <span className="lib-suggest__kind">{s.kind === "collection" ? "collection:" : "tag:"}</span>
+              {s.color && <span className="lib-facet__dot" style={{ background: s.color }} aria-hidden="true" />}
+              <span className="lib-suggest__label">{s.label}</span>
+              <span className="lib-suggest__hint" aria-hidden="true">Filter</span>
+            </li>
+          ))}
+        </ul>
+      )}
       {/* Titles and authors match as you type; notes, highlights and
           abstracts come back from the server a moment later, so the wait is a
           spinner inside the field. */}
@@ -722,6 +846,10 @@ export default function LibraryHeader({
                 <dt><kbd>Esc</kbd></dt>
                 <dd>Close</dd>
               </div>
+              <div>
+                <dt><kbd>Esc</kbd><kbd>Esc</kbd></dt>
+                <dd>Clear search and filters</dd>
+              </div>
             </dl>
             <p className="lib-overflow__shortcuts-note">
               With a paper open, J and K read on through the list, and the pane follows.
@@ -735,6 +863,7 @@ export default function LibraryHeader({
 
   return (
     <>
+    <span className="sr-only" role="status" aria-live="polite">{clearedNote}</span>
     <div className={`lib-sticky-controls${isStuck ? " is-stuck" : ""}${scrollHidden ? " is-scroll-hidden" : ""}`} ref={stickyRef}>
       {/* Selection is a state of this toolbar, not a second toolbar below it.
           Keeping search in view makes it possible to refine the current set

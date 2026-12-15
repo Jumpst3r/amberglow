@@ -180,34 +180,3 @@ export function rescope(scope: string, oldPath: string, newPath: string): string
   if (scope !== oldPath && !isInCollection(scope, oldPath)) return scope;
   return newPath + scope.slice(oldPath.length);
 }
-
-/** The collections whose own name matches `query`, together with every ancestor
- *  on the way down to one — a tree with a parent missing is a tree that draws
- *  its children at the wrong depth, so the ancestors come along even when they
- *  do not match themselves.
- *
- *  Matching is on the collection's own name rather than its path: the reader is
- *  typing the name they remember, and a path match would keep every collection
- *  under "Thesis" on screen for the query "the". */
-export function filterCollectionNodes(
-  nodes: CollectionNode[],
-  query: string,
-): CollectionNode[] {
-  const needle = query.trim().toLowerCase();
-  if (!needle) return nodes;
-  const keep = new Set<string>();
-  for (const node of nodes) {
-    if (!node.label.toLowerCase().includes(needle)) continue;
-    keep.add(node.path);
-    for (const ancestor of ancestorPaths(node.path)) keep.add(ancestor);
-  }
-  return nodes.filter((node) => keep.has(node.path));
-}
-
-/** Whether a node survived a filter on its own account, as opposed to being
- *  kept only because something under it matched. Drives the dimming that tells
- *  those two apart. */
-export function collectionMatches(node: CollectionNode, query: string): boolean {
-  const needle = query.trim().toLowerCase();
-  return !needle || node.label.toLowerCase().includes(needle);
-}
