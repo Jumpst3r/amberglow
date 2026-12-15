@@ -15,6 +15,11 @@
 // already forwards host.docker.internal to the host, nothing answers on the
 // VM's loopback, and a server already listening on the bridge (or on every
 // interface) holds the address.
+//
+// Under rootless Docker it cannot help: the bridge lives in rootlesskit's own
+// network namespace, so the bridge address is not one of the host's and the
+// containers' traffic to it never reaches the host. It says so (see
+// listenFailure), and README.md ("Rootless Docker") gives the fix.
 package hostrelay
 
 import (
@@ -28,6 +33,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -100,20 +106,20 @@ func Run(ctx context.Context, ports []string, interval time.Duration) error {
 // Run checks every interval whether to relay, and relays while it can.
 func (r Relay) Run(ctx context.Context, interval time.Duration) {
 	var lastReason string
-	note := func(reason string) {
+	note := func(level slog.Level, reason string) {
 		if reason != lastReason {
-			slog.Info("not relaying", "listen", r.Listen, "target", r.Target, "reason", reason)
+			slog.Log(ctx, level, "not relaying", "listen", r.Listen, "target", r.Target, "reason", reason)
 			lastReason = reason
 		}
 	}
 	for {
 		switch {
 		case !answers(ctx, r.Target):
-			note("nothing listens on the host's loopback")
+			note(slog.LevelInfo, "nothing listens on the host's loopback")
 		default:
 			ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", r.Listen)
 			if err != nil {
-				note("the address is taken or not this host's: " + err.Error())
+				note(listenFailure(err))
 				break
 			}
 			lastReason = ""
@@ -126,6 +132,20 @@ func (r Relay) Run(ctx context.Context, interval time.Duration) {
 		case <-time.After(interval):
 		}
 	}
+}
+
+// listenFailure says why the relay could not listen, and how much it matters.
+// A server answers on the host's loopback (checked first), so an address that
+// is not the host's at all means rootless Docker: the model server is on this
+// machine and the containers cannot reach it.
+func listenFailure(err error) (slog.Level, string) {
+	if errors.Is(err, syscall.EADDRNOTAVAIL) {
+		return slog.LevelWarn, HostName + " is not an address of this host, so the containers can't " +
+			"reach the model server on its 127.0.0.1. Docker probably runs rootless: allow it to " +
+			"reach the host's loopback and map host-gateway to 10.0.2.2 (README.md, \"Rootless " +
+			"Docker\"; scripts/install.sh offers to do it): " + err.Error()
+	}
+	return slog.LevelInfo, "the address is taken: " + err.Error()
 }
 
 // serve accepts and forwards connections until ctx is done or the listener

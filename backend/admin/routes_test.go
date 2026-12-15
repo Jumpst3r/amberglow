@@ -47,6 +47,7 @@ func TestAdminRoutesRegistered(t *testing.T) {
 		"POST /api/admin/failed-jobs/dismiss",
 		"GET /api/admin/model-status",
 		"POST /api/admin/model-status/check",
+		"GET /api/admin/model-runtime",
 	} {
 		if !routes[want] {
 			t.Errorf("expected route %q to be registered", want)
