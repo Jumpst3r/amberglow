@@ -6,7 +6,7 @@ import { useEffect, useRef } from "react";
  * The browser's own pinch zooms the *viewport*: the toolbar and the sheet
  * behind the reader come along, the canvas is a bitmap blown up past its
  * resolution, and the reader is left in a zoomed page they have to pinch back
- * out of to reach any control. This zooms the document instead — the page is
+ * out of to reach any control. This zooms the document instead: the page is
  * re-rendered at the new width, so type stays as sharp as the display allows,
  * the chrome keeps its size, and scroll position is preserved under the
  * fingers. The surface opts out of the browser gesture with `touch-action`.
@@ -33,7 +33,7 @@ interface PdfZoomGestureOptions {
   setZoom: (zoom: number) => void;
   minZoom?: number;
   maxZoom?: number;
-  /** A double-tap, in client coordinates — the caller decides what to zoom to. */
+  /** A double-tap, in client coordinates; the caller decides what to zoom to. */
   onDoubleTap?: (point: { clientX: number; clientY: number }) => void;
 }
 
@@ -200,7 +200,7 @@ export function usePdfZoomGestures({
       el.removeEventListener("touchcancel", onTouchEnd);
     };
     // `enabled` is what tells this surface apart from the other one, and it
-    // flips on the render that mounts it — by the time effects run, the ref is
+    // flips on the render that mounts it; by the time effects run, the ref is
     // attached.
   }, [enabled, scrollRef]);
 }

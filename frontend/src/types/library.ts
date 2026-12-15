@@ -81,13 +81,13 @@ export interface UserDocument {
   // When the owner first opened this paper. null / absent means they never
   // have, which is what the library's "New" marker keys off. Papers in a
   // collection shared *with* the reader carry the owning library's value, or
-  // none at all — see lib/newPapers.ts.
+  // none at all (see lib/newPapers.ts).
   opened_at?: string | null;
   read_later: boolean;
   read_later_added_at: string | null;
   source_url?: string;
   imported_via?: string;
-  // False for a paper in the library without a PDF — added from a DOI with no
+  // False for a paper in the library without a PDF: added from a DOI with no
   // open-access copy, or a .bib entry imported with no attachment. It cites
   // and exports like any other; there is just nothing to read or chat with
   // until a PDF is attached. Absent from lists that do not compute it, which
@@ -124,7 +124,7 @@ export interface UserDocument {
   // expression of concern recorded against the paper's DOI in Crossref.
   retraction?: Retraction | null;
   // Set by the post-ingestion duplicate check when this paper looks like one
-  // already in the library. Advisory — the owner can dismiss it.
+  // already in the library. Advisory: the owner can dismiss it.
   possible_duplicate_of?: string | null;
   possible_duplicate_signal?: string;
   tags: Tag[];

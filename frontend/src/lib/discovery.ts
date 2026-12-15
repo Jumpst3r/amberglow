@@ -3,7 +3,7 @@
  *
  * Discovery works one collection subtree at a time. A collection is a thematic
  * segment of a library, so "what cites my work?" is a different question for
- * each one, with a different answer — the reader picks a collection first and
+ * each one, with a different answer: the reader picks a collection first and
  * reads its recommendations second. A parent includes its nested collections,
  * matching the library's scope semantics.
  *
@@ -176,7 +176,7 @@ export interface DiscoveryResponse {
  *
  * A feed that cannot take an answer is a feed that never moves: the same rows
  * hold the top of it every visit. Both answers remove the paper from this
- * collection — "hidden" because it was not worth the reader's time, "saved"
+ * collection: "hidden" because it was not worth the reader's time, "saved"
  * because it is already on its way into the library and does not need to be
  * recommended again while the import runs.
  */
@@ -354,7 +354,7 @@ export function filterDiscoveries(items: DiscoveryItem[], f: DiscoveryFilters): 
 /**
  * Sorting is stable and never mutates the input. "relevance" preserves the
  * server's ranking, which already blends the citation signals with the model's
- * judgement — re-sorting it client-side would throw that away.
+ * judgement; re-sorting it client-side would throw that away.
  */
 export function sortDiscoveries(items: DiscoveryItem[], mode: DiscoverySort): DiscoveryItem[] {
   const copy = [...items];

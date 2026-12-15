@@ -42,7 +42,7 @@ var (
 
 const maxDepthText = "8"
 
-// Collection represents a formalized collection entity.
+// Collection is one collection in its owner's library.
 type Collection struct {
 	ID      string `json:"id"`
 	OwnerID string `json:"owner_id"`
@@ -634,9 +634,7 @@ func RenameCollection(id, ownerID, newName string) error {
 // up to take its place.
 //
 // parent_id cascades, so without this the whole subtree would disappear with
-// the row — and with it the collection rows of papers nobody asked to delete.
-// Deleting a collection is a statement about that collection, not about the
-// ones filed inside it.
+// the row, and with it the collection rows of papers nobody asked to delete.
 func DeleteCollection(id, ownerID string) error {
 	col, err := GetCollectionByID(id)
 	if err != nil {

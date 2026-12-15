@@ -207,7 +207,7 @@
   margin-left: auto;
   margin-right: -0.25rem;
   /* Arrow before the label, so the label's last letter lines up with the
-     figures' last digit whether or not the arrow is showing — as the
+     figures' last digit whether or not the arrow is showing, as the
      library's own numeric heads do. */
   flex-direction: row-reverse;
 }
@@ -246,7 +246,7 @@
 }
 
 /* The open paper's marker: a rule down the row's leading edge, as the library
-   marks its own — in discovery's teal (Watching's violet inside .wch). */
+   marks its own, in discovery's teal (Watching's violet inside .wch). */
 .dsc-row--selected::before {
   content: "";
   position: absolute;
@@ -1516,7 +1516,7 @@
 }
 
 /* ── Discovery's own colour ─────────────────────────────────────
-   The workspace keeps the library's layout — same bar, same heads, same rows —
+   The workspace keeps the library's layout (same bar, same heads, same rows),
    so nothing has to be relearned. What it must not keep is the library's
    look: two sections that are pixel-for-pixel alike leave a reader unsure
    which one they are in. So discovery carries its own hue. Inside it the

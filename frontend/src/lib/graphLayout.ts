@@ -2,9 +2,9 @@
  * The citation map's alternative arrangements.
  *
  * Left to itself the map is a force layout, and position means nothing except
- * "these cite each other". That is the right default — it is the arrangement
- * that makes no claim it cannot keep — but it leaves two questions a reader
- * asks of a library unanswerable: *when* (which of these came first, and what
+ * "these cite each other". That is the right default, because it makes no
+ * claim it cannot keep, but it leaves two questions a reader asks of a
+ * library unanswerable: *when* (which of these came first, and what
  * followed it) and *where do my collections overlap*.
  *
  * Each arrangement here is one extra force laid over the same physics, pulling
@@ -13,7 +13,7 @@
  * and a dragged paper still takes its neighbours with it.
  *
  * The arithmetic is here, apart from the canvas, so it can be tested with plain
- * objects — the same reason graphDrift.ts exists.
+ * objects, the same reason graphDrift.ts exists.
  */
 
 export type MapLayout = "organic" | "timeline" | "collections";
@@ -41,8 +41,8 @@ interface LayoutNode {
  * A d3-force that pulls each node towards its own target.
  *
  * `targetOf` may decline (return null) for a node the arrangement has nothing
- * to say about — a paper with no year on the timeline, an outside paper among
- * the collections — and that node is then placed by its links alone, which
+ * to say about (a paper with no year on the timeline, an outside paper among
+ * the collections), and that node is then placed by its links alone, which
  * puts it beside whatever it is connected to. That is a better answer than a
  * made-up coordinate.
  */

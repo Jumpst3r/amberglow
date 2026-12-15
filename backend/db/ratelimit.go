@@ -9,8 +9,7 @@ import (
 )
 
 // ErrRateLimitUnavailable is returned when the shared bucket store cannot be
-// reached. Callers decide what an unreachable limiter means for them; this
-// package does not decide it for them.
+// reached. Callers decide what an unreachable limiter means for them.
 var ErrRateLimitUnavailable = errors.New("rate limit store unavailable")
 
 // consumeRateLimitSQL refills a bucket and spends cost tokens from it in one

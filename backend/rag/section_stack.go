@@ -17,9 +17,9 @@ import (
 //
 // Pushing a heading at level N truncates the stack to N-1 entries
 // before appending. When the new heading's parent prefix doesn't match
-// the existing entry at level N-1 — for example pushing "3.2 Foo"
+// the existing entry at level N-1 (for example, pushing "3.2 Foo"
 // while the level-1 slot still holds "Related Work" because the real
-// "3 Background" heading was missed — we synthesize a placeholder
+// "3 Background" heading was missed), we synthesize a placeholder
 // ("3") at the parent levels so downstream chunks aren't tagged with a
 // stale grandparent section.
 type sectionStack struct {
@@ -50,7 +50,7 @@ func (s *sectionStack) push(heading string) {
 		demoteAsLettered = true
 	}
 	// A lettered heading that follows an earlier single letter ("D. Foo"
-	// then "H. Bar") is its sibling, not its child — unless the earlier
+	// then "H. Bar") is its sibling, not its child, unless the earlier
 	// letter comes later in the alphabet, which is the shape of a Roman
 	// level-1 with lettered subsections ("V. EVALUATION" then "A. Setup").
 	// Without this a document whose top level is lettered nests every
@@ -98,7 +98,7 @@ func (s *sectionStack) push(heading string) {
 			}
 		}
 	} else {
-		// Unnumbered heading: clear any numeric ancestors — an
+		// Unnumbered heading: clear any numeric ancestors. An
 		// "Acknowledgments" appearing after "4 Evaluation > 4.2 Foo"
 		// should not inherit the stale "4 Evaluation" parent.
 		s.levels = s.levels[:0]
@@ -169,8 +169,8 @@ func numericPrefix(heading string) string {
 }
 
 // hasLetteredPrefix reports whether a heading starts with a single
-// capital-letter prefix followed by ". " — IEEE/ACM-style level-2
-// subsection markers like "A. Aim", "B. Search Process".
+// capital-letter prefix followed by ". ", as in the IEEE/ACM-style
+// level-2 subsection markers "A. Aim" and "B. Search Process".
 func hasLetteredPrefix(heading string) bool {
 	h := strings.TrimSpace(heading)
 	if len(h) < 3 {
@@ -236,7 +236,7 @@ func isRomanPrefix(prefix string) bool {
 }
 
 // isSingleLetterHeading reports whether a heading is prefixed by one capital
-// letter and a dot — lettered ("H. Foo") or single-letter Roman ("D. Foo").
+// letter and a dot: lettered ("H. Foo") or single-letter Roman ("D. Foo").
 func isSingleLetterHeading(heading string) bool {
 	h := strings.TrimSpace(heading)
 	return len(h) >= 3 && h[0] >= 'A' && h[0] <= 'Z' && h[1] == '.' && h[2] == ' '

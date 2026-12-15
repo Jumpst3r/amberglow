@@ -28,8 +28,8 @@ import (
 const RefImportJobType = "refimport"
 
 // maxRefImportBytes caps the .bib/.ris upload. Citation files are tiny
-// (KB to a few MB) — anything bigger almost certainly indicates an
-// accidental upload of something else. A CSL-JSON export is a few times
+// (KB to a few MB); anything bigger is almost certainly an accidental
+// upload of something else. A CSL-JSON export is a few times
 // larger than the same library as BibTeX and still well under this.
 const maxRefImportBytes = 64 << 20 // 64 MB
 

@@ -16,7 +16,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
  *    `closest()`.
  *  - The finger owns the row. Transforms are written once per frame from a
  *    rAF, never once per touch event, and nothing re-renders while the finger
- *    is down — the open row is DOM state (a `data-swipe` attribute), not React
+ *    is down: the open row is DOM state (a `data-swipe` attribute), not React
  *    state, so a long list is not reconciled in the middle of a gesture.
  *  - Each edge has one action, and the two edges do different things. Two
  *    identical trays is a menu that happens to slide; the direction is the
@@ -24,7 +24,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
  *  - The leading edge commits on a full swipe, like flagging a message: drag
  *    past half the row and letting go performs the action without asking for
  *    a second tap. Only the leading action does this, and only because it is
- *    reversible — nothing destructive is ever one gesture away.
+ *    reversible; nothing destructive is ever one gesture away.
  *
  * The hook owns the gesture and the open/closed state. What the actions *are*
  * stays in the markup: the row renders its own tray buttons.
@@ -71,7 +71,7 @@ interface Gesture {
 }
 
 interface Options {
-  /** Off on desktop and in bulk mode — there the row has its own controls. */
+  /** Off on desktop and in bulk mode; there the row has its own controls. */
   enabled: boolean;
   /** Full swipe from the leading edge. Absent means the full swipe is off. */
   onLeadingCommit?: (rowId: string) => void;
@@ -80,7 +80,7 @@ interface Options {
 interface RowSwipe {
   /** Ref callback for the list element the rows live in. */
   attach: (el: HTMLElement | null) => void;
-  /** Close the open row, if any — call it after running one of its actions. */
+  /** Close the open row, if any; call it after running one of its actions. */
   close: () => void;
   /** True while a click is the tail end of a swipe and must not open a paper. */
   isSuppressingClick: () => boolean;
@@ -265,7 +265,7 @@ export function useRowSwipe({ enabled, onLeadingCommit }: Options): RowSwipe {
       if (cancelled) { settle(g.shell, g.track, null); return; }
 
       if (g.armed && commitRef.current) {
-        // Run it, then let the row slide home under the tray that did it —
+        // Run it, then let the row slide home under the tray that did it,
         // the same beat as a message flying back after a flag.
         settle(g.shell, g.track, null);
         navigator.vibrate?.(10);
@@ -286,7 +286,7 @@ export function useRowSwipe({ enabled, onLeadingCommit }: Options): RowSwipe {
     const onTouchCancel = () => finish(true);
 
     // A click that ends a swipe, or one aimed at a row that is standing open,
-    // belongs to the gesture — not to the paper underneath it.
+    // belongs to the gesture, not to the paper underneath it.
     const onClickCapture = (event: MouseEvent) => {
       const target = event.target as Element | null;
       if (target?.closest(`.${SWIPE_TRAY_CLASS}`)) return;
@@ -300,7 +300,7 @@ export function useRowSwipe({ enabled, onLeadingCommit }: Options): RowSwipe {
     };
 
     // Scrolling the list, or touching anything outside the open row, closes
-    // it — an open row is a transient state, not a mode to get stuck in.
+    // it: an open row is a transient state, not a mode to get stuck in.
     const onScroll = () => { if (openRef.current && !gestureRef.current) close(); };
     const onPointerDown = (event: PointerEvent) => {
       if (!openRef.current) return;

@@ -23,9 +23,9 @@ func (e *DuplicateWebPageError) Error() string {
 
 // AddWebPage puts a web page in the library from its address, read today. The
 // page itself is never fetched: the server reaches out to no address a user
-// typed, so the row holds only what the reader gave it — the URL, a title
-// (or one made from the URL), and today as the day it was read — and the
-// rest is filled in by hand from the detail pane. It cites straight away.
+// typed. The row holds only what the reader gave it (the URL and a title, or
+// one made from the URL) and today as the day it was read; the rest is filled
+// in by hand from the detail pane. It cites straight away.
 //
 // pageURL must already be a normalised http(s) address. Returns the new
 // document's id, or a *DuplicateWebPageError.

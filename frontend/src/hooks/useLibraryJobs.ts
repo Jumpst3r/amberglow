@@ -322,7 +322,7 @@ export function useLibraryJobs(
     try {
       await authFetch(`/api/user/jobs/${jobId}`, { method: "DELETE", credentials: "include" });
     } catch {
-      // ignore — next poll reflects current state
+      // ignore; the next poll reflects current state
     }
     onDocumentsChangeRef.current();
   }, []);
@@ -346,7 +346,7 @@ export function useLibraryJobs(
       await authFetch(`/api/user/jobs/${jobId}/retry`, { method: "POST", credentials: "include" });
       // The new job will appear in the next poll cycle.
     } catch {
-      // Silently ignore — the next poll will reflect current state.
+      // Silently ignore; the next poll will reflect current state.
     } finally {
       setRetryingJobIds((prev) => {
         const next = new Set(prev);

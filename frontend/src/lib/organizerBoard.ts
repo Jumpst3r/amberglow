@@ -5,8 +5,8 @@ import type {
 /**
  * The review board behind the organizer: where every paper in a plan is
  * headed, as the reader has left it. The plan proposes; the board is what
- * gets applied. Everything here is pure so the rules of a review — what a
- * move does, when a name is a problem, what survives a re-plan — can be
+ * gets applied. Everything here is pure so the rules of a review (what a
+ * move does, when a name is a problem, what survives a re-plan) can be
  * tested without a dialog around them.
  */
 
@@ -67,7 +67,7 @@ function allDocuments(board: Board): OrganizationPlanDocument[] {
   return [...board.groups.flatMap((group) => group.documents), ...board.unplaced];
 }
 
-/** Moves papers to a group, or — with no target — back to where they stay
+/** Moves papers to a group, or, with no target, back to where they stay
  *  put. Papers keep the order they were picked up in and land at the end. */
 export function moveDocuments(board: Board, ids: Iterable<string>, targetGroupID: string | null): Board {
   const moving = new Set(ids);

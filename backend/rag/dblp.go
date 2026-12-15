@@ -37,7 +37,7 @@ const dblpReloadInterval = 5 * time.Minute
 
 // dblpStore holds the local index. It is nil when DBLP_INDEX_DIR is unset, in
 // which case every lookup reports the index as unavailable and enrichment skips
-// DBLP — this app has no online DBLP path to fall back to.
+// DBLP; this app has no online DBLP path to fall back to.
 var dblpStore *dblpidx.Store
 
 // InitDblpIndex points DBLP lookups at the index directory named by
@@ -319,8 +319,8 @@ func CrossCheckDocument(title string, authors string) string {
 
 // DblpIndexStatus describes the local index a lookup would be answered by.
 // Available is false when DBLP_INDEX_DIR is unset or no build has been
-// published yet — in which case a backfill pass would find nothing and is
-// better refused up front than run to completion with every paper unmatched.
+// published yet. A backfill pass would then find nothing, and is better
+// refused up front than run to completion with every paper unmatched.
 type DblpIndexStatus struct {
 	Available bool   `json:"available"`
 	Version   string `json:"version,omitempty"`

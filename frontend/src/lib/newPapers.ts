@@ -33,7 +33,7 @@ export function isUnopened(doc: Pick<UserDocument, "opened_at">): boolean {
  *
  *   - it has been opened before, which is what `opened_at` records;
  *   - it was opened in this session, which the server may not have reflected
- *     back yet — the list must not re-mark a paper the reader just closed;
+ *     back yet; the list must not re-mark a paper the reader just closed;
  *   - it came over in a Zotero or .bib/.ris import (see NOT_NEW_SOURCES);
  *   - it belongs to someone else's shared collection. `opened_at` is the
  *     owning library's own record, and a reader looking at a collaborator's

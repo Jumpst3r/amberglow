@@ -157,9 +157,9 @@ func (o DiscoveryQueryOptions) withDefaults() DiscoveryQueryOptions {
 // Details that matter:
 //
 //   - `scoped` is the collection, `owned` is the whole library. A paper the
-//     user already has filed under some other collection is not a discovery,
-//     it is something they own — recommending it back to them would be the one
-//     place cross-collection knowledge genuinely helps.
+//     user already has filed under some other collection is something they
+//     own, not a discovery. Leaving it out is the one place where knowing
+//     about other collections helps.
 //   - `handled` is what the reader has already decided about, in *this*
 //     collection: hidden as not worth their time, or sent to the library and
 //     still in the ingest queue. Either way the paper has had its answer, and

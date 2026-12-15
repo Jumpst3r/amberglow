@@ -20,8 +20,8 @@ export default defineConfig([
       globals: globals.browser,
     },
     rules: {
-      // Disable React Compiler-specific rules — this project does not use the
-      // React Compiler, so these rules are overly strict and flag valid patterns.
+      // React Compiler rules are off: this project doesn't use the React
+      // Compiler, and without it they flag valid patterns.
       'react-hooks/set-state-in-effect': 'off',
       'react-hooks/refs': 'off',
       'react-hooks/purity': 'off',

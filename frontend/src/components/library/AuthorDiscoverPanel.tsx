@@ -61,11 +61,10 @@ interface Props {
 }
 
 /**
- * The author-discovery experience as a self-contained panel. It carries its own
- * data fetching and toolbar state and is presentation-agnostic: the library
- * docks it into the master column beside an open paper, while the standalone
- * route wraps it for deep links. Navigation is delegated to callbacks so it has
- * no opinion on routing.
+ * Author discovery as a self-contained panel, with its own data fetching and
+ * toolbar state. The library docks it into the master column beside an open
+ * paper, and the standalone route wraps it for deep links. Navigation is
+ * delegated to callbacks so it has no opinion on routing.
  */
 export default function AuthorDiscoverPanel({ author, paperDoi, documents, onChangeAuthor, onClose }: Props) {
   const [items, setItems] = useState<CrossrefWork[]>([]);
@@ -95,8 +94,8 @@ export default function AuthorDiscoverPanel({ author, paperDoi, documents, onCha
   const [selectedDoi, setSelectedDoi] = useState<string | null>(null);
   const [wide, setWide] = useState(false);
 
-  // OpenAlex metadata is fetched lazily — only when a paper is opened — and
-  // cached per DOI so re-opening it is instant and never re-hits OpenAlex.
+  // OpenAlex metadata is fetched only when a paper is opened, and cached per
+  // DOI so reopening it is instant and doesn't ask OpenAlex again.
   const { enrich, fetchEnrichment, loading: enrichLoading, error: enrichError } = usePaperEnrichment(selectedDoi);
 
   // The large title block folds to a slim pinned header once the results

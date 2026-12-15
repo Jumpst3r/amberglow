@@ -1,9 +1,8 @@
-/* Phone layer — everything that only applies on a small touchscreen.
+/* Phone layer: everything that only applies on a small touchscreen.
  *
  * It is imported after the desktop-first files it corrects (see App.css), and
  * source order is what lets it do that without an `!important` on every line.
- * It is scoped two ways and
- * the distinction matters:
+ * It is scoped two ways:
  *
  *   @media (pointer: coarse)   — the input device is a finger. Tap targets,
  *                                press feedback, and hiding keyboard-only
@@ -50,7 +49,7 @@
   }
 
   /* A long press on a label or icon selects the text and raises the copy
-     callout — never what someone wants from a toolbar. Chrome text keeps its
+     callout, which is never what someone wants from a toolbar. Chrome text keeps its
      selection; only controls opt out. */
   button,
   [role="button"],
@@ -271,7 +270,7 @@
   /* The keyboard is up (useKeyboardInset). The bar would either ride on top
      of it, eating a sixth of what is left of the screen, or sit underneath it
      while everything docked above it holds its height in reserve. It goes,
-     and the two lengths every bottom offset is built from go with it — the
+     and the two lengths every bottom offset is built from go with it, since the
      keyboard covers the home indicator too. */
   :root.kb-open {
     --tabbar-h: 0px;
@@ -300,13 +299,13 @@
    scattered across it, so no single anchor keeps every menu on screen: one
    side or the other gets clipped.
 
-   A phone has an anchor that always works — the bottom of the screen. These
+   A phone has an anchor that always works: the bottom of the screen. These
    become sheets: full width, above the tab bar, out from under the thumb that
    opened them. The trigger's `position: relative` stops mattering, so it does
    not matter where in the toolbar the trigger sits.
 
-   What is left here is Discovery's sort menu and the ⋯ menus — the library's
-   facet popovers do not exist on a phone at all, they are sections of
+   What is left here is Discovery's sort menu and the ⋯ menus. The library's
+   facet popovers do not exist on a phone at all; they are sections of
    MobileFilterSheet, which is a sheet by construction.
 
    `position: fixed` resolves against the viewport here because the only
@@ -366,7 +365,7 @@
     animation: fsheet-fade 0.15s ease;
   }
 
-  /* Grab handle, so the sheet reads as one — same affordance the document
+  /* Grab handle, so the sheet reads as one: the same affordance the document
      sheet already uses. */
   .lib-tab-menu::before {
     content: "";
@@ -379,7 +378,7 @@
     opacity: 0.4;
   }
 
-  /* Menu rows are the one place a mis-tap is expensive — it runs a command
+  /* Menu rows are the one place a mis-tap is expensive: it runs a command
      rather than just navigating to something you can back out of. */
   .lib-tab-menu__item,
   .lib-export-menu__item,
@@ -390,7 +389,7 @@
   }
 
   /* The export list is a nested in-flow disclosure inside the overflow menu,
-     not a menu of its own — it must not become a second sheet. */
+     not a menu of its own, so it must not become a second sheet. */
   .lib-export-menu__list {
     position: static;
   }
@@ -418,8 +417,8 @@
    7. LIBRARY
    ══════════════════════════════════════════════════════════════ */
 
-/* The phone layout of the library — one-row toolbar, edge-bleed collection
-   strip, stacked cards — lives in the 767.98px block of
+/* The phone layout of the library (one-row toolbar, edge-bleed collection
+   strip, stacked cards) lives in the 767.98px block of
    11-read-later-and-admin.css. What follows is that layout's own controls
    (the sort-and-filter trigger, the applied-filter row and the sheet behind
    them, none of which exist at cursor size) and what the block above leaves
@@ -485,7 +484,7 @@
      The row the toolbar does not have at rest. A desktop shows what is
      filtering in the pills themselves; a phone keeps them in a sheet, so
      without this the only trace of an active filter would be a badge on a
-     44px square. Count first — the answer to "did that do anything" — then
+     44px square. Count first (the answer to "did that do anything"), then
      one chip per filter, each of which takes itself off.
 
      Scrolls sideways rather than wrapping: a library with four tags on would
@@ -505,7 +504,7 @@
   .lib-applied::-webkit-scrollbar { display: none; }
   .lib-applied > * { flex-shrink: 0; }
 
-  /* A chip is its own dismiss button — the whole thing is the target, so the
+  /* A chip is its own dismiss button: the whole thing is the target, so the
      × is a sign rather than a 12px hit area of its own. 34px tall with 5px
      between chips: Material's filter-chip size, and the row is a strip of
      removals rather than a toolbar of commands. */
@@ -683,7 +682,7 @@
   /* Chips rather than menu rows: a facet's values are short and a phone is
      narrow, so a wrapping row shows eight of them in the height two rows
      would take, and the whole filter state stays on one screen. 40px tall
-     with 6.4px between them — the gap is part of the target, and mis-taps
+     with 6.4px between them; the gap is part of the target, and mis-taps
      here only toggle a filter you can see toggle. */
   .lib-fchip {
     display: inline-flex;
@@ -710,8 +709,8 @@
     background: var(--selected-bg);
     color: var(--text);
   }
-  /* A value nothing matches stays selectable — it is how you find out it
-     matches nothing — but it does not compete with the ones that do. */
+  /* A value nothing matches stays selectable (it is how you find out it
+     matches nothing), but it does not compete with the ones that do. */
   .lib-fchip--empty {
     opacity: 0.45;
   }
@@ -754,7 +753,7 @@
     border-top: 1px solid var(--border);
     background: var(--surface);
   }
-  /* Solid amber with dark ink on it, the same as Upload — white on this
+  /* Solid amber with dark ink on it, the same as Upload; white on this
      amber is under 4.5:1 in both themes. */
   .lib-fsheet__apply {
     width: 100%;
@@ -786,7 +785,7 @@
 
   /* Author names on a card are 19px-tall links laid across the middle of a
      row whose whole surface opens the paper. With a fingertip they are not a
-     choice between two actions, they are a coin toss — and the one that wins
+     choice between two actions, they are a coin toss, and the one that wins
      more often is the one nobody meant, because it routes away to an author
      page. Widening them would make that worse, so on a phone the card is one
      target and the names are text. The detail sheet keeps its own author
@@ -826,8 +825,8 @@
   }
 
   /* ── The list runs to both edges ────────────────────────────────
-     The library sits inside three nested gutters — the page main, the library
-     container, and the list's own 820px centred measure — which a desktop
+     The library sits inside three nested gutters (the page main, the library
+     container, and the list's own 820px centred measure), which a desktop
      layout needs to hold the list off the window frame. On a phone they add
      up to a stripe of empty canvas down each side of the only content on
      screen, and they make each row read as a floating card rather than as a
@@ -838,7 +837,7 @@
      however many there are, as long as they are symmetric, which they are.
 
      The row is what goes edge to edge: its background, its hairline and its
-     press state reach the bezel. The text does not — the gutter is handed
+     press state reach the bezel. The text does not: the gutter is handed
      to the row as padding, so the title column stays where it was and only
      the row's surface grows. `max()` keeps it clear of a notch in landscape. */
   .library-unified:not(.library-unified--split) .lib-card-list,
@@ -866,8 +865,8 @@
 
 /* ── The band between the phone layout and a toolbar that fits ──────
    The phone layout stops at 767.98px, but the desktop toolbar needs about
-   791px to lay out in one row: between those two widths — a 768pt tablet in
-   portrait, the narrowest laptop split — the row would run past the viewport
+   791px to lay out in one row: between those two widths (a 768pt tablet in
+   portrait, the narrowest laptop split) the row would run past the viewport
    and put a horizontal scrollbar on the whole page. Letting it wrap costs one
    row and removes the sideways scroll. */
 @media (min-width: 768px) and (max-width: 800px) {
@@ -952,7 +951,7 @@
     padding: 0 0.5rem;
   }
 
-  /* Citation superscripts open the source PDF at the cited passage — the most
+  /* Citation superscripts open the source PDF at the cited passage. They are the most
      valuable link on the page, drawn at 12x14. Padding widens the target
      without changing how the number sits in the sentence. */
   .citation-ref {
@@ -1004,8 +1003,8 @@
    10. DOCUMENT SHEET
    ══════════════════════════════════════════════════════════════ */
 
-/* The sheet geometry — bottom-anchored, 92dvh, grab handle, one-line
-   metadata band — is in 11-read-later-and-admin.css. */
+/* The sheet geometry (bottom-anchored, 92dvh, grab handle, one-line
+   metadata band) is in 11-read-later-and-admin.css. */
 @media (pointer: coarse) {
   /* The pencil beside the title and the author line is revealed on hover, so
      on a touchscreen it is drawn at zero opacity over a live tap target: the
@@ -1035,7 +1034,7 @@
   }
 
   /* Reaching the end of the sheet must not hand the scroll to the library
-     behind it — the sheet stays put and the list underneath moves. */
+     behind it: the sheet stays put and the list underneath moves. */
   .doc-summary-pane-body {
     overscroll-behavior: contain;
   }
@@ -1121,12 +1120,12 @@
     margin-left: 0.25rem;
   }
 
-  /* Pinch on a page is the expected gesture here — but the browser's own pinch
+  /* Pinch on a page is the expected gesture here, but the browser's own pinch
      zooms the viewport, which drags the toolbar along, blows the canvas up past
      its resolution and leaves the reader zoomed away from every control. The
      viewer handles the gesture itself instead (usePdfZoomGestures), re-drawing
      the page at the new width, so the surface opts out of the browser's.
-     `pan-x pan-y` keeps one-finger scrolling native in both directions — the
+     `pan-x pan-y` keeps one-finger scrolling native in both directions, since the
      page is wider than the screen once a column has been zoomed to fit. */
   .pdf-reading-body,
   .pdf-reading-content {
@@ -1151,7 +1150,7 @@
     min-height: var(--tap-min);
   }
 
-  /* The zoom glyphs match the 18px icons — the same box with a smaller mark in
+  /* The zoom glyphs match the 18px icons: the same box with a smaller mark in
      it reads as a smaller button. */
   .pdf-reading-zoom-btn svg {
     width: 18px;
@@ -1176,7 +1175,7 @@
   }
 
   /* Fit-width and the zoom readout do the same thing on a phone, where the
-     reader's resting zoom *is* fit-width — so the row keeps the one that also
+     reader's resting zoom *is* fit-width, so the row keeps the one that also
      says where it is, and gives the other's 44px back to the scroll. */
   .pdf-reading-zoom-fit {
     display: none;
@@ -1223,7 +1222,7 @@
    from an answer. On a desktop it is a rail as wide as a page wants to be; on
    a phone it is the whole screen, and a Letter page fitted to 390px draws a
    9pt body face at about 5.5px. So the page here is something the reader
-   moves — pinch, double-tap, or the zoom pill — and the chrome around it gives
+   moves (pinch, double-tap, or the zoom pill), and the chrome around it gives
    up as much height as it can to the page.
    ══════════════════════════════════════════════════════════════ */
 

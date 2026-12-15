@@ -4,7 +4,7 @@ import DOMPurify from "dompurify";
  * Strict SVG allowlist for rendered Mermaid output.
  *
  * Mermaid source reaching this app is not written by the reader. It is written
- * by the model, from the text of PDFs the reader imported — so a diagram is a
+ * by the model, from the text of PDFs the reader imported, so a diagram is a
  * document-driven injection surface, not a trusted template. `sanitizeMermaidCode`
  * in `mermaidUtils.ts` is a *syntax* repair pass; it deliberately inserts HTML
  * (`<br/>`) and is not a security boundary.

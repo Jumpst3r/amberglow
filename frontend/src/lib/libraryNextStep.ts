@@ -48,7 +48,7 @@ interface NextStepInput {
   /** Which suggestions the reader has waved away. */
   dismissed: { ask: boolean; grow: boolean };
   /** An import is still running. Without one, an unindexed library is not
-   *  "on its way" — it is references with no PDFs — and nothing is promised. */
+   *  "on its way" (it is references with no PDFs), and nothing is promised. */
   importing?: boolean;
 }
 

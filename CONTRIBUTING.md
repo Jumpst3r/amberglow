@@ -4,33 +4,53 @@ Thanks for helping. Bug reports, fixes and improvements are all welcome.
 
 ## Before you start
 
-- For a bug, open an issue with what you did, what happened and what you
+- **Bugs:** open an issue saying what you did, what happened and what you
   expected. Logs from `docker compose logs backend ingestion-worker` help.
-- For a larger change, open an issue first so we can agree on the approach
+- **Larger changes:** open an issue first, so we can agree on the approach
   before you spend time on it.
-- Report security issues through GitHub's private vulnerability reporting on
-  this repository, not in a public issue.
+- **Security problems:** report them privately, as [SECURITY.md](SECURITY.md)
+  describes, never in a public issue.
 
 ## Development
 
-Run the stack as described in the [README](README.md). Then:
+Run the stack as the [README](README.md) describes, then check your change:
 
 ```sh
-cd backend && go vet ./... && go test ./...
+cd backend && go build ./... && go vet ./... && go test ./...
 cd frontend && npm ci && npm run lint && npm test && npm run build
 ```
 
 Backend tests that need a database run when `TEST_POSTGRES_URL` points at an
-empty Postgres, and skip otherwise.
+empty Postgres, and skip otherwise. They don't clean up after each other, so
+recreate the database before a full run and pass `-p 1` to `go test`.
 
-Keep pull requests focused, with tests for the behaviour you change and a
-commit message that says why.
+## Pull requests
+
+Keep each pull request focused, with tests for the behaviour you change and a
+description that says why. The pull request template has a checklist of the
+project's rules: additive migrations, trash guards on `documents`, legacy
+identifiers and test fixtures.
+
+Pull requests are squash-merged, so the title becomes the commit on `main`
+and the changelog entry. It must follow
+[Conventional Commits](https://www.conventionalcommits.org/): `feat`, `fix`,
+`perf` and `revert` appear in the changelog; `docs`, `refactor`, `test`,
+`build`, `ci` and `chore` don't. A scope is optional, and `!` before the colon
+marks a breaking change:
+
+```text
+fix: keep citations when a paper is restored
+feat(extension): save the open tab with a shortcut
+```
+
+A check enforces the format and reruns when you edit the title.
 
 ## Contributor License Agreement
 
-Before your first pull request can be merged, you will be asked to sign a
-Contributor License Agreement (CLA). A bot comments on the pull request with
-a link; signing takes a minute and covers all your future contributions.
+Before your first pull request can be merged, you sign the
+[Contributor License Agreement](CLA.md). A bot comments on the pull request
+with a link; signing takes a minute and covers all your future
+contributions.
 
 The CLA lets the project keep offering Amberglow under more than one license
 (the AGPL here, and the terms of the hosted service), which an AGPL

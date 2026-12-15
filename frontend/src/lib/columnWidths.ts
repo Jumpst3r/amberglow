@@ -7,7 +7,7 @@ import { useCallback, useState } from "react";
  * reader has sized gets a fixed track at that width. The title is never sized
  * this way: it is the column that takes up whatever the others leave.
  *
- * Kept per table in localStorage — it is a per-viewer convenience, and every
+ * Kept per table in localStorage (it is a per-viewer convenience), and every
  * read and write tolerates storage being unavailable.
  */
 export type ColumnWidths = Record<string, number>;

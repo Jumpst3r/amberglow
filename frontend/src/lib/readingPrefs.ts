@@ -5,8 +5,8 @@
  * than scan, so it gets its own typographic controls: typeface, text size,
  * leading, measure (line length) and justification. Preferences are stored in
  * localStorage and projected onto `<html>` as custom properties, which
- * `.answer-text` and friends consume — so every answer on the page (main
- * answer, follow-ups, TL;DR) responds to a single source of truth.
+ * `.answer-text` and friends consume, so every answer on the page (main
+ * answer, follow-ups, TL;DR) follows the same settings.
  *
  * Everything above `applyPrefs` is pure so it can be unit-tested in node.
  */
@@ -29,7 +29,7 @@ export interface ReadingPrefs {
 
 const STORAGE_KEY = "answer-reading-prefs";
 
-/** 16px ragged-right on a ~68ch measure — the most legible default we can pick. */
+/** 16px ragged-right on a ~68ch measure: the most legible default we can pick. */
 export const DEFAULT_PREFS: ReadingPrefs = {
   font: "sans",
   size: 16,
@@ -216,7 +216,7 @@ const listeners = new Set<() => void>();
 
 /**
  * Reads (and on first call, hydrates) the current preferences. Pure with
- * respect to the DOM — `useReadingPrefs` applies them in an effect — so it is
+ * respect to the DOM (`useReadingPrefs` applies them in an effect), so it is
  * safe to use as a `useSyncExternalStore` snapshot. The returned object is
  * cached, so the reference stays stable until `setPrefs` replaces it.
  */

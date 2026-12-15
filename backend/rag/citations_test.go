@@ -24,8 +24,8 @@ func TestNormalizeRefDOI(t *testing.T) {
 	}
 }
 
-// TestMergeReferenceDOIs is the heart of two-source enrichment: the union of
-// both indexes, deduplicated across their differing DOI spellings.
+// TestMergeReferenceDOIs checks the union of both indexes, deduplicated
+// across their differing DOI spellings.
 func TestMergeReferenceDOIs(t *testing.T) {
 	oc := []string{"10.1/aaa", "10.1/BBB", "10.1/aaa", ""}
 	oa := []openalex.WorkRef{
@@ -48,7 +48,7 @@ func TestMergeReferenceDOIs(t *testing.T) {
 }
 
 func TestMergeReferenceDOIsSingleSource(t *testing.T) {
-	// OpenAlex alone still produces the full list — the merge must not depend on
+	// OpenAlex alone still produces the full list: the merge must not depend on
 	// OpenCitations having answered.
 	got := mergeReferenceDOIs(nil, []openalex.WorkRef{{DOI: "10.1/aaa"}, {DOI: "10.1/bbb"}}, "10.1/self")
 	if len(got) != 2 || got[0] != "10.1/aaa" || got[1] != "10.1/bbb" {
@@ -158,7 +158,7 @@ func TestReferenceResultAllSourcesAnswered(t *testing.T) {
 	}
 
 	// One source down makes the merged list partial, so the stored rows are
-	// topped up rather than replaced — this is the flag that decides which.
+	// topped up rather than replaced. This flag decides which.
 	partial := ReferenceResult{
 		OpenCitations: SourceResult{Queried: true, Err: errStub},
 		OpenAlex:      SourceResult{Queried: true, Count: 42},

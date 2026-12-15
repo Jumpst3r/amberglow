@@ -1,6 +1,6 @@
 /**
- * What a chat is asked against: some collections, some individual papers, or
- * — when both are empty — the whole library.
+ * What a chat is asked against: some collections, some individual papers, or,
+ * when both are empty, the whole library.
  *
  * Kept free of React so the selection rules are unit-testable and the same
  * semantics back the desktop composer, the phone's ask screen and the
@@ -10,7 +10,7 @@
  *   • the scope is the union of every collection (with everything nested
  *     under it) and every hand-picked paper;
  *   • a collection shared with the reader is indexed under its owner, so it
- *     is searched on its own — picking one replaces the rest of the scope,
+ *     is searched on its own: picking one replaces the rest of the scope,
  *     and picking anything of the reader's own drops it.
  */
 import { ancestorPaths, collectionLabel, compareCollectionPaths, isInCollection, parentCollectionPath } from "./collectionTree";

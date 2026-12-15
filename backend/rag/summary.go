@@ -106,7 +106,7 @@ func GenerateDocumentSummary(ctx context.Context, docID, userID string) (string,
 		tracing.ForceFlush()
 	}()
 
-	// Fan out all embed+search queries concurrently — they are fully independent.
+	// Fan out all embed+search queries concurrently; they are independent.
 	var mu sync.Mutex
 	seen := make(map[string]bool)
 	var allChunks []string

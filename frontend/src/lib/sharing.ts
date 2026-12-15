@@ -175,7 +175,7 @@ export async function acceptShareLink(
 /** Renames a collection. `ref` is its id where the library has one, and its
  *  path otherwise: a nested collection's path contains "/", which cannot be
  *  put in a URL segment, so the id is what addresses it. `newName` replaces
- *  only the collection's own name — a rename never moves it. On failure the
+ *  only the collection's own name; a rename never moves it. On failure the
  *  server's message (e.g. a name collision) is returned for inline display. */
 export async function renameCollection(
   ref: string,
@@ -242,8 +242,8 @@ export async function setCollectionArchived(
 
 // Deletes an owned collection and the documents filed directly in it. The
 // collections nested inside it are kept, and move up to take its place.
-// `ref` is the collection's id, or its path when there is no id — see
-// renameCollection.
+// `ref` is the collection's id, or its path when there is no id (see
+// renameCollection).
 export async function deleteCollection(ref: string): Promise<boolean> {
   const res = await authFetch(`/api/user/collections/${encodeURIComponent(ref)}`, {
     method: "DELETE",
@@ -324,7 +324,7 @@ export async function fetchSharedDocuments(collectionId: string) {
 }
 
 /** Creates a collection. `parentId` nests it inside an existing one; pass null
- *  for a top-level collection. `name` is a single level — a "/" in it is
+ *  for a top-level collection. `name` is a single level: a "/" in it is
  *  rejected, since nesting is what the parent is for. */
 export async function createCollection(
   name: string,
@@ -374,7 +374,7 @@ export async function setCollectionFolder(collectionRef: string, folderId: strin
   return res.ok ? { ok: true } : { ok: false, error: data.error || "Couldn't update folder." };
 }
 
-/** Files papers into a collection, addressed by path — "" empties them out of
+/** Files papers into a collection, addressed by path; "" empties them out of
  *  whatever they were in. The path may name levels that do not exist yet; the
  *  server creates them, exactly as an upload into a nested collection does. */
 export async function fileDocuments(

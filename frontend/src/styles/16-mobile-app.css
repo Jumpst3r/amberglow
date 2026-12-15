@@ -1,8 +1,8 @@
-/* Phone layer, second pass — the app-shaped one.
+/* Phone layer, second pass: the app-shaped one.
  *
  * 12-mobile.css adapts desktop chrome to a small screen: it shrinks, wraps
  * and re-anchors what is already there. This file is for the parts where that
- * is not enough and the phone gets its own object instead — the navigation
+ * is not enough and the phone gets its own object instead: the navigation
  * screens, the sheets you throw away with a thumb, the detail pane's phone
  * layout, and the ask screen.
  *
@@ -24,7 +24,7 @@
    it adds is what an inbox adds: pull the row to one side and the thing you
    do most to a paper is already there.
 
-   Each edge carries one action, and the two edges differ — the direction is
+   Each edge carries one action, and the two edges differ: the direction is
    the choice, not the opening move of a menu that happens to slide. Right
    flags the paper for later (and commits on a full swipe, because flagging
    undoes itself); left reaches the row's own menu, where everything that
@@ -71,7 +71,7 @@
   }
 
   /* An open or keyboard-focused paper reads as a slip lifted off the stack,
-     so the two hairlines that border it are suppressed — the same rule the
+     so the two hairlines that border it are suppressed, the same rule the
      desktop list follows in 07-library-chrome.css. */
   /* A row that is open (or on its way) is a slip pulled out of the stack:
      the hairlines that border it step aside rather than ruling across the
@@ -185,7 +185,7 @@
     flex: 0 0 auto;
   }
 
-  /* The whole revealed strip is the target, not just the 88px label — the
+  /* The whole revealed strip is the target, not just the 88px label, the
      same way a mail action is tappable across everything it has uncovered. */
   .lib-card-swipe-hit {
     position: absolute;
@@ -278,7 +278,7 @@
 
   /* The screen stops above the tab bar rather than covering it. A tab bar you
      can still see is what tells you this is a layer of the app and not a
-     different place — and it keeps Library one tap away from inside the menu,
+     different place, and it keeps Library one tap away from inside the menu,
      instead of two (dismiss, then tap). */
   .mscreen {
     position: fixed;
@@ -372,7 +372,7 @@
   }
 
   /* The menu is navigation, so the bar above it stays on screen with its own
-     tab lit — this is a layer of the app, not a modal that replaced it. */
+     tab lit: this is a layer of the app, not a modal that replaced it. */
   body:has(.mscreen-layer) .mobile-tabbar {
     display: grid;
     z-index: calc(var(--z-mobile-layer) + 1);
@@ -696,7 +696,7 @@
   }
 
   /* The active tab is marked by the icon sitting in a tinted capsule rather
-     than by colour alone — at 22px, an orange glyph and a grey one are the
+     than by colour alone: at 22px, an orange glyph and a grey one are the
      same shape, and the difference is gone the moment the screen is in
      sunlight or the reader does not see colour. */
   .mobile-tabbar__icon {
@@ -760,7 +760,7 @@
     border-top: 1px solid var(--border);
     border-left: none;
     box-shadow: var(--shadow-sheet);
-    /* A band at the top that belongs to the grab handle and nothing else —
+    /* A band at the top that belongs to the grab handle and nothing else;
        without it the handle lands on whatever the sheet's first row happens
        to be (the paper's bar, the reference panel's title). */
     padding: 1rem 0 0;
@@ -770,7 +770,7 @@
 
   /* Where the sheet draws a real handle (it has to be a real element to be
      grabbable), the pseudo-element handle would be a second one. Panes
-     without one — the author sheet — keep the drawn handle. */
+     without one (the author sheet) keep the drawn handle. */
   .doc-summary-pane:has(.doc-sheet-grab)::before {
     content: none;
   }
@@ -924,7 +924,7 @@
     overflow: hidden;
   }
 
-  /* The prose measure is a desktop cap — on a 390px screen it only leaves the
+  /* The prose measure is a desktop cap; on a 390px screen it only leaves the
      right-hand third of the column empty. */
   .doc-summary-pane--drop .doc-summary-text,
   .doc-summary-pane--drop .doc-pane-abstract__text,
@@ -947,7 +947,7 @@
 
    Every dialog in the app is a sheet on a phone: it comes up from the bottom,
    it fills the width, and a swipe down throws it away. The handle is what says
-   so — a dialog with no handle that still moves under the thumb is a surprise,
+   so: a dialog with no handle that still moves under the thumb is a surprise,
    and one with a handle that does not move is a lie. */
 
 .sheet-grab {
@@ -997,7 +997,7 @@
   }
 
   /* The upload dialog carries its own scrolling body, so the shell must not
-     scroll as well — two scrollers in one sheet fight each other. */
+     scroll as well; two scrollers in one sheet fight each other. */
   .upload-dialog {
     --ud-pb: var(--safe-bottom);
     --ud-safe: var(--safe-bottom);
@@ -1008,7 +1008,7 @@
   }
 
   /* On the phone the modal body is the one scroll surface. The opened "Add
-     to" picker must NOT keep its own inner scroll here — a small scroll box
+     to" picker must NOT keep its own inner scroll here: a small scroll box
      nested inside the sheet swallows the finger's scroll. Let the tree grow to
      its natural height and hand scrolling to the sheet body. */
   .upload-dialog .upload-v2__tree {
@@ -1016,7 +1016,7 @@
     overflow: visible;
   }
 
-  /* Trim the dropzone so the whole flow — destination, dropzone, link — fits
+  /* Trim the dropzone so the whole flow (destination, dropzone, link) fits
      the sheet with less scrolling. */
   .upload-dialog .upload-v2__dropzone:not(.upload-v2__dropzone--slim) {
     min-height: 96px;
@@ -1050,9 +1050,9 @@
 
    The screen is two parts: a scroll of starting points (candidate
    questions, recent chats) and a dock pinned above the tab bar and the
-   keyboard. The dock holds one card — chips for what is picked, the
+   keyboard. The dock holds one card (chips for what is picked, the
    question, and a foot with the sources button, the thinking switch and
-   send — so everything about the question being asked sits in one place,
+   send), so everything about the question being asked sits in one place,
    under the thumb, the way the desktop composer keeps it in one card.
    ══════════════════════════════════════════════════════════════ */
 
@@ -1709,7 +1709,7 @@
    ══════════════════════════════════════════════════════════════
 
    A menu anchored to its trigger is a cursor idea: it opens next to a point
-   the mouse is already at. A thumb is not at a point — it is at the bottom of
+   the mouse is already at. A thumb is not at a point: it is at the bottom of
    the screen, and it covers whatever it taps. So on a phone these open from
    the bottom edge instead, at full width, with rows a finger can hit. */
 
@@ -1787,7 +1787,7 @@
   }
 
   /* The editor is in the sheet's own scroll, so it needs a height of its
-     own — `height: 100%` of an auto-height parent is nothing to write in. */
+     own: `height: 100%` of an auto-height parent is nothing to write in. */
   .doc-summary-pane--drop .notes-editor-container {
     height: auto;
   }
@@ -1841,8 +1841,8 @@
 
 @media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
   /* The tab bar stays under the navigation screens because those are a layer
-     of the app. A sheet that is a *decision* — a menu, a citation, a set of
-     actions on one paper — owns the screen until it is answered, so the bar
+     of the app. A sheet that is a *decision* (a menu, a citation, a set of
+     actions on one paper) owns the screen until it is answered, so the bar
      steps out of the way rather than clipping its last row. */
   body:has(.ctx-menu__backdrop) .mobile-tabbar,
   body:has(.doc-pane-overflow-backdrop) .mobile-tabbar,
@@ -1860,8 +1860,8 @@
    On a cursor the feed sits beside the citation map and the detail column.
    On a phone each is the one thing it is: a list you tap, and a sheet you
    push away. The map is not narrowed on a phone, it is not
-   rendered — see DiscoverCollectionPicker, which also spares the phone the
-   request for every paper in the library that drew it.  */
+   rendered (see DiscoverCollectionPicker, which also spares the phone the
+   request for every paper in the library that drew it). */
 
 /* ── The feed ─────────────────────────────────────────────────── */
 
@@ -1884,8 +1884,8 @@
      sheet trigger, and a line of what is on.
 
      `.lib-actions` has to be a cluster again here. 11-read-later-and-admin.css
-     dissolves it for the *desktop* discovery bar — where the end cluster is a
-     sort menu that reflows better as a toolbar item of its own — and that rule
+     dissolves it for the *desktop* discovery bar (where the end cluster is a
+     sort menu that reflows better as a toolbar item of its own), and that rule
      is written with a `:not()`, so this one is compounded to outrank it rather
      than to merely follow it.
 
@@ -2004,7 +2004,7 @@
 
   /* The decision does not scroll away: it is the sheet's bottom edge, which
      is where the thumb holding the phone already is. Above the safe area, and
-     above nothing else — the tab bar hides itself while any detail pane is
+     above nothing else: the tab bar hides itself while any detail pane is
      open (12-mobile.css). */
   .discover-detail-actions--bar {
     flex-shrink: 0;

@@ -1,15 +1,15 @@
 import { flushSync } from "react-dom";
 
 /**
- * Motion for the library list when its order or membership changes — a sort,
- * a filter, a delete and its undo — through the View Transitions API: rows
+ * Motion for the library list when its order or membership changes (a sort,
+ * a filter, a delete and its undo), through the View Transitions API: rows
  * that stay slide to their new place, rows that go fade where they were, rows
  * that come fade in where they land. Where the API is missing, or the reader
  * asked for less motion, the update simply happens.
  *
  * Only rows on screen inside the list's own viewport take part. A snapshot is
- * drawn above the page, unclipped, so a row scrolled out of the list — or
- * tucked under its sticky toolbar — would otherwise be seen flying across the
+ * drawn above the page, unclipped, so a row scrolled out of the list (or
+ * tucked under its sticky toolbar) would otherwise be seen flying across the
  * chrome. Open menus are named too, which keeps them painted above the rows
  * moving beneath them. Styles: styles/21-shell-and-motion.css (.vt-list).
  */
@@ -20,8 +20,8 @@ type VTDocument = Document & { startViewTransition?: (cb: () => void) => ViewTra
 /** More than this and the capture costs more than the motion is worth. */
 const MAX_ROWS = 60;
 /** Things drawn over the list. The transition paints its snapshots above the
- *  whole page, so anything that should stay on top of the rows — an open
- *  menu, a toast, a banner — is captured as its own layer too. */
+ *  whole page, so anything that should stay on top of the rows (an open
+ *  menu, a toast, a banner) is captured as its own layer too. */
 const ABOVE = ".lib-facet__menu, .lib-tab-menu, .importing-tray, .cookie-banner";
 /** Bands pinned to the top of the list that rows scroll beneath. */
 const STICKY = ".lib-sticky-controls, .lib-scopebar, .lib-table__head";
@@ -91,7 +91,7 @@ function unname(named: HTMLElement[]) {
 /**
  * How the list should move:
  *  - "move": rows that stay slide to their new place. For changes that keep
- *    most rows in their relative order — a filter, a delete, an undo.
+ *    most rows in their relative order: a filter, a delete, an undo.
  *  - "fade": the list's visible area cross-fades as one picture. For a
  *    re-sort, where every row would cross every other and the eye can follow
  *    none of them.

@@ -144,7 +144,7 @@ func ContentConsent(ctx context.Context) bool {
 //
 // An account that has switched on debug tracing gets full traces: every
 // request, with no sampling. TRACE_LLM_CONTENT_SAMPLE_EVERY=N only thins out
-// the operator override — it keeps the bodies for one trace out of N — and can
+// the operator override, keeping the bodies for one trace out of N, and can
 // never enable content export on its own. Sampling uses the trace ID so all
 // LLM calls belonging to one request make the same decision.
 func CaptureLLMContent(ctx context.Context) bool {

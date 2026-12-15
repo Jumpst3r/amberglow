@@ -1,6 +1,6 @@
 import type { SortField, SortDir } from "../types/library";
 
-// Sort options. "Best match" only exists while a query does — it is the
+// Sort options. "Best match" only exists while a query does: it is the
 // order the search itself produced, and offering it over an empty box would
 // be offering to sort by nothing.
 export const SORT_OPTIONS: { value: `${SortField}:${SortDir}`; label: string }[] = [

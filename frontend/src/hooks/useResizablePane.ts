@@ -25,7 +25,7 @@ function readStored(key: string): number | null {
  *
  * Null means no choice has been made: the pane keeps its CSS default, a share
  * of the window rather than a number of pixels. Once the reader drags, the
- * width they chose wins and is remembered for this browser — it is a property
+ * width they chose wins and is remembered for this browser: it is a property
  * of one window on one screen, so it is not synced to the account.
  */
 export function useResizablePane({ storageKey, min, keep }: Options) {

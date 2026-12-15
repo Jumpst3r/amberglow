@@ -5,7 +5,7 @@
 // the parser sandbox confines each parser to its own input file. Where it
 // does not, ordinary file permissions are all that stands between a parser
 // that has been taken over and every other user's upload sitting next to its
-// own — and ordinary permissions do not distinguish one same-UID process from
+// own, and ordinary permissions do not distinguish one same-UID process from
 // another.
 //
 // What they can do is hide names. The staging root, and each fixed-name

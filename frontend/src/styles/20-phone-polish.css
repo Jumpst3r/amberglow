@@ -10,7 +10,7 @@
   /* ── Conversation: follow-up composer ─────────────────────────
      Rides above the tab bar wherever the reader is, so a follow-up does not
      mean scrolling through the whole answer and its sources first, and
-     settles into place at the end of the column — the same reach the Ask
+     settles into place at the end of the column, the same reach the Ask
      screen's dock has. */
   .followup-dock {
     position: sticky;
@@ -41,7 +41,7 @@
 
 @media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
   /* ── Conversation: citation numbers ───────────────────────────
-     The reference number is the most valuable link on the page — it opens the
+     The reference number is the most valuable link on the page: it opens the
      source at the cited passage. On a phone it is a small tinted chip, so it
      reads as tappable, and an invisible box around it takes the touch target
      to 40×40 without pushing the words around it apart. */

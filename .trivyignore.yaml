@@ -1,11 +1,11 @@
-# Accepted trivy findings — https://trivy.dev/latest/docs/configuration/filtering/
+# Accepted trivy findings: https://trivy.dev/latest/docs/configuration/filtering/
 #
 # Each entry is scoped to the exact path it was accepted for, so a NEW file with
-# the same problem still fails the check. That path scoping is the point: this
-# file freezes a known baseline, it is not a way to switch a rule off.
+# the same problem still fails the check. The file records a known baseline; it
+# doesn't switch any rule off.
 #
 # Only HIGH and CRITICAL block the build, so MEDIUM and LOW findings are not
-# listed here — they are printed in the job log for review.
+# listed here. The job log prints them for review.
 misconfigurations:
   - id: DS-0002
     paths:

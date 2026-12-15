@@ -446,7 +446,7 @@ func reasoningEffortRejected(status int, body []byte) bool {
 // reasoningEffortUnsupported remembers each (deployment, effort) pair the
 // service has refused. A deployment's answer to that does not change while the
 // process runs, so asking again on every request only buys a failed round trip
-// ahead of the real one — on the answer call, that is latency the reader waits
+// ahead of the real one. On the answer call, that is latency the reader waits
 // through before the first token.
 var reasoningEffortUnsupported sync.Map
 

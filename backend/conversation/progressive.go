@@ -19,11 +19,10 @@ import (
 // Nothing is sent to the client when it arrives. Each part is held until its
 // object closes, its quotes are checked against the sources (verifyCitations),
 // and it passes the same grounding rule groundAnswerCounts applies to a whole
-// answer.
-// Only then is it emitted. The TL;DR is held until the first part passes, so
-// an answer with no verified part shows nothing at all: the guarantee is the
-// same as buffering the whole answer, but the reader sees the first paragraph
-// as soon as it is written rather than when the last one is.
+// answer. Only then is it emitted. The TL;DR is held until the first part
+// passes, so an answer with no verified part shows nothing at all: the
+// guarantee is the same as buffering the whole answer, but the reader sees the
+// first paragraph as soon as it is written rather than when the last one is.
 type partVerifier struct {
 	sources   []Source
 	neighbors map[string]*rag.NeighborChunk

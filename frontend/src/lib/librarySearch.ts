@@ -63,7 +63,7 @@ const SERVER_HIT_SCORE = 320;
 /**
  * Match one document against a query.
  *
- * The title is matched fuzzily — a partial word, missing punctuation or a
+ * The title is matched fuzzily: a partial word, missing punctuation or a
  * single typo should still find the paper. Every other field is matched
  * loosely but literally: fuzz on an author list or a venue produces confident
  * nonsense, and those fields are how people confirm they found the right paper.
@@ -106,8 +106,8 @@ const SERVER_SOURCE_FIELD: Record<string, MatchField> = {
 /**
  * Fold a server full-text hit into a client-side match.
  *
- * The server sees what the client cannot — note bodies, highlighted passages,
- * the full abstract — so its hits both admit new papers to the result set and
+ * The server sees what the client cannot (note bodies, highlighted passages,
+ * the full abstract), so its hits both admit new papers to the result set and
  * add fields to papers the client already matched. It never lowers a score: a
  * paper matched on its title stays a title match.
  */
@@ -133,7 +133,7 @@ export function mergeServerHit(
 /**
  * The fields to name on a row's badge.
  *
- * A paper found by its title needs no explanation — the reader can see the
+ * A paper found by its title needs no explanation: the reader can see the
  * query in the title. Only a paper found some other way gets a badge, and then
  * it names every place the query actually landed.
  */

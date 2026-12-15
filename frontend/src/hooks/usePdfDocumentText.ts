@@ -27,7 +27,7 @@ function yieldToBrowser(): Promise<void> {
  * Extract the text content of every page of a loaded PDF, in the background.
  *
  * The viewer only renders the pages near the viewport (see VirtualPageList), so
- * page text cannot come from `onGetTextSuccess` alone — search, the cited
+ * page text cannot come from `onGetTextSuccess` alone: search, the cited
  * chunk highlight and saved highlights all need text for pages that have never
  * been painted. Text extraction touches no canvas, so it costs no GPU memory.
  *

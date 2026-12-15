@@ -4,7 +4,7 @@ import { useNotifications, type NotificationsState } from "./useNotifications";
 /* One poller for the whole app.
  *
  * Both the sidebar's inbox and the phone tab bar show the unread badge, and
- * the badge has to agree in both places — so the polling lives here once
+ * the badge has to agree in both places, so the polling lives here once
  * rather than in each consumer. */
 
 const NotificationsContext = createContext<NotificationsState | null>(null);
@@ -15,7 +15,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
 }
 
 /** Empty state for the surfaces that render before the provider is up (a
- *  pending account, say) — a badge that never lights rather than a crash. */
+ *  pending account, say): a badge that never lights rather than a crash. */
 const IDLE: NotificationsState = {
   items: [],
   unread: 0,

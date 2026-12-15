@@ -56,8 +56,8 @@ interface LibraryHeaderProps {
   onOrganize?: () => void;
   /** What Organize would work on, said on the button itself: the papers it
    *  would read and where they are. A reader standing in Read later or a
-   *  shared collection is not organizing what is on screen, and the button is
-   *  the last honest place to say so. */
+   *  shared collection is not organizing what is on screen, so the button has
+   *  to say what it covers. */
   organizeScope?: { name: string; count: number };
   // Tags
   allTags: Tag[];

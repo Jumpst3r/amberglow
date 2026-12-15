@@ -135,8 +135,8 @@
 }
 
 /* The body takes focus when the dialog opens so the content is readable and
-   scrollable straight away. It is not a tab stop, so it does not draw a ring
-   — the reader has not focused anything, they have arrived somewhere. */
+   scrollable straight away. It is not a tab stop, so it does not draw a ring:
+   the reader has not focused anything, they have arrived somewhere. */
 .page-modal__body:focus,
 .page-modal__body:focus-visible {
   outline: none;
@@ -144,7 +144,7 @@
 
 /* ── The setup panel inside the overlay ──────────────────────
    The routed page introduces itself: eyebrow, headline, what the feature
-   is for. The dialog is opened by someone who has already decided — it
+   is for. The dialog is opened by someone who has already decided, so it
    reads as a settings pane. Labelled sections, the controls themselves,
    the values you need to copy, and nothing that argues for the feature.
 

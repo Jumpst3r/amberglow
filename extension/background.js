@@ -176,8 +176,8 @@ async function createCollection(name, parentId = "") {
 
 // Asks the library which existing collection the page's paper belongs in.
 // Best-effort: a key minted before the suggest scope existed gets 403, which
-// here means "no suggestion", not an expired connection — the popup then falls
-// back to letting the import worker choose.
+// here means "no suggestion", not an expired connection. The popup then lets
+// the import worker choose.
 async function suggestCollection({ title, url, abstract, authors, venue, year }) {
   const { serverUrl, token } = await getConfig();
   if (!serverUrl || !token) return { mode: "off", suggestion: null };
@@ -607,7 +607,7 @@ chrome.commands.onCommand.addListener(async (command, tab) => {
   quickSave(url, { ...info, title: info.title || tab.title }).catch(() => {});
 });
 
-// Extension pages (popup, options — which opens in a tab) carry the
+// Extension pages (the popup, and options, which opens in a tab) carry the
 // extension's own URL; content scripts carry the web page's.
 const fromExtensionPage = (sender) => sender.id === chrome.runtime.id &&
   (sender.url || "").startsWith(chrome.runtime.getURL(""));

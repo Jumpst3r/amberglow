@@ -162,11 +162,10 @@ export default function McpServer({ isLoggedIn, embedded = false }: McpServerPro
     </div>
   );
 
-  /* Inside the overlay this is a settings panel, not a page: labelled
-     sections and the controls themselves, no hero and no pitch. Someone who
-     opened it came to fetch a token and a command. It is drawn with the same
-     parts as every other settings tab — a section heading, then a card with
-     the controls on it — so it reads as one of them. */
+  /* Inside the overlay this is a settings panel: labelled sections and the
+     controls themselves, since whoever opened it came to fetch a token and a
+     command. It is drawn with the same parts as every other settings tab (a
+     section heading, then a card with the controls on it). */
   if (embedded || isPhone) {
     const copyValue = (value: string, label: string) => (
       <button

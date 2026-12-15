@@ -2503,8 +2503,8 @@ const citationCountJobType = "citation-count"
 
 // maxCitingPapers caps how many citing papers each source enriches with
 // metadata per document. The total citation count is always accurate (a single
-// API call), but fetching bibliographic metadata for every citer does not scale
-// — a paper cited 1K+ times would otherwise issue 1K+ requests. We keep a
+// API call), but fetching bibliographic metadata for every citer does not
+// scale: a paper cited 1K+ times would otherwise issue 1K+ requests. We keep a
 // representative sample so the "cited by" list, trends, and discovery still
 // work while the per-document work stays bounded. OpenCitations metadata is
 // batched 50 DOIs to a request and OpenAlex returns it inline with the citer
@@ -4309,8 +4309,8 @@ func getTraceContentConsentHandler(c *gin.Context) {
 // putTraceContentConsentHandler records the account's tracing consent.
 //
 // The field is a pointer so that a body which forgets it is rejected rather
-// than read as a withdrawal — and, more importantly, so that no request can
-// grant consent by omission.
+// than read as a withdrawal. More importantly, no request can grant consent
+// by omission.
 func putTraceContentConsentHandler(c *gin.Context) {
 	user := middleware.GetUser(c)
 	var body struct {

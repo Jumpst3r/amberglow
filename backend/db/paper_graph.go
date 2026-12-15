@@ -456,9 +456,10 @@ func collectCiters(rows *sql.Rows) ([]PaperGraphCiter, int, error) {
 	return out, total, rows.Err()
 }
 
-// Bounds on the on-demand questions. They are generous — these are asked about
-// one paper or one small selection, not about the library — but they exist, so
-// that a paper with fifty thousand citers cannot be turned into a payload.
+// Bounds on the on-demand questions. They are generous, since these are asked
+// about one paper or one small selection rather than the whole library, but
+// they exist so that a paper with fifty thousand citers cannot be turned into a
+// payload.
 const (
 	maxExpandedCiters = 400
 	maxCommonCiters   = 200

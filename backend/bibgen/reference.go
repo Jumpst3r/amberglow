@@ -283,8 +283,8 @@ func FromDocument(d db.Document) Reference {
 		}
 	}
 
-	// A document that never matched an upstream record still needs a title;
-	// the filename is the last thing standing between it and being unciteable.
+	// A document that never matched an upstream record still needs a title,
+	// so its filename stands in for one.
 	if r.Title == "" {
 		r.Title = strings.TrimSpace(strings.TrimSuffix(d.FileName, ".pdf"))
 	}

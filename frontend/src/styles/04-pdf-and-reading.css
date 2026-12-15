@@ -280,7 +280,7 @@
 /* ── Library next step ──────────────────────────────────────
  * Under the rows of a new library: the first question to ask, then (after
  * it) the ways to bring the rest of a library in. One quiet panel on the
- * title column whose options are rows, hovered like the list's own rows —
+ * title column whose options are rows, hovered like the list's own rows:
  * neutral until touched, so the papers stay the loudest thing on the page. */
 .lib-next {
   /* The list column pads by 1.5rem and the rows inset their titles a further
@@ -1350,7 +1350,7 @@
 
 /* The pane holds two things: the paper, and whichever sub-panel has been
    opened on top of it (references, cited by). The paper stays mounted while a
-   sub-panel is open — hidden, not unmounted — so stepping back is instant and
+   sub-panel is open (hidden, not unmounted), so stepping back is instant and
    the PDF keeps its page. */
 .doc-summary-pane__paper {
   display: flex;
@@ -1491,7 +1491,7 @@
   overflow: hidden;
 }
 
-/* The title holds its size across the fold — only its wrap gives way — so
+/* The title holds its size across the fold (only its wrap gives way), so
    switching tabs reads as one pane showing less, not as a re-layout. */
 .doc-summary-pane--reading .doc-pane-edit-title {
   white-space: nowrap;
@@ -1514,7 +1514,7 @@
 }
 
 /* ── The facts line ───────────────────────────────────────────────
-   Where it appeared, when, how long it is, how often it has been cited —
+   Where it appeared, when, how long it is, how often it has been cited:
    the four things a reader checks before deciding to open a paper, on one
    line of running text. Facts describe the paper; they are not things to
    press, so they read as text rather than as pills. */
@@ -1573,7 +1573,7 @@
 }
 
 /* Two of the facts are also the doors to the lists behind them. The count is
-   what a reader would reach for anyway, so it is the control — underlined on
+   what a reader would reach for anyway, so it is the control. It is underlined on
    the accent rather than shaped as a button, because the line it sits in is a
    sentence about the paper and a button in it would break the sentence. */
 .doc-pane-fact--link {
@@ -1637,8 +1637,8 @@
   flex: 0 0 auto;
 }
 
-/* Verbs are set in the body face. Mono in this interface marks data — DOIs,
-   counts, keys, kickers — and a button drawn in it reads as one more badge
+/* Verbs are set in the body face. Mono in this interface marks data (DOIs,
+   counts, keys, kickers), and a button drawn in it reads as one more badge
    rather than as something to press. Dialog, toast and banner buttons follow
    the same rule, so every button matches the toolbar's Select and Upload. */
 .doc-pane-toolbar-btn {
@@ -1768,8 +1768,8 @@
 
 /* On a wide display the pane is half the viewport and an abstract set across
    all of it runs past 100 characters a line. Cap the measure on the prose
-   itself — the reference lists and the trends chart still use the full width
-   — and keep the column at the pane's left edge, where the tabs and the
+   itself (the reference lists and the trends chart still use the full width)
+   and keep the column at the pane's left edge, where the tabs and the
    metadata row already sit. */
 .doc-summary-text,
 .doc-pane-abstract__text,
@@ -1819,7 +1819,7 @@
 }
 
 /* Body copy is the point of this pane, so it reads in primary ink at a
-   comfortable measure — secondary grey is for the labels around it. */
+   comfortable measure; secondary grey is for the labels around it. */
 .doc-summary-text {
   font-size: var(--fs-md);
   line-height: var(--lh-prose);
@@ -1917,7 +1917,7 @@
 
 /* External-lookup links (DOI, DBLP) are plumbing, not a result, so they are
    neutral chips (green would read as "verified"); the accent stays on the one
-   badge that says something about this library — "In Library". */
+   badge that says something about this library, "In Library". */
 .doc-citation-badge--dblp,
 .doc-citation-badge--doi {
   background: color-mix(in srgb, var(--border) 45%, transparent);
@@ -1956,7 +1956,7 @@ button.doc-citation-badge--lib:hover {
    One step deeper than the paper, in the same shape the author lookup uses
    when it takes over this slot: a way back that names where it came from, the
    list's own filter and sort, and a foot that says how much of it is on
-   screen. Rows carry no number — a reference's number belongs to the paper
+   screen. Rows carry no number: a reference's number belongs to the paper
    that cites it, and this list re-orders freely.
    ══════════════════════════════════════════════════════════════ */
 
@@ -2490,7 +2490,7 @@ button.doc-citation-badge--lib:hover {
 /* The import button is one option among a row's several here, not the row's
    purpose: at the badge's scale and in the badge's weight it sits with the DOI
    and dblp chips instead of drawing the eye down a column of itself. It keeps
-   the accent — it is the only thing in the row that changes the library. */
+   the accent, since it is the only thing in the row that changes the library. */
 .doc-refs-row__meta .discover-import-btn {
   gap: 0.25rem;
   padding: 0.0625rem 0.5rem;
@@ -3093,7 +3093,7 @@ button.doc-citation-badge--lib:hover {
 }
 
 /* Live preview of the selection the toolbar is about to commit. Lighter than
-   a saved mark — that is the difference between "this is what you will get"
+   a saved mark: that is the difference between "this is what you will get"
    and "this is saved". No ring: a line is many text runs, and a ring per run
    turns a sentence into a row of boxes. */
 .pdf-viewer-container .react-pdf__Page__textContent mark.user-hl--pending,
@@ -4498,7 +4498,7 @@ button.doc-citation-badge--lib:hover {
   .pdf-hl-gutter__marker { transition: none; }
 }
 
-/* Every empty state in the library has the same parts — kicker, title, a
+/* Every empty state in the library has the same parts: kicker, title, a
    line of explanation, and (when there is one) the way out. */
 .library-empty__action {
   margin-top: 1rem;

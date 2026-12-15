@@ -10,7 +10,7 @@ import { useEffect, useRef } from "react";
  * closing the layer any other way (×, swipe, Escape) steps back over its entry
  * so the stack does not fill up with dead ones.
  *
- * The entries carry the router's own state unchanged — same key, same index —
+ * The entries carry the router's own state unchanged (same key, same index),
  * so React Router sees a pop to the location it is already on and does
  * nothing. Only `__sheetDepth` is added: the entry's position in the current
  * run of sheet entries, which is what a popstate is compared against. A pop

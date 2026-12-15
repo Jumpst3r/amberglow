@@ -3,7 +3,7 @@ import type {
   OrganizationApplyResult, OrganizationMove, OrganizationPlan, OrganizationScope,
 } from "../types/libraryAssistant";
 
-/** The plan behind a review board is gone — it timed out, the API restarted,
+/** The plan behind a review board is gone: it timed out, the API restarted,
  *  or a paper moved in another tab. The board itself is still good, so the
  *  organizer re-plans the same scope and replays it rather than throwing the
  *  reader's work away. */

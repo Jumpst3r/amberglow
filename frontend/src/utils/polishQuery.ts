@@ -1,6 +1,6 @@
 /**
  * Typographic polish for user queries as displayed in the conversation view.
- * Display-only — the stored query is never modified.
+ * Display-only: the stored query is never modified.
  */
 
 /** Words that open a direct question; used to decide whether to append "?". */

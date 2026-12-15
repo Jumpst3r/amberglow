@@ -146,7 +146,7 @@
   padding-inline: calc(var(--doc-pane-gutter) - 0.35rem);
 }
 
-/* The PDF is not prose — it takes the whole pane. */
+/* The PDF is not prose, so it takes the whole pane. */
 .doc-summary-pane .doc-summary-pane-body--pdf {
   padding-inline: 0;
 }
@@ -165,7 +165,7 @@
 
    The edge of this pane is a handle, and the widths it gets dragged
    between are far apart: a 340px strip beside a dense list, and most of a
-   27" display. One layout cannot serve both — held to the narrow one, a
+   27" display. One layout cannot serve both. Held to the narrow one, a
    wide pane is a column of prose with half a screen of nothing beside it;
    held to the wide one, a narrow pane cuts its own tab labels in half.
 
@@ -200,7 +200,7 @@
 /* How much of the abstract the clamp leaves standing. Four lines is what a
    narrow column can spare before the summary is pushed off the screen; a
    rail beside the summary is costing nothing and can show far more. The
-   number is the layout's to set — the pane measures what the clamp actually
+   number is the layout's to set; the pane measures what the clamp actually
    hid and offers "more" only when something is behind it. */
 .doc-pane-abstract__text--clamped {
   -webkit-line-clamp: var(--doc-abstract-lines, 4);
@@ -291,7 +291,7 @@
   }
 
   /* Both halves claim a full line, so the strip breaks between them instead
-     of shrinking the tabs — which, being allowed to scroll, would otherwise
+     of shrinking the tabs, which, being allowed to scroll, would otherwise
      give up all of their width rather than force the wrap. Scoped to the
      strip: a phone renders the same actions in a bar of their own above it,
      and that bar is laid out by the phone layer. */
@@ -330,7 +330,7 @@
   /* Two columns need less total width than one column needed slack: the
      78rem the pane caps at leaves the prose ending well short of the rail,
      with a band of nothing between them. Held to what the two columns
-     actually use — a measure of prose, a gutter, a rail — the extra room
+     actually use (a measure of prose, a gutter, a rail), the extra room
      goes to the margins on both sides, where it reads as a margin. */
   .doc-summary-pane__paper,
   .doc-pane-subpanel {
@@ -360,7 +360,7 @@
   }
 
   /* A paper with no abstract has no rail to fill, and the blocks that are
-     not prose — the citation history, the "no DOI" notices — have no measure
+     not prose (the citation history, the "no DOI" notices) have no measure
      of their own to stop at. Held to a reading column they stay the size of
      the text they belong to instead of stretching to the full width of a
      pane the reader opened for the summary beside them. */
@@ -390,11 +390,11 @@
 
 /* Card lists pair up once two of them fit side by side at a readable width.
    A single column of full-width cards at this size sets each excerpt across
-   more than a hundred characters — the one thing the measure cap exists to
+   more than a hundred characters, which is what the measure cap exists to
    prevent. */
 @container docpane (min-width: 60rem) {
 
-  /* The list carries its own chrome. Both bars keep the full width — they
+  /* The list carries its own chrome. Both bars keep the full width: they
      act on every card below them, and a filter bar sharing a row with the
      first result reads as one of the results. */
 }

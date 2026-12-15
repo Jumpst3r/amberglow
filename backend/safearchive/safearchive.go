@@ -48,7 +48,7 @@ type Limits struct {
 	// MaxEntryBytes caps any single member.
 	MaxEntryBytes int64
 	// MaxRatio caps total uncompressed over total compressed. It is a
-	// secondary signal — MaxTotalBytes is the real bound — and is set
+	// secondary signal (MaxTotalBytes is the real bound) and is set
 	// generously, because the XML in a Zotero export legitimately compresses
 	// an order of magnitude better than the PDFs beside it.
 	MaxRatio float64

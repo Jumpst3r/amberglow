@@ -150,9 +150,10 @@ func deleteExtensionTokenHandler(c *gin.Context) {
 // ── extension import (one-shot multipart upload) ────────────────────────
 
 // extensionImportHandler accepts a PDF + optional metadata in a single request
-// and runs the equivalent of extract-metadata + confirm-upload. Designed for
-// the browser extension where the page already authorizes the user's session
-// (cookies, paywalls) — we just receive bytes and ingest them.
+// and runs the equivalent of extract-metadata + confirm-upload. It serves the
+// browser extension, which fetches the PDF with the reader's own session
+// (cookies, paywall access); this handler only receives the bytes and ingests
+// them.
 func extensionImportHandler(c *gin.Context) {
 	user := middleware.GetUser(c)
 

@@ -8,8 +8,8 @@ import (
 
 // abstractTerminators are leading tokens that mark the end of an abstract in
 // ACM/IEEE/Springer templates. When an item under the "abstract" heading
-// starts with one of these, collection stops — these sections are reliably
-// emitted by publisher templates immediately after the abstract proper.
+// starts with one of these, collection stops: publisher templates reliably
+// emit these sections immediately after the abstract proper.
 var abstractTerminators = []string{
 	"ccs concepts",
 	"keywords",
@@ -143,7 +143,7 @@ func isAbstractHeading(heading string) bool {
 	return h == "abstract" || h == "abstract."
 }
 
-// isSectionHeading reports whether the item carries a real section heading —
+// isSectionHeading reports whether the item carries a real section heading:
 // anything other than the synthetic metadata entry, the abstract heading, or
 // no heading at all.
 func isSectionHeading(heading string) bool {

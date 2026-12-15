@@ -51,8 +51,8 @@ import SpinningMark from "./components/SpinningMark";
 
 // Each page is its own chunk, fetched on first visit. The shell (sidebar,
 // search bar, tab bar) stays in the entry bundle; everything a given visit
-// may never touch — the admin console and its charts, the conversation view
-// and its markdown/KaTeX stack, settings, the static pages — does not.
+// may never touch (the admin console and its charts, the conversation view
+// and its markdown/KaTeX stack, settings, the static pages) does not.
 const UserLibrary = lazyWithPreload(() => import("./components/UserLibrary"));
 const ConversationPage = lazyWithPreload(() => import("./components/ConversationPage"));
 const OpenSourceLicenses = lazy(() => import("./components/OpenSourceLicenses"));
@@ -166,7 +166,7 @@ function App() {
   const [collectionFolders, setCollectionFolders] = useState<CollectionFolder[]>([]);
   const [sharedCollections, setSharedCollections] = useState<SharedCollection[]>([]);
   const [activeCollections, setActiveCollections] = useState<string[]>([]);
-  // Papers picked by hand for the next chat — from the composer, or from the
+  // Papers picked by hand for the next chat, from the composer or from the
   // library's "Ask about these". Searched alongside activeCollections.
   const [activeDocIds, setActiveDocIds] = useState<string[]>([]);
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
@@ -210,7 +210,7 @@ function App() {
     return afterBoot(warmSearch);
   }, [isApproved]);
   // Library size the profile nudge was last dismissed at. Dismissing snoozes
-  // the ask rather than silencing it for good — see lib/profileNudge.
+  // the ask rather than silencing it for good (see lib/profileNudge).
   const [nudgeSnoozedAt, setNudgeSnoozedAt] = useState<number | null>(readNudgeSnooze);
   // Keep a ref so the event listener always has access to the latest user value
   const userRef = useRef<User | null>(null);
@@ -508,7 +508,7 @@ function App() {
   }, [loading, user, arrival, isApproved, gated]);
 
   // After login, check if there's a pending share token and redirect to accept it.
-  // Do NOT remove the token if the account is still pending approval — preserve it
+  // Do NOT remove the token if the account is still pending approval: preserve it
   // so it can be consumed once the user gets approved and refreshes their session.
   useEffect(() => {
     if (user && user.status !== "pending") {
@@ -577,7 +577,7 @@ function App() {
   }, [location.pathname, location.search, location.state, navigate]);
 
   // Re-fetch sample questions when active collections change
-  // Filter out shared collections — the sample questions endpoint only knows about own documents.
+  // Filter out shared collections: the sample questions endpoint only knows about own documents.
   useEffect(() => {
     if (user) {
       const ownCollections = activeCollections.filter((c) => !c.startsWith("shared:"));
@@ -688,7 +688,7 @@ function App() {
       {/* The sidebar is a desktop object: an icon rail, a hover-expanded
           panel, a pin. On a phone it was an overlay drawer standing in for
           navigation the tab bar and its screens now carry outright, so at
-          this width it is not rendered at all rather than hidden by CSS —
+          this width it is not rendered at all rather than hidden by CSS:
           nothing to find with a screen reader, nothing to fetch, no second
           copy of the collection tree in the document. */}
       {user && !isPhone && (
@@ -722,8 +722,8 @@ function App() {
             element={
               user ? (
                 /* The phone gets a composer docked to the bottom of the
-                   screen rather than a hero in the middle of it — see
-                   AskScreen. Two controls, not one resized: the hero's
+                   screen rather than a hero in the middle of it (see
+                   AskScreen). Two controls, not one resized: the hero's
                    centred layout, autofocus and pill row are all wrong under
                    a keyboard, and rendering both would leave two fields for a
                    screen reader to find. */
@@ -922,7 +922,7 @@ function App() {
   );
 
   // The collection tree lives in the sidebar and the library list is a route, so
-  // the scope they share — which collection is open — sits above both of them.
+  // the scope they share (which collection is open) sits above both of them.
   const scoped = (
     <LibraryScopeProvider
       enabled={isApproved}
