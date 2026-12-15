@@ -85,8 +85,8 @@ export function useCollectionOps(): CollectionOps {
     const problem = nameProblem(name, "create");
     if (problem) return problem;
     const path = parentPath ? `${parentPath}${COLLECTION_SEPARATOR}${name}` : name;
-    // Already there: open it rather than refusing. Asking for a collection that
-    // exists and being shown it is the answer the reader wanted either way.
+    // Already there: open it rather than refusing. Being shown the collection
+    // is what the reader wanted either way.
     if (taken(parentPath, name)) {
       setScope(path);
       return null;

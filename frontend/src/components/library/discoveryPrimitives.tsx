@@ -14,7 +14,7 @@ import { IconDownload } from "./icons";
 
 // ── Unpaywall import button ───────────────────────────────────────
 // Resolves OA availability for a known DOI via Unpaywall, then imports
-// the PDF automatically. Falls back gracefully when not open access.
+// the PDF automatically. Falls back as below when it is not open access.
 //
 // The server fetches the PDF itself only when its licence lets anyone
 // redistribute it (CC BY, CC BY-SA, CC0, public domain). For any other copy

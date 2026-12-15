@@ -78,8 +78,8 @@ const menuAt = (e: React.MouseEvent<HTMLElement>) => {
  * The rows are library rows: the same grid, the same columns, the same
  * gestures (click opens the pane, the keyboard cursor walks into them, a
  * right-click or ⋯ opens their menu, a phone swipes them). What marks them as
- * discovery's is a light teal — a faint wash and Discover's mark — and the two things a pick can do that a paper
- * cannot: be added, or be turned down.
+ * discovery's is a light teal (a faint wash and Discover's mark) and the two
+ * things a pick can do that a paper cannot: be added, or be turned down.
  */
 export default function LibraryPicksSection({
   ctx, picks, queued, selectedId, collapsed, onToggleCollapsed, onOpen, onAdd, onDismiss, onMenu,

@@ -166,7 +166,7 @@ export default function LibraryAssistantModal({
   const dismiss = useCallback(() => {
     if (stage === "applying") return;
     if (stage === "planning") { cancelPlanning(); return; }
-    // A reviewed board is work. It is not thrown away by a stray click.
+    // A reviewed board is the reader's work: a stray click doesn't throw it away.
     if (stage === "review" && dirty && !confirmClose) { setConfirmClose(true); return; }
     onClose();
   }, [cancelPlanning, confirmClose, dirty, onClose, stage]);
@@ -400,7 +400,7 @@ export default function LibraryAssistantModal({
       onApplied(applyResult);
       setStage("complete");
     } catch (e) {
-      // The board survives a failure. It is the reader's work, not the plan's.
+      // The board is the reader's work, so it survives a failure.
       setError(e instanceof Error ? e.message : "Couldn't apply the plan.");
       setStage("review");
     }

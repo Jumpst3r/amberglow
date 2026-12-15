@@ -112,8 +112,8 @@ export default function CollectionRowMenu({
       const box = el.getBoundingClientRect();
       const left = Math.max(EDGE, Math.min(anchor.left, window.innerWidth - box.width - EDGE));
       const spaceBelow = window.innerHeight - anchor.top - EDGE;
-      // Flip above the trigger only when that genuinely has more room — on a
-      // short window both sides are cramped and the menu scrolls instead.
+      // Flip above the trigger only when there is more room there. On a short
+      // window both sides are cramped and the menu scrolls instead.
       const above = anchor.top - (anchor.triggerHeight ?? 0) - EDGE;
       const flip = box.height > spaceBelow && above > spaceBelow;
       const top = flip
@@ -133,8 +133,8 @@ export default function CollectionRowMenu({
       if (!(e.target as HTMLElement).closest("[data-collection-menu]")) dismiss();
     };
     // A scroll under the menu takes the row it belongs to away from it, so the
-    // menu goes too — but scrolling *inside* the menu, which a long "Move
-    // into…" list needs, is not that.
+    // menu goes too. Scrolling *inside* the menu, which a long "Move into…"
+    // list needs, doesn't count.
     const onScroll = (e: Event) => {
       const el = ref.current;
       if (el && e.target instanceof Node && el.contains(e.target)) return;
