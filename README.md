@@ -6,40 +6,44 @@
 </p>
 
 <p align="center">
-  A reference manager that answers from your papers.<br>
-  Ask a question; every answer cites the paper and page it came from.
+  A reference manager that answers questions from your own papers.<br>
+  Every answer cites the paper and page it came from.
 </p>
 
 <p align="center">
-  <a href="https://amberglow.app"><strong>Try it at amberglow.app</strong></a>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/library-dark.webp">
+    <img src=".github/assets/library-light.webp" alt="The Amberglow library: a sidebar of nested collections, and a list of fifteen papers with their authors, venue, year and collection." width="100%">
+  </picture>
 </p>
 
-## Quick start
+Run it yourself with Docker, or use the hosted version at
+[amberglow.app](https://amberglow.app).
 
-You need [Docker](https://docs.docker.com/get-docker/). On Linux or macOS (on
-Windows, in [WSL](https://learn.microsoft.com/windows/wsl/install)):
+## Install
+
+You need [Docker](https://docs.docker.com/get-docker/) with Compose 2.24 or
+newer, on Linux or macOS (on Windows, in
+[WSL](https://learn.microsoft.com/windows/wsl/install)):
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Jumpst3r/amberglow/main/scripts/install.sh | sh
 ```
 
-It asks where answers should come from: OpenAI (with your API key), local
-models with [Ollama](https://ollama.com/) (it picks them for your hardware
-and downloads them), or another OpenAI-compatible API. It also asks which
-password you'll sign in with (or generates one) and whether to download
-[dblp](https://dblp.org/)'s metadata for offline lookups. It writes your
-answers to `~/amberglow/.env`, starts Amberglow there, checks that the models
-answer, and prints its address. Run it again to update; your settings are kept.
+It asks which models to use (OpenAI, local models with
+[Ollama](https://ollama.com/), or another OpenAI-compatible API) and a
+password, then starts Amberglow and prints the address to open. Your answers
+go in `~/amberglow/.env`. Run it again to update.
 
-To answer the question up front, pass `--openai` (with `OPENAI_API_KEY` set)
-or `--local`: `curl ... | sh -s -- --local`. `--dir`, `--port` and
-`--version` are there too; see the top of
+To skip the model question, add `--openai` (with `OPENAI_API_KEY` set) or
+`--local`: `curl ... | sh -s -- --local`. Other options are at the top of
 [`scripts/install.sh`](scripts/install.sh).
 
-### Without the installer
+<details>
+<summary>Install without the script</summary>
 
-Put [`docker-compose.yml`](docker-compose.yml) in a folder, with a `.env`
-beside it naming your models, and start it:
+Put [`docker-compose.yml`](docker-compose.yml) in a folder with a `.env` that
+names your models, start it, and open <http://localhost>:
 
 ```sh
 echo "OPENAI_API_KEY=sk-..." > .env
@@ -47,57 +51,58 @@ docker compose up -d --wait
 docker compose logs setup   # the password
 ```
 
-Then open <http://localhost>.
+In a clone of this repository, `scripts/install.sh` asks the same questions
+and builds the images from source (by hand:
+`docker compose up -d --build --wait`). Run it again after a `git pull`.
 
-### From a clone
+The installer can also download [dblp](https://dblp.org/)'s metadata for
+offline lookups (see Configure below).
 
-In a clone of this repository, `scripts/install.sh` asks the same questions,
-writes `.env` beside the clone's `docker-compose.yml`, builds the images from
-its source and starts them. Run it again after a `git pull`. (By hand:
-`docker compose up -d --build --wait`.)
+</details>
 
-## Self-hosting
+## Configure
 
-Every setting is listed in [`.example.env`](.example.env). Anything you put
-in `.env` wins, including your own `AMBERGLOW_PASSWORD`. Amberglow listens on
-port 80 of this machine only: `AMBERGLOW_PORT` moves it, and
-`AMBERGLOW_BIND=0.0.0.0` opens it to your network (then set `CORS_ORIGINS` to
-the address people use).
+Every setting is in [`.example.env`](.example.env); what you set in `.env`
+wins. If a model setting is wrong, the backend's log says so at startup and
+admins see a notice in the app.
 
-If a model setting is wrong (a bad key, a model Ollama hasn't pulled), the
-backend's log says so when it starts, and so does a notice for admins in the
-app.
+- **Models:** any OpenAI-compatible API (`OPENAI_BASE_URL`, `LLM_MODEL`,
+  `EMBEDDING_MODEL`), or [local models](#local-models). Choose the embedding
+  model before adding papers: changing it later means re-indexing.
+- **Sign-in:** one person with a password (`AMBERGLOW_PASSWORD`), or several
+  through an OpenID Connect provider (`OIDC_*`), with `SIGNUP_MODE`
+  (`approval`, `invite` or `open`) and admins in `ADMIN_EMAILS`.
+- **Address:** port 80 of this machine only. `AMBERGLOW_PORT` changes the
+  port; `AMBERGLOW_BIND=0.0.0.0` opens it to your network, and then
+  `CORS_ORIGINS` must name the address people use.
+- **Optional:** a reranker for better-ordered sources (`RERANK_*`), email for
+  approvals and the weekly digest (`SMTP_*`), and a local dblp index
+  (`docker compose --profile dblp up -d`: a 1.1 GB download, about ten
+  minutes and 6 GB of disk; run it again for a newer dump).
 
 ### Local models
 
-The installer's `--local` runs
-[`scripts/pick-local-model.sh`](scripts/pick-local-model.sh), which you can
-also run yourself in a clone, on Linux or macOS:
+Run Ollama on your machine, not in Docker, so it can use your GPU. On Linux,
+the `host-relay` service connects it to the containers. Don't set
+`OLLAMA_HOST=0.0.0.0`: Ollama has no password, and that opens it to your
+network. `--local` picks and sets up a model for you.
 
-```sh
-scripts/pick-local-model.sh --pull --write .env
-```
+<details>
+<summary>How the model is picked, and setting one up by hand</summary>
 
-It asks [canirun.ai](https://canirun.ai/)'s API which models fit your
-memory and GPU, pulls the best one Ollama has, and sets the models in `.env`,
-keeping the rest of the file. canirun.ai gets only your memory size in GB and
-your GPU's (or Apple chip's) name and memory size, and, like any website,
-your IP address. In a terminal it first asks whether to detect these, to let
-you type them in (`--no-detect` with `--ram`, `--gpu`, `--vram`), or to skip
-canirun.ai and use a model you name (`--model qwen3:8b`), and it shows what
-it will send before sending it. Without `--pull` it shows its choice first.
-On a machine without a GPU Ollama can use, it picks among models of 8B
-parameters or fewer (`CPU_MAX_B`): on a CPU, a larger model reads an answer's
-prompt so slowly that the answer runs out of time.
+`scripts/pick-local-model.sh --pull --write .env` (what `--local` runs)
+chooses a model that fits your machine, pulls it and writes the settings. It
+asks [canirun.ai](https://canirun.ai/) which models fit, sending your memory
+size and your GPU's name and memory (and your IP address, like any website).
+It shows what it will send first, and lets you type the values in or name a
+model yourself (`--model qwen3:8b`). Without a GPU it stays at 8B parameters
+or fewer (`CPU_MAX_B`), since larger models answer too slowly on a CPU.
 
-Ollama runs models with a small context window unless told otherwise (often
-4096 tokens) and cuts longer prompts short without an error, but an answer's
-prompt holds many passages of your papers: it needs at least 24576 tokens. So
-the script also creates `amberglow-<model>`, the same model with a
-32768-token window (`--context`), and sets `LLM_CONTEXT_TOKENS`, so Amberglow
-answers a question about whole papers from their full text only when they
-fit. If you pick a model yourself,
-do the same (or start Ollama with `OLLAMA_CONTEXT_LENGTH=32768`):
+Answers need a context window of at least 24576 tokens, but Ollama often runs
+models at 4096 and cuts longer prompts without an error. The script creates
+`amberglow-<model>` with a 32768-token window and sets `LLM_CONTEXT_TOKENS`.
+If you choose a model yourself, do the same (or start Ollama with
+`OLLAMA_CONTEXT_LENGTH=32768`):
 
 ```sh
 printf 'FROM llama3.1:8b\nPARAMETER num_ctx 32768\n' > Modelfile
@@ -107,24 +112,21 @@ ollama create amberglow-llama3.1:8b -f Modelfile
 and set `OPENAI_BASE_URL=http://host.docker.internal:11434/v1`,
 `LLM_MODEL=amberglow-llama3.1:8b`, `LLM_CONTEXT_TOKENS=32768` and
 `EMBEDDING_MODEL=nomic-embed-text`. Without a GPU, a small `LLM_MODEL_LIGHT`
-such as `llama3.2:3b` keeps summaries fast. [canirun.ai](https://canirun.ai/)
-also ranks models for your hardware in the browser.
+such as `llama3.2:3b` keeps summaries fast.
 
-Pick the embedding model before adding papers: changing it later means
-re-indexing your library.
+</details>
 
-Run Ollama on your machine rather than in Docker, so it can use your GPU. It
-needs no extra setup; on Linux, the `host-relay` service connects it to the
-containers. Don't set `OLLAMA_HOST=0.0.0.0`: that opens Ollama, which has no
-password, to your whole network.
+### Rootless Docker
 
-#### Rootless Docker
+Under rootless Docker, `host-relay` can't reach `127.0.0.1`, so the model
+check says Ollama isn't reachable (`docker compose logs host-relay` says
+why). `scripts/install.sh` offers to fix it.
 
-Rootless Docker keeps its containers' network in a namespace of its own, so
-`host-relay` can't connect them to a server on `127.0.0.1` (the model check
-says Ollama isn't reachable, and `docker compose logs host-relay` says why).
-They reach it through rootlesskit's gateway, `10.0.2.2`, once Docker allows
-it. `scripts/install.sh` offers to make these changes; by hand:
+<details>
+<summary>Fix it by hand</summary>
+
+Two Docker settings let the containers reach Ollama through rootlesskit's
+gateway, `10.0.2.2`:
 
 ```sh
 mkdir -p ~/.config/systemd/user/docker.service.d
@@ -135,38 +137,27 @@ systemctl --user daemon-reload && systemctl --user restart docker
 docker compose up -d
 ```
 
-`.env` stays as it is. Every container of that Docker can then reach the
-services on your machine's `127.0.0.1`, not only Ollama. This is for
-rootlesskit's default network driver, slirp4netns; with another
-(`DOCKERD_ROOTLESS_ROOTLESSKIT_NET`) the address may differ.
+`.env` stays as it is. Every container of that Docker can then reach your
+machine's `127.0.0.1`, not only Ollama. The address is for rootlesskit's
+default network driver, slirp4netns; with another
+(`DOCKERD_ROOTLESS_ROOTLESSKIT_NET`) it may differ.
 
-The worker that reads your PDFs has no internet access of its own. Its
-requests go through `egress-gateway`, which only lets them reach your model
-server and a fixed list of metadata APIs (`EGRESS_ALLOWED_HOSTS` adds to it).
+</details>
 
-### Extras
-
-- **Better-ordered sources** with a reranker (`RERANK_*`).
-- **Several users**, signing in through any OpenID Connect provider (`OIDC_*`).
-- **Email** for approvals and the weekly digest (`SMTP_*`).
-- **DBLP metadata:** `docker compose --profile dblp up -d` downloads
-  [dblp](https://dblp.org/)'s dump (about 1.1 GB) and builds a local index
-  from it: about ten minutes and 6 GB of disk. Run it again to pick up a
-  newer dump. The installer runs it when you choose dblp (or pass `--dblp`),
-  and again on each update.
-- **Another address** than `http://localhost`: set `CORS_ORIGINS` to it.
-
-### Backups
+## Back up
 
 Back up the `files`, `postgres_data`, `qdrant_data` and `secrets` volumes.
 Keep `secrets` with `postgres_data`: the database only opens with the keys it
 was created with.
 
-## License
+## More
+
+[CONTRIBUTING.md](CONTRIBUTING.md) covers bug reports, tests and pull
+requests; [SECURITY.md](SECURITY.md) covers reporting a vulnerability and
+running your own instance safely; [CHANGELOG.md](CHANGELOG.md) lists each
+release.
 
 Amberglow is free software under the [GNU AGPL v3](LICENSE): if you run a
 modified version as a service, its users are entitled to its source. The
 browser extension ([`extension/`](extension/)) is under the
 [MIT license](extension/LICENSE).
-
-Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
