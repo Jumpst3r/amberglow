@@ -3,7 +3,11 @@
 import { pdfjs } from "react-pdf";
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 
-pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+// The query gives the worker a URL no browser has cached: older frontends
+// served it as application/octet-stream, which browsers refuse to run, with a
+// year's Cache-Control. nginx ignores the query. Change it whenever a served
+// copy of the worker must not be reused.
+pdfjs.GlobalWorkerOptions.workerSrc = `${pdfWorkerUrl}?v=2`;
 
 /** Bytes per Range request when pdf.js streams a PDF from its URL. Larger than
  *  pdf.js's 64KB default: a page's fonts and images span many chunks, and

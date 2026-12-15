@@ -23,10 +23,13 @@ Windows, in [WSL](https://learn.microsoft.com/windows/wsl/install)):
 curl -fsSL https://raw.githubusercontent.com/Jumpst3r/amberglow/main/scripts/install.sh | sh
 ```
 
-It asks whether answers should come from OpenAI (with your API key) or from
+It asks whether answers should come from OpenAI (with your API key), from
 local models with [Ollama](https://ollama.com/), which it picks for your
-hardware and downloads. Then it starts Amberglow in `~/amberglow` and prints
-its address and password. Run it again to update; your settings are kept.
+hardware and downloads, or from another OpenAI-compatible API, and which
+password you'll sign in with (or generates one), and whether to download
+[dblp](https://dblp.org/)'s metadata for offline lookups. It writes your answers to
+`~/amberglow/.env`, starts Amberglow there, checks that the models answer,
+and prints its address. Run it again to update; your settings are kept.
 
 To answer the question up front, pass `--openai` (with `OPENAI_API_KEY` set)
 or `--local`: `curl ... | sh -s -- --local`. `--dir`, `--port` and
@@ -44,8 +47,14 @@ docker compose up -d --wait
 docker compose logs setup   # the password
 ```
 
-Then open <http://localhost>. In a clone of this repository,
-`docker compose up -d --build --wait` builds the images from source instead.
+Then open <http://localhost>.
+
+### From a clone
+
+In a clone of this repository, `scripts/install.sh` asks the same questions,
+writes `.env` beside the clone's `docker-compose.yml`, builds the images from
+its source and starts them. Run it again after a `git pull`. (By hand:
+`docker compose up -d --build --wait`.)
 
 ## Self-hosting
 
@@ -69,11 +78,17 @@ also run yourself in a clone, on Linux or macOS:
 scripts/pick-local-model.sh --pull --write .env
 ```
 
-It reads your memory and GPU, asks [canirun.ai](https://canirun.ai/)'s API
-which models fit, pulls the best one Ollama has, and sets the models in
-`.env`, keeping the rest of the file. It tells canirun.ai only your memory size
-and GPU name. Without `--pull` it shows its choice first; pass `--ram`,
-`--gpu` or `--vram` when detection is wrong.
+It asks [canirun.ai](https://canirun.ai/)'s API which models fit your
+memory and GPU, pulls the best one Ollama has, and sets the models in `.env`,
+keeping the rest of the file. canirun.ai gets only your memory size in GB and
+your GPU's (or Apple chip's) name and memory size, and, like any website,
+your IP address. In a terminal it first asks whether to detect these, to let
+you type them in (`--no-detect` with `--ram`, `--gpu`, `--vram`), or to skip
+canirun.ai and use a model you name (`--model qwen3:8b`), and it shows what
+it will send before sending it. Without `--pull` it shows its choice first.
+On a machine without a GPU Ollama can use, it picks among models of 8B
+parameters or fewer (`CPU_MAX_B`): on a CPU, a larger model reads an answer's
+prompt so slowly that the answer runs out of time.
 
 Ollama runs models with a small context window unless told otherwise (often
 4096 tokens) and cuts longer prompts short without an error, but an answer's
@@ -115,7 +130,8 @@ server and a fixed list of metadata APIs (`EGRESS_ALLOWED_HOSTS` adds to it).
 - **DBLP metadata:** `docker compose --profile dblp up -d` downloads
   [dblp](https://dblp.org/)'s dump (about 1.1 GB) and builds a local index
   from it: about ten minutes and 6 GB of disk. Run it again to pick up a
-  newer dump.
+  newer dump. The installer runs it when you choose dblp (or pass `--dblp`),
+  and again on each update.
 - **Another address** than `http://localhost`: set `CORS_ORIGINS` to it.
 
 ### Backups

@@ -16,7 +16,9 @@
  */
 
 const SHELL_CACHE = "shell-v1";
-const ASSET_CACHE = "assets-v1";
+// v2: v1 may hold pdf.js's worker served as application/octet-stream, which
+// no browser runs. Activating drops it.
+const ASSET_CACHE = "assets-v2";
 const MAX_ASSETS = 120;
 
 self.addEventListener("install", () => {
@@ -30,6 +32,15 @@ self.addEventListener("activate", (event) => {
       .then(() => self.clients.claim()),
   );
 });
+
+// A script or style sheet served with a type the browser won't run, such as
+// an .mjs file from an nginx that doesn't map it. Cached, it would stay broken:
+// a hashed URL is never fetched again.
+function wrongType(url, res) {
+  if (!/\.(m?js|css)$/.test(url.pathname)) return false;
+  const type = (res.headers.get("content-type") || "").split(";")[0].trim();
+  return type === "" || type === "application/octet-stream" || type === "text/plain";
+}
 
 async function trimAssets() {
   const cache = await caches.open(ASSET_CACHE);
@@ -69,7 +80,7 @@ self.addEventListener("fetch", (event) => {
         cache.match(req).then((hit) => {
           if (hit) return hit;
           return fetch(req).then((res) => {
-            if (res.ok) {
+            if (res.ok && !wrongType(url, res)) {
               cache.put(req, res.clone());
               void trimAssets();
             }

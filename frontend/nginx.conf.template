@@ -5,6 +5,17 @@ server {
     root /usr/share/nginx/html;
     index index.html;
 
+    # nginx's mime.types has no .mjs, which it then serves as
+    # application/octet-stream, and a browser runs a module script only with a
+    # JavaScript type: pdf.js's worker (pdf.worker.min.mjs) would not load,
+    # and no PDF would open. A types block here replaces the one inherited
+    # from the http level, so mime.types is included again first; the second
+    # block adds to it.
+    include /etc/nginx/mime.types;
+    types {
+        text/javascript mjs;
+    }
+
     # ── Security response headers ─────────────────────────────────────────────
     # HSTS: tell browsers to always use HTTPS for this origin for 1 year.
     add_header Strict-Transport-Security "max-age=31536000; includeSubDomains; preload" always;
@@ -19,8 +30,10 @@ server {
     # Restrict resource loading. Mirrors the API's CSP, plus the SPA's needs:
     # 'unsafe-inline' styles (React inline styles, Mermaid, the pdf.js text
     # layer), a same-origin/blob pdf.js web worker, and Google Fonts. No
-    # 'unsafe-eval' and script-src 'self' only.
-    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self' blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
+    # 'unsafe-eval' and script-src 'self' only. connect-src allows blob:, as
+    # the API's does: the viewer opens a PDF it already holds (pdfCache.ts)
+    # from a blob: URL, which pdf.js fetches, and 'self' does not cover blob:.
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' blob:; worker-src 'self' blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
 
     # ── Backend upstream ─────────────────────────────────────────────────────
     # envsubst fills in BACKEND_HOST (host:port, set in the Dockerfile) at
