@@ -13,7 +13,7 @@ require (
 	github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4
 	github.com/langchain-ai/langsmith-go v0.35.0
 	github.com/lib/pq v1.12.3
-	github.com/modelcontextprotocol/go-sdk v1.9.0
+	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/qdrant/go-client v1.20.3
 	github.com/signintech/gopdf v0.38.7
 	go.opentelemetry.io/otel v1.48.0
