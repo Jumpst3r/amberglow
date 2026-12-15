@@ -37,8 +37,7 @@ import (
 // citation does (source cites target). Nothing here is paginated, because half
 // a graph is not a smaller graph — it is a wrong one. What bounds the payload
 // instead is the citer cap (see db.PaperGraphOptions), and the response says
-// what cap it used so the surface can be honest about the edges it is not
-// drawing.
+// what cap it used so the surface can explain the edges it is not drawing.
 
 const (
 	// defaultCiterCap is how many outside citers one library paper brings with
@@ -72,7 +71,7 @@ type paperMapNode struct {
 	Authors    string `json:"authors,omitempty"`
 	DOI        string `json:"doi,omitempty"`
 	// CitedBy is how many papers are known to cite this one. For a library
-	// paper it is the uncapped total, so the hover can report it honestly even
+	// paper it is the uncapped total, so the hover reports the real count even
 	// when most of those citers were not drawn; for an outside paper it is
 	// how many library papers cite it — non-zero only for a reference the
 	// library leans on without holding.
@@ -234,8 +233,8 @@ func addOutsidePapers(out *paperMapResponse, citers []db.PaperGraphCiter, refs [
 			}
 			links = append(links, paperMapLink{Source: id, Target: target})
 		}
-		// A citer with nothing left to point at is not a paper on this map,
-		// it is a floating grey dot with no explanation attached.
+		// A citer with nothing left to point at would be a floating grey dot
+		// with no explanation, so it is left off the map.
 		if len(links) == 0 {
 			continue
 		}
