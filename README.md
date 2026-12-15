@@ -118,6 +118,28 @@ needs no extra setup; on Linux, the `host-relay` service connects it to the
 containers. Don't set `OLLAMA_HOST=0.0.0.0`: that opens Ollama, which has no
 password, to your whole network.
 
+#### Rootless Docker
+
+Rootless Docker keeps its containers' network in a namespace of its own, so
+`host-relay` can't connect them to a server on `127.0.0.1` (the model check
+says Ollama isn't reachable, and `docker compose logs host-relay` says why).
+They reach it through rootlesskit's gateway, `10.0.2.2`, once Docker allows
+it. `scripts/install.sh` offers to make these changes; by hand:
+
+```sh
+mkdir -p ~/.config/systemd/user/docker.service.d
+printf '[Service]\nEnvironment=DOCKERD_ROOTLESS_ROOTLESSKIT_DISABLE_HOST_LOOPBACK=false\n' \
+  > ~/.config/systemd/user/docker.service.d/amberglow-host-loopback.conf
+# and in ~/.config/docker/daemon.json:  "host-gateway-ip": "10.0.2.2"
+systemctl --user daemon-reload && systemctl --user restart docker
+docker compose up -d
+```
+
+`.env` stays as it is. Every container of that Docker can then reach the
+services on your machine's `127.0.0.1`, not only Ollama. This is for
+rootlesskit's default network driver, slirp4netns; with another
+(`DOCKERD_ROOTLESS_ROOTLESSKIT_NET`) the address may differ.
+
 The worker that reads your PDFs has no internet access of its own. Its
 requests go through `egress-gateway`, which only lets them reach your model
 server and a fixed list of metadata APIs (`EGRESS_ALLOWED_HOSTS` adds to it).

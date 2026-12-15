@@ -3,6 +3,7 @@ package hostrelay
 import (
 	"bufio"
 	"context"
+	"log/slog"
 	"net"
 	"reflect"
 	"strings"
@@ -146,5 +147,31 @@ func TestRelayStandsAsideWhenAddressTaken(t *testing.T) {
 	got, err := ask(occupant.Addr().String())
 	if err != nil || !strings.HasPrefix(got, "occupant") {
 		t.Fatalf("got %q, %v: the relay should have stood aside", got, err)
+	}
+}
+
+func TestListenFailureNamesRootlessDocker(t *testing.T) {
+	// 192.0.2.1 (TEST-NET-1) is no interface's address, as the Docker bridge
+	// address is not the host's under rootless Docker.
+	_, err := net.Listen("tcp", "192.0.2.1:0")
+	if err == nil {
+		t.Skip("this machine has 192.0.2.1")
+	}
+	level, reason := listenFailure(err)
+	if level != slog.LevelWarn || !strings.Contains(reason, "rootless") {
+		t.Errorf("got %v %q, want a warning naming rootless Docker", level, reason)
+	}
+
+	occupant, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer occupant.Close()
+	_, err = net.Listen("tcp", occupant.Addr().String())
+	if err == nil {
+		t.Fatal("listened twice on one address")
+	}
+	if level, reason := listenFailure(err); level != slog.LevelInfo || strings.Contains(reason, "rootless") {
+		t.Errorf("got %v %q for a taken address, want plain info", level, reason)
 	}
 }

@@ -41,3 +41,5 @@
 @import "./styles/28-library-search-sections.css";
 /* Watching: topic watches and followed authors, and the papers they found. */
 @import "./styles/29-watches.css";
+/* The local model on the icon rail: Ollama only, admins only. */
+@import "./styles/30-model-indicator.css";
