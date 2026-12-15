@@ -13,14 +13,14 @@ import (
 
 // Conversation memory.
 //
-// A follow-up used to arrive with the previous question and its TL;DR, both
-// sent by the client: turn three had forgotten turn one, the answer model
-// never saw the answer it was asked to continue, and retrieval started from
-// scratch each time, so "what dataset did they use?" could land on a different
-// paper than the one just discussed. The server now reads the thread itself
-// (root conversation plus the follow-ups saved under it) and carries the last
-// few turns forward: their questions, summaries, a bounded excerpt of each
-// answer, and the passages each answer was written from.
+// The server reads the thread itself (the root conversation plus the
+// follow-ups saved under it) and carries the last few turns forward: their
+// questions, summaries, a bounded excerpt of each answer, and the passages
+// each answer was written from. With only the previous question and its
+// TL;DR, turn three would forget turn one, the answer model would not see
+// the answer it continues, and retrieval would start from scratch, so "what
+// dataset did they use?" could land on a different paper than the one just
+// discussed.
 
 const (
 	// maxHistoryTurns is how many earlier turns a follow-up carries.
