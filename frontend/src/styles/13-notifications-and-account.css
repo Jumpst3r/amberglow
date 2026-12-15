@@ -510,7 +510,7 @@
 .account-menu__row-label {
   /* The row has no leading glyph of its own (the toggle at the far end is
      the icon), so its label is set on the same text column as the items
-     around it — icon width plus gap — rather than out in the icon gutter. */
+     around it (icon width plus gap) rather than out in the icon gutter. */
   padding-left: calc(14px + 0.5rem);
   font-size: var(--fs-sm);
   font-weight: 500;
@@ -523,7 +523,7 @@
 
 @media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
   /* The panel anchors to a trigger inside the drawer, which is off-screen on
-     a phone — so it becomes a bottom sheet above the tab bar instead. */
+     a phone, so it becomes a bottom sheet above the tab bar instead. */
   .inbox-panel-layer {
     pointer-events: auto;
     background: var(--overlay-backdrop);

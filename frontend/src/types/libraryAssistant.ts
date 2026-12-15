@@ -30,13 +30,13 @@ export interface OrganizationPlan {
   deferred?: number;
   planned_document_ids: string[];
   /** Every paper the plan authorizes, including the ones the model left
-   *  unplaced — the set a replayed board may file. */
+   *  unplaced: the set a replayed board may file. */
   scope_document_ids?: string[];
   /** When the server drops the plan. RFC 3339. */
   expires_at?: string;
 }
 
-/** One paper that actually moved, and where it came from — enough to undo. */
+/** One paper that actually moved, and where it came from: enough to undo. */
 export interface OrganizationAppliedMove {
   document_id: string;
   from_collection: string;
@@ -63,7 +63,7 @@ export interface OrganizationMove {
 }
 
 /** What the organizer is working on: one collection's direct papers, an
- *  explicit selection, or — with neither — everything unfiled. */
+ *  explicit selection, or, with neither, everything unfiled. */
 export interface OrganizationScope {
   collection?: string;
   documentIDs?: string[];

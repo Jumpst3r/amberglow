@@ -1892,7 +1892,7 @@
   animation: dialog-backdrop-in var(--dur-1) ease-out;
 }
 
-/* Follow-up questions inherit the plain .conversation-query style — same
+/* Follow-up questions inherit the plain .conversation-query style: the same
    typographic treatment as the original question, no box. */
 .conversation-query--followup .conversation-label {
   color: var(--text-tertiary);
@@ -1935,7 +1935,7 @@
   margin-bottom: 2rem;
   /* The answer is the one block of the app people read rather than scan, so it
      carries the reader's own type settings (see lib/readingPrefs.ts). Sizing
-     the container — not just .answer-text — keeps `ch` resolving against the
+     the container, and not only .answer-text, keeps `ch` resolving against the
      same font-size, so the measure below matches the body copy exactly. */
   font-size: var(--answer-size, 16px);
   /* Keep the head (toolbar), refs hint and answer body on the same measure
@@ -2632,7 +2632,7 @@
   text-wrap: pretty;
 }
 
-/* Lead paragraph — gives an all-prose answer an entry point.
+/* Lead paragraph: gives an all-prose answer an entry point.
    Only when the answer opens on prose (not a heading). */
 .answer-text .structured-answer > p:first-child {
   font-size: 1.0625em;

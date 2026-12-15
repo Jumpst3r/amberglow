@@ -38,7 +38,7 @@
 
 /* Read-later rows get no rest tint and no special hover: the section header
    already marks the queue. Keeping them flat stops the queue reading as one
-   large amber slab and keeps amber scarce — they use the same hover and
+   large amber slab and keeps amber scarce; they use the same hover and
    selected states as any other row. */
 
 /* Toast for add / remove */
@@ -119,8 +119,8 @@
   white-space: nowrap;
 }
 
-/* The nudge shares the bottom-centre slot with the transient toasts — the
-   delete/undo tray, the upload tray and the read-later confirmation — and
+/* The nudge shares the bottom-centre slot with the transient toasts (the
+   delete/undo tray, the upload tray and the read-later confirmation) and
    would cover the Undo a reader has seconds to reach. It is the one that can
    wait: step aside while any of them is up, and come back when it goes. */
 body:has(.importing-tray, .lib-readlater-toast) .profile-nudge-banner {
@@ -607,8 +607,8 @@ body:has(.lib-next) .profile-nudge-banner {
    Phone-class rules go in (max-width: 767.98px); fine-tuning under
    640px sits in a nested narrow block.
 
-   The intent isn't to rescale the desktop UI but to switch a few
-   patterns to ones that feel native on a touch device:
+   Instead of rescaling the desktop UI, this pass switches a few patterns to
+   ones that feel native on a touch device:
      – side panes become bottom sheets
      – modals fill the screen
      – chip rows scroll horizontally instead of wrapping
@@ -756,7 +756,7 @@ body:has(.lib-next) .profile-nudge-banner {
 
   /* ── Top filter bar: one row ──────────────────────────────────
      The facets are one sheet behind one button (MobileFilterSheet, rendered
-     instead of the pills below 768px — see useMediaQuery) rather than a
+     instead of the pills below 768px; see useMediaQuery) rather than a
      second, sideways-scrolling row of pills:
 
        [ search — grows ] [ sort & filter ] [ ⋯ ] [ Upload ]
@@ -765,8 +765,8 @@ body:has(.lib-next) .profile-nudge-banner {
      the narrowest phone still sold. What is filtering shows underneath in
      .lib-applied, and only while something is.
 
-     Discovery reuses .lib-filterbar--top with a different set of controls —
-     a heading, a count and a sort menu, no Upload and no facets — so the
+     Discovery reuses .lib-filterbar--top with a different set of controls
+     (a heading, a count and a sort menu, no Upload and no facets), so the
      rules that shape the library's row are scoped to --library and its own
      two-row fold is left alone. */
   .lib-filterbar {
@@ -790,7 +790,7 @@ body:has(.lib-next) .profile-nudge-banner {
     min-width: 0;
   }
   /* What keeps the library's row a single row. A flex line breaks on the
-     items' *hypothetical* sizes — shrinking only happens afterwards — and a
+     items' *hypothetical* sizes (shrinking only happens afterwards), and a
      text input's intrinsic width is about 20 characters, which on a 390px
      screen is the whole line before the three buttons are even measured. A
      6rem basis is under what is left after them, so the line holds and the
@@ -891,7 +891,7 @@ body:has(.lib-next) .profile-nudge-banner {
      On a desktop the actions ride at the right end of the tab strip, which
      has width to spare there. A phone has none: the four tabs and three
      buttons together overflow every handset, and the loser is whichever tab
-     falls off the end — "PDF", usually, which is what the reader came for.
+     falls off the end: usually "PDF", which is what the reader came for.
      So the strip goes vertical here and the actions take a row of their own,
      which is horizontal room the phone does have. */
   .doc-pane-tabbar {
@@ -950,7 +950,7 @@ body:has(.lib-next) .profile-nudge-banner {
 
   /* The DOI/DBLP links ride the facts line. On a phone the facts already
      wrap, so pinning the links to the right edge strands them on a line of
-     their own — let them fall in with the facts instead. */
+     their own, so let them fall in with the facts instead. */
   .doc-pane-facts__links {
     margin-left: 0;
     padding-left: 0;
@@ -1001,7 +1001,7 @@ body:has(.lib-next) .profile-nudge-banner {
      on phones. Pin it to the viewport with margins, let text wrap, and
      stack it above the fixed furniture at the bottom of the screen.
 
-     It sits above the 3.75rem tab bar rather than on it — the same shelf the
+     It sits above the 3.75rem tab bar rather than on it, the same shelf the
      cookie banner uses. Two dismissible interruptions do not share that
      shelf on a phone (stacked they take a third of the screen and overlap at
      320px), so the nudge waits until the banner is gone. ─────────────── */

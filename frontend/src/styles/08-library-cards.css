@@ -1368,8 +1368,8 @@ input.doc-pane-meta-badge--edit.doc-pane-venue {
    reading measure, which leaves two thirds of a desktop window empty and
    makes a hundred papers scroll like an essay. The table trades that for
    one line per paper on shared column edges: title, authors, venue, year,
-   cited-by, tags, collection. Same rows, same handlers, same states — only
-   the arrangement inside `.lib-card` changes.
+   cited-by, tags, collection. The rows, handlers and states are the same;
+   only the arrangement inside `.lib-card` changes.
 
    Column tracks come from `--lib-cols`, computed in DocumentCardList from
    the list's measured width, so the header strip and every row in every
@@ -1410,7 +1410,7 @@ input.doc-pane-meta-badge--edit.doc-pane-venue {
 
 /* Desktop: the heads are the lower half of the window's header band (see
    05-discovery.css). They sit directly under the scope line, on the same
-   chrome, at a height off the ladder — the section labels below stack from
+   chrome, at a height off the ladder: the section labels below stack from
    it, so it cannot be a number that padding happens to produce.
 
    The band bleeds to the pane's edges while its content stays on the rows'
@@ -1491,7 +1491,7 @@ input.doc-pane-meta-badge--edit.doc-pane-venue {
 }
 
 /* ── Rows ───────────────────────────────────────────────────────
-   Same element as the stacked card — every state rule (hover fill, focus
+   Same element as the stacked card: every state rule (hover fill, focus
    ring, selected slip, read-later wash, the hairline between rows) still
    applies. Only the inner arrangement is redefined here. */
 .lib-card-list--table .lib-card {
@@ -1563,7 +1563,7 @@ input.doc-pane-meta-badge--edit.doc-pane-venue {
 }
 
 /* Empty-value dash. Present so a column reads as a column even when a row
-   has nothing in it — a blank cell reads as a rendering fault. */
+   has nothing in it; a blank cell reads as a rendering fault. */
 .lib-cell__empty {
   color: var(--text-tertiary);
   opacity: 0.5;
@@ -1674,7 +1674,7 @@ input.doc-pane-meta-badge--edit.doc-pane-venue {
 }
 
 /* ── The row's own menu ────────────────────────────────────────
-   Cite, file, chat, delete — everything the right-click menu carries,
+   Cite, file, chat, delete: everything the right-click menu carries,
    behind a glyph that admits it is there. It appears with the
    read-later flag on hover and focus, and only then: a column of dots down a
    screenful of rows is noise, but a row with nothing to click on is a dead
@@ -1732,8 +1732,8 @@ input.doc-pane-meta-badge--edit.doc-pane-venue {
    table wants the opposite. Its whole claim is that every row starts and ends
    at the same x, so the fill runs the full width of the pane, squares off at
    both ends, and the hairline between two rows stays put no matter which one
-   the pointer is over — the ruled ledger a file list has always been, rather
-   than a page of cards that light up one at a time. */
+   the pointer is over: the ruled ledger a file list has always been, not a
+   page of cards that light up one at a time. */
 .library-unified--table.library-unified--split .lib-card-list--table .lib-card {
   border-radius: 0;
   margin-inline: calc(var(--lib-gutter) * -1);
@@ -1876,7 +1876,7 @@ input.doc-pane-meta-badge--edit.doc-pane-venue {
 }
 
 /* The table sorts by clicking a column, and every sort lights the arrow on the
-   column it acted on — except relevance, which has no column. It says so in
+   column it acted on, except relevance, which has no column. It says so in
    the title header instead of leaving the list quietly reordered. */
 /* The sort that has no column of its own, named beside the Title head in
    the head's own type. Not a pill: a pill with a chevron read as a dropdown.
@@ -2040,7 +2040,7 @@ span.lib-th__note {
 .lib-card-list--table .lib-card__title--new { font-weight: 600; }
 
 /* A paper with no extracted title shows its file name in the body face,
-   muted, with a quiet "No title" tag — not in a monospace that would make it
+   muted, with a quiet "No title" tag, not in a monospace that would make it
    look like a different kind of row. */
 .lib-card-list--table .lib-cell--title .lib-card__title--untitled {
   font-family: var(--font-body);
@@ -2153,7 +2153,7 @@ mark.lib-hl {
   white-space: nowrap;
 }
 /* The list of names spans the whole cell. Without this it is only as wide
-   as its own content, and the 70% cap below — a percentage of that width —
+   as its own content, and the 70% cap below (a percentage of that width)
    would clip the first of two names even in a column with room for both
    ("King… & Ba"). */
 .lib-cell--authors .lib-card__authors,
@@ -2175,7 +2175,7 @@ mark.lib-hl {
 }
 
 /* In the table, "Needs details" is set in the same sentence-case body face
-   as "No title" beside it — two states of one problem, one voice. It keeps
+   as "No title" beside it: two states of one problem, one voice. It keeps
    its amber, which is what says it is the one to act on. */
 .lib-card-list--table .lib-card__needs-details {
   font-family: var(--font-body);

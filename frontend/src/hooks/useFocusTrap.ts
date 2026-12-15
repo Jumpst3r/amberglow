@@ -9,7 +9,7 @@ const FOCUSABLE =
 
 function focusableWithin(root: HTMLElement): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
-    // Skip anything hidden — a collapsed section's buttons are still in the
+    // Skip anything hidden: a collapsed section's buttons are still in the
     // DOM, and tabbing to something invisible looks like focus vanishing.
     (el) => el.offsetParent !== null || el.getClientRects().length > 0,
   );
@@ -55,7 +55,7 @@ export function useFocusTrap<T extends HTMLElement = HTMLDivElement>(
       if (!root) return;
       const focusables = focusableWithin(root);
       if (focusables.length === 0) {
-        // Nothing to cycle through — hold focus on the dialog itself rather
+        // Nothing to cycle through: hold focus on the dialog itself rather
         // than letting Tab escape to the page behind.
         e.preventDefault();
         return;

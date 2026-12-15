@@ -11,7 +11,7 @@ import { holdPagePictures } from "../components/pdf/pageBackdrop";
  * Left alone, the browser answers either by zooming the whole application.
  * Answered by setting the zoom on every event, each tick re-lays-out the
  * document at a new width and every visible canvas blanks until pdf.js has
- * redrawn it — the stutter between steps.
+ * redrawn it, which is the stutter between steps.
  *
  * This does what a native viewer does instead: while the gesture runs, the
  * already-drawn pages are scaled with a CSS transform around the pointer,
@@ -96,7 +96,7 @@ export function useSmoothPdfZoom({
     const scrollEl = scrollRef.current;
     if (!enabled || !scrollEl) return;
     // The pages' box is looked up per gesture rather than captured here: it
-    // mounts only once the PDF has been fetched — after this effect has run —
+    // mounts only once the PDF has been fetched (after this effect has run)
     // and is replaced when another document opens. Captured at mount, it would
     // be null on first open, the listeners would never attach, and a pinch
     // would fall through to the browser zooming the whole application.
@@ -158,7 +158,7 @@ export function useSmoothPdfZoom({
       const f = next / current;
       if (Math.abs(f - 1) < 1e-4) return;
       // With the origin at 0 0, the box's top-left sits at its untransformed
-      // position plus the translation — which recovers the untransformed
+      // position plus the translation, which recovers the untransformed
       // position even when the surface has scrolled since the preview began.
       const rect = preview.el.getBoundingClientRect();
       const originX = rect.left - preview.tx;

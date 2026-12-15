@@ -12,7 +12,7 @@ import {
 } from "../lib/discovery";
 
 /**
- * Loads the collections discovery can be run over — the first step of the
+ * Loads the collections discovery can be run over, the first step of the
  * surface, before any feed exists.
  *
  * It is deliberately cheap: counts only, no upstream calls and no model, so the
@@ -141,7 +141,7 @@ export function useDiscovery(collection: string) {
    * The first call tells the server the reader wants a ranking for this
    * collection now; it returns at once, either with the cached one or with a
    * pass queued. While a pass is pending the hook re-asks on a timer, and only
-   * the response that ends the wait is put on the page — the ones in between
+   * the response that ends the wait is put on the page; the ones in between
    * carry the ranking the page is already showing, and swapping it in
    * repeatedly would be motion without news.
    */
@@ -212,7 +212,7 @@ export function useDiscovery(collection: string) {
       setData(base);
       setLoading(false);
       // A cached ranking that still matches the candidate set comes back with
-      // the first response, and usually one does — the scheduler will have
+      // the first response, and usually one does: the scheduler will have
       // produced it long before this visit. The second call is for the two
       // cases it cannot cover: no ranking yet (ask for one and wait), and a
       // ranking with a scheduled pass already queued behind it (wait for the
@@ -233,10 +233,10 @@ export function useDiscovery(collection: string) {
   }, [query, prune, requestInsights]);
 
   // Loads once per collection. The collection is the key rather than a bare
-  // "have I started" flag so a hook kept alive across a change still reloads —
-  // leaving one collection's feed on screen while another is chosen would be
-  // the mixing this surface exists to prevent — while React's development
-  // double-mount still only fetches once.
+  // "have I started" flag so a hook kept alive across a change still reloads,
+  // while React's development double-mount still only fetches once. Leaving
+  // one collection's feed on screen while another is chosen would be the
+  // mixing this surface exists to prevent.
   const loadedFor = useRef<string | null>(null);
   useEffect(() => {
     if (loadedFor.current === collection) return;
@@ -295,7 +295,7 @@ export function useDiscovery(collection: string) {
    *
    * `item` is what the caller can put back on the page. The undo bar has the
    * whole row and its old position; the handled list has only a DOI and a
-   * title, so it reloads instead — a paper returning from that list has to
+   * title, so it reloads instead. A paper returning from that list has to
    * find its place in the ranking again, and it is worth the round trip to put
    * it in the right one.
    */
@@ -415,7 +415,7 @@ export function useHandledDiscoveries(collection: string) {
 
 /**
  * Kicks off the server-side backfill that fetches citing papers for accessible
- * documents that have none cached yet — most importantly papers in shared
+ * documents that have none cached yet, most importantly papers in shared
  * collections, whose owner's citation job may never have run for them.
  *
  * It polls until the pass reports done and calls `onFilled` when the pass
@@ -440,7 +440,7 @@ export function useCitingPapersBackfill(onFilled: () => void) {
           const data = await res.json();
           if (["done", "skipped", "error", "idle"].includes(data?.status)) {
             // Reload when the pass found new citing papers, repaired missing
-            // titles or filled citation counts — each changes what a
+            // titles or filled citation counts: each changes what a
             // collection shows, and counts change its order too.
             const changed =
               Number(data?.extra?.docs_filled ?? 0) > 0 ||

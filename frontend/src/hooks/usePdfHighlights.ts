@@ -219,7 +219,7 @@ export function usePdfHighlights({
 
     const anchorEl = anchor instanceof Element ? anchor : anchor.parentElement;
     const pageEl = anchorEl?.closest("[data-page-number]") as HTMLElement | null;
-    // Reject selections whose page can't be resolved — saving with page=1 silently produces wrong-page highlights.
+    // Reject selections whose page can't be resolved; saving with page=1 silently produces wrong-page highlights.
     if (!pageEl?.dataset.pageNumber) return null;
     const pageNumber = parseInt(pageEl.dataset.pageNumber, 10);
     if (!Number.isFinite(pageNumber)) return null;
@@ -368,7 +368,7 @@ export function usePdfHighlights({
     return () => document.removeEventListener("mousedown", handle);
   }, [draft, closeDraft]);
 
-  /** Where the draft is on screen right now — the preview marks, or the live selection. */
+  /** Where the draft is on screen right now: the preview marks, or the live selection. */
   const measureDraftAnchor = useCallback((): AnchorRect | null => {
     const root = activeRoot();
     const marks = root.querySelectorAll("mark[data-hl-pending]");
@@ -725,7 +725,7 @@ export function usePdfHighlights({
     const target = highlightsRef.current.find((h) => h.id === id);
     if (!target) return;
     if (pendingDeleteTimerRef.current !== null) {
-      // Another delete is already pending — finalize it on the server first.
+      // Another delete is already pending: finalize it on the server first.
       const prev = pendingDelete;
       clearTimer(pendingDeleteTimerRef);
       if (prev) deleteHighlight(prev.id).catch(() => {/* already removed locally */});
@@ -762,7 +762,7 @@ export function usePdfHighlights({
     if (!draft && !card) return;
     const handler = (e: KeyboardEvent) => {
       // A mouse selection is swapped for preview marks (and cleared) once the toolbar
-      // opens, so the browser has nothing left for Cmd/Ctrl+C to copy — copy the
+      // opens, so the browser has nothing left for Cmd/Ctrl+C to copy, so copy the
       // draft's text ourselves, as plain text like a normal copy.
       if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "c") {
         const pending = draftRef.current;

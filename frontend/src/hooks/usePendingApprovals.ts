@@ -39,7 +39,7 @@ interface UsePendingApprovalsResult {
   count: number;
   /** Every attention count, zeros while unknown. */
   attention: Attention;
-  /** Re-reads now — used after approving someone. */
+  /** Re-reads now. Used after approving someone. */
   refresh: () => void;
 }
 
