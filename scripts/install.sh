@@ -3,12 +3,17 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/Jumpst3r/amberglow/main/scripts/install.sh | sh
 #
-# It puts docker-compose.yml and .env in ~/amberglow, asks the first time which
-# models to use, starts Amberglow, and prints its address and password. Run it
-# again to update to the newest release: .env is kept.
+# It puts docker-compose.yml and .env in ~/amberglow, asks which models to use
+# and the password to sign in with, starts Amberglow, checks that the models
+# answer, and prints its address. Run it again to update to the newest
+# release: .env is kept, and pressing Enter keeps each answer.
+#
+# Run from a clone of the repository (scripts/install.sh), it sets up that
+# clone instead: the same questions, a .env beside its docker-compose.yml, and
+# images built from its source. Run it again after a git pull to rebuild.
 #
 # Options (after `sh -s --` when piped, e.g. `| sh -s -- --local`):
-#   --dir DIR          install here instead of ~/amberglow
+#   --dir DIR          install here instead of ~/amberglow (or the clone)
 #   --version VERSION  a release such as v0.2.0 (default: the newest), or a
 #                      branch, whose images are then built from source
 #   --openai           use OpenAI, with the key in OPENAI_API_KEY or asked for
@@ -16,31 +21,39 @@
 #                      (scripts/pick-local-model.sh)
 #   --port PORT        serve on this port (default 80, else the first free one
 #                      from 8080)
+#   --dblp, --no-dblp  build (or don't) the offline index of dblp's metadata
+#                      for computer-science papers: a 1.1 GB download, about
+#                      ten minutes and 6 GB of disk (asked the first time)
 #   --no-start         set up, but don't start
 #
-# Any other OpenAI-compatible API works too: set OPENAI_BASE_URL, LLM_MODEL
-# and EMBEDDING_MODEL in .env (every setting is in .example.env) and run this
-# again. Needs Docker with Compose 2.24 or newer, and curl. On Windows, run
-# it in WSL.
+# Without a terminal to ask in, it needs --openai or --local, and generates
+# the password. Any other OpenAI-compatible API (vLLM, LiteLLM, LM Studio, ...)
+# is one of the choices it offers; every setting is in .example.env. Needs
+# Docker with Compose 2.24 or newer, and curl. On Windows, run it in WSL.
 set -eu
 
 REPO=Jumpst3r/amberglow
 RAW=https://raw.githubusercontent.com/$REPO
 CODELOAD=https://codeload.github.com/$REPO/tar.gz
+OPENAI_URL=https://api.openai.com/v1
+OLLAMA_URL=http://host.docker.internal:11434/v1
 
 say() { printf '%s\n' "$*" >&2; }
 die() { say "install: $*"; exit 1; }
+# This script's own file, when it is run as one (not piped into sh).
+own_file() { [ -f "$0" ] && head -n 2 "$0" | grep -q 'Installs Amberglow'; }
 usage() {
-	if [ -f "$0" ] && head -n 2 "$0" | grep -q 'Installs Amberglow'; then
+	if own_file; then
 		awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0" >&2
 	else
-		say "Options: --dir DIR, --version VERSION, --openai, --local, --port PORT, --no-start"
+		say "Options: --dir DIR, --version VERSION, --openai, --local, --port PORT, --dblp, --no-dblp, --no-start"
 		say "(see the top of $RAW/main/scripts/install.sh)"
 	fi
 	exit "${1:-0}"
 }
+is_clone() { [ -e "$1/.git" ] && [ -f "$1/docker-compose.yml" ] && [ -f "$1/scripts/install.sh" ]; }
 
-dir=${AMBERGLOW_DIR:-${HOME:?}/amberglow} version='' provider='' port='' start=1
+dir=${AMBERGLOW_DIR:-} version='' provider='' port='' start=1 dblp=''
 while [ $# -gt 0 ]; do
 	case $1 in
 	--dir) dir=${2:?--dir needs a directory}; shift ;;
@@ -48,6 +61,8 @@ while [ $# -gt 0 ]; do
 	--openai) provider=openai ;;
 	--local) provider=local ;;
 	--port) port=${2:?--port needs a number}; shift ;;
+	--dblp) dblp=on ;;
+	--no-dblp) dblp=off ;;
 	--no-start) start=0 ;;
 	-h | --help) usage ;;
 	*) say "install: unknown option $1"; usage 2 ;;
@@ -55,6 +70,13 @@ while [ $# -gt 0 ]; do
 	shift
 done
 case $port in *[!0-9]*) die "--port wants a number" ;; esac
+
+# Run as scripts/install.sh in a clone, the clone is the install.
+if [ -z "$dir" ] && own_file; then
+	here=$(cd "$(dirname "$0")/.." && pwd)
+	! is_clone "$here" || dir=$here
+fi
+dir=${dir:-${HOME:?}/amberglow}
 
 # ── Questions ───────────────────────────────────────────────
 # Piped into sh, stdin is this script: questions go to the terminal.
@@ -71,6 +93,25 @@ ask_secret() {
 	stty echo </dev/tty 2>/dev/null || true
 	printf '\n' >/dev/tty
 	printf '%s' "$a"
+}
+ask_until() { # ask_until PROMPT: asks again while the answer is empty
+	tries=0
+	while [ "$tries" -lt 3 ]; do
+		a=$(ask "$1")
+		if [ -n "$a" ]; then
+			printf '%s' "$a"
+			return 0
+		fi
+		tries=$((tries + 1))
+	done
+	return 1
+}
+yes_no() { # yes_no PROMPT DEFAULT(y|n): succeeds on yes
+	case $(ask "$1") in
+	[yY]*) return 0 ;;
+	[nN]*) return 1 ;;
+	*) [ "$2" = y ] ;;
+	esac
 }
 
 # ── .env ────────────────────────────────────────────────────
@@ -109,50 +150,94 @@ case $major$minor in *[!0-9]*) die "can't read the Compose version '$cv'" ;; esa
 
 # ── What to install ─────────────────────────────────────────
 
-if [ -z "$version" ]; then
-	# The newest release, from where GitHub redirects /releases/latest.
-	latest=$(curl -fsSL -o /dev/null -w '%{url_effective}' "https://github.com/$REPO/releases/latest" 2>/dev/null) || latest=''
-	case $latest in */releases/tag/*) version=${latest##*/releases/tag/} ;; esac
-fi
-if printf '%s\n' "$version" | grep -Eqx 'v?[0-9]+\.[0-9]+\.[0-9]+'; then
-	version=v${version#v}
-	ref=refs/tags/$version image_tag=${version#v} from_source=0
+clone=0
+if is_clone "$dir"; then
+	clone=1
+	[ -z "$version" ] || die "$dir is a clone: check out the version you want with git instead of --version"
+	cd "$dir"
+	dir=$(pwd)
+	say "Setting up the clone in $dir (images built from its source)"
+	[ -f .env ] || { : >.env; chmod 600 .env; }
+	# Not a release's tag, so a plain 'docker compose up' builds this source
+	# rather than pulling published images.
+	set_env AMBERGLOW_VERSION local
 else
-	# No release yet, or a branch: build the images from its source.
-	[ -n "$version" ] || { say "No release yet: building from the main branch."; version=main; }
-	ref=refs/heads/$version image_tag=local from_source=1
+	[ ! -e "$dir/.git" ] || die "$dir is a git checkout of something else: pass --dir"
+	if [ -z "$version" ]; then
+		# The newest release, from where GitHub redirects /releases/latest.
+		latest=$(curl -fsSL -o /dev/null -w '%{url_effective}' "https://github.com/$REPO/releases/latest" 2>/dev/null) || latest=''
+		case $latest in */releases/tag/*) version=${latest##*/releases/tag/} ;; esac
+	fi
+	if printf '%s\n' "$version" | grep -Eqx 'v?[0-9]+\.[0-9]+\.[0-9]+'; then
+		version=v${version#v}
+		ref=refs/tags/$version image_tag=${version#v} from_source=0
+	else
+		# No release yet, or a branch: build the images from its source.
+		[ -n "$version" ] || { say "No release yet: building from the main branch."; version=main; }
+		ref=refs/heads/$version image_tag=local from_source=1
+	fi
+
+	mkdir -p "$dir"
+	cd "$dir"
+	dir=$(pwd)
+	say "Installing Amberglow $version in $dir"
+
+	curl -fsSL "$RAW/$ref/docker-compose.yml" -o docker-compose.yml.tmp ||
+		die "couldn't download docker-compose.yml for $version"
+	mv docker-compose.yml.tmp docker-compose.yml
+	[ -f .env ] || { : >.env; chmod 600 .env; }
+	set_env AMBERGLOW_VERSION "$image_tag"
 fi
 
-mkdir -p "$dir"
-cd "$dir"
-dir=$(pwd)
-[ ! -e .git ] || die "$dir is a git checkout: run 'docker compose up -d --build' there instead"
-say "Installing Amberglow $version in $dir"
-
-curl -fsSL "$RAW/$ref/docker-compose.yml" -o docker-compose.yml.tmp ||
-	die "couldn't download docker-compose.yml for $version"
-mv docker-compose.yml.tmp docker-compose.yml
-[ -f .env ] || { : >.env; chmod 600 .env; }
-set_env AMBERGLOW_VERSION "$image_tag"
+# Has this install started before? Then its library may be indexed already,
+# and the setup service has made (and printed) a password.
+started_before=0
+[ -z "$(docker compose ps -a -q setup 2>/dev/null)" ] || started_before=1
 
 # ── Models ──────────────────────────────────────────────────
 
 ollama_up() { curl -fsS -m 3 http://127.0.0.1:11434/api/version >/dev/null 2>&1; }
 base_url=$(get_env OPENAI_BASE_URL)
-configured=$(get_env OPENAI_API_KEY)$base_url
-if [ -z "$provider" ] && [ -z "$configured" ]; then
-	if [ -n "${OPENAI_API_KEY:-}" ]; then
-		provider=openai
-	elif can_ask; then
+case ${base_url:-$OPENAI_URL} in
+"$OPENAI_URL") was=openai ;;
+"$OLLAMA_URL") was=local ;;
+*) was=other ;;
+esac
+# A .env copied from .example.env names OpenAI's URL but no key: not set up.
+configured=0
+if [ -n "$(get_env OPENAI_API_KEY)" ] || [ "$was" != openai ]; then
+	configured=1
+fi
+
+if [ -z "$provider" ] && [ "$configured" = 1 ] && can_ask; then
+	llm=$(get_env LLM_MODEL) emb=$(get_env EMBEDDING_MODEL)
+	say ""
+	say "Models in .env: ${llm:-gpt-4.1} answers, ${emb:-text-embedding-3-large} indexes your papers"
+	say "  (at ${base_url:-$OPENAI_URL})"
+	yes_no "Keep them? [Y/n] " y || configured=0
+fi
+
+if [ -z "$provider" ] && [ "$configured" = 0 ]; then
+	if can_ask; then
 		say ""
 		say "Which models should answer your questions?"
 		say "  1) OpenAI: needs an API key, and sends your papers' text to OpenAI"
 		say "  2) Local, with Ollama on this machine: private, needs several GB"
-		case $(ask "Choose 1 or 2: ") in
-		1) provider=openai ;;
-		2) provider=local ;;
-		*) die "no models chosen: run this again" ;;
-		esac
+		say "  3) Another OpenAI-compatible API (vLLM, LiteLLM, LM Studio, a hosted one)"
+		tries=0
+		while [ -z "$provider" ]; do
+			case $(ask "Choose 1, 2 or 3: ") in
+			1) provider=openai ;;
+			2) provider=local ;;
+			3) provider=other ;;
+			*)
+				tries=$((tries + 1))
+				[ "$tries" -lt 3 ] || die "no models chosen: run this again"
+				;;
+			esac
+		done
+	elif [ -n "${OPENAI_API_KEY:-}" ]; then
+		provider=openai
 	elif ollama_up; then
 		provider=local
 	else
@@ -160,26 +245,39 @@ if [ -z "$provider" ] && [ -z "$configured" ]; then
 	fi
 fi
 
+# A library is indexed with one embedding model. Moving to another kind of
+# API drops the embedding settings, so the new API's own model is used.
+embedding_in_use() { # EMBEDDING_MODEL, or the default docker-compose.yml gives it
+	e=$(get_env EMBEDDING_MODEL)
+	printf '%s' "${e:-text-embedding-3-large}"
+}
+old_embedding=$(embedding_in_use)
+if [ -n "$provider" ] && { [ "$provider" != "$was" ] || [ "$provider" = other ]; }; then
+	for k in EMBEDDING_MODEL EMBEDDING_DIMENSIONS EMBEDDING_BASE_URL EMBEDDING_API_KEY; do
+		del_env "$k"
+	done
+fi
+
 case $provider in
 openai)
 	key=${OPENAI_API_KEY:-}
-	if [ -z "$key" ]; then
+	if [ -n "$key" ]; then
+		say "Using the OpenAI API key in OPENAI_API_KEY."
+	else
 		can_ask || die "set OPENAI_API_KEY"
 		key=$(ask_secret "OpenAI API key (https://platform.openai.com/api-keys): ")
 	fi
 	[ -n "$key" ] || die "no OpenAI API key"
 	set_env OPENAI_API_KEY "$key"
-	for k in OPENAI_BASE_URL LLM_MODEL LLM_MODEL_LIGHT LLM_CONTEXT_TOKENS EMBEDDING_MODEL EMBEDDING_DIMENSIONS; do
+	for k in OPENAI_BASE_URL LLM_MODEL LLM_MODEL_LIGHT LLM_CONTEXT_TOKENS; do
 		del_env "$k"
 	done
-	if [ -n "$base_url" ]; then
-		say "Switched the models to OpenAI's: a library indexed with other embeddings needs re-indexing."
-	fi
+	say "Models: gpt-4.1 answers, $(embedding_in_use) indexes your papers."
 	;;
 local)
 	if ! command -v ollama >/dev/null 2>&1; then
 		if [ "$(uname -s)" = Linux ] && can_ask &&
-			[ "$(ask "Ollama isn't installed. Install it with its official script (https://ollama.com/install.sh, uses sudo)? [y/N] ")" = y ]; then
+			yes_no "Ollama isn't installed. Install it with its official script (https://ollama.com/install.sh, uses sudo)? [y/N] " n; then
 			curl -fsSL https://ollama.com/install.sh | sh
 		else
 			die "install Ollama from https://ollama.com/download, start it, and run this again"
@@ -191,13 +289,97 @@ local)
 		[ "$n" -le 10 ] || die "Ollama isn't running: start the Ollama app (or 'ollama serve') and run this again"
 		sleep 1
 	done
-	picker=$(mktemp)
-	trap 'rm -f "$picker"' EXIT
-	curl -fsSL "$RAW/$ref/scripts/pick-local-model.sh" -o "$picker" ||
-		die "couldn't download pick-local-model.sh for $version"
+	if [ "$clone" = 1 ]; then
+		picker=$dir/scripts/pick-local-model.sh
+	else
+		picker=$(mktemp)
+		trap 'rm -f "$picker"' EXIT
+		curl -fsSL "$RAW/$ref/scripts/pick-local-model.sh" -o "$picker" ||
+			die "couldn't download pick-local-model.sh for $version"
+	fi
 	sh "$picker" --pull --write .env </dev/null
 	;;
+other)
+	say ""
+	say "The API's base URL, usually ending in /v1. A server on this machine can be"
+	say "given as localhost: Amberglow reaches it as host.docker.internal."
+	url=$(ask_until "Base URL (e.g. http://localhost:8000/v1): ") || die "no base URL"
+	url=$(printf '%s' "$url" | sed -E -e 's#/+$##' \
+		-e 's#^(https?://)(localhost|127\.0\.0\.1|\[::1\])([:/]|$)#\1host.docker.internal\3#')
+	case $url in http://* | https://*) ;; *) die "the base URL must start with http:// or https://" ;; esac
+	key=$(ask_secret "API key (Enter if it needs none): ")
+	llm=$(ask_until "Chat model, which writes the answers: ") || die "no chat model"
+	emb=$(ask_until "Embedding model, which indexes your papers: ") || die "no embedding model"
+	ctx=$(ask "The chat model's context window in tokens (Enter if unknown): ")
+	case $ctx in *[!0-9]*) die "the context window wants a number of tokens" ;; esac
+	set_env OPENAI_BASE_URL "$url"
+	if [ -n "$key" ]; then set_env OPENAI_API_KEY "$key"; else del_env OPENAI_API_KEY; fi
+	set_env LLM_MODEL "$llm"
+	del_env LLM_MODEL_LIGHT
+	set_env EMBEDDING_MODEL "$emb"
+	if [ -n "$ctx" ]; then set_env LLM_CONTEXT_TOKENS "$ctx"; else del_env LLM_CONTEXT_TOKENS; fi
+	;;
 esac
+
+if [ "$started_before" = 1 ] && [ "$(embedding_in_use)" != "$old_embedding" ]; then
+	say "The embedding model changed ($old_embedding to $(embedding_in_use)):"
+	say "papers already in the library need re-indexing."
+fi
+
+# ── Sign-in ─────────────────────────────────────────────────
+# Asked on the first setup only; left empty, the setup service generates one.
+# Single-quoted in .env, so Compose takes it literally ($, # and spaces too).
+
+if [ -z "$(get_env OIDC_ISSUER)$(get_env AMBERGLOW_PASSWORD)$(get_env AMBERGLOW_PASSWORD_FILE)" ] &&
+	[ "$started_before" = 0 ] && can_ask; then
+	say ""
+	say "The password you'll sign in with."
+	tries=0
+	while :; do
+		tries=$((tries + 1))
+		[ "$tries" -le 3 ] || die "no password set: run this again"
+		pw=$(ask_secret "Password (at least 8 characters; Enter to generate one): ")
+		[ -n "$pw" ] || break
+		if [ "${#pw}" -lt 8 ]; then
+			say "That's shorter than 8 characters."
+			continue
+		fi
+		case $pw in *"'"*) say "It can't contain a single quote (')."; continue ;; esac
+		if [ "$(ask_secret "Again: ")" != "$pw" ]; then
+			say "Those don't match."
+			continue
+		fi
+		set_env AMBERGLOW_PASSWORD "'$pw'"
+		break
+	done
+fi
+
+# ── DBLP ────────────────────────────────────────────────────
+# Optional: an offline copy of dblp's metadata, from which computer-science
+# papers get their authors, venue and BibTeX (without it, they don't). The
+# dblp-index service (profile dblp) builds it; AMBERGLOW_DBLP keeps the
+# answer, so updates rebuild it from a newer dump. Asked once: --dblp and
+# --no-dblp change it.
+
+[ -n "$dblp" ] || dblp=$(get_env AMBERGLOW_DBLP)
+if [ -n "$(get_env DBLP_INDEX_HOST_DIR)" ]; then
+	dblp=off # an index of the operator's own, built outside this installer
+elif [ -z "$dblp" ] && can_ask; then
+	say ""
+	say "Offline metadata from dblp (optional): computer-science papers then get"
+	say "their authors, venue and BibTeX from a local copy of dblp.org. It is a"
+	say "1.1 GB download, built in the background in about ten minutes; it takes"
+	say "about 6 GB of disk."
+	if yes_no "Download it? [y/N] " n; then dblp=on; else dblp=off; fi
+fi
+case $dblp in
+on | off) set_env AMBERGLOW_DBLP "$dblp" ;;
+'') ;;
+*) say "AMBERGLOW_DBLP is '$dblp' in .env: taking it as off"; dblp=off ;;
+esac
+# The dblp-index service's image, built or pulled with the others.
+with_dblp=''
+[ "$dblp" != on ] || with_dblp=1
 
 # ── Port ────────────────────────────────────────────────────
 # Port 80 gives the plain http://localhost, unless something else has it or
@@ -223,18 +405,23 @@ elif [ -z "$(get_env AMBERGLOW_PORT)" ] && [ -z "$(docker compose ps -q frontend
 	[ "$port" = 80 ] || set_env AMBERGLOW_PORT "$port"
 fi
 port=$(get_env AMBERGLOW_PORT)
+say ""
+say "Wrote the settings to $dir/.env"
 
 # ── Start ───────────────────────────────────────────────────
 
-if [ "$from_source" = 1 ]; then
+if [ "$clone" = 1 ]; then
+	say "Building the images from this clone: the first time takes several minutes."
+	docker compose ${with_dblp:+--profile dblp} build || die "the build failed: see above"
+elif [ "$from_source" = 1 ]; then
 	say "Building the images from source: this takes several minutes."
 	src=$(mktemp -d)
 	trap 'rm -rf "$src"; rm -f "${picker:-}"' EXIT
 	curl -fsSL "$CODELOAD/$ref" | tar -xz -C "$src" --strip-components=1 ||
 		die "couldn't download the source of $version"
 	AMBERGLOW_VERSION=$image_tag AMBERGLOW_REGISTRY=$(get_env AMBERGLOW_REGISTRY) \
-		docker compose -f "$src/docker-compose.yml" --project-directory "$src" build
-elif ! docker compose pull --policy missing; then
+		docker compose -f "$src/docker-compose.yml" --project-directory "$src" ${with_dblp:+--profile dblp} build
+elif ! docker compose ${with_dblp:+--profile dblp} pull --policy missing; then
 	die "couldn't download the images of $version (if they are private, 'docker login ghcr.io' first)"
 fi
 
@@ -249,6 +436,36 @@ if ! docker compose up -d --wait --wait-timeout 300; then
 	docker compose logs --tail 20 >&2 || true
 	die "Amberglow didn't start: see the logs above, or 'cd $dir && docker compose logs'"
 fi
+# Not part of the --wait above: it runs for minutes, or exits at once when
+# the dump hasn't changed since the last build.
+if [ -n "$with_dblp" ]; then
+	docker compose --profile dblp up -d dblp-index ||
+		say "The dblp index didn't start: see 'cd $dir && docker compose --profile dblp logs dblp-index'"
+fi
+
+# ── Model check ─────────────────────────────────────────────
+# The API asks the models for an answer and an embedding when it starts, and
+# logs what it finds (package modelcheck). A model server loading a model can
+# take a while: wait up to two minutes for it.
+
+model_check() { # the backend's model check lines since it started, from its JSON log
+	docker compose logs --no-log-prefix --since "$1" backend 2>/dev/null |
+		sed -n -E 's/.*"msg":"(model check([^"\\]|\\.)*)".*/\1/p' | sed 's/\\"/"/g'
+}
+checked=''
+id=$(docker compose ps -q backend 2>/dev/null) || id=''
+since=''
+[ -z "$id" ] || since=$(docker inspect -f '{{.State.StartedAt}}' "$id" 2>/dev/null) || since=''
+if [ -n "$since" ]; then
+	say "Checking that the models answer..."
+	n=0
+	while [ "$n" -lt 60 ]; do
+		checked=$(model_check "$since")
+		case $checked in *"models answer"* | *"works now"* | *"checking again every"*) break ;; esac
+		sleep 2
+		n=$((n + 1))
+	done
+fi
 
 url=http://localhost
 [ -z "$port" ] || [ "$port" = 80 ] || url=$url:$port
@@ -256,14 +473,37 @@ password=$(docker compose logs --no-log-prefix setup 2>/dev/null |
 	sed -n 's/^Sign in at your Amberglow address with the password: //p' | tail -n 1)
 
 say ""
+case $(printf '%s\n' "$checked" | tail -n 1) in
+*"models answer"* | *"works now"*)
+	say "The models answer." ;;
+*"checking again every"*)
+	say "The models don't answer yet:"
+	printf '%s\n' "$checked" | grep -v 'checking again every' | sed 's/^model check (\([^)]*\)): /  \1: /' >&2
+	say "Fix the model settings in $dir/.env and run this again. Amberglow keeps"
+	say "checking every minute, and shows admins the problem in the app." ;;
+*)
+	say "The model check hasn't finished: see it with"
+	say "  cd $dir && docker compose logs backend | grep 'model check'" ;;
+esac
+
+say ""
 say "Amberglow is running at $url"
 if [ -n "$(get_env OIDC_ISSUER)" ]; then
 	say "Sign in with your OpenID Connect provider."
 elif [ -n "$(get_env AMBERGLOW_PASSWORD)$(get_env AMBERGLOW_PASSWORD_FILE)" ]; then
-	say "Sign in with the password you set in $dir/.env."
+	say "Sign in with the password you set (it is in $dir/.env)."
 elif [ -n "$password" ]; then
 	say "Sign in with the password: $password"
 fi
+if [ -n "$with_dblp" ]; then
+	say "dblp's metadata is downloading and being indexed in the background (about"
+	say "ten minutes); papers are enriched from it once it's done. Follow it with:"
+	say "  cd $dir && docker compose --profile dblp logs -f dblp-index"
+fi
 say ""
 say "Settings: $dir/.env (every option is in .example.env in the repository)."
-say "Update:   run this installer again.   Stop: cd $dir && docker compose down"
+if [ "$clone" = 1 ]; then
+	say "Update:   git pull, then run scripts/install.sh again.   Stop: docker compose down"
+else
+	say "Update:   run this installer again.   Stop: cd $dir && docker compose down"
+fi

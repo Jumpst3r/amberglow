@@ -14,13 +14,24 @@
 #   --gpu NAME       GPU or Apple chip, e.g. "RTX 4070" or "Apple M3 Pro"
 #   --vram GB        dedicated GPU memory
 #   --no-gpu         rank for the CPU alone
+#   --no-detect      detect nothing: send canirun.ai only what --ram, --gpu
+#                    and --vram say (asked for in a terminal when missing)
+#   --model TAG      don't ask canirun.ai: use this Ollama model (e.g.
+#                    qwen3:8b) to write the answers
+#   --yes            send canirun.ai the hardware without asking first
 #
-# It detects the memory and GPU, asks canirun.ai's API
-# (https://github.com/midudev/canirun.ai) to rank the chat models that fit,
-# then keeps the best-ranked one with an Ollama tag that runs comfortably at
-# Q4_K_M, the quantization `ollama pull` fetches by default. Only the memory
-# size and the GPU's name go to canirun.ai. canirun.ai doesn't cover embedding
-# models: the embedding model is nomic-embed-text, which runs anywhere.
+# It asks canirun.ai's API (https://github.com/midudev/canirun.ai) to rank the
+# chat models that fit this machine's memory and GPU, then keeps the
+# best-ranked one with an Ollama tag that runs comfortably at Q4_K_M, the
+# quantization `ollama pull` fetches by default. canirun.ai gets the memory
+# size in GB, and the GPU's (or Apple chip's) name and memory size, if there
+# is one: nothing else about the machine, its files or the library, though
+# like any web request it sees the machine's IP address. The model details it
+# then fetches name only canirun.ai's own models. Before it sends anything it
+# shows exactly what it will send; in a terminal it first asks whether to
+# detect the hardware, to type it in, or to name a model and not ask
+# canirun.ai at all. canirun.ai doesn't cover embedding models: the
+# embedding model is nomic-embed-text, which runs anywhere.
 #
 # Ollama runs a model with a small context window unless told otherwise (often
 # 4096 tokens), and cuts a longer prompt short without an error. An answer's
@@ -41,6 +52,11 @@ CANIRUN_URL=${CANIRUN_URL:-https://canirun.ai}
 MIN_TOKS=8       # slower than this, an answer takes minutes
 LIGHT_BELOW=20   # tok/s; a slower main model gets a small LLM_MODEL_LIGHT
 LIGHT_MAX_B=4    # largest LLM_MODEL_LIGHT, in billions of parameters
+# Largest LLM_MODEL, in billions of parameters, when the models run on the CPU.
+# canirun.ai's speed is how fast a model writes, but on a CPU reading the
+# prompt takes longest: an answer's prompt holds about 12,000 tokens, which a
+# 24B model reads at ~35 tokens/s on 8 cores, six of an answer's ten minutes.
+CPU_MAX_B=${CPU_MAX_B:-8}
 EMBEDDING_MODEL=nomic-embed-text
 EMBEDDING_DIMENSIONS=768
 JQ_IMAGE=ghcr.io/jqlang/jq:1.8.2@sha256:b9c68867e5766576263a222e91db3de422d802069c7af70440e667a95344e486
@@ -51,16 +67,20 @@ usage() { awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' 
 below() { awk -v a="$1" -v b="$2" 'BEGIN { exit !(a < b) }'; }
 
 pull=0 use_case=chat ram='' gpu='' vram='' no_gpu=0 write='' context=32768
+detect=1 model='' yes=0 told=0
 while [ $# -gt 0 ]; do
 	case $1 in
 	--pull) pull=1 ;;
 	--write) write=${2:?--write needs a file}; shift ;;
 	--context) context=${2:?--context needs a number}; shift ;;
 	--use-case) use_case=${2:?--use-case needs a value}; shift ;;
-	--ram) ram=${2:?--ram needs a value}; shift ;;
-	--gpu) gpu=${2:?--gpu needs a value}; shift ;;
-	--vram) vram=${2:?--vram needs a value}; shift ;;
-	--no-gpu) no_gpu=1 ;;
+	--ram) ram=${2:?--ram needs a value}; told=1; shift ;;
+	--gpu) gpu=${2:?--gpu needs a value}; told=1; shift ;;
+	--vram) vram=${2:?--vram needs a value}; told=1; shift ;;
+	--no-gpu) no_gpu=1 told=1 ;;
+	--no-detect) detect=0 told=1 ;;
+	--model) model=${2:?--model needs an Ollama tag}; told=1; shift ;;
+	--yes) yes=1 told=1 ;;
 	-h | --help) usage ;;
 	*) say "pick-local-model: unknown option $1"; usage 2 ;;
 	esac
@@ -114,11 +134,64 @@ set_env() {
 	printf '%s=%s\n' "$2" "$3" >>"$1"
 }
 
+# ── Questions ───────────────────────────────────────────────
+# Asked on the terminal, so they work when stdin is a pipe (the installer).
+
+can_ask() { { true </dev/tty; } 2>/dev/null; }
+ask() { # ask PROMPT: the answer on stdout
+	printf '%s' "$1" >/dev/tty
+	IFS= read -r answer </dev/tty || answer=''
+	printf '%s' "$answer"
+}
+gb_or_empty() { # gb_or_empty VALUE NAME: VALUE, if it is a whole number of GB
+	case $1 in *[!0-9]*) die "$2 wants a whole number of GB" ;; esac
+	printf '%s' "$1"
+}
+
+if [ "$told" = 0 ] && can_ask; then
+	say ""
+	say "To pick a chat model that fits, this asks canirun.ai (https://canirun.ai)"
+	say "which models run on this machine. It sends only the memory size in GB and"
+	say "the GPU's name and memory size (and, as any web request, your IP address)."
+	say "  1) Detect them here, and show what will be sent before sending it"
+	say "  2) Type them in yourself"
+	say "  3) Don't ask canirun.ai: name an Ollama model yourself"
+	case $(ask "Choose 1, 2 or 3 [1]: ") in
+	'' | 1) ;;
+	2) detect=0 ;;
+	3)
+		model=$(ask "Ollama model to write the answers (e.g. qwen3:8b, see https://ollama.com/search): ")
+		[ -n "$model" ] || die "no model named"
+		;;
+	*) die "choose 1, 2 or 3" ;;
+	esac
+fi
+
+if [ -z "$model" ] && [ "$detect" = 0 ] && can_ask; then
+	if [ -z "$ram" ]; then
+		ram=$(gb_or_empty "$(ask "System memory (RAM), in GB: ")" "memory")
+	fi
+	if [ -z "$gpu$vram" ] && [ "$no_gpu" = 0 ]; then
+		gpu=$(ask "GPU or Apple chip, e.g. \"RTX 4070\" or \"Apple M3 Pro\" (Enter for none): ")
+		if [ -n "$gpu" ]; then
+			case $gpu in Apple*) ;; *) vram=$(gb_or_empty "$(ask "Its memory (VRAM), in GB: ")" "VRAM") ;; esac
+		fi
+	fi
+fi
+
+heavy='' light=''
+if [ -n "$model" ]; then
+	heavy=$model
+	say "LLM_MODEL       $heavy  (named, canirun.ai not asked)"
+else
+# Not indented: this else branch runs to the end of the canirun.ai section.
+
 # ── Hardware ────────────────────────────────────────────────
 
 gib() { awk -v n="$1" -v d="$2" 'BEGIN { printf "%.0f", n / d }'; }
 
-case $(uname -s) in
+# With --no-detect, only what was given or typed in.
+if [ "$detect" = 1 ]; then case $(uname -s) in
 Darwin)
 	[ -n "$ram" ] || ram=$(gib "$(sysctl -n hw.memsize)" 1073741824)
 	# Apple Silicon's GPU shares memory with the CPU; canirun.ai knows the
@@ -160,9 +233,13 @@ Linux)
 	fi
 	;;
 *) [ -n "$ram" ] || die "can't detect memory on $(uname -s): pass --ram (and --gpu/--vram)" ;;
-esac
+esac; fi
 [ "$no_gpu" = 0 ] || { gpu='' vram=''; }
-[ -n "$ram" ] || die "can't detect memory: pass --ram"
+if [ "$detect" = 1 ]; then
+	[ -n "$ram" ] || die "can't detect memory: pass --ram"
+else
+	[ -n "$ram" ] || die "--no-detect needs --ram (and --gpu, --vram if there is a GPU)"
+fi
 
 hardware=$(jq -nc --arg ram "$ram" --arg gpu "$gpu" --arg vram "$vram" '
 	{ ramGb: ($ram | tonumber) }
@@ -173,6 +250,16 @@ hardware=$(jq -nc --arg ram "$ram" --arg gpu "$gpu" --arg vram "$vram" '
 	  end')
 
 # ── canirun.ai ──────────────────────────────────────────────
+
+say ""
+say "This is what goes to $CANIRUN_URL/api/recommend:"
+say "  memory: $ram GB${gpu:+, GPU: $gpu}${vram:+, GPU memory: $vram GB}"
+say "  $(jq -nc --argjson hw "$hardware" --arg uc "$use_case" '{ hardware: $hw, useCase: $uc, limit: 25 }')"
+if [ "$yes" = 0 ] && [ "$detect" = 1 ] && can_ask; then
+	case $(ask "Send it? [Y/n] ") in
+	[nN]*) die "nothing sent. Type the hardware in yourself (--no-detect), or name a model (--model TAG)" ;;
+	esac
+fi
 
 # The API allows a few requests per address every 10 s: curl waits out a 429.
 get() { curl -fsS -m 30 --retry 3 "$CANIRUN_URL/$1"; }
@@ -192,12 +279,19 @@ kind=$(printf '%s' "$recs" | jq -r .hardware.kind)
 # canirun.ai's ranking, best first, keeping the models it would run at 4 bits
 # or more. Those also fit at Q4_K_M, the quantization `ollama pull` fetches,
 # and run faster there: the speeds shown are lower bounds. Models that only
-# fit tightly come last, as a fallback.
-cands=$(printf '%s' "$recs" | jq -r --argjson min "$MIN_TOKS" '
+# fit tightly come last, as a fallback. On the CPU, none above CPU_MAX_B.
+cpu_max=0
+if [ "$kind" = cpu ]; then
+	cpu_max=$CPU_MAX_B
+	say "Models run on the CPU here: choosing among those of ${CPU_MAX_B}B parameters or fewer"
+	say "(larger ones read an answer's prompt too slowly; CPU_MAX_B changes it)."
+fi
+cands=$(printf '%s' "$recs" | jq -r --argjson min "$MIN_TOKS" --argjson cpumax "$cpu_max" '
 	.recommendations
 	| map(select(.status == "comfortable" or .status == "tight")
 		| select(([.quantization | scan("[0-9]+")][0] // "0" | tonumber) >= 4)
-		| select(.estimatedTokensPerSecond == null or .estimatedTokensPerSecond >= $min))
+		| select(.estimatedTokensPerSecond == null or .estimatedTokensPerSecond >= $min)
+		| select($cpumax == 0 or (.paramsBillions != null and .paramsBillions <= $cpumax)))
 	| sort_by(.status != "comfortable")
 	| .[] | [.modelId, .status, .paramsBillions, (.estimatedTokensPerSecond // "-"), .name]
 	| @tsv')
@@ -205,7 +299,6 @@ cands=$(printf '%s' "$recs" | jq -r --argjson min "$MIN_TOKS" '
 # The first with an Ollama tag is LLM_MODEL. When it is slow, the first small
 # one after it is LLM_MODEL_LIGHT, for titles and summaries.
 tab=$(printf '\t')
-heavy='' light=''
 while IFS=$tab read -r id status params toks name; do
 	[ -n "$id" ] || continue
 	[ "$toks" != - ] || toks=
@@ -233,7 +326,12 @@ while IFS=$tab read -r id status params toks name; do
 done <<EOF
 $cands
 EOF
-[ -n "$heavy" ] || die "no model with an Ollama tag fits this machine; a hosted API (see README) will do better"
+if [ -z "$heavy" ]; then
+	[ "$cpu_max" = 0 ] ||
+		die "no model of ${cpu_max}B parameters or fewer with an Ollama tag fits this machine; name one with --model, or a hosted API (see README) will do better"
+	die "no model with an Ollama tag fits this machine; a hosted API (see README) will do better"
+fi
+fi
 
 # A library is indexed with its embedding model: keep the one FILE names.
 embedding=$EMBEDDING_MODEL dims=$EMBEDDING_DIMENSIONS
