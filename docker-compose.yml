@@ -300,19 +300,18 @@ services:
       - ${DBLP_INDEX_HOST_DIR:-dblp-index}:/data/dblp-index:ro
       - secrets:/run/amberglow-secrets:ro
       - files:/data/storage
-    # Same least-privilege posture as the backend: this is the tier
-    # that actually parses every uploaded PDF, and it holds the Postgres, blob,
-    # Qdrant, and AI credentials. Non-root image UID + dropped caps + no
-    # privilege escalation + read-only root filesystem. $TMPDIR lives on a
-    # tmpfs. DEBUG_DUMP=1 writes each paper's extracted text to
-    # /data/markdown-scratch: mount a directory there (a
-    # docker-compose.override.yml) when you use it.
+    # Least privilege, as for the backend: this service parses every uploaded
+    # PDF and holds the Postgres, blob, Qdrant and AI credentials. Non-root
+    # image UID, all capabilities dropped, no privilege escalation, read-only
+    # root filesystem; $TMPDIR lives on a tmpfs. DEBUG_DUMP=1 writes each
+    # paper's extracted text to /data/markdown-scratch: mount a directory there
+    # (a docker-compose.override.yml) when you use it.
     read_only: true
     tmpfs:
-      # Sized deliberately: archive extraction lands here, so this is
-      # the ceiling the safearchive budget is set against — 2g of RAM-backed
-      # scratch against a 1.5 GiB per-extraction cap. Raising the import limits
-      # means raising both numbers together.
+      # Archive extraction lands here, so the safearchive budget is set
+      # against this size: 2g of RAM-backed scratch for a 1.5 GiB
+      # per-extraction cap. Raising the import limits means raising both
+      # numbers together.
       - /tmp:mode=1777,size=2g
     security_opt:
       - no-new-privileges:true

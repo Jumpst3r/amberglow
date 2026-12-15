@@ -1,6 +1,4 @@
-/* The app's service worker. Deliberately small.
- *
- * It does two things and nothing else:
+/* The app's service worker, kept small. It does two things:
  *  - Content-hashed files under /assets/ are kept once fetched, so a phone on
  *    a poor connection opens the app from what it already has. A hashed URL
  *    never changes content, so there is nothing to revalidate.

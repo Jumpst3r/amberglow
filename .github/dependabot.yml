@@ -1,8 +1,8 @@
 version: 2
 
 # Every ecosystem waits before proposing a release (`cooldown`). Most malicious
-# package releases are caught and pulled within days; a release published
-# minutes ago is exactly the one we do not want to merge. Majors wait longer
+# package releases are caught and pulled within days, so we don't want to merge
+# a release published minutes ago. Majors wait longer
 # because they are merged by hand and rarely urgent (gomod and npm only:
 # Dependabot rejects semver-major-days for github-actions and docker, which
 # keep the default). Security updates are not

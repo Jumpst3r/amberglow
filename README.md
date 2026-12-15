@@ -23,13 +23,13 @@ Windows, in [WSL](https://learn.microsoft.com/windows/wsl/install)):
 curl -fsSL https://raw.githubusercontent.com/Jumpst3r/amberglow/main/scripts/install.sh | sh
 ```
 
-It asks whether answers should come from OpenAI (with your API key), from
-local models with [Ollama](https://ollama.com/), which it picks for your
-hardware and downloads, or from another OpenAI-compatible API, and which
-password you'll sign in with (or generates one), and whether to download
-[dblp](https://dblp.org/)'s metadata for offline lookups. It writes your answers to
-`~/amberglow/.env`, starts Amberglow there, checks that the models answer,
-and prints its address. Run it again to update; your settings are kept.
+It asks where answers should come from: OpenAI (with your API key), local
+models with [Ollama](https://ollama.com/) (it picks them for your hardware
+and downloads them), or another OpenAI-compatible API. It also asks which
+password you'll sign in with (or generates one) and whether to download
+[dblp](https://dblp.org/)'s metadata for offline lookups. It writes your
+answers to `~/amberglow/.env`, starts Amberglow there, checks that the models
+answer, and prints its address. Run it again to update; your settings are kept.
 
 To answer the question up front, pass `--openai` (with `OPENAI_API_KEY` set)
 or `--local`: `curl ... | sh -s -- --local`. `--dir`, `--port` and

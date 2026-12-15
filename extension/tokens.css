@@ -70,7 +70,7 @@
   --border:         #e7e5e4;
   --border-strong:  #d6d3d1;
 
-  /* Accent — Manuscript Amber, for the one primary action only. */
+  /* Accent: Manuscript Amber, for the one primary action only. */
   --accent:         #f59e0b;
   --accent-hover:   #e8930a;
   --accent-text:    #9a4a07;
@@ -121,7 +121,7 @@
 }
 
 :root[data-theme="dark"] {
-  /* Same desk at night — warm stone shifted toward ink, never zinc. */
+  /* Same desk at night: warm stone shifted toward ink, never zinc. */
   --bg:             #1a1715;
   --bg-subtle:      #201d1a;
   --surface:        #2a2623;
@@ -171,7 +171,7 @@ body {
 }
 button, input, select, textarea { font: inherit; color: inherit; }
 
-/* Focus — visible only for keyboard nav. */
+/* Focus: visible only for keyboard nav. */
 :focus { outline: none; }
 :focus-visible {
   outline: 2px solid var(--focus);
@@ -216,7 +216,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .btn-ghost:hover:not(:disabled) { background: var(--hover-bg); border-color: var(--text-tertiary); }
 .btn-ghost:disabled { opacity: 0.5; cursor: default; }
 
-/* Icon button — 30×30 chrome control. */
+/* Icon button: 30×30 chrome control. */
 .icon-btn {
   display: inline-grid;
   place-items: center;

@@ -131,13 +131,13 @@ jobs:
           TEST_POSTGRES_URL: postgres://postgres:postgres@localhost:5432/technorag_test?sslmode=disable
 
       # Reachability-aware vulnerability scan: reports an advisory only when the
-      # vulnerable symbol is actually called, so it is not the same signal as a
-      # Dependabot alert on the module version. It also covers the Go standard
-      # library, which Dependabot does not.
+      # vulnerable symbol is actually called, unlike a Dependabot alert on the
+      # module version. It also covers the Go standard library, which
+      # Dependabot does not.
       #
-      # This lives in the backend job, so it runs when backend/ changes rather
-      # than on a schedule. The case it does not cover -- a new advisory against
-      # code nobody is touching -- is what Dependabot alerts are for.
+      # This lives in the backend job, so it runs when backend/ changes, not on
+      # a schedule. Dependabot alerts cover a new advisory against code nobody
+      # is touching.
       #
       # Version-pinned like the other tooling here. Exits 3 on findings.
       - name: Vulnerability scan (govulncheck)
@@ -145,8 +145,8 @@ jobs:
 
       # The rule is about the application's Postgres schema, which migrations
       # own. rag/dblpidx builds a throwaway SQLite index from a DBLP dump on
-      # every run — it has no migrations and never will, so it is excluded
-      # rather than being a standing failure of this check.
+      # every run. It has no migrations and never will, so it is excluded from
+      # this check.
       - name: Lint for DDL outside migration files
         run: |
           if grep -rn --include='*.go' --exclude-dir=dblpidx -E '(ALTER\s+TABLE|CREATE\s+TABLE|DROP\s+TABLE|CREATE\s+INDEX|DROP\s+INDEX)' .; then
@@ -168,8 +168,8 @@ jobs:
 
       # Version-pinned for the same reason the actions above are: a new zizmor
       # release must not be able to turn this check red without a commit saying
-      # so. --offline keeps the verdict a function of the diff alone -- advisories
-      # against the actions themselves are already covered by Dependabot alerts.
+      # so. --offline makes the verdict depend on the diff alone; Dependabot
+      # alerts already cover advisories against the actions themselves.
       # Accepted findings and their reasons live in .github/zizmor.yml.
       - name: Audit workflows (zizmor)
         run: pipx run --spec zizmor==1.16.0 zizmor --offline .github/workflows/
@@ -201,15 +201,14 @@ jobs:
 
       # Terraform and Dockerfile misconfiguration. `terraform validate` proves the
       # HCL parses; it will happily validate a storage bucket open to the world.
-      # This is static -- no terraform init, no cloud credentials, no access to
-      # remote state -- which is why it can run in a job holding only contents:
-      # read, unlike `terraform plan`.
+      # This scan is static (no terraform init, no cloud credentials, no access
+      # to remote state), so unlike `terraform plan` it can run in a job holding
+      # only contents: read.
       #
-      # HIGH and CRITICAL block. MEDIUM and LOW are printed for review rather than
-      # gated, so the check stays actionable instead of becoming something people
-      # learn to override. Accepted findings and their reasons are in
-      # .trivyignore.yaml, which must be passed explicitly: only the plain-text
-      # .trivyignore is auto-discovered.
+      # HIGH and CRITICAL block. MEDIUM and LOW are printed for review without
+      # failing the check, so people don't learn to override it. Accepted
+      # findings and their reasons are in .trivyignore.yaml, which must be
+      # passed explicitly: only the plain-text .trivyignore is auto-discovered.
       - name: Scan Terraform and Dockerfiles (trivy)
         run: |
           "${{ runner.temp }}/trivy" config \
@@ -227,7 +226,7 @@ jobs:
     needs: [changes, lint-frontend, build-backend, audit-workflows, audit-infra]
     if: always()
     runs-on: ubuntu-latest
-    # Reads job results only — no repository access required.
+    # Reads job results only; needs no repository access.
     permissions: {}
     steps:
       - name: Check all required jobs succeeded or were skipped

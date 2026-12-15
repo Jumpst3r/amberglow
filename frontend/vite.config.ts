@@ -100,7 +100,7 @@ const hoverOnlyWhereHoverable = {
  *
  * DM Sans is bundled through the app's stylesheet, so the browser only learns
  * it exists once that stylesheet (most of a megabyte) is parsed and text is
- * laid out — and every heading paints in the fallback first and then
+ * laid out, so every heading paints in the fallback first and then
  * reflows. A preload in the HTML starts it alongside the stylesheet. Only the
  * Latin upright file: the other subsets are rare enough to wait for.
  */
