@@ -40,6 +40,7 @@ func RegisterRoutes(r *gin.RouterGroup) {
 	r.PUT("/documents/:id/license", setDocumentLicenseHandler)
 	r.GET("/model-status", modelStatusHandler)
 	r.POST("/model-status/check", modelStatusCheckHandler)
+	r.GET("/model-runtime", modelRuntimeHandler)
 }
 
 func statsHandler(c *gin.Context) {

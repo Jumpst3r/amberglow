@@ -38,6 +38,8 @@ type Result struct {
 	// DetectedContextTokens is the context window Ollama runs the answer
 	// model with, 0 when the chat API is not Ollama or did not say.
 	DetectedContextTokens int
+	// ChatOllama is set when the chat API said it is Ollama.
+	ChatOllama bool
 }
 
 // add records a problem, once: the light model on the same server as the
@@ -71,6 +73,7 @@ func Check(ctx context.Context, d Deps) Result {
 	cfg := d.Config
 
 	chatOllama := isOllama(ctx, d.HTTP, d.ChatBase)
+	r.ChatOllama = chatOllama
 	embOllama := chatOllama
 	baseEnv, keyEnv := "OPENAI_BASE_URL", "OPENAI_API_KEY"
 	if ollamaRoot(d.EmbeddingBase) != ollamaRoot(d.ChatBase) {

@@ -36,6 +36,7 @@ so the order of the files decides which rule wins.
 | `27-library-picks.css` | Discovery's top picks pinned above the library's rows: the section header, the teal pick rows and their actions, phone swipes, the pick's toast, and the pick's pane in the library's detail column |
 | `28-library-search-sections.css` | The library search's sections under the papers: authors (affiliation, ORCID, follow) and matching notes and highlights, with their quick actions |
 | `29-watches.css` | The watching page: its violet accent over discovery's workspace (`.dsc-*` bar, scope line, heads and rows), the cells only its tables have (sources, found, topic status), its two dialogs and row menus, the sidebar panel's additions, with its phone layer |
+| `30-model-indicator.css` | The local model on the icon rail (Ollama only, admins only): its status dot and the panel with the loaded models and recent speed |
 
 ## Working in here
 

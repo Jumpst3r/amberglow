@@ -408,6 +408,103 @@ port=$(get_env AMBERGLOW_PORT)
 say ""
 say "Wrote the settings to $dir/.env"
 
+# ── Rootless Docker ─────────────────────────────────────────
+# Rootless Docker keeps the containers' bridge in rootlesskit's own network
+# namespace, so host.docker.internal (that bridge's address) is not this
+# machine and host-relay can't reach it: a model server on 127.0.0.1 is out
+# of reach. rootlesskit's gateway, 10.0.2.2, leads to this machine's loopback
+# once Docker allows it (DOCKERD_ROOTLESS_ROOTLESSKIT_DISABLE_HOST_LOOPBACK=
+# false) and host-gateway names it (host-gateway-ip in daemon.json). Asked,
+# as it changes Docker's settings and restarts it.
+
+names_host() { # a model URL in .env names host.docker.internal
+	for k in OPENAI_BASE_URL EMBEDDING_BASE_URL RERANK_URL; do
+		case $(get_env "$k") in *://host.docker.internal | *://host.docker.internal[:/]*) return 0 ;; esac
+	done
+	return 1
+}
+rootlesskit_args() { # the arguments rootlesskit runs with, for this user's Docker
+	ps -o args= -u "$(id -u)" 2>/dev/null | grep -m 1 -E '^[^ ]*rootlesskit ' || true
+}
+config_home=${XDG_CONFIG_HOME:-$HOME/.config}
+daemon_json=$config_home/docker/daemon.json
+dropin=$config_home/systemd/user/docker.service.d/amberglow-host-loopback.conf
+loopback_off() { case " $(rootlesskit_args) " in *" --disable-host-loopback "*) return 0 ;; esac; return 1; }
+gateway_set() { grep -q '"host-gateway-ips\{0,1\}"[^]}]*10\.0\.2\.2' "$daemon_json" 2>/dev/null; }
+
+# set_gateway adds host-gateway-ip to daemon.json, keeping what is there,
+# and fails without a change if Docker would refuse the result.
+set_gateway() {
+	mkdir -p "$(dirname "$daemon_json")"
+	if [ ! -s "$daemon_json" ] || [ -z "$(tr -d ' \t\r\n{}' <"$daemon_json")" ]; then
+		printf '{\n  "host-gateway-ip": "10.0.2.2"\n}\n' >"$daemon_json"
+		return 0
+	fi
+	if grep -q '"host-gateway-ip' "$daemon_json"; then
+		say "$daemon_json already sets host-gateway-ip: change it to 10.0.2.2 yourself."
+		return 1
+	fi
+	cp "$daemon_json" "$daemon_json.before-amberglow"
+	sed '0,/{/s//{\n  "host-gateway-ip": "10.0.2.2",/' "$daemon_json.before-amberglow" >"$daemon_json"
+	if command -v dockerd >/dev/null 2>&1 && ! dockerd --validate --config-file "$daemon_json" >/dev/null 2>&1; then
+		cp "$daemon_json.before-amberglow" "$daemon_json"
+		say "Couldn't add host-gateway-ip to $daemon_json: add it yourself."
+		return 1
+	fi
+	say "Added host-gateway-ip to $daemon_json (the old one is $daemon_json.before-amberglow)."
+}
+
+rootless_todo=''
+if docker info -f '{{.SecurityOptions}}' 2>/dev/null | grep -q rootless && names_host; then
+	args=$(rootlesskit_args)
+	if [ -z "$args" ]; then
+		say ""
+		say "Docker runs rootless, but rootlesskit isn't running as $(id -un): if the models"
+		say "don't answer, see \"Rootless Docker\" in the README."
+	elif loopback_off || ! gateway_set; then
+		rootless_todo=1
+		net=$(printf '%s\n' "$args" | sed -n 's/.*--net=\([^ ]*\).*/\1/p')
+		say ""
+		say "Docker runs rootless here, so the containers can't reach a model server on"
+		say "this machine's 127.0.0.1 (where Ollama listens). Two changes to Docker fix it:"
+		say "  1. let it reach this machine's loopback, in $dropin:"
+		say "       [Service]"
+		say "       Environment=DOCKERD_ROOTLESS_ROOTLESSKIT_DISABLE_HOST_LOOPBACK=false"
+		say "  2. make host.docker.internal lead there, in $daemon_json:"
+		say "       \"host-gateway-ip\": \"10.0.2.2\""
+		say "  then restart it: systemctl --user daemon-reload && systemctl --user restart docker"
+		say "Every container of this Docker can then reach services on this machine's"
+		say "127.0.0.1, not only Ollama."
+		if [ "$net" != slirp4netns ]; then
+			say "(10.0.2.2 is slirp4netns's address for it; Docker uses ${net:-another network}"
+			say "here, where it may differ.)"
+		elif can_ask && systemctl --user cat docker.service >/dev/null 2>&1 &&
+			yes_no "Make these changes and restart Docker now (its running containers restart too)? [y/N] " n; then
+			if loopback_off; then
+				mkdir -p "$(dirname "$dropin")"
+				printf '[Service]\nEnvironment=DOCKERD_ROOTLESS_ROOTLESSKIT_DISABLE_HOST_LOOPBACK=false\n' >"$dropin"
+			fi
+			if gateway_set || set_gateway; then
+				say "Restarting Docker..."
+				systemctl --user daemon-reload && systemctl --user restart docker ||
+					die "Docker didn't restart: see 'systemctl --user status docker'"
+				n=0
+				until docker info >/dev/null 2>&1; do
+					n=$((n + 1))
+					[ "$n" -le 30 ] || die "Docker didn't come back: see 'systemctl --user status docker'"
+					sleep 1
+				done
+				if loopback_off; then
+					say "Docker still blocks this machine's loopback: see 'systemctl --user cat docker'."
+				else
+					rootless_todo=''
+					say "Done: the containers reach this machine's 127.0.0.1 as host.docker.internal."
+				fi
+			fi
+		fi
+	fi
+fi
+
 # ── Start ───────────────────────────────────────────────────
 
 if [ "$clone" = 1 ]; then
@@ -479,8 +576,13 @@ case $(printf '%s\n' "$checked" | tail -n 1) in
 *"checking again every"*)
 	say "The models don't answer yet:"
 	printf '%s\n' "$checked" | grep -v 'checking again every' | sed 's/^model check (\([^)]*\)): /  \1: /' >&2
-	say "Fix the model settings in $dir/.env and run this again. Amberglow keeps"
-	say "checking every minute, and shows admins the problem in the app." ;;
+	if [ -n "$rootless_todo" ]; then
+		say "Docker runs rootless and can't reach this machine's 127.0.0.1 yet: make the"
+		say "two changes to Docker shown above, restart it, and run this again."
+	else
+		say "Fix the model settings in $dir/.env and run this again."
+	fi
+	say "Amberglow keeps checking every minute, and shows admins the problem in the app." ;;
 *)
 	say "The model check hasn't finished: see it with"
 	say "  cd $dir && docker compose logs backend | grep 'model check'" ;;

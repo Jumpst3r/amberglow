@@ -20,3 +20,10 @@ func modelStatusHandler(c *gin.Context) {
 func modelStatusCheckHandler(c *gin.Context) {
 	c.JSON(http.StatusOK, modelcheck.RecheckNow(context.WithoutCancel(c.Request.Context())))
 }
+
+// modelRuntimeHandler returns what a local Ollama has loaded and how fast
+// answers have been generating (modelcheck.Runtime): {ollama: false} for any
+// other chat API.
+func modelRuntimeHandler(c *gin.Context) {
+	c.JSON(http.StatusOK, modelcheck.CurrentRuntime(c.Request.Context()))
+}

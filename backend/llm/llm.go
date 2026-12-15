@@ -165,6 +165,9 @@ type chatRequest struct {
 	Messages        []Message       `json:"messages"`
 	ReasoningEffort string          `json:"reasoning_effort,omitempty"`
 	ResponseFormat  json.RawMessage `json:"response_format,omitempty"`
+	// MaxTokens limits the completion; set only for a local server (see
+	// localMaxTokens).
+	MaxTokens int `json:"max_tokens,omitempty"`
 
 	// retries is how many more times a call is made after a transient
 	// failure (see WithRetries). Never sent.
@@ -261,8 +264,9 @@ func chatCompletionWithDeployment(ctx context.Context, messages []Message, deplo
 		opt(&chatReq)
 	}
 
-	requested := chatReq.ReasoningEffort
+	requested := localEffort(chatReq.ReasoningEffort)
 	chatReq.ReasoningEffort = supportedReasoningEffort(deployment, requested)
+	chatReq.MaxTokens = localMaxTokens(chatReq.MaxTokens)
 
 	status, respBody, err := postChatRetrying(ctx, url, chatReq)
 	if err != nil {
@@ -496,6 +500,7 @@ type chatStreamRequest struct {
 	Messages        []Message          `json:"messages"`
 	ReasoningEffort string             `json:"reasoning_effort,omitempty"`
 	ResponseFormat  json.RawMessage    `json:"response_format,omitempty"`
+	MaxTokens       int                `json:"max_tokens,omitempty"`
 	Stream          bool               `json:"stream"`
 	StreamOptions   *streamOptionsBody `json:"stream_options,omitempty"`
 }
@@ -534,15 +539,17 @@ func chatCompletionStreamWithDeployment(ctx context.Context, messages []Message,
 		for _, opt := range opts {
 			opt(&baseReq)
 		}
-		requested := baseReq.ReasoningEffort
+		requested := localEffort(baseReq.ReasoningEffort)
 		streamReq := chatStreamRequest{
 			Model:           baseReq.Model,
 			Messages:        baseReq.Messages,
 			ReasoningEffort: supportedReasoningEffort(deployment, requested),
 			ResponseFormat:  baseReq.ResponseFormat,
+			MaxTokens:       localMaxTokens(baseReq.MaxTokens),
 			Stream:          true,
 			StreamOptions:   &streamOptionsBody{IncludeUsage: true},
 		}
+		timer := newStreamTimer(time.Now)
 		resp, err := sendChat(ctx, url, streamReq)
 		if err != nil {
 			deltaCh <- StreamDelta{Err: err}
@@ -557,6 +564,7 @@ func chatCompletionStreamWithDeployment(ctx context.Context, messages []Message,
 			}
 			markReasoningEffortUnsupported(deployment, streamReq.ReasoningEffort)
 			streamReq.ReasoningEffort = supportedReasoningEffort(deployment, requested)
+			timer.restart()
 			resp, err = sendChat(ctx, url, streamReq)
 			if err != nil {
 				deltaCh <- StreamDelta{Err: err}
@@ -588,10 +596,18 @@ func chatCompletionStreamWithDeployment(ctx context.Context, messages []Message,
 			if err := json.Unmarshal([]byte(payload), &chunk); err != nil {
 				continue
 			}
+			if len(chunk.Choices) > 0 {
+				// A reasoning model's thinking arrives in chunks without
+				// content; its tokens count towards the speed all the same.
+				timer.chunk()
+			}
 			if len(chunk.Choices) > 0 && chunk.Choices[0].Delta.Content != "" {
 				deltaCh <- StreamDelta{Content: chunk.Choices[0].Delta.Content}
 			}
 			if chunk.Usage != nil {
+				if s, ok := timer.sample(deployment, chunk.Usage.CompletionTokens); ok {
+					recordSpeed(s)
+				}
 				aiusage.Record(ctx, usageEvent(deployment, *chunk.Usage))
 				usageCh <- *chunk.Usage
 			}

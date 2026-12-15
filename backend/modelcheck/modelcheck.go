@@ -184,6 +184,11 @@ func run(ctx context.Context, d Deps) Status {
 
 	res := Check(ctx, d)
 	llm.SetDetectedContextTokens(res.DetectedContextTokens)
+	// Once seen, Ollama stays Ollama: a check it misses while busy or
+	// restarting does not make it another server.
+	if res.ChatOllama {
+		llm.SetOllama(true)
+	}
 	now := time.Now().UTC()
 	st := Status{
 		OK:            len(res.Problems) == 0,

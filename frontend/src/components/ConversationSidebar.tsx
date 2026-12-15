@@ -8,6 +8,7 @@ import { usePendingApprovals } from "../hooks/usePendingApprovals";
 import { hosted } from "../ext";
 import ThemeToggle from "./ThemeToggle";
 import NotificationInbox from "./NotificationInbox";
+import ModelIndicator from "./ModelIndicator";
 import CollectionTree from "./library/CollectionTree";
 import SidebarDiscoverPanel from "./library/SidebarDiscoverPanel";
 import { useUserEvents } from "../lib/userEvents";
@@ -231,11 +232,12 @@ export default function ConversationSidebar({ conversations, onDelete, onBulkDel
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [accountMenuPos, setAccountMenuPos] = useState<{ bottom: number; left: number } | null>(null);
   const [inboxOpen, setInboxOpen] = useState(false);
-  // The account menu and the inbox panel are portalled outside the aside, so
+  const [modelPanelOpen, setModelPanelOpen] = useState(false);
+  // The account menu and the inbox and model panels are portalled outside the aside, so
   // the pointer moving into either one reads as leaving the sidebar. Hold the
   // rail open while one is up, or it collapses out from under the thing the
   // user is reading.
-  const overlayOpen = !!accountMenuPos || inboxOpen;
+  const overlayOpen = !!accountMenuPos || inboxOpen || modelPanelOpen;
 
   const pendingDeleteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sidebarRef = useRef<HTMLElement>(null);
@@ -792,6 +794,9 @@ export default function ConversationSidebar({ conversations, onDelete, onBulkDel
           {/* The inbox keeps its own panel: it is a stack of events to clear,
               not a place you navigate to and stay in. Anchored at the bottom,
               directly above Settings. */}
+          {/* The local model (Ollama only, admins only): whether the answer
+              model is loaded and on the GPU, and how fast it has been. */}
+          <ModelIndicator enabled={isAdmin} onOpenChange={setModelPanelOpen} />
           <NotificationInbox onOpenChange={setInboxOpen} />
           <NavLink
             to="/settings"
