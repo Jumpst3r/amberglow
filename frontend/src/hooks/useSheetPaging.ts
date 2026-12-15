@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 
 /**
  * Sideways swipes on a paper sheet step to the next or previous paper in
- * the list it was opened from — the way a phone pages through mail or
+ * the list it was opened from, the way a phone pages through mail or
  * photos, without closing the sheet and aiming for the next row.
  *
  * Only a deliberate, mostly-horizontal flick counts: the sheet's own

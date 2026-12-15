@@ -3,7 +3,7 @@
  *
  * A force-directed graph that has finished settling is indistinguishable from a
  * PNG, and a PNG is not something anyone thinks to grab. The map is meant to be
- * pulled about — that is how a reader gets a cluster out of a hairball — so at
+ * pulled about (that is how a reader gets a cluster out of a hairball), so at
  * rest it keeps breathing: every paper wanders a little around the spot the
  * physics put it in, and the whole picture stays exactly where it was.
  *
@@ -81,9 +81,9 @@ export function driftPhase(index: number): DriftPhase {
  * The unit wander at time `t`, before amplitude.
  *
  * The axes take the two frequencies in opposite order, so a node traces a
- * lopsided figure rather than sliding along the diagonal — which is what a
- * field of nodes sharing one waveform looks like, and it reads as the whole
- * canvas sloshing.
+ * lopsided figure rather than sliding along the diagonal. A field of nodes
+ * sharing one waveform slides that way, and it reads as the whole canvas
+ * sloshing.
  */
 export function driftImpulse(phase: DriftPhase, t: number): { dx: number; dy: number } {
   return {
@@ -99,7 +99,7 @@ interface DriftOptions {
   /**
    * Velocity added per tick, in graph units.
    *
-   * With the tether below this settles into about 10 units of travel — roughly
+   * With the tether below this settles into about 10 units of travel, roughly
    * a third of the 26-unit distance the layout puts between linked papers, and
    * two or three pixels at the zoom the whole library is framed at. Enough to
    * read as alive; nowhere near enough to restructure anything.
@@ -114,7 +114,7 @@ interface DriftOptions {
    * tether acts, so every paper comes to rest where it settled.
    *
    * A target that moves is a poor target. The map breathes to say it can be
-   * grabbed, and once the pointer is over it that has been said — from then on
+   * grabbed, and once the pointer is over it that has been said: from then on
    * the motion is only in the way of the paper the reader is reaching for. It
    * is also how a reader who has asked for reduced motion gets a still map.
    */
@@ -125,7 +125,7 @@ interface DriftOptions {
  * A d3-force that makes the settled graph breathe.
  *
  * It ignores the simulation's alpha on purpose. Alpha is d3's "how unfinished
- * is this layout", and it decays to nothing — a drift scaled by it would fade
+ * is this layout", and it decays to nothing: a drift scaled by it would fade
  * out a few seconds after it started, which is the one thing this must not do.
  * The renderer re-heats the simulation when it runs down, and the motion
  * carries on unchanged across that seam because of this.
@@ -157,7 +157,7 @@ export function createDriftForce(opts: DriftOptions = {}) {
 
   /**
    * d3 calls this when the force is installed, which is exactly when the map
-   * enters its idle state — so this is also where "where it settled" is
+   * enters its idle state, so this is also where "where it settled" is
    * recorded. Re-installing the force after the reader has dragged something
    * therefore re-anchors to the new arrangement rather than hauling the graph
    * back to the one it had on load.

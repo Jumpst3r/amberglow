@@ -144,8 +144,8 @@ export function onLibraryPicksPref(fn: (on: boolean) => void): () => void {
 
 // ── Picks the reader has since brought in ────────────────────────────────
 // A pick imported in one press arrives under its own DOI. One the reader
-// imported themselves — a PDF dropped on the library, the upload page, the
-// extension — may carry another DOI for the same work, or none until its
+// imported themselves (a PDF dropped on the library, the upload page, the
+// extension) may carry another DOI for the same work, or none until its
 // metadata resolves, so its title is matched too. Mirrors heldTitleKey in
 // backend/user/discovery_held.go.
 

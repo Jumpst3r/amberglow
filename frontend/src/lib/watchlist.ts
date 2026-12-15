@@ -68,8 +68,8 @@ export type WatchSort = "found" | "published" | "cited";
 
 /**
  * What the list of papers can be narrowed by. Deliberately little: one topic
- * or one author (the sidebar and each row's chips set it), words, and — only
- * when arriving from a collection's discovery feed — that collection.
+ * or one author (the sidebar and each row's chips set it), words, and, only
+ * when arriving from a collection's discovery feed, that collection.
  */
 export interface WatchFilters {
   /** One watch, by id. */

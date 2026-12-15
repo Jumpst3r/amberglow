@@ -1,7 +1,7 @@
 /** Setup snippets for the MCP clients people actually connect this library to.
  *
- *  The server is one thing — Streamable HTTP at /mcp, authenticated with an
- *  `Authorization: Bearer <token>` header — but every harness spells that out
+ *  The server is one thing (Streamable HTTP at /mcp, authenticated with an
+ *  `Authorization: Bearer <token>` header), but every harness spells that out
  *  differently, and two of them cannot send a header at all without a bridge.
  *  Getting that wrong is a silent failure: the client starts, lists no tools,
  *  and says nothing about why. So each client gets the exact text to paste,

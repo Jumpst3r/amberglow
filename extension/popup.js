@@ -91,7 +91,8 @@ let destinationPref = "auto";
 // afterwards never overrides it.
 let userPicked = false;
 // The library's suggestion for this page: { id, path, shared, owner_name,
-// preselect }. Only the destination — no reasons are given or shown.
+// preselect }. Only the destination: the library gives no reasons, and the
+// popup shows none.
 let suggestion = null;
 // Loaded collections, mutated in place when the user creates a new one so the
 // pills can re-render without another round-trip to list-collections.

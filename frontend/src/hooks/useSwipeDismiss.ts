@@ -5,14 +5,14 @@ import { useBackDismiss } from "./useBackDismiss";
  * Swipe-down-to-dismiss for bottom sheets, on touchscreens only.
  *
  * A sheet that rises from the bottom of the screen is dismissed by pushing it
- * back down — on a phone that gesture is not a nicety, it is how people expect
- * to close things, and a sheet that ignores it feels like a web page rather
- * than an app. The close button is still there for everyone who prefers it.
+ * back down. On a phone that is how people expect to close things, and a
+ * sheet that ignores it feels like a web page rather than an app. The close
+ * button is still there for everyone who prefers it.
  *
  * How it behaves:
  *  - The drag starts anywhere inside the sheet, but only when the surface
  *    under the finger is already scrolled to its top. Otherwise the gesture
- *    belongs to that scroller and the sheet stays put — which is what keeps
+ *    belongs to that scroller and the sheet stays put, which is what keeps
  *    reading an abstract from throwing the sheet off the screen.
  *  - Anything marked `data-sheet-handle` starts the drag regardless of
  *    scroll position: the grab handle is the one place the gesture is
@@ -194,7 +194,7 @@ export function useSwipeDismiss<T extends HTMLElement = HTMLElement>({
       d.lastY = touch.clientY;
       d.lastT = e.timeStamp;
 
-      // Resist upward travel rather than forbidding it — the sheet stays
+      // Resist upward travel rather than forbidding it: the sheet stays
       // attached to the finger, which is what makes the gesture feel real.
       const offset = dy > 0 ? dy : Math.max(dy / 4, -24);
       d.offset = offset;

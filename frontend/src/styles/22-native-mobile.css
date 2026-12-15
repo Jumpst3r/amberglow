@@ -53,7 +53,7 @@
   margin: 0;
 }
 /* Progress is the persistent one; it sits nearest the bottom edge, with the
-   transient messages above it — the mini-player above a music app's tabs. */
+   transient messages above it, like the mini-player above a music app's tabs. */
 .bottom-stack > .importing-tray:not(.document-delete-tray) { order: 10; }
 .bottom-stack > .importing-tray { width: min(880px, calc(100vw - 3rem)); }
 .bottom-stack > .doc-hl-undo-toast--fixed { width: max-content; max-width: calc(100vw - 2rem); }
@@ -112,7 +112,7 @@
 
 @media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
   /* An import in flight marks the Library tab with a spinning arc, the way a
-     phone marks an app that is downloading — visible from every tab, and
+     phone marks an app that is downloading: visible from every tab, and
      still there when the tray itself is covered by a sheet. */
   body:has(.importing-tray:not(.document-delete-tray):not(.importing-tray--complete):not(.importing-tray--all-failed))
     .mobile-tabbar__tab:first-child .mobile-tabbar__icon::after {
@@ -139,8 +139,8 @@
 
 /* ══════════════════════════════════════════════════════════════
    3. LIBRARY HEADER AND TITLE
-   One control row — a search field carrying its own filter button,
-   then the menu and the add action as plain glyphs — and under it the
+   One control row (a search field carrying its own filter button,
+   then the menu and the add action as plain glyphs), and under it the
    shelf's name as the screen's title, which is also the way to another
    shelf. The row slides away while the list scrolls down.
    ══════════════════════════════════════════════════════════════ */

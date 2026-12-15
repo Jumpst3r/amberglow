@@ -653,7 +653,7 @@ const bannerColumn = -1
 // block entirely above it spans or straddles the columns (title, authors,
 // affiliations) and is read in visual order instead of column order.
 //
-// It returns 0 — disabling the banner band — for a single-column page,
+// It returns 0, which disables the banner band, for a single-column page,
 // where column order and visual order already agree, and for a page whose
 // non-leftmost columns hold no flowing text.
 func bannerCutoff(cands []bbCand) float64 {
@@ -918,8 +918,8 @@ func shouldFuse(prev, next string) bool {
 	return true
 }
 
-// endsMidSentence reports whether s looks like an unterminated sentence
-// — last non-space rune is a lowercase letter or a trailing hyphen.
+// endsMidSentence reports whether s looks like an unterminated sentence:
+// its last non-space rune is a lowercase letter or a trailing hyphen.
 // Quotation marks and brackets that follow a sentence-final terminator
 // are treated as terminators ("...end.\"").
 func endsMidSentence(s string) bool {

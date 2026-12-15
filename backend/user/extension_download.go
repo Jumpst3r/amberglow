@@ -43,8 +43,8 @@ func skipInExtensionZip(rel string, isDir bool) bool {
 }
 
 // buildExtensionZip walks extensionDir() and returns a zip whose entries are
-// rooted at "extension/". Result is cached and invalidated when any file's
-// mtime changes — so rebuilt images automatically serve fresh files.
+// rooted at "extension/". The result is cached until any file's mtime
+// changes, so a rebuilt image serves the new files.
 func buildExtensionZip() ([]byte, error) {
 	root := extensionDir()
 

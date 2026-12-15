@@ -11,7 +11,7 @@ import { libraryNextStep, readNextStepDismissed } from "../lib/libraryNextStep";
 type ImportMode = "pdf" | "zotero";
 
 interface Props {
-  /** A completed conversation is the quiet signal that retrieval is working. */
+  /** A completed conversation shows that retrieval is working. */
   conversationCount: number;
   /** The narrow version sits in Ask, where there is no desktop sidebar. */
   placement?: "sidebar" | "mobile";
@@ -75,7 +75,7 @@ export default function WorkspaceBootstrap({
   const sharedContext = scopedShared ?? (sharedOnly ? primaryShared : undefined);
 
   // Once retrieval has happened the panel recedes to a one-line status unless
-  // the reader explicitly opened it. This is a workspace aid, not furniture.
+  // the reader explicitly opened it.
   useEffect(() => {
     if (loaded && hasRetrieval && !touchedCollapse.current) setCollapsed(true);
   }, [loaded, hasRetrieval]);

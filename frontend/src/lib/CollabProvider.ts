@@ -5,7 +5,7 @@
  *   0x00  Yjs sync message  (sync step 1, step 2, or update)
  *   0x01  Awareness update   (cursor positions, user info)
  *
- * The server is a dumb relay — it broadcasts all messages to other clients
+ * The server is a dumb relay: it broadcasts all messages to other clients
  * in the same room. Yjs handles conflict resolution client-side.
  */
 import * as Y from "yjs";
@@ -50,7 +50,7 @@ export class CollabProvider {
     this.ws.onopen = () => {
       this.reconnectDelay = 1000;
 
-      // Send sync step 1 — our state vector so peers can respond with what we're missing.
+      // Send sync step 1: our state vector so peers can respond with what we're missing.
       const encoder = encoding.createEncoder();
       encoding.writeVarUint(encoder, MSG_SYNC);
       syncProtocol.writeSyncStep1(encoder, this.doc);

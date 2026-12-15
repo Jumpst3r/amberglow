@@ -966,7 +966,7 @@ func SetDocumentSummary(id, summary string) error {
 
 // ListAllLibraryDocumentsWithDOI returns all documents that have a DOI, across all
 // users. Unlike ListDocumentsMissingCitationData it does not pre-filter by whether
-// citation data is already present – the caller is responsible for skipping docs
+// citation data is already present; the caller is responsible for skipping docs
 // that don't need processing.
 func ListAllLibraryDocumentsWithDOI() ([]Document, error) {
 	rows, err := DB.Query(`
@@ -1258,13 +1258,13 @@ func ListDocumentsWithDOIByUserID(userID string) ([]Document, error) {
 	return docs, rows.Err()
 }
 
-// ListAccessibleDocsWithoutCitingPapers returns documents the user can access —
-// as owner or as a shared-collection member — that have a DOI but no cached
+// ListAccessibleDocsWithoutCitingPapers returns documents the user can access,
+// as owner or as a shared-collection member, that have a DOI but no cached
 // citing-paper rows yet, capped at limit (newest first). It powers the
 // discovery backfill: shared-collection documents are owned by another user, so
 // the per-user citation job (ListDocumentsWithDOIByUserID) never processes them
-// for a collaborator. This picks up those gaps so citing papers — and therefore
-// discoveries — populate for members of a shared collection too.
+// for a collaborator. This picks up those gaps so citing papers, and with them
+// discoveries, populate for members of a shared collection too.
 func ListAccessibleDocsWithoutCitingPapers(userID string, limit int) ([]Document, error) {
 	rows, err := DB.Query(`
 		SELECT d.id, d.doi FROM documents d

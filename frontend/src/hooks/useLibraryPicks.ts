@@ -94,7 +94,7 @@ async function sendFeedback(pick: LibraryPick, state: "hidden" | "saved"): Promi
  *
  * The strip never changes under the reader. A ranking that finishes while the
  * library is open marks the strip stale; the new picks are fetched on the next
- * visit — a change of shelf, or coming back to a tab hidden for a while — not
+ * visit (a change of shelf, or coming back to a tab hidden for a while), not
  * swapped in beneath the cursor.
  */
 export function useLibraryPicks(scope: PickScope | null): LibraryPicksApi {

@@ -8,8 +8,8 @@ interface Props {
  * How full the library is, at the foot of the sidebar.
  *
  * It sits below every section rather than inside one because the limit is on
- * the account, not on the shelf being looked at — and because the moment it
- * matters is the moment before an upload, which can start from anywhere.
+ * the account, not on the shelf being looked at, and because it matters most
+ * just before an upload, which can start from anywhere.
  *
  * Nothing renders until the first reading arrives: a bar that animates up from
  * zero on every page load would read as a library that just got emptied.

@@ -15,7 +15,7 @@ import type { UserDocument } from "../types/library";
 import { afterBoot } from "../lib/afterBoot";
 
 /**
- * The library's scope — which collection the list is showing — and everything
+ * The library's scope (which collection the list is showing) and everything
  * the collection tree needs to draw itself.
  *
  * It lives above the router because the tree and the list are in different
@@ -27,7 +27,7 @@ import { afterBoot } from "../lib/afterBoot";
  *
  * Collection names, ids and shares come from the app shell, which already
  * fetches them for the search bar. The document list comes from the library
- * page, which keeps a fresher copy than the shell does and publishes it here —
+ * page, which keeps a fresher copy than the shell does and publishes it here,
  * so a paper filed by dragging it moves the tree's counts in the same tick the
  * list re-renders. The trash is read here, because the rail shows it on every
  * route and the library page is mounted on only one of them.
@@ -43,7 +43,7 @@ interface LibraryScopeValue {
   sharedCollections: SharedCollection[];
   /** Re-reads the collection list after a create, rename, move or delete. */
   refreshCollections: () => void;
-  /** The library as the library page currently has it — the tree's counts are
+  /** The library as the library page currently has it; the tree's counts are
    *  over this, so they always agree with the list. Falls back to the shell's
    *  copy while the library page is not mounted. */
   documents: UserDocument[];
@@ -65,7 +65,7 @@ interface LibraryScopeValue {
   draggedDocIds: readonly string[];
   setDraggedDocIds: (ids: readonly string[]) => void;
   /** A collection somebody asked to organize, from wherever collections are
-   *  handled — the tree in the rail, the breadcrumb above the list. The
+   *  handled: the tree in the rail, the breadcrumb above the list. The
    *  library page owns the organizer itself, so the ask travels here and is
    *  picked up there. The token makes asking twice for the same collection
    *  two asks rather than one. */
@@ -86,7 +86,7 @@ export function useLibraryScope(): LibraryScopeValue {
 interface ProviderProps {
   /** Whether there is a signed-in, approved reader to read a library for. The
    *  provider wraps the whole app, signed-out pages included, and the endpoints
-   *  below answer 401 to anyone else — which `authFetch` turns into the
+   *  below answer 401 to anyone else, which `authFetch` turns into the
    *  session-expired modal. So nothing is fetched until there is somebody to
    *  fetch it for. */
   enabled: boolean;
@@ -95,7 +95,7 @@ interface ProviderProps {
   collectionFolders: CollectionFolder[];
   sharedCollections: SharedCollection[];
   /** The shell's document list, standing in for the library page's until it
-   *  mounts — otherwise the tree would read "0" beside every collection for
+   *  mounts; otherwise the tree would read "0" beside every collection for
    *  anyone who opens the app somewhere other than the library. */
   documents: UserDocument[];
   onCollectionsChange: () => void;
@@ -190,7 +190,7 @@ export function LibraryScopeProvider({
 
   // The phone's tab bar is mounted outside this provider. A second tap on an
   // already-scrolled-to-top Library tab asks, by event, to go back to the root
-  // of the tab — the way every phone app's tab bar pops to its first screen.
+  // of the tab, the way every phone app's tab bar pops to its first screen.
   useEffect(() => {
     const toRoot = () => setScopeState(SCOPE_ALL);
     window.addEventListener("library:scope-root", toRoot);
@@ -244,8 +244,8 @@ interface PublishedLibrary {
 const PublishContext = createContext<((next: PublishedLibrary | null) => void) | null>(null);
 
 /**
- * Publishes the library page's own view of the library — its document list and
- * how to re-read it — to the collection tree in the sidebar, for as long as the
+ * Publishes the library page's own view of the library (its document list and
+ * how to re-read it) to the collection tree in the sidebar, for as long as the
  * page is mounted. Unpublished on unmount, so the tree falls back to the shell's
  * copy rather than freezing on a list nothing refreshes.
  */

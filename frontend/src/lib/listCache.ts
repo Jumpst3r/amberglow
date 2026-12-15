@@ -1,6 +1,6 @@
 /**
- * The last copy of the lists the app opens on — the library and the chat
- * history — kept in IndexedDB between visits, so a returning reader sees their
+ * The last copy of the lists the app opens on (the library and the chat
+ * history), kept in IndexedDB between visits, so a returning reader sees their
  * shelf the moment the session is confirmed instead of after the whole library
  * has downloaded again. The network copy is always fetched as well and
  * replaces this one when it lands: this is a first paint, never the truth.

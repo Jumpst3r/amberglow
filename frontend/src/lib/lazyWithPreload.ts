@@ -2,7 +2,7 @@ import { lazy, type ComponentType, type LazyExoticComponent } from "react";
 
 /**
  * React.lazy with a `preload()` that starts fetching the chunk before the
- * component renders — on sign-in, on hover over a link — so the first visit to
+ * component renders (on sign-in, on hover over a link), so the first visit to
  * a split-out page does not wait on its code. The import is shared, so a
  * preload followed by a render fetches once.
  */

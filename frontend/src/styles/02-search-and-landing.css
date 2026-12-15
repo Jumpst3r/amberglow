@@ -184,7 +184,7 @@
   flex: 1;
   min-height: 0;
   /* The one scroll surface. The header stays pinned above it and the primary
-     action (the dropzone) is always reachable by scrolling this region — no
+     action (the dropzone) is always reachable by scrolling this region, and no
      nested scroll box can trap the gesture. */
   overflow-y: auto;
   /* Pull the scrollbar to the dialog edge and keep row focus rings from being
@@ -196,7 +196,7 @@
 /* ── Collection tree ─────────────────────────────────────────── */
 /* Mirrors the sidebar's collection rail: one row per collection, children
    nested under their parent with depth guides, the collection's own name and
-   its colour dot — not a flat list of slash-joined mono paths. */
+   its colour dot, not a flat list of slash-joined mono paths. */
 
 .upload-v2__tree {
   --crow-step: 0.85rem;
@@ -875,8 +875,8 @@ a.icon-btn {
   color: var(--text);
 }
 
-/* The Copy button gets one prominent variant — used on the freshly minted
-   setup key, the page's most consequential artifact. */
+/* The Copy button has one prominent variant, for the freshly minted setup
+   key: the most important thing on the page. */
 .mcp-copy-btn--primary {
   background: var(--accent-muted);
   border-color: transparent;
@@ -989,7 +989,7 @@ a.icon-btn {
 
 /* ── Client picker ──────────────────────────────────────── */
 
-/* One server, one transport, one header — but every harness spells that out
+/* One server, one transport, one header, but every harness spells that out
    in a different file, so the setup step is a row of tabs over one code
    block rather than a wall of six configs. */
 .mcp-clients {
@@ -1423,10 +1423,10 @@ a.icon-btn {
 
 /* Answer and source rail, side by side. The answer column is sized to the
    reader's measure (plus its gutters) rather than to a half of the window,
-   and the rail takes whatever is left. Two things follow: opening, closing or
-   switching a source never re-flows the paragraph being read — the column
-   does not change width — and a wide display gives its spare room to the
-   PDF, which can use it, instead of stretching answer lines past 90
+   and the rail takes whatever is left. Two things follow. Opening, closing or
+   switching a source never re-flows the paragraph being read, because the
+   column does not change width. And a wide display gives its spare room to
+   the PDF, which can use it, instead of stretching answer lines past 90
    characters. The rail stands open from the first token with a placeholder
    (see `.pdf-placeholder` in 03-conversation.css). */
 .conversation-page--with-viewer {

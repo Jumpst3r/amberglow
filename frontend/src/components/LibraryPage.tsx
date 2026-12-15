@@ -318,7 +318,7 @@ export default function LibraryPage({ documents, collections, collectionDetails 
     };
   }, [resetPaging]);
 
-  // Card density — persisted so power users keep their preferred scan mode.
+  // Card density, kept as a synced preference.
   const [density, setDensity] = useState<"comfortable" | "compact">(
     () => (readSyncedPref("lib-density") === "compact" ? "compact" : "comfortable")
   );
@@ -567,7 +567,7 @@ export default function LibraryPage({ documents, collections, collectionDetails 
   // — with neither — the unfiled papers. Held as a target rather than a flag
   // because the flow is started from three places.
   const [assistantTarget, setAssistantTarget] = useState<{ collection: string; documentIDs?: string[] } | null>(null);
-  // A real collection path is a meaningful assistant scope. The special
+  // A real collection path can scope the assistant. The special
   // shelves and shared collections stay out of the first mutable workflow.
   const assistantCollection = useMemo(() => (
     filterCollection && !filterCollection.startsWith("shared:") &&

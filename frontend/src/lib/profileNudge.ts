@@ -52,7 +52,7 @@ export function readNudgeSnooze(store: NudgeStore | null = defaultStore()): numb
 }
 
 /** Records a dismissal at the current library size. Storage failure is not
- *  fatal — the caller holds the same value in state for this session. */
+ *  fatal: the caller holds the same value in state for this session. */
 export function writeNudgeSnooze(
   docCount: number,
   store: NudgeStore | null = defaultStore(),

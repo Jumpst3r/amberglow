@@ -104,8 +104,8 @@ func neighborKey(docID string, idx int) string {
 
 // fetchNeighborChunks pulls the chunks immediately before and after each
 // primary source so the answer-generation step sees the surrounding paragraph,
-// not just the matched chunk. Failures are non-fatal — the answer is generated
-// from the primary sources alone if expansion fails.
+// not just the matched chunk. Failures are non-fatal: if expansion fails, the
+// answer is generated from the primary sources alone.
 func fetchNeighborChunks(ctx context.Context, userID string, sources []Source) map[string]*rag.NeighborChunk {
 	if len(sources) == 0 {
 		return nil

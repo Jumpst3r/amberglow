@@ -303,7 +303,7 @@
   animation: dialog-backdrop-in var(--dur-1) ease-out;
 }
 
-/* Drag-anywhere upload overlay — appears while PDFs are dragged over the
+/* Drag-anywhere upload overlay: appears while PDFs are dragged over the
    library. Visual only (pointer-events:none) so the drop lands on the library
    container beneath it. Sits below the upload modal (z-index 200). */
 .lib-drop-overlay {
@@ -354,8 +354,8 @@
   padding: 1.5rem var(--ud-px) var(--ud-pb);
   width: min(92vw, 580px);
   max-height: 88vh;
-  /* Fixed-header, scrolling-body modal: the dialog itself does not scroll — its
-     body region (.upload-v2__body) does — so the title and close stay put. */
+  /* Fixed-header, scrolling-body modal: the dialog itself does not scroll (its
+     body region, .upload-v2__body, does), so the title and close stay put. */
   overflow: hidden;
   display: flex;
   flex-direction: column;

@@ -259,9 +259,9 @@ export default function ExtensionPage({ isLoggedIn, embedded = false }: Props) {
     (firefoxLink ? " Firefox on desktop (version 140 or later) installs it from here and keeps it up to date." : "");
 
   /* Inside the overlay this is a settings panel: the bundle, the keys that
-     authenticate it, and the keys already issued. No hero, no pitch — and
-     drawn with the parts every other settings tab uses, so the controls sit
-     on a card under their heading rather than loose on the canvas. */
+     authenticate it, and the keys already issued. It is drawn with the parts
+     every other settings tab uses, so the controls sit on a card under their
+     heading rather than loose on the canvas. */
   if (embedded) {
     return (
       <div className="setup-panel">

@@ -130,7 +130,7 @@ const searchColumns = `r.key, r.title, r.authors, r.year, r.type`
 // The cheap pass runs first: an exact match on the folded title, one indexed
 // lookup, which is what a title read cleanly off a PDF hits. Only when that
 // finds nothing does the FTS5 bm25 pass run, and it is deliberately
-// recall-oriented — the caller (rag.BestDblpMatchDetailed) applies the real
+// recall-oriented: the caller (rag.BestDblpMatchDetailed) applies the real
 // precision gate, comparing titles and author lists.
 func (ix *Index) Search(title string, limit int) ([]Record, error) {
 	key := IndexKey(title)
@@ -157,12 +157,11 @@ func (ix *Index) Search(title string, limit int) ([]Record, error) {
 		return nil, err
 	}
 	add(exact)
-	// An exact title match is not just the best candidate, it is the answer:
-	// the rows sharing that folded title are the preprint and published
-	// versions of the same paper, which is precisely the set the caller's
-	// selection rules are there to choose between. Running the fuzzy pass on
-	// top would only add worse candidates, at the cost of the one query in
-	// this package that touches large postings lists.
+	// An exact title match ends the search: the rows sharing that folded
+	// title are the preprint and published versions of the same paper, which
+	// is the set the caller's selection rules are there to choose between.
+	// Running the fuzzy pass on top would only add worse candidates, at the
+	// cost of the one query in this package that touches large postings lists.
 	if len(out) > 0 || !ix.hasTerms {
 		return out, nil
 	}
@@ -197,7 +196,7 @@ func (ix *Index) Search(title string, limit int) ([]Record, error) {
 // of the rarest tokens of the title (see pairwiseMatch), left to bm25 to rank.
 //
 // Not all of them ANDed, because the rarest token of a title is both the most
-// identifying and the most likely to be the one that is wrong — a ligature the
+// identifying and the most likely to be the one that is wrong: a ligature the
 // reader spelled out ("AEPIC" for "ÆPIC"), a word the PDF extractor mangled.
 // Requiring it rules out the very record being looked for; requiring any two
 // survives one bad token, and the caller's title and author comparison throws
@@ -348,8 +347,8 @@ const lookupColumns = `key, title, authors, editors, year, type, entry, journal,
 	pages, volume, number, publisher, series, school, isbn, doi, url, crossref`
 
 // Lookup returns the full record for a DBLP key, with the crossref'd
-// proceedings record merged in. It returns ErrNotFound if the key is unknown —
-// which for a key stored months ago means the record was merged or withdrawn
+// proceedings record merged in. It returns ErrNotFound if the key is unknown.
+// For a key stored months ago, that means the record was merged or withdrawn
 // upstream, not that the index is broken.
 func (ix *Index) Lookup(key string) (*Record, error) {
 	rec, err := ix.lookupRow(key)

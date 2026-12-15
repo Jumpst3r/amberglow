@@ -1,7 +1,7 @@
 import type { CollectionDetail } from "./sharing";
 
 /** Separates the names on the way down to a nested collection. A collection's
- *  own name may not contain it — the API rejects that — so a path splits
+ *  own name may not contain it (the API rejects that), so a path splits
  *  unambiguously. */
 export const COLLECTION_SEPARATOR = "/";
 
@@ -28,7 +28,7 @@ export function ancestorPaths(path: string): string[] {
   return segments.slice(0, -1).map((_, i) => segments.slice(0, i + 1).join(COLLECTION_SEPARATOR));
 }
 
-/** Whether a document filed in `docCollection` is inside `path` — in it, or in
+/** Whether a document filed in `docCollection` is inside `path`: in it, or in
  *  a collection nested under it. Opening a collection shows its subtree, so
  *  this is the one membership test the library filters on. */
 export function isInCollection(docCollection: string | null | undefined, path: string): boolean {
@@ -155,8 +155,8 @@ export function validMoveTargets(nodes: CollectionNode[], path: string): Collect
   return nodes.filter((node) => node.path !== path && !isInCollection(node.path, path));
 }
 
-/** Whether `path` may be moved under `target` — `target` being null for the top
- *  level. A move into the collection's own subtree is a cycle, and a move into
+/** Whether `path` may be moved under `target` (`target` is null for the top
+ *  level). A move into the collection's own subtree is a cycle, and a move into
  *  the parent it already sits in is a no-op; the API rejects the first and
  *  would accept the second as a pointless write, so neither is offered. */
 export function canMoveCollection(path: string, target: string | null): boolean {
@@ -167,7 +167,7 @@ export function canMoveCollection(path: string, target: string | null): boolean 
 }
 
 /** The path a collection lands on when moved under `target` (null: top level).
- *  Only its last level survives a move — a move never renames anything. */
+ *  Only its last level survives a move; a move never renames anything. */
 export function movedCollectionPath(path: string, target: string | null): string {
   const label = collectionLabel(path);
   return target ? `${target}${COLLECTION_SEPARATOR}${label}` : label;

@@ -2,8 +2,8 @@
 // Mirrors the resolution in src/components/ThemeToggle.tsx: an explicit
 // "light"/"dark" wins; a stored "system" follows the OS. With no saved
 // preference, signed-in readers start in dark mode (the app's default,
-// src/hooks/useThemePref.ts), while a signed-out visitor — someone meeting
-// the public pages for the first time — gets the theme their OS asks for.
+// src/hooks/useThemePref.ts), while a signed-out visitor, someone meeting
+// the public pages for the first time, gets the theme their OS asks for.
 // Signed in is the server's readable "signed_in" cookie (see the boot shell
 // below). Keep this in sync with src/components/ThemeToggle.tsx.
 try {
@@ -22,7 +22,7 @@ try {
 }
 
 // The status bar / URL bar is tinted from `<meta name="theme-color">`, and the
-// pair in index.html is keyed on the OS preference alone — so an in-app choice
+// pair in index.html is keyed on the OS preference alone, so an in-app choice
 // that disagrees with the OS would show a cream bar over a dark app until the
 // bundle loads. Correct it here, before the first paint. Writing the same value
 // to both tags means whichever one's media query matches paints the right
@@ -35,11 +35,11 @@ try {
   var bars = document.querySelectorAll('meta[name="theme-color"]');
   for (var i = 0; i < bars.length; i++) bars[i].setAttribute("content", canvas);
 } catch (e) {
-  /* no tags to write — the static ones in index.html still apply */
+  /* no tags to write: the static ones in index.html still apply */
 }
 
 // Reading preferences for answer bodies. The maps below mirror
-// src/lib/readingPrefs.ts — keep them in sync; anything unrecognised is simply
+// src/lib/readingPrefs.ts; keep them in sync. Anything unrecognised is
 // skipped and the CSS fallback in App.css applies.
 try {
   var prefs = JSON.parse(localStorage.getItem("answer-reading-prefs") || "null");
@@ -70,7 +70,7 @@ try {
     }
   }
 } catch (e) {
-  /* corrupt or unavailable storage — fall back to the CSS defaults */
+  /* corrupt or unavailable storage: fall back to the CSS defaults */
 }
 
 // The boot shell (index.html, #boot-shell). A returning reader who was signed
@@ -102,5 +102,5 @@ try {
     if (pin === "true" || (pin === null && window.innerWidth >= 1280)) root.classList.add("boot-pinned");
   }
 } catch (e) {
-  /* no storage — no shell, the canvas is still themed */
+  /* no storage: no shell, but the canvas is still themed */
 }

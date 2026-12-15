@@ -2,11 +2,11 @@
 // bibliographic items, each with zero or more PDF attachment paths.
 //
 // Zotero's RDF dialect mixes several namespaces (bib, dc, dcterms, foaf,
-// link, prism, z). The parser is intentionally namespace-agnostic — it
-// matches elements by local name only — because real-world exports vary
-// in the namespace prefixes they bind. The trade-off (occasional false
-// matches against unrelated vocabularies) is acceptable given that we
-// only consume well-known Zotero element names.
+// link, prism, z). The parser matches elements by local name only, ignoring
+// the namespace, because real-world exports vary in the namespace prefixes
+// they bind. An element from an unrelated vocabulary can then match by
+// accident, which is acceptable since we only read well-known Zotero element
+// names.
 package zotero
 
 import (

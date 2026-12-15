@@ -10,7 +10,7 @@
        sidebar's rows and glyphs;
      · the canvas (--bg) beside it, holding white cards (--surface) the way
        the library holds its panels;
-     · one control vocabulary — button, switch, segmented choice — used by
+     · one control vocabulary (button, switch, segmented choice), used by
        every section (see components/settings/ui.tsx).
    ────────────────────────────────────────────────────────────── */
 

@@ -2,7 +2,7 @@
  * Pre-processes Mermaid diagram code to fix common syntax errors that
  * cause "Syntax error in text" in Mermaid v11.
  *
- * This is a syntax repair pass, NOT a security sanitizer — it inserts markup
+ * This is a syntax repair pass, NOT a security sanitizer: it inserts markup
  * (`<br/>`) rather than removing it. The security boundary for untrusted
  * diagram source is Mermaid's `securityLevel: "strict"` plus the SVG
  * allowlist in `mermaidSvg.ts`, applied to the rendered output.
@@ -56,7 +56,7 @@ function joinLines(text: string): string {
 /**
  * Wraps text in double quotes so Mermaid reads it as literal text. A `"` in
  * the text itself would close the quoting early, so those become typographic
- * quotes — Mermaid has no working escape for a double quote inside a quoted
+ * quotes. Mermaid has no working escape for a double quote inside a quoted
  * label, and a visibly correct character beats a broken diagram.
  */
 function quoteLabel(text: string): string {

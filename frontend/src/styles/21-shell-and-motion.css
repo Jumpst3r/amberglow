@@ -281,7 +281,7 @@ html.vt-list::view-transition-group(*) {
 }
 
 /* A row that leaves fades where it was; one that arrives fades in where it
-   lands — a touch quicker, so the gap closes before the newcomer settles. */
+   lands, a touch quicker, so the gap closes before the newcomer settles. */
 html.vt-list::view-transition-old(*):only-child {
   animation: vt-row-out var(--dur-1) var(--ease-in) both;
 }

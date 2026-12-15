@@ -7,7 +7,7 @@
   display: flex;
   flex-direction: column;
   /* The list starts a rhythm below the toolbar, matching the library's
-     `.lib-card-list` margin. The split layout sets this to 0 — there each
+     `.lib-card-list` margin. The split layout sets this to 0, since there each
      column pays its own padding. */
   gap: 1rem;
   padding: 0 1.5rem 1.5rem;
@@ -541,7 +541,7 @@
 /* The split view only scrolls its inner columns if the chain above it is
    pinned to the viewport. `.console-content-full` is merely `min-height: 100vh`,
    so it grows with content and the library's `flex: 1` (flex-basis: 0%) defeats
-   its own `height: 100vh` — the whole document scrolls instead. Pin the host to
+   its own `height: 100vh`, and the whole document scrolls instead. Pin the host to
    the viewport in split mode so the list and detail columns own their scroll.
    Scoped to `--split`; the narrow (drawer) layout must keep paging normally. */
 .console-content-full:has(> .library-unified--split) {
@@ -608,7 +608,7 @@
 /* Non-split: the wrapper is transparent so the list flows in the column.
    Split: it becomes the canvas the detail sheet slides
    over, so the sheet is positioned against the library rather than the
-   window — the app rail and the library toolbar stay where they are. */
+   window, and the app rail and the library toolbar stay where they are. */
 .library-body {
   display: contents;
 }
@@ -670,7 +670,7 @@
 
 /* Chrome with content beneath it casts a shadow; chrome with the top of the
    list against it does not. The toolbar's own `is-stuck` cannot answer this
-   on a desktop — it is the flex header there and never sticks — so the signal
+   on a desktop (it is the flex header there and never sticks), so the signal
    comes from the box that actually scrolls. */
 .library-unified--table.library-unified--split .library-list-col--scrolled .lib-table__head {
   border-bottom-color: color-mix(in srgb, var(--text) 18%, var(--border));
@@ -693,8 +693,8 @@
    strip beside it).
 
    Closed, the sheet parks off the right edge. `visibility: hidden` is what
-   takes it out of the tab order and the screen-reader tree while it is parked
-   — a transform alone leaves an off-screen pane you can still tab into. */
+   takes it out of the tab order and the screen-reader tree while it is parked;
+   a transform alone leaves an off-screen pane you can still tab into. */
 .library-detail-col {
   position: absolute;
   inset-block: 0;
@@ -733,7 +733,7 @@
 }
 
 /* ── Sheet resize edge ────────────────────────────────────────
-   A 9px grab area along the inside of the sheet's leading border — inside,
+   A 9px grab area along the inside of the sheet's leading border. Inside,
    because the sheet clips its own overflow and a straddling handle would lose
    half its target to that. The 1px rule the reader sees is the sheet's border;
    the grip lights up only once the edge is reached for. Nothing interactive
@@ -780,14 +780,14 @@
 }
 
 @media (hover: none) {
-  /* Nothing to drag with a finger — the pane is a drawer at these widths
+  /* Nothing to drag with a finger: the pane is a drawer at these widths
      anyway, and a 9px target is not a touch target. */
   .library-resizer { display: none; }
 }
 
 /* Slim windows (no split): full-bleed chrome bar, but the controls and the
    list share one centered reading column so they line up. The detail is not
-   docked here — it drops in over the list on click (see --drop below). */
+   docked here; it drops in over the list on click (see --drop below). */
 .library-unified:not(.library-unified--split) .lib-filterbar--top,
 .library-unified:not(.library-unified--split) .lib-scopebar,
 .library-unified:not(.library-unified--split) .lib-card-list {
@@ -1059,10 +1059,9 @@
    status slot in the toolbar, and one line of reasoning per row.
 
    None of them is a panel. A tinted card with a rule down one side reads as a
-   system notice — something that happened to the page — and three of them
-   stacked over a list is a wall. What separates the briefing from the feed is
-   that it is prose; what separates a row's reasoning from its title is weight
-   and colour. That is enough. */
+   system notice, something that happened to the page, and three of them
+   stacked over a list is a wall. The briefing is set apart from the feed by
+   being prose, and a row's reasoning from its title by weight and colour. */
 
 /* A footnote sits after the thing it annotates. The section's own gap does the
    spacing above; a margin here would double it. */
@@ -1108,8 +1107,8 @@
 
 /* ── Ranking status, in the toolbar ──────────────────────────────
    The pass runs over a list that is already ordered and readable, so its
-   status is one quiet slot beside the sort control — never a band, never a
-   veil over the feed.
+   status is one quiet slot beside the sort control, not a band or a veil
+   over the feed.
 
    The slot stays mounted even with nothing to say, so it is a live region
    before it has content to announce. Empty, it cancels the row's gap and takes
@@ -1181,8 +1180,8 @@
    It wears the library pane's shell and its chrome: the same navbar strip,
    the same title, byline, venue line and facts run (DocPaneNavbar and the
    doc-pane-* head classes), so a paper reads the same whichever shelf it was
-   opened from. What differs is below the head — the decision bar and the case
-   for the paper — because a discovered paper has no tags or collection to
+   opened from. What differs is below the head (the decision bar and the case
+   for the paper), because a discovered paper has no tags or collection to
    edit, only a decision to make. */
 
 .discover-detail-head {
@@ -1212,7 +1211,7 @@
   color: var(--text);
 }
 
-/* Global citation count: bibliographic data, so it reads teal — the colour
+/* Global citation count: bibliographic data, so it reads teal, the colour
    this system reserves for a citation relationship. */
 .discover-detail-cited {
   color: var(--accent2-text);
@@ -1294,7 +1293,7 @@
   color: var(--text-tertiary);
 }
 
-/* The assistant's case, set as prose at reading size — it is an argument the
+/* The assistant's case, set as prose at reading size: it is an argument the
    reader is meant to weigh, not a caption. */
 .discover-detail-reason {
   margin: 0;
@@ -1460,10 +1459,9 @@
 }
 
 /* ── The citation map ────────────────────────────────────────────
-   A canvas of a few thousand circles carries all of its own drawing, and it
-   carries no chrome at all — no
-   frame, no heading, no caption — so what CSS owns here is the box it is sized
-   against and the tooltip that comes out of it. */
+   A canvas of a few thousand circles carries all of its own drawing and no
+   chrome at all (no frame, no heading, no caption), so what CSS owns here is
+   the box it is sized against and the tooltip that comes out of it. */
 
 .paper-map {
   display: flex;
@@ -1502,8 +1500,8 @@
 }
 
 /* Follows the pointer. `translate` keeps it off the cursor itself, and
-   `pointer-events: none` keeps it from stealing the hover that created it —
-   without which the tooltip flickers as it chases the node out from under the
+   `pointer-events: none` keeps it from stealing the hover that created it;
+   without that, the tooltip flickers as it chases the node out from under the
    mouse. */
 .paper-map__tip {
   position: absolute;
@@ -1535,8 +1533,8 @@
 }
 
 /* With a paper open, the table gives the sheet its width instead of running
-   underneath it. Rows keep their place — the title column's left edge and
-   every row's height are unchanged — and the column fitter, which measures
+   underneath it. Rows keep their place (the title column's left edge and
+   every row's height are unchanged), and the column fitter, which measures
    the list, drops the least load-bearing columns rather than letting the
    sheet slice through "CCS '22: ACM SI". Percentages resolve against the
    library body, the same box the sheet's own width is a share of. */

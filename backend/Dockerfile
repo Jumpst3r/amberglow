@@ -40,9 +40,8 @@ COPY docker/secrets.sh /usr/local/lib/amberglow/secrets.sh
 
 # Drop root. The runtime shells out to qpdf and Poppler (pdftotext) over
 # untrusted uploaded PDFs, and the worker also holds the Postgres,
-# blob, Qdrant, and AI credentials — so any parser memory-safety escape must
-# land as an unprivileged user, not root, inside that credential-rich
-# container. A fixed high numeric UID/GID (no matching /etc/passwd entry
+# blob, Qdrant, and AI credentials, so any parser memory-safety escape must
+# land as an unprivileged user inside that container, not as root. A fixed high numeric UID/GID (no matching /etc/passwd entry
 # needed) lets orchestrators assert runAsNonRoot and keeps ownership stable
 # across rebuilds. The Go server binds :8080 (unprivileged) and every runtime
 # write goes to $TMPDIR (see below) or a mounted volume, so nothing here needs
@@ -58,10 +57,10 @@ RUN groupadd --gid 10001 app \
     && mkdir -p /data/dblp-index /data/dblp-build && chown 10001:10001 /data/dblp-index /data/dblp-build
 # Parsers and upload staging write scratch under $TMPDIR; keep it off the root
 # filesystem so a read-only rootfs still works. Mount a tmpfs (or writable
-# volume) here at runtime. HOME points at the same writable spot so any library
-# that consults it — fontconfig, pulled in by Poppler, caches under $HOME/.cache
-# — has somewhere to write instead of failing on the read-only home (the user
-# is created with --no-create-home).
+# volume) here at runtime. HOME points at the same writable spot, so a library
+# that writes under it has somewhere to go instead of failing on the read-only
+# home (the user is created with --no-create-home): fontconfig, pulled in by
+# Poppler, caches under $HOME/.cache.
 ENV TMPDIR=/tmp HOME=/tmp
 USER 10001:10001
 

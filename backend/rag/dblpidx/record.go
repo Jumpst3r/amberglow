@@ -64,7 +64,7 @@ func splitNames(s string) []string {
 // every run of non-alphanumeric characters collapsed to a single space.
 //
 // This is the index's own normalization contract, deliberately independent of
-// rag.NormalizeTitle — which stays the similarity-comparison normalization and
+// rag.NormalizeTitle, which stays the similarity-comparison normalization and
 // keeps accents. The only invariant that matters here is that Build and Search
 // call this same function, so changing it means bumping SchemaVersion.
 func IndexKey(title string) string {
@@ -84,7 +84,7 @@ func IndexKey(title string) string {
 }
 
 // ligatures are the letters Unicode normalization leaves alone because they
-// are letters in their own right rather than a base plus a mark — so "ÆPIC"
+// are letters in their own right rather than a base plus a mark, so "ÆPIC"
 // and the "AEPIC" a reader (or a PDF extractor) writes for it would otherwise
 // never meet.
 var ligatures = strings.NewReplacer(
@@ -102,7 +102,7 @@ var ligatures = strings.NewReplacer(
 )
 
 // fold applies compatibility normalization and removes diacritical marks, so
-// that "Largouët" and "Largouet" reduce to the same index key — and so do the
+// that "Largouët" and "Largouet" reduce to the same index key, as do the
 // mathematical-italic letters a PDF extractor yields for a formula in a title
 // ("𝑂(𝑛)") and the plain ones DBLP records ("O(n)").
 func fold(s string) string {

@@ -1228,9 +1228,9 @@ export default function CollectionTree({ variant = "sidebar", onPick }: Props) {
         className="ctree__list"
         role="tree"
         aria-label="Collections"
-        // The blank area is a useful, discoverable create target, but it must
-        // behave like a context menu: a normal left click should never make a
-        // submenu appear while someone is simply navigating the sidebar.
+        // The blank area is a create target, but it behaves like a context
+        // menu: a plain left click never opens a submenu while someone is
+        // navigating the sidebar.
         onContextMenu={openCreateMenu}
       >
         {/* A new top-level collection is composed at the head of the list,

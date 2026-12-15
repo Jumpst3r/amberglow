@@ -34,7 +34,7 @@ Install **Amberglow Importer** from the
 2. Right-click the extension toolbar icon and choose **Options** (or click
    the gear icon in the popup).
 3. Paste the setup key into the single field and click
-   **Save & connect**.
+   **Save and connect**.
 
 ## Site access and privacy
 

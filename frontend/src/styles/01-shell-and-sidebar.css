@@ -2,9 +2,8 @@
    See src/styles/README.md. */
 
 /* ══════════════════════════════════════════════════════════════
-   Amberglow — App Styles
-   Aesthetic: Terminal Precision — warm amber on dark surfaces,
-   monospace accents, clean utilitarian layout
+   Amberglow app styles: warm amber on dark surfaces, monospace accents,
+   a plain utilitarian layout
    ══════════════════════════════════════════════════════════════ */
 
 /* Hide KaTeX MathML accessibility layer (prevents duplicate plain-text rendering) */
@@ -382,7 +381,7 @@ textarea:focus-visible,
    The sidebar: an icon rail, and the panel beside it
    ──────────────────────────────────────────────────────────────
    The rail owns the app's sections and is always on screen at its
-   full width — there is no collapsed state to read a one-letter row
+   full width; there is no collapsed state to read a one-letter row
    in. The panel beside it shows one section at a time, full height,
    and is what slides away when the rail is unpinned, so collections
    and chat history each get the whole column.
@@ -684,8 +683,8 @@ textarea:focus-visible,
   cursor: pointer;
 }
 
-/* A tree row that navigates rather than opening a shelf — same row, drawn as
-   the button it is. */
+/* A tree row that navigates instead of opening a shelf: the same row, drawn
+   as the button it is. */
 .ctree__row--button {
   appearance: none;
   border: none;
@@ -791,7 +790,7 @@ textarea:focus-visible,
    above already says roughly when), so a conversation is not the height of a
    paragraph. */
 .sidebar-conversation-item {
-  /* Holds the failed-chat dot, which hangs in the left padding — outside the
+  /* Holds the failed-chat dot, which hangs in the left padding, outside the
      title's clipping box. */
   position: relative;
   display: flex;
@@ -889,7 +888,7 @@ textarea:focus-visible,
 }
 
 @media (hover: none) {
-  /* No hover, so nothing takes the slot back — keep the time visible. */
+  /* No hover, so nothing takes the slot back: keep the time visible. */
   .sidebar-item-wrapper:hover .sidebar-item-time { opacity: 0.75; }
 }
 
@@ -1231,7 +1230,7 @@ textarea:focus-visible,
 }
 
 /* ── Phones ───────────────────────────────────────────────────────
-   The sidebar is not rendered below 768px at all — its work is done by the
+   The sidebar is not rendered below 768px at all: its work is done by the
    bottom tab bar and the navigation screens behind it (MobileMenu). What is
    left here is what the shell itself still needs at that width: the content
    column clears the status bar and fills the screen. */
@@ -1294,7 +1293,7 @@ textarea:focus-visible,
   transition: width var(--dur-3) ease-out, background-color var(--dur-2);
 }
 
-/* Nearly full, then full. Colour alone does not carry it — the note under the
+/* Nearly full, then full. Colour alone does not carry it: the note under the
    bar says the same thing in words. */
 .storage-meter--warning .storage-meter__fill {
   background: var(--accent);

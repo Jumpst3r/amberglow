@@ -14,8 +14,8 @@
 
   /* ══════════════════════════════════════════════════════════════
      1. SELECTION MODE
-     The bar is two rows at the top — search, then the count with
-     "Select shown" and "Done" — and the actions dock to the bottom of
+     The bar is two rows at the top (search, then the count with
+     "Select shown" and "Done"), and the actions dock to the bottom of
      the screen where the tab bar was, the way a phone's own photo or
      mail selection works. As icon-over-label tabs the four actions each get
      a quarter of the width and never wrap their labels.
@@ -670,7 +670,7 @@
 
 @media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
   /* The tree in the sheet: the fixed shelves (All papers, Read later…)
-     have no children, so they do not reserve a twisty column — their icons
+     have no children, so they do not reserve a twisty column; their icons
      line up with the section's left edge instead of hanging 2.5rem in. */
   .ctree--sheet .ctree__row--shelf .ctree__twisty-spacer { display: none; }
   .ctree--sheet .ctree__row--shelf { padding-left: 0.5rem; }

@@ -11,7 +11,7 @@
 export type FirstRunActionId = "upload" | "example" | "zotero" | "extension" | "mcp";
 
 interface FirstRunState {
-  /** The importer's Zotero tab is reachable — the library page handed one in. */
+  /** The importer's Zotero tab is reachable: the library page handed one in. */
   canImportZotero: boolean;
   /** The extension already announced itself: nothing left to install. */
   extensionDetected: boolean;
@@ -27,7 +27,7 @@ export interface FirstRunAction {
   hint: string;
   /**
    * "import" opens the importer on the tab the id names; "route" navigates to
-   * `to`. The component maps these onto handlers — it does not decide which
+   * `to`. The component maps these onto handlers; it does not decide which
    * options exist.
    */
   kind: "import" | "route";
@@ -100,8 +100,8 @@ export function firstRunActions({
   // extensions, and an MCP client runs on a desktop.
   if (isPhone) return actions;
   // Offering to install something that is already installed reads as a broken
-  // check. The agent option has no such signal — an MCP client cannot be
-  // detected from the page — so it is always offered.
+  // check. The agent option has no such signal (an MCP client cannot be
+  // detected from the page), so it is always offered.
   if (!extensionDetected) actions.push(EXTENSION);
   actions.push(MCP);
   return actions;

@@ -117,7 +117,7 @@ func (l Limits) withDefaults() Limits {
 // track the container's writable scratch (see backend/Dockerfile: the root
 // filesystem is read-only and fontconfig, pulled in by poppler, insists on
 // writing a cache under HOME). LC_ALL=C keeps pdftotext's output stable
-// across hosts. PATH is deliberately omitted — binaries are resolved to an
+// across hosts. PATH is deliberately omitted: binaries are resolved to an
 // absolute path in the parent, so neither prlimit nor the parser needs to
 // search for anything.
 func childEnv() []string {

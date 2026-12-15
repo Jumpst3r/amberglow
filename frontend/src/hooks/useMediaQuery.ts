@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-/** The phone layout breakpoint — matches the CSS layer in `12-mobile.css`.
+/** The phone layout breakpoint: matches the CSS layer in `12-mobile.css`.
  *
  * A phone held sideways is still a phone: 844×390 is wider than the
  * breakpoint, but a desktop table on a 390px-tall touchscreen is cramped and

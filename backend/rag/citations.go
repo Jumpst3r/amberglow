@@ -101,12 +101,12 @@ func longestCommonSubstringRatio(a, b string) float64 {
 // ── Reference enrichment (outgoing citations) ───────────────────────────────
 
 // maxReferences caps how many references are stored for one document. Reference
-// lists are short compared with citation lists — a survey with several hundred
-// entries is the extreme — so the cap only guards against a pathological record.
+// lists are short compared with citation lists (a survey with several hundred
+// entries is the extreme), so the cap only guards against a pathological record.
 const maxReferences = 500
 
 // SourceResult reports what a single upstream source contributed to a
-// citation-data fetch — references, citing papers or a citation count. Queried
+// citation-data fetch: references, citing papers or a citation count. Queried
 // is false when the user has opted the source out; Err records a failure that
 // did not necessarily sink the fetch, because the other source may still have
 // answered.
@@ -137,8 +137,8 @@ func (r ReferenceResult) AnySourceAnswered() bool {
 
 // AllSourcesAnswered reports whether every source that was queried returned
 // without error, i.e. whether the merged list is the complete picture both
-// indexes can give. When it is false the list is partial — one index was
-// unreachable — so it may be missing references a previous fetch already found.
+// indexes can give. When it is false, one index was unreachable and the list
+// is partial, so it may be missing references a previous fetch already found.
 func (r ReferenceResult) AllSourcesAnswered() bool {
 	if !r.AnySourceAnswered() {
 		return false
@@ -190,7 +190,7 @@ func ExtractAndStoreCitations(ctx context.Context, docID string, userID string, 
 
 // RefetchCitations re-pulls a document's outgoing references from both sources
 // and updates the stored rows, returning a per-source breakdown. An error is
-// returned only when every enabled source failed — one source answering is
+// returned only when every enabled source failed: one source answering is
 // enough to proceed.
 //
 // How the result is written depends on how complete it is. When every queried
@@ -352,7 +352,7 @@ func fetchCitations(ctx context.Context, userID string, doi string, useOC, useOA
 	}
 
 	// OpenAlex returns each reference's metadata inline with the list; whatever
-	// it does not cover is filled from OpenCitations' batched metadata endpoint —
+	// it does not cover is filled from OpenCitations' batched metadata endpoint,
 	// one request per 50 DOIs rather than one request per reference.
 	metaByDOI := referenceMetaFromWorks(oaRefs, order)
 	if useOC {
@@ -504,7 +504,7 @@ func (f PaperFacts) Empty() bool {
 //
 // OpenAlex leads because it carries fields OpenCitations does not (an abstract,
 // a reliable venue); OpenCitations fills whatever OpenAlex left blank. Both are
-// queried concurrently. Failures are logged and treated as "knows nothing" —
+// queried concurrently. Failures are logged and treated as "knows nothing":
 // this runs during ingestion, where a missing venue is not worth failing over.
 func LookupPaperFacts(ctx context.Context, doi string, useOC, useOA bool) PaperFacts {
 	if doi == "" || (!useOC && !useOA) {

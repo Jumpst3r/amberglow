@@ -479,7 +479,7 @@
 /* The filter bar proper: search, then one pill per facet, then the view
    controls: one control language, with every filter in view. */
 .lib-filterbar--top {
-  /* One height for every control in the row — search field, facet pills, sort,
+  /* One height for every control in the row: search field, facet pills, sort,
      select, upload. Mismatched heights would read as several toolbars pushed
      together. */
   --lib-control-h: var(--ctl-lg);
@@ -491,8 +491,8 @@
 
 /* Two designed lines rather than one crowded one: the search field and the
    view controls share the first, the facets own the second. Four active facets
-   plus search plus the controls need ~1425px to sit on one line — more than the
-   list column has in most windows — so a single line would mean the pills
+   plus search plus the controls need ~1425px to sit on one line, more than the
+   list column has in most windows, so a single line would mean the pills
    truncating, or the controls wrapping into a stranded right-aligned row. */
 
 .lib-filterbar--top .lib-searchbar__input-wrap--signature,
@@ -512,7 +512,7 @@
   width: var(--lib-control-h);
 }
 
-/* Nothing in the view-control cluster may shrink below its label — a squeezed
+/* Nothing in the view-control cluster may shrink below its label: a squeezed
    sort trigger spills its text over its neighbour instead of clipping. */
 .lib-filterbar--top .lib-actions > * { flex-shrink: 0; }
 
@@ -962,7 +962,7 @@ button.lib-export-menu__item:disabled:not([aria-busy="true"]) {
 .lib-facet__trigger--active .lib-facet__chevron { color: inherit; }
 .lib-facet__trigger--open .lib-facet__chevron { transform: rotate(180deg); }
 
-/* Clears every facet at once. A quiet text button, not a fifth pill — it is
+/* Clears every facet at once. A quiet text button, not a fifth pill: it is
    an escape hatch, not a filter. */
 .lib-facets__reset {
   padding: 0 0.5rem;
@@ -1119,7 +1119,7 @@ button.lib-export-menu__item:disabled:not([aria-busy="true"]) {
   mask-image: linear-gradient(to bottom, #000 calc(100% - 2rem), transparent);
 }
 
-/* A row that would return nothing is still selectable — the library changes —
+/* A row that would return nothing is still selectable (the library changes),
    but it should not compete with the rows that would. */
 .lib-facet__option--empty { opacity: 0.5; }
 
@@ -1277,7 +1277,7 @@ button.lib-export-menu__item:disabled:not([aria-busy="true"]) {
 }
 
 /* Keyboard-focused row (j/k navigation): accent tint + an inset, full-perimeter
-   ring. A ring, never a side stripe — selection is already carried by the
+   ring. A ring, never a side stripe: selection is already carried by the
    muted-accent fill and amber title below. */
 .lib-card--focused {
   background: color-mix(in srgb, var(--accent) 7%, var(--bg-subtle));
@@ -1300,7 +1300,7 @@ button.lib-export-menu__item:disabled:not([aria-busy="true"]) {
    line is a pseudo (no layout shift) inset to the content, so the rounded
    hover/selected fill can sit cleanly on top of it. Both hairlines bordering
    an active row are suppressed, so a hovered or open paper reads as a slip
-   lifted off the stack. Full-width hairline only — never a side stripe. */
+   lifted off the stack. Full-width hairline only, never a side stripe. */
 .lib-card + .lib-card::before {
   content: "";
   position: absolute;
@@ -1363,7 +1363,7 @@ button.lib-export-menu__item:disabled:not([aria-busy="true"]) {
   opacity: 0.7;
 }
 
-/* Cited-by count. Quiet by default — it is a scanning aid, not a score. */
+/* Cited-by count. Quiet by default: it is a scanning aid, not a score. */
 .lib-card__cites {
   color: inherit;
   white-space: nowrap;
@@ -1413,7 +1413,7 @@ button.lib-export-menu__item:disabled:not([aria-busy="true"]) {
 }
 
 /* Year and venue are bibliographic metadata, not machine-adjacent structure,
-   so they stay in the interface sans (DM Sans) — mono is reserved for the
+   so they stay in the interface sans (DM Sans); mono is reserved for the
    structural layer (collection tags, brand, CTA) per the Mono Signal Rule. */
 .lib-card__year {
   color: inherit;
@@ -1515,7 +1515,7 @@ button.lib-export-menu__item:disabled:not([aria-busy="true"]) {
   color: var(--text-secondary);
 }
 
-/* Never opened. Bold is the whole marker — it needs no width, holds at any
+/* Never opened. Bold is the whole marker: it needs no width, holds at any
    density, survives every column layout, and is the convention an unread
    thing has carried since the first mail client. */
 .lib-card__title--new {
@@ -1800,7 +1800,7 @@ button.lib-export-menu__item:disabled:not([aria-busy="true"]) {
 
 /* The container is the toolbar itself, not the sticky bar around it. The bar
    also hosts the share dialog, whose backdrop is `position: fixed; inset: 0`,
-   and on a phone the "..." menu, which is fixed too — and a container makes its
+   and on a phone the "..." menu, which is fixed too, and a container makes its
    element a containing block for fixed descendants, which would pin both to
    the toolbar instead of the viewport. Nothing inside `.lib-toolbar` is fixed:
    its popovers are absolute against their own relatively-positioned wrappers,
@@ -1882,8 +1882,8 @@ button.lib-export-menu__item:disabled:not([aria-busy="true"]) {
 
 /* ── The open shelf, as a chip beside the search field ──────────
    The breadcrumb over the list says where you are; this says what is cutting
-   the list down, in the row where every other cut is made — and takes itself
-   off in one click. Tinted in the collection's own colour, the same one the
+   the list down, in the row where every other cut is made, and it takes
+   itself off in one click. Tinted in the collection's own colour, the same one the
    sidebar's tree and the row bars use. */
 .lib-scope-chip {
   display: inline-flex;
@@ -1939,7 +1939,7 @@ button.lib-export-menu__item:disabled:not([aria-busy="true"]) {
   flex-shrink: 0;
 }
 
-/* Nothing in the action cluster may shrink below its label — a squeezed
+/* Nothing in the action cluster may shrink below its label: a squeezed
    button spills its text over its neighbour instead of clipping. */
 .lib-toolbar__end > * { flex-shrink: 0; }
 
@@ -2026,7 +2026,7 @@ button.lib-export-menu__item:disabled:not([aria-busy="true"]) {
 
 /* ── Column chooser ──────────────────────────────────────────
    The same listbox popover as the facets, so the toolbar has one popover
-   shape rather than two. It anchors to its right edge — it sits at the end of
+   shape rather than two. It anchors to its right edge because it sits at the end of
    the row, where a left-anchored menu would hang off the window. */
 
 .lib-facet__menu--right {
@@ -2034,7 +2034,7 @@ button.lib-export-menu__item:disabled:not([aria-busy="true"]) {
   right: 0;
 }
 
-/* Square, like the overflow button it sits next to — the trigger carries the
+/* Square, like the overflow button it sits next to; the trigger carries the
    table glyph and nothing else. */
 .lib-columns__trigger {
   justify-content: center;
@@ -2085,7 +2085,7 @@ button.lib-export-menu__item:disabled:not([aria-busy="true"]) {
 
 /* ── Sort, inside the overflow menu ──────────────────────────
    The desktop sorts by clicking a column header. This is the route to a field
-   whose column is switched off — a secondary path, so it lives in the menu
+   whose column is switched off. It is a secondary path, so it lives in the menu
    rather than taking a pill in the row. */
 
 .lib-overflow__group {

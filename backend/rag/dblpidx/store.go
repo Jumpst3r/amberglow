@@ -18,7 +18,7 @@ import (
 // complete.
 const ManifestName = "current.json"
 
-// ErrUnavailable is returned when no index is loaded — the directory is not
+// ErrUnavailable is returned when no index is loaded: the directory is not
 // mounted, no build has published one yet, or the last one failed to open.
 // Callers treat it as "skip DBLP enrichment", never as a reason to go online.
 var ErrUnavailable = errors.New("dblpidx: no index available")

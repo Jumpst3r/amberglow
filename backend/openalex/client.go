@@ -703,9 +703,9 @@ func (c *Client) GetReferencedWorks(ctx context.Context, doi string, limit int) 
 
 // fetchWorksByIDs resolves bare OpenAlex work IDs to bibliographic records,
 // batching enrichBatchSize IDs into each OR-filtered request. Works without a
-// DOI are skipped. Results come back in whatever order OpenAlex lists them —
-// a reference list has no meaningful order to preserve — and a partial result is
-// returned alongside any error.
+// DOI are skipped. Results come back in whatever order OpenAlex lists them,
+// since a reference list has no meaningful order to preserve. A partial result
+// is returned alongside any error.
 func (c *Client) fetchWorksByIDs(ctx context.Context, ids []string) ([]WorkRef, error) {
 	out := make([]WorkRef, 0, len(ids))
 

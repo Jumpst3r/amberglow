@@ -52,7 +52,7 @@ interface DeepSearchState {
 }
 
 /**
- * Full-text search across the library — abstracts, notes, highlights and tag
+ * Full-text search across the library: abstracts, notes, highlights and tag
  * names, none of which the instant client-side filter can see.
  *
  * Runs alongside that filter rather than replacing it: the filter keeps the

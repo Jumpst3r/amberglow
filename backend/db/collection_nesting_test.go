@@ -195,8 +195,8 @@ func TestMoveCollectionRewritesDescendantPaths(t *testing.T) {
 	}
 }
 
-// The headline requirement: a share on a parent grants the same permission on
-// every descendant, and revoking it takes the whole subtree away again.
+// A share on a parent grants the same permission on every descendant, and
+// revoking it takes the whole subtree away again.
 func TestSharingAParentReachesItsWholeSubtree(t *testing.T) {
 	requireTestDB(t)
 	ids := nestTree(t)

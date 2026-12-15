@@ -254,7 +254,7 @@
   align-items: center;
   gap: 0.25rem;
   min-height: var(--ctl-md);
-  /* The indent is drawn by the guides, not by padding — see below. */
+  /* The indent is drawn by the guides, not by padding (see below). */
   padding: 0 0.375rem 0 0.25rem;
   margin: 0 0.375rem;
   border-radius: var(--radius-sm);
@@ -518,7 +518,7 @@
 
 .ctree__badge svg { width: 11px; height: 11px; }
 
-/* The "⋯". Hidden until the row is pointed at or focused — a column of them
+/* The "⋯". Hidden until the row is pointed at or focused: a column of them
    would read as a row of glyphs with collections between, and the count is the
    thing being scanned. It keeps its width either way so nothing shifts. */
 .ctree__more {
@@ -557,7 +557,7 @@
 }
 
 @media (hover: none) {
-  /* Nothing hovers on a touch screen, so the command has to be there at rest —
+  /* Nothing hovers on a touch screen, so the command has to be there at rest,
      and big enough to hit without catching the collection name. */
   .ctree__more { opacity: 1; width: 1.75rem; height: 1.75rem; }
   .ctree__row--shelf { padding-right: calc(0.375rem + 1.75rem + 0.25rem); }
@@ -789,7 +789,7 @@
 
 /* Which collection the menu is acting on. A menu opened by right-clicking a row
    can end up anywhere on screen, including over a different row than the one it
-   belongs to — so it says its own subject rather than relying on where it
+   belongs to, so it says its own subject rather than relying on where it
    landed. */
 .ctree-menu__title {
   display: block;
@@ -813,7 +813,7 @@
   font-size: var(--fs-2xs);
 }
 
-/* Keyboard hints and the drag hint say nothing on a touch screen — there is no
+/* Keyboard hints and the drag hint say nothing on a touch screen: there is no
    F2 to press and no drag to make. */
 .ctree-menu--sheet .ctree-menu__kbd,
 .ctree-menu--sheet .ctree-menu__hint {
@@ -837,7 +837,7 @@
 }
 
 /* ── The tree inside the phone's filter sheet ────────────────── */
-/* Same component, same state as the rail — a phone has no rail to put it in, so
+/* Same component, same state as the rail. A phone has no rail to put it in, so
    it leads the sort-and-filter sheet instead. What changes is the size: every
    row here is something a thumb has to hit. */
 .ctree--sheet {
@@ -922,8 +922,8 @@
   border-bottom: none;
 }
 
-/* The column heads carry the band's bottom edge. Where there are none — the
-   trash, an empty result, a query that matched nothing — the line comes back
+/* The column heads carry the band's bottom edge. Where there are none (the
+   trash, an empty result, a query that matched nothing), the line comes back
    to the scope bar, so the band always ends on a rule rather than trailing
    off into the canvas. */
 .library-unified--table.library-unified--split .library-list-col:not(:has(.lib-table__head)) > .lib-scopebar {

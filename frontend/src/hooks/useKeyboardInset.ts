@@ -16,7 +16,7 @@ import { useEffect } from "react";
  *    (about to be) up. The tab bar hides while it is: on Chrome it would ride
  *    on top of the keyboard and eat a sixth of what is left of the screen, and
  *    on Safari it sits under the keyboard while everything docked above it
- *    keeps its height in reserve — an empty band between composer and keys.
+ *    keeps its height in reserve: an empty band between composer and keys.
  *    The phone stylesheet zeroes `--tabbar-h` and `--safe-bottom` under this
  *    class, so every offset built from them collapses with it.
  *

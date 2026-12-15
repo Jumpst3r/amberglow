@@ -42,7 +42,7 @@ function set(next: Partial<WatchlistState>) {
 //
 // Dropping a watch or a follow hides it at once and tells the server only
 // when the undo window closes (or the page is left). Undo then gives back the
-// very same watch — its id, links to it, its matches — rather than a new one
+// very same watch (its id, links to it, its matches) rather than a new one
 // made from its words.
 
 export const UNDO_MS = 9000;

@@ -26,7 +26,7 @@ export function normalizeVenueName(venue: string): string {
   return v.replace(/^\d+(?:st|nd|rd|th)\s+/i, "").trim();
 }
 
-// Generic words that appear in many venue names — matching them alone is meaningless.
+// Generic words that appear in many venue names: matching them alone means nothing.
 const STOP_WORDS = new Set([
   "conference", "symposium", "workshop", "proceedings", "annual",
   "international", "on", "of", "and", "the", "for", "in", "to", "a", "an",

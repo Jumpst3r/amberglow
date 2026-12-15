@@ -153,10 +153,10 @@ func TestDiscoveryCoversEveryCollection(t *testing.T) {
 	}
 }
 
-// TestDiscoveryNeverLeaksAcrossCollections is the guarantee the whole surface
-// is built on. A paper citing both Robotics and Vision is a discovery for each
-// of them separately, counted and explained only against the collection being
-// explored — never as one paper "bridging" two unrelated reading lists.
+// TestDiscoveryNeverLeaksAcrossCollections: a paper citing both Robotics and
+// Vision is a discovery for each of them separately, counted and explained
+// only against the collection being explored, never as one paper "bridging"
+// two unrelated reading lists.
 func TestDiscoveryNeverLeaksAcrossCollections(t *testing.T) {
 	requireTestDB(t)
 	defer seedDiscoveryFixture(t)()

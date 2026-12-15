@@ -17,7 +17,7 @@
   --viz-5: #e87ba4;
   --viz-6: #008300;
   --viz-other: #a8a29e;
-  /* Status steps — reserved for state, never used as a series colour, and
+  /* Status steps: reserved for state, never used as a series colour, and
      always shipped next to an icon and a word. */
   --status-good: #16a34a;
   --status-good-bg: rgba(22, 163, 74, 0.1);
