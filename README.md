@@ -13,11 +13,11 @@
 </p>
 
 <p align="center">
-  <a href="https://amberglow.app"><img src=".github/assets/try-amberglow.svg" alt="Try it free at amberglow.app" height="52"></a>
+  <a href="https://amberglow.app"><img src=".github/assets/try-amberglow.svg" alt="Try it free at amberglow.app" height="34"></a>
   &nbsp;
   <a href="#install"><picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/assets/self-host-dark.svg">
-    <img src=".github/assets/self-host-light.svg" alt="Run it yourself" height="52">
+    <img src=".github/assets/self-host-light.svg" alt="Run it yourself" height="34">
   </picture></a>
 </p>
 
