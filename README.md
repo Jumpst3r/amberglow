@@ -5,20 +5,101 @@
   </picture>
 </p>
 
+<h3 align="center">Ask your papers. Get answers that cite the page.</h3>
+
 <p align="center">
-  A reference manager that answers questions from your own papers.<br>
-  Every answer cites the paper and page it came from.
+  Amberglow is a reference manager that reads your library with you.<br>
+  Save, read and cite your papers, and ask questions answered from them.
 </p>
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/library-dark.webp">
-    <img src=".github/assets/library-light.webp" alt="The Amberglow library: a sidebar of nested collections, and a list of fifteen papers with their authors, venue, year and collection." width="100%">
-  </picture>
+  <a href="https://amberglow.app"><img src=".github/assets/try-amberglow.svg" alt="Try it free at amberglow.app" height="52"></a>
+  &nbsp;
+  <a href="#install"><picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/self-host-dark.svg">
+    <img src=".github/assets/self-host-light.svg" alt="Run it yourself" height="52">
+  </picture></a>
 </p>
 
-Run it yourself with Docker, or use the hosted version at
-[amberglow.app](https://amberglow.app).
+<p align="center">
+  <a href="https://amberglow.app"><picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset=".github/assets/hero-static.webp">
+    <img src=".github/assets/hero.webp" alt="The Amberglow library switching between light and dark themes: a sidebar of nested collections, and a list of fifteen papers with their authors, venue, year and collection." width="100%">
+  </picture></a>
+</p>
+
+<p align="center">
+  <b><a href="https://amberglow.app">amberglow.app</a></b> is the hosted version, with nothing to install:<br>
+  sign in with GitHub or Google and request access. Or run it yourself with Docker.
+</p>
+
+## What it does
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+**Ask your library**<br>
+Questions are answered from your own papers, with the paper and page for
+every claim.
+
+</td>
+<td width="50%" valign="top">
+
+**Read and annotate**<br>
+A built-in PDF reader with highlights and notes that stay with the paper.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+**Save from the web**<br>
+The browser extension for Firefox and
+[Chrome](https://chromewebstore.google.com/detail/techno-rag-importer/nbjbifokonhnlkhomcgfolpkepiaefjo) saves the PDF or page you are
+reading, with your own access.
+
+</td>
+<td valign="top">
+
+**Cite in Word**<br>
+The Word add-in inserts citations and the reference list, in APA, Chicago
+and many other styles.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+**Bring your library**<br>
+Import from Zotero, BibTeX or RIS. Duplicates are found and merged.
+
+</td>
+<td valign="top">
+
+**Find what to read next**<br>
+See the papers yours cite and are cited by, and follow authors to hear about
+their new work.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+**Use it from your AI tools**<br>
+A built-in MCP server lets assistants such as Claude search your library and
+cite from it.
+
+</td>
+<td valign="top">
+
+**Pick your models**<br>
+OpenAI, any OpenAI-compatible API, or local models with Ollama when your
+papers shouldn't leave your machine.
+
+</td>
+</tr>
+</table>
 
 ## Install
 
