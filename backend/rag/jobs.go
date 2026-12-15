@@ -558,7 +558,7 @@ func buildTaskBatch(items []db.WorkQueueItem, claimedAt time.Time) (batch []*pdf
 
 		// The size is measured here rather than at submit time because this is
 		// the one place every ingestion route passes through with the PDF on
-		// local disk — upload, URL import, extension, Zotero, .bib and MCP alike.
+		// local disk: upload, URL import, extension, Zotero, .bib and MCP alike.
 		meta.FileSizeBytes = fileSize
 		// Page count, likewise: the API tier does not parse PDFs, so most
 		// routes submit without one. A web capture is HTML until processOne
@@ -1155,8 +1155,8 @@ func dumpExtractedText(job *jobs.Job, items []DocItem) {
 }
 
 // GetPDFJobForUser returns one ingestion job, or nil when there is no such job
-// or it belongs to someone else — the two are indistinguishable to the caller
-// on purpose, so a job id cannot be used to probe another user's uploads.
+// or it belongs to someone else. The caller cannot tell the two apart, on
+// purpose, so a job id cannot be used to probe another user's uploads.
 func GetPDFJobForUser(jobID, userID string) (*Job, error) {
 	row, err := db.GetJobByID(jobID)
 	if err != nil || row == nil {

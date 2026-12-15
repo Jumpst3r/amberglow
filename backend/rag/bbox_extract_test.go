@@ -44,7 +44,7 @@ func lineFor(page, needle string) int {
 // the affiliation are centred, so their xMin falls between the two body
 // columns, as on a typical conference paper. The centred blocks
 // must not seed a phantom middle column, and they must be read across the
-// page before the column grid — otherwise the "Abstract" heading is emitted
+// page before the column grid; otherwise the "Abstract" heading is emitted
 // after the abstract body and lands on the introduction instead.
 func TestRenderBboxPageTitleBanner(t *testing.T) {
 	p := bbPage{Width: 612, Height: 792, Blocks: []bbBlock{

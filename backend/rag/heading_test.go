@@ -48,7 +48,7 @@ func TestDetectHeading(t *testing.T) {
 		{"I. I NTRODUCTION", "I. INTRODUCTION", true},
 		{"VI. M ITIGATION T ECHNIQUES", "VI. MITIGATION TECHNIQUES", true},
 
-		// Bare common nouns must NOT match as standalone headings —
+		// Bare common nouns must NOT match as standalone headings:
 		// they double as paragraph-leading bold words ("Protocol.
 		// Our protocol …") and table column headers, generating
 		// thousands of false positives across the corpus.
@@ -74,7 +74,7 @@ func TestDetectHeading(t *testing.T) {
 		{"Results", "", false},
 
 		// …but the same words ARE accepted when carried by a
-		// numeric prefix — the section number is strong evidence.
+		// numeric prefix: the section number is strong evidence.
 		{"5 Protocol", "5 Protocol", true},
 		{"5 Discussion", "5 Discussion", true},
 		{"3 Design", "3 Design", true},
@@ -112,7 +112,7 @@ func TestDetectHeading(t *testing.T) {
 		{"Acknowledgments", "Acknowledgments", true},
 		{"Appendix", "Appendix", true},
 
-		// Section "0" must be rejected — papers don't number sections
+		// Section "0" must be rejected: papers don't number sections
 		// from zero, and "0.918 Balanced accuracy" is a confusion-matrix
 		// table cell, not a heading.
 		{"0 Introduction", "", false},
@@ -126,7 +126,7 @@ func TestDetectHeading(t *testing.T) {
 		{"2.1 Who is a money mule?", "2.1 Who is a money mule?", true},
 		{"2.3 Where does the money come from?", "2.3 Where does the money come from?", true},
 
-		// Sentence-case noun-phrase headings — accepted when the body
+		// Sentence-case noun-phrase headings, accepted when the body
 		// has ≥2 preposition/article stopwords AND no finite verbs / no
 		// sentence-subject pronouns.
 		{"2.4 Role of money mules in the money laundering cycle",

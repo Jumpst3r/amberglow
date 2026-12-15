@@ -11,7 +11,7 @@
 //	dblp-<version>.sqlite the index itself, immutable once published
 //
 // Readers open the file with immutable=1, which disables SQLite's locking and
-// change detection — the reason a new build is published under a new name and
+// change detection. That is why a new build is published under a new name and
 // picked up via the manifest rather than written over the file in place.
 package dblpidx
 

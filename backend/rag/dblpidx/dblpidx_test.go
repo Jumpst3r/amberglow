@@ -176,7 +176,7 @@ func TestSearchNoMatch(t *testing.T) {
 }
 
 // TestLookupResolvesCrossref verifies that a conference paper picks up its
-// venue from the proceedings record it points at — the paper's own <booktitle>
+// venue from the proceedings record it points at; the paper's own <booktitle>
 // is only the short tag "FDS".
 func TestLookupResolvesCrossref(t *testing.T) {
 	ix := buildTestIndex(t)

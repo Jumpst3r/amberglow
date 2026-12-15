@@ -224,7 +224,7 @@ func storeDblpBibtexMeta(docID, dblpRec, keepKey string) bool {
 		return false
 	}
 	// The record's own author and editor lists replace whatever the heuristic
-	// parse left behind — except where a person has corrected the names by hand,
+	// parse left behind, except where a person has corrected the names by hand,
 	// which ReplaceCreatorsFromSource leaves alone.
 	if creators := DblpCreators(rec); len(creators) > 0 {
 		if wrote, err := db.ReplaceCreatorsFromSource(docID, creators, db.CreatorSourceDblp); err != nil {

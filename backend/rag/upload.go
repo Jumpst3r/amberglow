@@ -437,7 +437,7 @@ func processIndexing(job *jobs.Job, docItems []DocItem, artifactCandidates []Art
 	// Retrieval scoped to a collection filters on the collection id, not its
 	// name: collections nest, and a name is only unique among its siblings.
 	// The id has to be on the points as they are written, so the collection
-	// row is resolved here rather than in the Postgres sync further down —
+	// row is resolved here rather than in the Postgres sync further down,
 	// which then reuses it instead of resolving the same name twice.
 	auto := autoResult.wait()
 	if auto.file {
@@ -468,7 +468,7 @@ func processIndexing(job *jobs.Job, docItems []DocItem, artifactCandidates []Art
 	// Only when the upload named a collection, though. An upload into a
 	// collection shared with the uploader carries an id and a deliberately
 	// empty name (confirmUploadHandler), because the text is read as a
-	// collection in the *uploader's* own library — filling it in from the
+	// collection in the *uploader's* own library; filling it in from the
 	// owner's tree would have their library grow a mirror of it.
 	collectionPath := meta.Collection
 	if collectionPath != "" && collectionID != "" {
@@ -675,7 +675,7 @@ func processIndexing(job *jobs.Job, docItems []DocItem, artifactCandidates []Art
 			timings.MetadataMs, timings.EmbeddingMs, timings.IndexingMs)
 
 		// Best-effort: render a small first-page preview for the public share
-		// landing page. Never fails the ingest — the share page falls back to a
+		// landing page. Never fails the ingest: the share page falls back to a
 		// metadata facsimile when no thumbnail exists.
 		if err := GenerateAndStoreThumbnail(meta.DocID, pdfPath); err != nil {
 			logging.Ctx(usageCtx).Errorf("[job %s] thumbnail for %s skipped: %v", job.ID(), meta.DocID, err)
@@ -728,7 +728,7 @@ func processIndexing(job *jobs.Job, docItems []DocItem, artifactCandidates []Art
 
 // processEnrichment runs the slow, LLM-driven enrichment phase asynchronously
 // after the document is already searchable. Errors are logged but never
-// propagated as a failed job — by this point the document is live.
+// propagated as a failed job: by this point the document is live.
 func processEnrichment(jobID, docID, userID string, isResearchPaper bool, page1Text string) {
 	if docID == "" {
 		return
@@ -840,10 +840,10 @@ func processEnrichment(jobID, docID, userID string, isResearchPaper bool, page1T
 					}
 				}
 			} else if doc.DOI != "" {
-				// No DBLP match, but the row already carries a DOI — from a
-				// .bib entry, or a reference added by DOI before its PDF was
-				// attached. That DOI was chosen deliberately; a DOI read off
-				// the first page may be a cited work's or the preprint's.
+				// No DBLP match, but the row already carries a DOI from a
+				// .bib entry, or from a reference added by DOI before its PDF
+				// was attached. That DOI was chosen deliberately; a DOI read
+				// off the first page may be a cited work's or the preprint's.
 				doi = doc.DOI
 			} else {
 				// No DBLP match: take the DOI from the page-1 text the

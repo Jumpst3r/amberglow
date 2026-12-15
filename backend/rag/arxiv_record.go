@@ -21,8 +21,8 @@ import (
 // arXiv DOIs (10.48550/arXiv.<id>) are registered with DataCite, not
 // Crossref, so a Crossref lookup for one always misses. arXiv's own API is
 // the record for them, and the one place the paper's primary subject class
-// (cs.CR, math.PR, …) is published — what BibTeX's primaryclass field and
-// Google Scholar's "arXiv preprint arXiv:<id>" citations are built from.
+// (cs.CR, math.PR, …) is published. BibTeX's primaryclass field and Google
+// Scholar's "arXiv preprint arXiv:<id>" citations are built from it.
 
 const arxivDOIPrefix = "10.48550/arxiv."
 

@@ -241,7 +241,7 @@ func extractFullTextWithMeta(path string, onPage func(pages int)) ([]DocItem, st
 }
 
 // sectionNumber matches a paragraph that contains only a section
-// number — Arabic ("2", "3.1") or Roman ("I.", "VIII."). pdftotext's
+// number, Arabic ("2", "3.1") or Roman ("I.", "VIII."). pdftotext's
 // default mode emits the number and the section title as two
 // paragraphs separated by a blank line; fuseNumberedHeadings stitches
 // them back together so DetectHeading can recognise the combined
@@ -484,7 +484,7 @@ func looksLikeProse(lines []string) bool {
 }
 
 // isAlphaToken reports whether the token contains at least two
-// consecutive letters and no internal digits — a coarse "is this a
+// consecutive letters and no internal digits: a coarse "is this a
 // real word" gate.
 func isAlphaToken(t string) bool {
 	letters := 0
