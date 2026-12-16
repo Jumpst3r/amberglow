@@ -1,6 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { Routes, Route, Navigate, Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { JobsProvider } from "./hooks/JobsContext";
+import { AICreditsProvider } from "./hooks/AICreditsContext";
 import { LibraryScopeProvider } from "./hooks/LibraryScopeContext";
 import { NotificationsProvider } from "./hooks/NotificationsContext";
 import { resetWatchlist } from "./lib/watchlistStore";
@@ -942,8 +943,10 @@ function App() {
       {isApproved ? (
         <JobsProvider documents={userDocs} onDocumentsChange={fetchUserDocCount}>
           <NotificationsProvider>
-            {scoped}
-            <GlobalImportingDock />
+            <AICreditsProvider>
+              {scoped}
+              <GlobalImportingDock />
+            </AICreditsProvider>
           </NotificationsProvider>
         </JobsProvider>
       ) : (

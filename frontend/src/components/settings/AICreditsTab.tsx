@@ -42,7 +42,7 @@ export default function AICreditsTab() {
         description="Credits renew on the 1st of every month. Unused credits don't carry over."
       >
         <Card>
-          <Row label="Questions and paper chats" help="Each answer uses some credits. Longer answers, deep research and chatting with a whole paper use more." />
+          <Row label="Questions and paper chats" help={`Each answer uses some credits. Longer answers, deep research and chatting with a whole paper use more.${credits?.reserve_credits ? ` A question needs up to ${credits.reserve_credits.toLocaleString()} credits free to start; what it doesn't use is not counted.` : ""}`} />
           <Row label="Adding papers" help="Reading and indexing a new paper uses a little." />
           <Row label="Discovery" help="Your weekly paper recommendations use a little." />
         </Card>
@@ -53,7 +53,7 @@ export default function AICreditsTab() {
           <Card>
             <Row
               label="Your library stays yours"
-              help={`Reading, notes, collections and exports keep working. Answers and new imports wait until your credits renew${day ? ` on ${day}` : ""}.`}
+              help={`Reading, notes, collections and exports keep working. Questions wait until your credits renew${day ? ` on ${day}` : ""}. New papers are still added: any your credits can't cover are marked "Not indexed yet" and join search, chat and summaries once they renew. Discovery keeps its feed, without the AI ranking.`}
             />
           </Card>
         </Section>
@@ -77,7 +77,7 @@ function CreditsBar({ used, limit, percent, level, left, day }: {
           <strong>{used.toLocaleString()}</strong> of {limit.toLocaleString()} credits used
         </span>
         <span className="settings-storage__free">
-          {level === "full" ? "Used up" : `${left.toLocaleString()} left`}
+          {level === "full" ? (left > 0 ? `${left.toLocaleString()} left: too few for an answer` : "Used up") : `${left.toLocaleString()} left`}
         </span>
       </div>
       <div

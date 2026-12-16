@@ -77,7 +77,9 @@ func RegisterRoutes(r *gin.RouterGroup) {
 	r.GET("/documents", documentsHandler)
 	r.GET("/documents/by-source-url", documentBySourceURLHandler)
 	r.GET("/documents/version", documentsVersionHandler)
-	r.GET("/documents/:id/summary", middleware.RateLimiter(middleware.AIAuxLimit()), documentSummaryHandler)
+	// A stored summary is served whatever the reader's AI credits; one that
+	// has to be written says so when they cannot cover it.
+	r.GET("/documents/:id/summary", middleware.RateLimiter(middleware.AIAuxLimit().WithoutCreditsGate()), documentSummaryHandler)
 	// Chat with one paper from the reader: the whole paper goes to the heavy
 	// model each turn, so it spends from the same budget as a conversation.
 	r.POST("/documents/:id/chat", middleware.RateLimiter(middleware.AskLimit()), paperChatHandler)
@@ -147,8 +149,10 @@ func RegisterRoutes(r *gin.RouterGroup) {
 	r.GET("/paper-graph/citers", paperGraphCitersHandler)
 	r.GET("/paper-graph/common", paperGraphCommonHandler)
 	r.GET("/discovered-papers", discoveredPapersHandler)
-	r.GET("/discovery-insights", middleware.RateLimiter(middleware.AIAuxLimit()), discoveryInsightsHandler)
-	r.POST("/discovery-insights/refresh", middleware.RateLimiter(middleware.DiscoveryInsightsLimit()), discoveryInsightsRefreshHandler)
+	// Without AI credits the feed is still served, in its citation order,
+	// with the model's ranking paused (see serveInsights).
+	r.GET("/discovery-insights", middleware.RateLimiter(middleware.AIAuxLimit().WithoutCreditsGate()), discoveryInsightsHandler)
+	r.POST("/discovery-insights/refresh", middleware.RateLimiter(middleware.DiscoveryInsightsLimit().WithoutCreditsGate()), discoveryInsightsRefreshHandler)
 	r.GET("/discovery-feedback", discoveryFeedbackListHandler)
 	r.POST("/discovery-feedback", discoveryFeedbackHandler)
 	r.DELETE("/discovery-feedback", discoveryFeedbackDeleteHandler)
@@ -165,7 +169,9 @@ func RegisterRoutes(r *gin.RouterGroup) {
 	r.GET("/watchlist", watchlistHandler)
 	r.GET("/watchlist/unseen", watchlistUnseenHandler)
 	r.POST("/watchlist/visit", watchlistVisitHandler)
-	r.GET("/discovery-watch-suggestions", middleware.RateLimiter(middleware.AIAuxLimit()), watchSuggestionsHandler)
+	// Suggestions are a convenience: without AI credits the list is empty
+	// and the reader types a topic, so no refusal at the door.
+	r.GET("/discovery-watch-suggestions", middleware.RateLimiter(middleware.AIAuxLimit().WithoutCreditsGate()), watchSuggestionsHandler)
 	// The weekly discovery digest's settings and a preview (see discovery_digest.go).
 	r.GET("/discovery-digest", digestSettingsHandler)
 	r.PUT("/discovery-digest", setDigestSettingsHandler)
@@ -227,6 +233,9 @@ func RegisterRoutes(r *gin.RouterGroup) {
 	r.PATCH("/documents/:id/metadata", updateDocumentMetadataHandler)
 	r.PATCH("/documents/:id/reading-progress", updateReadingProgressHandler)
 	r.POST("/documents/:id/opened", markDocumentOpenedHandler)
+	// Index now a document stored without embedding for want of AI credits,
+	// rather than wait for the sweep (rag.QueueCreditsReindex).
+	r.POST("/documents/:id/reindex", middleware.RateLimiter(middleware.WriteLimit()), reindexDocumentHandler)
 	r.PUT("/documents/:id/read-later", setReadLaterHandler)
 	r.DELETE("/documents/:id/duplicate-flag", dismissDuplicateFlagHandler)
 	r.GET("/tags", listTagsHandler)
@@ -532,8 +541,13 @@ func extractMetadataHandler(c *gin.Context) {
 
 	in := rag.WorkInputFromInspection(inspected.Text, inspected.Info, inspected.LastPage, inspected.PageCount)
 	meta, err := rag.InferWork(ctx, in)
-	if err != nil {
+	// Out of AI credits the dialog still opens, with the fields to fill in by
+	// hand and a line saying why they are empty.
+	noCredits := errors.Is(err, aiusage.ErrAICreditsExhausted)
+	if err != nil && !noCredits {
 		logging.Ctx(ctx).Errorf("user extractMetadata: metadata inference error for %q: %v", file.Filename, err)
+	}
+	if err != nil {
 		meta = rag.InferredMetadata{}
 	}
 
@@ -556,6 +570,9 @@ func extractMetadataHandler(c *gin.Context) {
 		"work_inference": rag.WorkInferenceOutcome(meta, err, in.HasText()),
 		"is_duplicate":   isDuplicate,
 		"duplicate_of":   duplicateOf,
+	}
+	if noCredits {
+		resp["ai_unavailable"] = middleware.AICreditsExhaustedCode
 	}
 	if suggestion != nil {
 		if s := <-suggestion; s != nil {
@@ -1252,8 +1269,10 @@ func documentSummaryHandler(c *gin.Context) {
 		return
 	}
 	// A web page gets no summary (see processEnrichment), and the paper
-	// prompt is not one to spend on it at a client's asking either.
-	if doc, derr := db.GetDocument(id); derr == nil && doc.IsWebPage() {
+	// prompt is not one to spend on it at a client's asking either. Nor does
+	// a document stored without embedding: the summary is written from its
+	// chunks. The page says why from the document's embedding_skipped.
+	if doc, derr := db.GetDocument(id); derr == nil && doc != nil && (doc.IsWebPage() || doc.EmbeddingSkipped != "") {
 		c.JSON(http.StatusOK, gin.H{"summary": ""})
 		return
 	}
@@ -1262,6 +1281,13 @@ func documentSummaryHandler(c *gin.Context) {
 	ctx, cancel := context.WithTimeout(usageCtx, 120*time.Second)
 	defer cancel()
 	summary, err = rag.GenerateDocumentSummary(ctx, id, user.Email)
+	if errors.Is(err, aiusage.ErrAICreditsExhausted) {
+		// Not an error to show as one: the page says why there is no
+		// summary, and asks again once the credits renew.
+		c.JSON(http.StatusOK, gin.H{"summary": "", "unavailable": middleware.AICreditsExhaustedCode,
+			"message": db.AICreditsRefusalMessage(err), "resets_at": db.AICreditsResetAt()})
+		return
+	}
 	if err != nil {
 		logging.Ctx(ctx).Errorf("user documentSummary: GenerateDocumentSummary error: %v", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to generate summary"})
@@ -4853,4 +4879,27 @@ func firstPagesOf(text string, n int) string {
 		parts = parts[:n]
 	}
 	return strings.Join(parts, "\f")
+}
+
+// reindexDocumentHandler queues the embedding of one of the reader's own
+// documents that was stored without it because their AI credits could not
+// cover it. 429 ai_credits_exhausted when they still cannot; 409 when the
+// document is not waiting for credits (already indexed or queued).
+func reindexDocumentHandler(c *gin.Context) {
+	user := middleware.GetUser(c)
+	n, err := rag.QueueCreditsReindex(c.Request.Context(), user.Email, c.Param("id"))
+	if errors.Is(err, rag.ErrReindexNeedsCredits) {
+		c.JSON(http.StatusTooManyRequests, middleware.AICreditsRefusalBody(err))
+		return
+	}
+	if err != nil {
+		logging.Ctx(c.Request.Context()).Errorf("reindex %s: %v", c.Param("id"), err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to queue indexing"})
+		return
+	}
+	if n == 0 {
+		c.JSON(http.StatusConflict, gin.H{"error": "this document is not waiting to be indexed"})
+		return
+	}
+	c.JSON(http.StatusAccepted, gin.H{"queued": n})
 }

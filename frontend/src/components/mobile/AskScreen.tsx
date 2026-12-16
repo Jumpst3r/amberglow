@@ -16,6 +16,9 @@ import QuestionCandidates from "../QuestionCandidates";
 import AskScopeSheet from "./AskScopeSheet";
 import { IconClose, IconDoc, IconFolder, IconLibrary, IconPeople, IconPlus } from "../chat/scopeIcons";
 import { warmSearch } from "../../lib/warmSearch";
+import { useAICredits } from "../../hooks/useAICredits";
+import { creditsBlockAnswers } from "../../lib/aiCredits";
+import AICreditsBlockedNote from "../AICreditsBlockedNote";
 
 /**
  * Asking a question, on a phone.
@@ -66,6 +69,8 @@ export default function AskScreen({
   const [announce, setAnnounce] = useState("");
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const navigate = useNavigate();
+  const { credits } = useAICredits();
+  const outOfCredits = creditsBlockAnswers(credits);
   const location = useLocation();
 
   const empty = isScopeEmpty(scope);
@@ -132,7 +137,7 @@ export default function AskScreen({
 
   const ask = (text: string) => {
     const trimmed = text.trim();
-    if (!hasDocuments || !trimmed) return;
+    if (!hasDocuments || outOfCredits || !trimmed) return;
     navigate("/conversation/pending", {
       state: pendingConversationState(
         trimmed, scope.collections, selfCritique, scope.docIds,
@@ -311,7 +316,7 @@ export default function AskScreen({
               type="submit"
               className="ask-composer__send"
               aria-label="Ask"
-              disabled={!hasDocuments || !query.trim()}
+              disabled={!hasDocuments || outOfCredits || !query.trim()}
             >
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <line x1="12" y1="19" x2="12" y2="5" /><polyline points="5 12 12 5 19 12" />
@@ -319,6 +324,7 @@ export default function AskScreen({
             </button>
           </div>
         </form>
+        {outOfCredits && hasDocuments && <AICreditsBlockedNote credits={credits} />}
         <span className="sr-only" aria-live="polite">{announce}</span>
       </div>
 

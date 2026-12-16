@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { creditsExhaustedMessage, creditsLeft, creditsLevel, creditsPercent, renewalDay, type AICredits } from "./aiCredits";
 
 const base: AICredits = {
@@ -34,5 +34,53 @@ describe("AI credits", () => {
       .toBe("You have used this month's AI credits. They renew on 1 January.");
     expect(creditsExhaustedMessage({ resets_at: "2027-01-01T00:00:00Z" })).toMatch(/^You have used this month's AI credits\. They renew on /);
     expect(creditsExhaustedMessage(null)).toBe("You have used this month's AI credits.");
+  });
+});
+
+describe("AI credits gating", () => {
+  it("closes asking only for a limited account that can't cover an answer", async () => {
+    const { creditsBlockAnswers } = await import("./aiCredits");
+    expect(creditsBlockAnswers(null)).toBe(false);
+    expect(creditsBlockAnswers(base)).toBe(false);
+    // 900 used of 1000 with a 126-credit answer: the server says exhausted.
+    expect(creditsBlockAnswers({ ...base, used_credits: 900, exhausted: true })).toBe(true);
+    expect(creditsBlockAnswers({ ...base, limit_credits: 0, exhausted: true })).toBe(false);
+  });
+
+  it("says why asking is closed: too few left, or none", async () => {
+    const { creditsBlockedNote } = await import("./aiCredits");
+    const few = creditsBlockedNote({ ...base, used_credits: 900, exhausted: true });
+    expect(few).toContain("Too few AI credits are left for an answer (100 left)");
+    expect(few).toContain("Questions resume on ");
+    expect(few).toContain("library, reading and notes keep working");
+    expect(creditsBlockedNote({ ...base, used_credits: 1000, exhausted: true })).toContain("You have used this month's AI credits.");
+  });
+
+  it("recognises a refusal by its code, in either field", async () => {
+    const { isCreditsRefusal } = await import("./aiCredits");
+    expect(isCreditsRefusal({ code: "ai_credits_exhausted" })).toBe(true);
+    // The answer stream puts the code in `error`.
+    expect(isCreditsRefusal({ error: "ai_credits_exhausted", message: "…" })).toBe(true);
+    expect(isCreditsRefusal({ code: "rate_limited" })).toBe(false);
+    expect(isCreditsRefusal(null)).toBe(false);
+  });
+
+  it("reads a refusal off a response and tells the app", async () => {
+    const { creditsRefusalMessage, onAICreditsRefused } = await import("./aiCredits");
+    // The app listens on window; these tests run without a DOM.
+    vi.stubGlobal("window", new EventTarget());
+    let told = 0;
+    const off = onAICreditsRefused(() => { told++; });
+    const refused = new Response(JSON.stringify({
+      code: "ai_credits_exhausted", error: "You have too few AI credits left for this (12 credits). They renew on 1 January.",
+    }), { status: 429 });
+    expect(await creditsRefusalMessage(refused)).toContain("too few AI credits");
+    expect(told).toBe(1);
+    // The body is still there for the caller.
+    expect((await refused.json()).code).toBe("ai_credits_exhausted");
+    expect(await creditsRefusalMessage(new Response("{}", { status: 429 }))).toBeNull();
+    expect(await creditsRefusalMessage(new Response("{}", { status: 500 }))).toBeNull();
+    off();
+    vi.unstubAllGlobals();
   });
 });

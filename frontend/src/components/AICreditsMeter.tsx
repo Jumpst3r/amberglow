@@ -18,10 +18,13 @@ export default function AICreditsMeter({ credits }: Props) {
   const level = creditsLevel(credits);
   const percent = creditsPercent(credits);
   const day = renewalDay(credits.resets_at);
+  // "Used up" when nothing is left; "too few for an answer" when a few
+  // credits are, but less than one answer can take.
+  const left = creditsLeft(credits);
   const note =
     level === "full"
-      ? `Used up${day ? ` · renew on ${day}` : ""}`
-      : `${creditsLeft(credits).toLocaleString()} left${day ? ` · renew on ${day}` : ""}`;
+      ? `${left > 0 ? "Too few left for an answer" : "Used up"}${day ? ` · renew on ${day}` : ""}`
+      : `${left.toLocaleString()} left${day ? ` · renew on ${day}` : ""}`;
 
   return (
     <div className={`storage-meter storage-meter--${level}`}>

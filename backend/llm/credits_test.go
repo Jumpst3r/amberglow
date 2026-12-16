@@ -182,3 +182,71 @@ func TestLimitedCallIsBoundedAndRefused(t *testing.T) {
 		t.Fatalf("provider saw %d requests, want only the first", len(*seen))
 	}
 }
+
+// A stream that ends before the provider's usage chunk (the reader stopped
+// it, the connection dropped) is still charged: an estimate from the prompt's
+// size and the text that arrived, recorded before its hold is released.
+func TestStreamWithoutUsageIsChargedAnEstimate(t *testing.T) {
+	dsn := os.Getenv("TEST_POSTGRES_URL")
+	if dsn == "" {
+		t.Skip("TEST_POSTGRES_URL not set; skipping database integration test")
+	}
+	if db.DB == nil {
+		if err := db.Connect(dsn); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv(aiusage.PricingOverridesEnv, `{"gpt":{"input_per_m":1,"output_per_m":10}}`)
+	aiusage.ResetPricingForTest()
+	t.Cleanup(aiusage.ResetPricingForTest)
+	const user = "llm-stream-estimate@example.test"
+	cleanup := func() { _, _ = db.DB.Exec(`DELETE FROM ai_usage_events WHERE charged_user_id = $1`, user) }
+	cleanup()
+	t.Cleanup(cleanup)
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.ReadAll(r.Body)
+		w.Header().Set("Content-Type", "text/event-stream")
+		// 30 bytes of answer, then the stream ends with no usage chunk.
+		_, _ = io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"012345678901234567890123456789\"}}]}\n\n")
+	}))
+	t.Cleanup(srv.Close)
+	prev, prevClient := chat, httpClient
+	t.Cleanup(func() { chat, httpClient = prev, prevClient })
+	chat, httpClient = testAPI(srv.URL), srv.Client()
+
+	ctx := aiusage.WithAttribution(context.Background(), user, "test", "")
+	deltas, _ := chatCompletionStreamWithDeployment(ctx, []Message{{Role: "user", Content: "hi"}}, "gpt")
+	for range deltas {
+	}
+	var in, out int64
+	var basis string
+	if err := db.DB.QueryRow(`SELECT input_tokens, output_tokens, cost_basis FROM ai_usage_events WHERE charged_user_id = $1`, user).
+		Scan(&in, &out, &basis); err != nil {
+		t.Fatalf("no usage recorded for a stream without a usage chunk: %v", err)
+	}
+	if basis != db.CostBasisEstimate || out != aiusage.EstimateTokens(30) || in <= 0 {
+		t.Fatalf("recorded in=%d out=%d basis=%q; want an estimate of %d output tokens", in, out, basis, aiusage.EstimateTokens(30))
+	}
+
+	// A stream that reports its usage is recorded once, exactly.
+	cleanup()
+	srv2 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.ReadAll(r.Body)
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\n"+
+			"data: {\"choices\":[],\"usage\":{\"prompt_tokens\":7,\"completion_tokens\":3,\"total_tokens\":10}}\n\ndata: [DONE]\n\n")
+	}))
+	t.Cleanup(srv2.Close)
+	chat, httpClient = testAPI(srv2.URL), srv2.Client()
+	deltas, _ = chatCompletionStreamWithDeployment(ctx, []Message{{Role: "user", Content: "hi"}}, "gpt")
+	for range deltas {
+	}
+	rows := 0
+	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM ai_usage_events WHERE charged_user_id = $1 AND cost_basis = $2`, user, db.CostBasisExact).Scan(&rows); err != nil || rows != 1 {
+		t.Fatalf("exact rows = %d, %v", rows, err)
+	}
+	if err := db.DB.QueryRow(`SELECT COUNT(*) FROM ai_usage_events WHERE charged_user_id = $1`, user).Scan(&rows); err != nil || rows != 1 {
+		t.Fatalf("rows = %d, %v; want no estimate beside the reported usage", rows, err)
+	}
+}

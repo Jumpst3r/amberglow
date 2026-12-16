@@ -763,6 +763,7 @@ export default function DiscoverFeed({ collection, collectionNames, onBack, refr
               ranking={ranking}
               rankingSince={rankingSince}
               rankError={rankError}
+              rankPaused={data.ranking_paused ? data.ranking_note ?? "AI ranking is paused." : null}
               hasPending={pending !== null}
               onTakeRanking={takeRanking}
               onRetryRanking={regenerate}
@@ -897,6 +898,7 @@ export default function DiscoverFeed({ collection, collectionNames, onBack, refr
                       pool={data.total_candidates}
                       rankedAt={data.ranked_at}
                       ranking={ranking}
+                      paused={data.ranking_paused ? data.ranking_note ?? null : null}
                       onRegenerate={regenerate}
                     />
                   </>
@@ -951,6 +953,7 @@ export default function DiscoverFeed({ collection, collectionNames, onBack, refr
           ranking={ranking}
           rankingSince={rankingSince}
           rankError={rankError}
+          rankPaused={data.ranking_paused ? data.ranking_note ?? "AI ranking is paused." : null}
           hasPending={pending !== null}
           onTakeRanking={takeRanking}
           onRetryRanking={regenerate}
@@ -1070,6 +1073,7 @@ export default function DiscoverFeed({ collection, collectionNames, onBack, refr
                     pool={data.total_candidates}
                     rankedAt={data.ranked_at}
                     ranking={ranking}
+                    paused={data.ranking_paused ? data.ranking_note ?? null : null}
                     onRegenerate={regenerate}
                   />
                 </>
@@ -1283,7 +1287,7 @@ function FeedScope({ collection, accent, documents, countLabel, empty, loading, 
 function Toolbar({
   filters, onFilters, laneOptions, onToggleLane, venueOptions, venueIDs, onVenueIDs,
   filtersActive, onClearFilters, searchInputRef, ranked, newCount,
-  ranking, rankingSince, rankError, hasPending, onTakeRanking, onRetryRanking,
+  ranking, rankingSince, rankError, rankPaused, hasPending, onTakeRanking, onRetryRanking,
   handledCount, handledOpen, onToggleHandled, mapAvailable, mapOpen, onToggleMap,
   watchCount, onWatchTopic,
 }: {
@@ -1304,6 +1308,8 @@ function Toolbar({
   ranking: boolean;
   rankingSince: number | null;
   rankError: string | null;
+  /** Why the model's ranking is paused (AI credits), when it is. */
+  rankPaused: string | null;
   hasPending: boolean;
   onTakeRanking: () => void;
   onRetryRanking: () => void;
@@ -1423,6 +1429,7 @@ function Toolbar({
           ranking={ranking}
           rankingSince={rankingSince}
           rankError={rankError}
+          rankPaused={rankPaused}
           hasPending={hasPending}
           onTake={onTakeRanking}
           onRetry={onRetryRanking}
@@ -1472,7 +1479,7 @@ function Toolbar({
 function PhoneToolbar({
   loading, filters, onFilters, searchInputRef,
   appliedChips, filtersActive, onClearFilters,
-  ranking, rankingSince, rankError, hasPending, onTakeRanking, onRetryRanking,
+  ranking, rankingSince, rankError, rankPaused, hasPending, onTakeRanking, onRetryRanking,
 }: {
   loading: boolean;
   filters: DiscoveryFilters;
@@ -1484,13 +1491,15 @@ function PhoneToolbar({
   ranking: boolean;
   rankingSince: number | null;
   rankError: string | null;
+  /** Why the model's ranking is paused (AI credits), when it is. */
+  rankPaused: string | null;
   hasPending: boolean;
   onTakeRanking: () => void;
   onRetryRanking: () => void;
 }) {
   // The second line only shows while there is a filter or ranking state.
   const showApplied = !loading && (
-    appliedChips.length > 0 || filtersActive || ranking || hasPending || !!rankError
+    appliedChips.length > 0 || filtersActive || ranking || hasPending || !!rankError || !!rankPaused
   );
 
   return (
@@ -1542,6 +1551,7 @@ function PhoneToolbar({
             ranking={ranking}
             rankingSince={rankingSince}
             rankError={rankError}
+            rankPaused={rankPaused}
             hasPending={hasPending}
             onTake={onTakeRanking}
             onRetry={onRetryRanking}
@@ -1576,10 +1586,11 @@ function useDismissable(open: boolean, ref: React.RefObject<HTMLElement | null>,
  * working longer than expected, finished but held back (so it does not
  * reshuffle a list being read), or failed. The pass can take up to a minute.
  */
-function RankStatus({ ranking, rankingSince, rankError, hasPending, onTake, onRetry }: {
+function RankStatus({ ranking, rankingSince, rankError, rankPaused, hasPending, onTake, onRetry }: {
   ranking: boolean;
   rankingSince: number | null;
   rankError: string | null;
+  rankPaused: string | null;
   hasPending: boolean;
   onTake: () => void;
   onRetry: () => void;
@@ -1611,6 +1622,12 @@ function RankStatus({ ranking, rankingSince, rankError, hasPending, onTake, onRe
           <span className="spinner" style={{ width: 11, height: 11, borderWidth: 2 }} aria-hidden="true" />
           {slow ? "Still ranking…" : "Ranking…"}
         </span>
+      ) : rankPaused ? (
+        // Not an error and nothing to retry: the feed below is in its own
+        // order until the credits renew.
+        <span className="discover-rank-status discover-rank-status--muted" title={rankPaused}>
+          AI ranking paused
+        </span>
       ) : rankError ? (
         <span className="discover-rank-status discover-rank-status--muted">
           Ranking unavailable
@@ -1627,11 +1644,13 @@ function RankStatus({ ranking, rankingSince, rankError, hasPending, onTake, onRe
  * Where the feed comes from and when it was last ranked, as a footnote below
  * the list.
  */
-function Provenance({ collection, pool, rankedAt, ranking, onRegenerate }: {
+function Provenance({ collection, pool, rankedAt, ranking, paused, onRegenerate }: {
   collection: string;
   pool: number;
   rankedAt?: string;
   ranking: boolean;
+  /** Why ranking is paused (AI credits), when it is. */
+  paused?: string | null;
   onRegenerate: () => void;
 }) {
   const [showSource, setShowSource] = useState(false);
@@ -1653,15 +1672,18 @@ function Provenance({ collection, pool, rankedAt, ranking, onRegenerate }: {
           </span>
         )}
         {/* The toolbar shows ranking progress; this stays a plain action. */}
-        <button
-          type="button"
-          className="discover-brief__link"
-          onClick={onRegenerate}
-          disabled={ranking}
-        >
-          Rank again
-        </button>
+        {!paused && (
+          <button
+            type="button"
+            className="discover-brief__link"
+            onClick={onRegenerate}
+            disabled={ranking}
+          >
+            Rank again
+          </button>
+        )}
       </p>
+      {paused && <p className="discover-brief__meta" role="note">{paused}</p>}
 
       {showSource && (
         <div className="discover-brief__source">

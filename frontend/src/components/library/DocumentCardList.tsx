@@ -665,6 +665,7 @@ export default function DocumentCardList({
                 : noTitle && !importing && <span className="lib-card__needs-details lib-card__needs-details--quiet" title="No title was found in this PDF, so its file name is shown">No title</span>}
               {noPdf && <span className={`lib-card__needs-details lib-card__needs-details--quiet${noPdf.pending ? " lib-card__needs-details--pending" : ""}`} title={noPdf.title}>{noPdf.label}</span>}
               {doc.retraction && <span className="lib-card__needs-details lib-card__retracted" title={retractionTitle(doc.retraction)}>{retractionBadge(doc.retraction.status)}</span>}
+              {doc.embedding_skipped === "ai_credits" && <span className="lib-card__needs-details" title="Added while your AI credits were used up: readable now, and added to search, chat and summaries once your credits allow">Not indexed yet</span>}
               {!shows("tags") && doc.tags?.length > 0 && (
                 // A dot per tag in its own colour, named in the tooltip: names
                 // would be squeezed unreadable by the title.
@@ -825,6 +826,7 @@ export default function DocumentCardList({
                   {titleText}
                   {noPdf && <span className={`lib-card__needs-details lib-card__needs-details--quiet${noPdf.pending ? " lib-card__needs-details--pending" : ""}`} title={noPdf.title}>{noPdf.label}</span>}
               {doc.retraction && <span className="lib-card__needs-details lib-card__retracted" title={retractionTitle(doc.retraction)}>{retractionBadge(doc.retraction.status)}</span>}
+              {doc.embedding_skipped === "ai_credits" && <span className="lib-card__needs-details" title="Added while your AI credits were used up: readable now, and added to search, chat and summaries once your credits allow">Not indexed yet</span>}
                   <MatchBadge fields={matched} />
                 </div>
                 {sharedBy && <span className="lib-card__shared-icon" title={`Shared by ${sharedBy}`}><IconPeople /></span>}

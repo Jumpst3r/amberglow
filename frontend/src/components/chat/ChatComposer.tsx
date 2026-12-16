@@ -21,6 +21,9 @@ import { getCollectionColor } from "../../lib/collectionColors";
 import { pendingConversationState } from "../../lib/askNavigation";
 import { warmSearch } from "../../lib/warmSearch";
 import { IconClose, IconDoc, IconFolder, IconLibrary, IconPeople, IconPlus } from "./scopeIcons";
+import { useAICredits } from "../../hooks/useAICredits";
+import { creditsBlockAnswers } from "../../lib/aiCredits";
+import AICreditsBlockedNote from "../AICreditsBlockedNote";
 
 interface Props {
   sources: ScopeSources;
@@ -87,6 +90,10 @@ export default function ChatComposer({ sources, scope, onScopeChange, hasDocumen
   const location = useLocation();
   const listboxId = "chat-scope-listbox";
 
+  // Without credits for an answer, asking is closed rather than left to fail
+  // after the question is sent. Picking sources and typing stay open.
+  const { credits } = useAICredits();
+  const outOfCredits = creditsBlockAnswers(credits);
   const disabled = !hasDocuments;
   const docCount = scopeDocCount(scope, sources);
 
@@ -251,7 +258,7 @@ export default function ChatComposer({ sources, scope, onScopeChange, hasDocumen
   const submit = (e?: FormEvent) => {
     e?.preventDefault();
     const text = query.trim();
-    if (disabled || !text) return;
+    if (disabled || outOfCredits || !text) return;
     navigate("/conversation/pending", {
       state: pendingConversationState(
         text,
@@ -480,7 +487,7 @@ export default function ChatComposer({ sources, scope, onScopeChange, hasDocumen
               ? <>Type <kbd>@</kbd> to pick papers inline</>
               : <>Answering from <strong>{docCount}</strong> {docCount === 1 ? "paper" : "papers"}</>)}
           </span>
-          <button type="submit" className="composer__send" disabled={disabled || !query.trim()} aria-label="Ask">
+          <button type="submit" className="composer__send" disabled={disabled || outOfCredits || !query.trim()} aria-label="Ask">
             Ask
             <kbd aria-hidden="true">↵</kbd>
           </button>
@@ -504,6 +511,7 @@ export default function ChatComposer({ sources, scope, onScopeChange, hasDocumen
         )}
         <span className="sr-only" aria-live="polite">{announce}</span>
       </form>
+      {outOfCredits && !disabled && <AICreditsBlockedNote credits={credits} />}
 
       {suggestions.length > 0 && (
         <div className="scope-suggest" role="group" aria-label="Suggested sources">

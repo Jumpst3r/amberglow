@@ -13,26 +13,26 @@ package middleware
 // AskLimit covers a conversation turn: retrieval, reranking and a full
 // generation.
 func AskLimit() Limit {
-	return Limit{Name: "ai.ask", RPS: 0.2, Burst: 2, Cost: 1}
+	return Limit{Name: "ai.ask", Credits: CreditsAnswer, RPS: 0.2, Burst: 2, Cost: 1}
 }
 
 // LibraryAssistantLimit covers the library assistant's planning and
 // organizing turns, which run several model calls per request.
 func LibraryAssistantLimit() Limit {
-	return Limit{Name: "ai.library-assistant", RPS: 0.2, Burst: 2, Cost: 1}
+	return Limit{Name: "ai.library-assistant", Credits: CreditsAnswer, RPS: 0.2, Burst: 2, Cost: 1}
 }
 
 // AIAuxLimit covers the smaller model calls that sit behind a single click:
 // resolving one bibliography entry, ranking one discovery feed, summarizing
 // one document. Cheaper than a conversation turn but not free.
 func AIAuxLimit() Limit {
-	return Limit{Name: "ai.aux", RPS: 0.5, Burst: 10, Cost: 1}
+	return Limit{Name: "ai.aux", Credits: CreditsLight, RPS: 0.5, Burst: 10, Cost: 1}
 }
 
 // DiscoveryInsightsLimit covers an explicit re-rank of a discovery feed,
 // which is a batch of model calls over a whole collection.
 func DiscoveryInsightsLimit() Limit {
-	return Limit{Name: "ai.discovery-insights", RPS: 0.05, Burst: 3, Cost: 1}
+	return Limit{Name: "ai.discovery-insights", Credits: CreditsLight, RPS: 0.05, Burst: 3, Cost: 1}
 }
 
 // ── Ingest and parser budgets ───────────────────────────────

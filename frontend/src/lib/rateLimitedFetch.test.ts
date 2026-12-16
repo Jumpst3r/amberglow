@@ -27,6 +27,17 @@ describe("rateLimitedFetch", () => {
     expect(sleep).not.toHaveBeenCalled();
   });
 
+  it("hands back an out-of-credits 429 at once, body still readable", async () => {
+    const refused = new Response(JSON.stringify({ code: "ai_credits_exhausted", error: "You have used this month's AI credits." }), { status: 429 });
+    const fetchImpl = vi.fn().mockResolvedValue(refused);
+    const sleep = vi.fn<(ms: number) => Promise<void>>(async () => {});
+    const res = await rateLimitedFetch("/x", undefined, { fetchImpl, sleep });
+    expect(res.status).toBe(429);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(sleep).not.toHaveBeenCalled();
+    expect((await res.json()).code).toBe("ai_credits_exhausted");
+  });
+
   it("hands back the 429 once the wait budget is spent", async () => {
     const fetchImpl = vi.fn().mockImplementation(async () => limited("10"));
     const sleep = vi.fn<(ms: number) => Promise<void>>(async () => {});

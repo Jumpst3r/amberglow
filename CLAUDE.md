@@ -57,6 +57,11 @@ behaviour behind one of these hooks rather than a flag in core.
   calls cost (`USER_MONTHLY_AI_CREDITS`, `SIGNUP_AI_CREDITS`,
   `INVITE_SIGNUP_AI_CREDITS`; needs `AI_PRICING_JSON`). Every model call
   holds its worst-case cost first (`aiusage.Hold`): a new call path must too.
+  "Used up" means too little is left for one answer (`aiusage.AnswerReserveMicros`),
+  the same test the answer's hold makes. A route that cannot work without the
+  model sets `Limit.Credits` so the door refuses it; one with a use without it
+  (uploads are stored as `embedding_skipped = 'ai_credits'` and indexed later,
+  discovery keeps its feed) leaves the gate off and copes with the refusal.
 - **No built-in admin:** a self-hoster without `ADMIN_USERS`/`ADMIN_EMAILS`
   has no admin besides the single-user owner. Don't add a fallback username.
 

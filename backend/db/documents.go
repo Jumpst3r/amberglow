@@ -597,11 +597,97 @@ const PDFOriginWebSnapshot = "web_snapshot"
 // one document may hold, so it was stored without being embedded.
 const EmbeddingSkippedTooLarge = "too_large"
 
+// EmbeddingSkippedAICredits marks a document stored without being embedded
+// because its owner's AI credits could not cover it. It is indexed once they
+// can (ClaimCreditsReindexTargets).
+const EmbeddingSkippedAICredits = "ai_credits"
+
 // SetDocumentEmbeddingSkipped records why a row's PDF was not embedded, or
 // clears the reason with "" once it has been.
 func SetDocumentEmbeddingSkipped(id, reason string) error {
-	_, err := DB.Exec(`UPDATE documents SET embedding_skipped = $2 WHERE id = $1 AND deleted_at IS NULL`, id, reason)
+	_, err := DB.Exec(`UPDATE documents SET embedding_skipped = $2,
+		-- Indexed: start counting afresh. Held back for credits again: that
+		-- attempt did not fail, it waited, so it does not count either.
+		reindex_attempts = CASE WHEN $2 = '' THEN 0
+			WHEN $2 = 'ai_credits' THEN GREATEST(reindex_attempts - 1, 0)
+			ELSE reindex_attempts END
+		WHERE id = $1 AND deleted_at IS NULL`, id, reason)
 	return err
+}
+
+// creditsReindexRetry is how long a queued re-index waits before another
+// sweep may queue it again (it failed, or the worker never got to it), and
+// creditsReindexMaxAttempts how many times it is queued at most.
+const (
+	creditsReindexRetry       = "6 hours"
+	creditsReindexMaxAttempts = 5
+)
+
+// CreditsReindexOwners lists the accounts with documents waiting to be
+// indexed for want of AI credits that a sweep may queue now.
+func CreditsReindexOwners(limit int) ([]string, error) {
+	rows, err := DB.Query(`
+		SELECT DISTINCT user_id FROM documents
+		WHERE embedding_skipped = $1 AND deleted_at IS NULL
+		  AND COALESCE(pdf_blob_name, '') <> ''
+		  AND reindex_attempts < $2
+		  AND (reindex_requested_at IS NULL OR reindex_requested_at < NOW() - INTERVAL '`+creditsReindexRetry+`')
+		LIMIT $3`, EmbeddingSkippedAICredits, creditsReindexMaxAttempts, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
+// ClaimCreditsReindexTargets marks up to limit of userID's documents waiting
+// for AI credits as queued and returns them to be re-embedded. The claim is
+// one UPDATE, so sweeps running at once in several processes queue each
+// document once. docID, when set, claims that document only, unless it was
+// queued in the last ten minutes (the reader asked for it; the job queued
+// then is likely still running).
+func ClaimCreditsReindexTargets(userID, docID string, limit int) ([]ReembedTarget, error) {
+	rows, err := DB.Query(`
+		UPDATE documents SET reindex_requested_at = NOW(), reindex_attempts = reindex_attempts + 1
+		WHERE id IN (
+			SELECT id FROM documents
+			WHERE user_id = $1 AND embedding_skipped = $2 AND deleted_at IS NULL
+			  AND COALESCE(pdf_blob_name, '') <> ''
+			  AND ($3 <> '' AND id::text = $3
+			       AND (reindex_requested_at IS NULL OR reindex_requested_at < NOW() - INTERVAL '10 minutes')
+			       OR $3 = '' AND reindex_attempts < $4
+			          AND (reindex_requested_at IS NULL OR reindex_requested_at < NOW() - INTERVAL '`+creditsReindexRetry+`'))
+			ORDER BY created_at ASC
+			LIMIT $5
+			FOR UPDATE SKIP LOCKED)
+		AND deleted_at IS NULL
+		RETURNING id, file_name, description, authors, version, user_name, user_id,
+		       page_count, is_research_paper, collection, collection_id,
+		       COALESCE(content_hash, ''), COALESCE(pdf_blob_name, '')`,
+		userID, EmbeddingSkippedAICredits, docID, creditsReindexMaxAttempts, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []ReembedTarget
+	for rows.Next() {
+		var t ReembedTarget
+		if err := rows.Scan(&t.ID, &t.FileName, &t.Description, &t.Authors, &t.Version,
+			&t.UserName, &t.UserID, &t.PageCount, &t.IsResearchPaper,
+			&t.Collection, &t.CollectionID, &t.ContentHash, &t.PDFBlobName); err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
 }
 
 // SetDocumentPDFOrigin records where a row's PDF comes from.

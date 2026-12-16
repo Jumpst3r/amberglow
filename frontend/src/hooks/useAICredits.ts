@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { fetchAICredits, onAICreditsChanged, type AICredits } from "../lib/aiCredits";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { fetchAICredits, onAICreditsChanged, onAICreditsRefused, type AICredits } from "../lib/aiCredits";
 import { eventTouchesDocuments, useTrailingThrottle, useUserEvents } from "../lib/userEvents";
 import { afterBoot } from "../lib/afterBoot";
 
@@ -15,12 +15,28 @@ import { afterBoot } from "../lib/afterBoot";
 const JOB_REFRESH_INTERVAL_MS = 30_000;
 const SNAPSHOT_RELOAD_AFTER_MS = 10_000;
 
-interface UseAICreditsResult {
+export interface UseAICreditsResult {
   credits: AICredits | null;
   refresh: () => void;
 }
 
+/** One reading of the credits for the whole app (AICreditsProvider), so the
+ *  sidebar, the composers and settings agree and poll once. */
+export const AICreditsContext = createContext<UseAICreditsResult | null>(null);
+
+const outside: UseAICreditsResult = { credits: null, refresh: () => {} };
+
+/**
+ * The reader's AI credits, from the app's AICreditsProvider. Outside it (a
+ * public share page, an account not yet approved) there is no reading, and
+ * nothing is gated on one.
+ */
 export function useAICredits(): UseAICreditsResult {
+  return useContext(AICreditsContext) ?? outside;
+}
+
+/** The polling behind AICreditsProvider. */
+export function useAICreditsSource(): UseAICreditsResult {
   const [credits, setCredits] = useState<AICredits | null>(null);
 
   const lastLoadRef = useRef(0);
@@ -50,6 +66,14 @@ export function useAICredits(): UseAICreditsResult {
 
   // The usage an answer records takes a moment to land; read after it has.
   useEffect(() => onAICreditsChanged(() => window.setTimeout(refresh, 1500)), [refresh]);
+
+  // A request refused for want of credits means the reading is behind:
+  // show it as used up at once, so every composer closes now rather than on
+  // the next read, then read the real figures.
+  useEffect(() => onAICreditsRefused(() => {
+    setCredits((c) => (c && c.limit_credits ? { ...c, exhausted: true, warn: true } : c));
+    refresh();
+  }), [refresh]);
 
   return { credits, refresh };
 }
