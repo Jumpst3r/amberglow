@@ -59,15 +59,15 @@ func render(e db.OutboxEmail, appURL string, lookup userLookup) (Message, error)
 		}
 		c = content{
 			frame: frame{
-				Subject:   "Your " + appName + " account is approved",
-				Preheader: "You're in. Add your first papers and start asking questions.",
-				Footer:    "You received this email because you requested a " + appName + " account.",
+				Subject:   "You're in: your " + appName + " account is ready",
+				Preheader: "Add your first papers and start asking questions.",
+				Footer:    "You received this email because you signed up for " + appName + ".",
 				Links:     footerLinks(appURL),
 			},
-			Headline: "Your account is approved",
+			Headline: "Your account is ready",
 			Paragraphs: []string{
 				"Hi " + nameOf(recipient) + ",",
-				"Your " + appName + " account has been approved. You can now upload papers and ask questions about them.",
+				"Your " + appName + " account is ready. You can now upload papers and ask questions about them.",
 			},
 			Steps: []step{
 				{"Add your papers", "Upload PDFs or import a reference list, and file them into collections."},
@@ -114,6 +114,31 @@ func render(e db.OutboxEmail, appURL string, lookup userLookup) (Message, error)
 			Facts:       applicantFactList(applicant),
 			ActionLabel: "Review sign-ups",
 			ActionURL:   link(appURL, "/console/users"),
+		}
+
+	case db.NotifySignupJoined:
+		id, _ := detail["user_id"].(string)
+		account, err := lookup(id)
+		if err != nil {
+			return Message{}, err
+		}
+		if account == nil { // deleted since
+			return Message{}, errSkip
+		}
+		who := nameOf(account)
+		lead := who + " created an account" + arrivedThrough(account) + "."
+		c = content{
+			frame: frame{
+				Subject:   "New account: " + who,
+				Preheader: lead,
+				Footer:    "You received this email because you are a " + appName + " admin.",
+				Links:     footerLinks(appURL),
+			},
+			Headline:    who + " joined " + appName,
+			Paragraphs:  []string{lead},
+			Facts:       applicantFactList(account),
+			ActionLabel: "View account",
+			ActionURL:   link(appURL, "/console/users?user="+url.QueryEscape(id)),
 		}
 
 	case db.NotifyAICreditsWarning:
@@ -168,6 +193,21 @@ func nameOf(u *db.UserRecord) string {
 }
 
 // applicantFactList is what an admin needs to recognise a sign-up.
+// arrivedThrough says how an account got in, for the admins' email: " through
+// the invite link "Reading group"", or nothing when it signed up on its own.
+func arrivedThrough(u *db.UserRecord) string {
+	switch u.SignupSource {
+	case "invite":
+		if u.SignupInviteLabel != "" {
+			return " through the invite link \u201c" + u.SignupInviteLabel + "\u201d"
+		}
+		return " through an invite link"
+	case "share":
+		return " through a collection an admin shared"
+	}
+	return ""
+}
+
 func applicantFactList(u *db.UserRecord) []fact {
 	out := []fact{{"Name", nameOf(u)}}
 	if u.Username != "" && u.Username != nameOf(u) {

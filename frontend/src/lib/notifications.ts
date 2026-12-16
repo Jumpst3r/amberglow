@@ -115,7 +115,9 @@ export function notificationLabel(action: string, detail: Record<string, string>
     case "share_link_created":
       return "created a share link";
     case "account_approved":
-      return "Your account was approved";
+      return "Your account is ready";
+    case "signup_joined":
+      return `${detail.user_id ?? "Someone"} created an account`;
     case "signup_waiting":
       return `${detail.user_id ?? "Someone"} is waiting for approval`;
     case "signup_overdue":
@@ -153,6 +155,7 @@ function firstDoi(detail: Notification["detail"] | undefined): string | null {
  *  otherwise the collection it happened in. */
 export function notificationLink(n: Notification): string {
   if (n.action === "signup_waiting" || n.action === "signup_overdue") return "/console/users";
+  if (n.action === "signup_joined") return n.detail?.user_id ? `/console/users?user=${encodeURIComponent(String(n.detail.user_id))}` : "/console/users";
   if (n.action === "account_approved") return "/library";
   if (n.action === "token_budget_warning") return "/settings/ai-credits";
   // News from a followed author or a watched topic opens the watching page on
@@ -322,7 +325,9 @@ export function describeNotification(n: Notification): NotificationView {
         detail: "",
       };
     case "account_approved":
-      return { source, glyph: "account", context: "Account", headline: "Your account was approved", isTitle: false, detail: "" };
+      return { source, glyph: "account", context: "Account", headline: "Your account is ready", isTitle: false, detail: "" };
+    case "signup_joined":
+      return { source, glyph: "account", context: "Sign-ups", headline: `${d.user_id ?? "Someone"} created an account`, isTitle: false, detail: "" };
     case "signup_waiting":
       return { source, glyph: "account", context: "Approvals", headline: `${d.user_id ?? "Someone"} is waiting for approval`, isTitle: false, detail: "" };
     case "signup_overdue":

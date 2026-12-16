@@ -54,6 +54,9 @@ func loadAttention() (*Attention, error) {
 	`, SignupOverdueAfter.Seconds()).Scan(&a.PendingUsers, &a.OverdueUsers, &a.FailedJobs24h); err != nil {
 		return nil, err
 	}
+	if !reviewsSignups() {
+		a.OverdueUsers = 0
+	}
 	queues, err := db.GetQueueStatuses()
 	if err != nil {
 		return nil, err

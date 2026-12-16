@@ -87,6 +87,21 @@ export interface HostedApp {
   loginApprovalNote?: string;
   /** What the approval wait screen says about the review. */
   pendingReview?: ReactNode;
+  /**
+   * The wait screen's wording, for a deployment whose waiting accounts are
+   * not waiting on an admin (a waitlist). Each part replaces the core's
+   * approval wording; `body` replaces pendingReview.
+   */
+  pending?: {
+    title?: ReactNode;
+    body?: ReactNode;
+    stepTitle?: ReactNode;
+    stepHint?: ReactNode;
+    /** The line about leaving, given the address the account is told at. */
+    closing?: (email?: string) => ReactNode;
+    /** The answer to "Check now" while still waiting. */
+    stillWaiting?: ReactNode;
+  };
   /** Whether an approved account is told by email. */
   emailsOnApproval?: boolean;
   /** The sign-up button's label on the public pages. */
