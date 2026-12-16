@@ -168,10 +168,16 @@ type chatRequest struct {
 	// MaxTokens limits the completion; set only for a local server (see
 	// localMaxTokens).
 	MaxTokens int `json:"max_tokens,omitempty"`
+	// MaxCompletionTokens limits the completion, reasoning included, of a
+	// call charged to an account with AI credits (see holdChat).
+	MaxCompletionTokens int `json:"max_completion_tokens,omitempty"`
 
 	// retries is how many more times a call is made after a transient
 	// failure (see WithRetries). Never sent.
 	retries int
+	// extra is the provider's own fields for this deployment (see
+	// extraBodyFor), merged into the body by sendChat.
+	extra map[string]any
 }
 
 // Option configures a chat completion request.
@@ -268,15 +274,32 @@ func chatCompletionWithDeployment(ctx context.Context, messages []Message, deplo
 	chatReq.ReasoningEffort = supportedReasoningEffort(deployment, requested)
 	chatReq.MaxTokens = localMaxTokens(chatReq.MaxTokens)
 
+	release, err := holdChat(ctx, deployment, &chatReq)
+	if err != nil {
+		return "", Usage{}, err
+	}
+	defer release()
+
+	chatReq.extra = extraBodyFor(deployment)
 	status, respBody, err := postChatRetrying(ctx, url, chatReq)
 	if err != nil {
 		return "", Usage{}, err
 	}
 	// A refused effort is retried with the next one in its fallback chain
-	// (see effortFallbacks), and finally without the field.
-	for chatReq.ReasoningEffort != "" && reasoningEffortRejected(status, respBody) {
-		markReasoningEffortUnsupported(deployment, chatReq.ReasoningEffort)
-		chatReq.ReasoningEffort = supportedReasoningEffort(deployment, requested)
+	// (see effortFallbacks), and finally without the field; refused provider
+	// fields, without them.
+resend:
+	for {
+		switch {
+		case chatReq.ReasoningEffort != "" && reasoningEffortRejected(status, respBody):
+			markReasoningEffortUnsupported(deployment, chatReq.ReasoningEffort)
+			chatReq.ReasoningEffort = supportedReasoningEffort(deployment, requested)
+		case chatReq.extra != nil && extraBodyRejected(status, respBody, chatReq.extra):
+			markExtraBodyRefused(deployment, respBody)
+			chatReq.extra = nil
+		default:
+			break resend
+		}
 		status, respBody, err = postChatRetrying(ctx, url, chatReq)
 		if err != nil {
 			return "", Usage{}, err
@@ -311,6 +334,38 @@ func chatCompletionWithDeployment(ctx context.Context, messages []Message, deplo
 	}
 
 	return result.Choices[0].Message.Content, usage, nil
+}
+
+// holdChat holds what a completion charged to an account with AI credits
+// can cost (see aiusage.Hold), first bounding its output so that is known: a
+// local server's max_tokens where one is set, else max_completion_tokens,
+// which also bounds a reasoning model's thinking. The prompt's size is
+// estimated from its bytes. Calls that are not limited are left as they are.
+func holdChat(ctx context.Context, deployment string, req *chatRequest) (func(), error) {
+	if !aiusage.Limited(ctx) {
+		return func() {}, nil
+	}
+	maxOut := req.MaxTokens
+	if maxOut <= 0 {
+		if req.MaxCompletionTokens <= 0 || req.MaxCompletionTokens > aiusage.MaxOutputTokens() {
+			req.MaxCompletionTokens = aiusage.MaxOutputTokens()
+		}
+		maxOut = req.MaxCompletionTokens
+	}
+	return aiusage.Hold(ctx, deployment, aiusage.PricedUsage{
+		InputTokens:  promptTokenEstimate(req),
+		OutputTokens: int64(maxOut),
+	})
+}
+
+// promptTokenEstimate bounds a request's prompt tokens from its size,
+// allowing each message a few tokens of framing.
+func promptTokenEstimate(req *chatRequest) int64 {
+	n := len(req.ResponseFormat)
+	for _, m := range req.Messages {
+		n += len(m.Role) + len(m.Content) + 16
+	}
+	return aiusage.EstimateTokens(n)
 }
 
 // ErrTruncated is returned for a structured (response_format) answer the model
@@ -379,6 +434,16 @@ func sendChat(ctx context.Context, url string, payload any) (*http.Response, err
 	if err != nil {
 		return nil, fmt.Errorf("marshal request: %w", err)
 	}
+	var extra map[string]any
+	switch p := payload.(type) {
+	case chatRequest:
+		extra = p.extra
+	case chatStreamRequest:
+		extra = p.extra
+	}
+	if body, err = withExtraBody(body, extra); err != nil {
+		return nil, fmt.Errorf("marshal request: %w", err)
+	}
 
 	httpReq, err := http.NewRequestWithContext(ctx, "POST", url, bytes.NewReader(body))
 	if err != nil {
@@ -394,6 +459,69 @@ func sendChat(ctx context.Context, url string, payload any) (*http.Response, err
 		return nil, fmt.Errorf("http request: %w", err)
 	}
 	return resp, nil
+}
+
+// extraBodyRefused holds the deployments that refused the provider's own
+// request fields (aiprovider.API's ExtraBody): they get requests without them
+// from then on, as the API was before they were set.
+var extraBodyRefused sync.Map
+
+// extraBodyFor is the provider's own fields for a deployment, nil when there
+// are none or the deployment has refused them.
+func extraBodyFor(deployment string) map[string]any {
+	if len(chat.ExtraBody) == 0 {
+		return nil
+	}
+	if _, refused := extraBodyRefused.Load(deployment); refused {
+		return nil
+	}
+	return chat.ExtraBody
+}
+
+// extraBodyRejected reports whether a 400 is the API refusing one of the
+// provider's own fields, which it names in its error.
+func extraBodyRejected(status int, body []byte, extra map[string]any) bool {
+	if status != http.StatusBadRequest {
+		return false
+	}
+	for k := range extra {
+		if strings.Contains(string(body), k) {
+			return true
+		}
+	}
+	return false
+}
+
+// markExtraBodyRefused records the refusal and logs it once per deployment.
+func markExtraBodyRefused(deployment string, body []byte) {
+	if _, seen := extraBodyRefused.LoadOrStore(deployment, struct{}{}); seen {
+		return
+	}
+	logging.Warnf("LLM: deployment %s refused the provider's extra request fields (api %s); sending requests without them from now on: %.300s",
+		deployment, chat.Name, body)
+}
+
+// withExtraBody adds the provider's own request fields (aiprovider.API's
+// ExtraBody) to a marshalled request, leaving any field it already has.
+func withExtraBody(body []byte, extra map[string]any) ([]byte, error) {
+	if len(extra) == 0 {
+		return body, nil
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(body, &fields); err != nil {
+		return nil, err
+	}
+	for k, v := range extra {
+		if _, set := fields[k]; set {
+			continue
+		}
+		raw, err := json.Marshal(v)
+		if err != nil {
+			return nil, err
+		}
+		fields[k] = raw
+	}
+	return json.Marshal(fields)
 }
 
 // postChatHeader is sendChat for the non-streaming callers: it reads and
@@ -496,13 +624,18 @@ type StreamDelta struct {
 }
 
 type chatStreamRequest struct {
-	Model           string             `json:"model,omitempty"`
-	Messages        []Message          `json:"messages"`
-	ReasoningEffort string             `json:"reasoning_effort,omitempty"`
-	ResponseFormat  json.RawMessage    `json:"response_format,omitempty"`
-	MaxTokens       int                `json:"max_tokens,omitempty"`
-	Stream          bool               `json:"stream"`
-	StreamOptions   *streamOptionsBody `json:"stream_options,omitempty"`
+	Model           string          `json:"model,omitempty"`
+	Messages        []Message       `json:"messages"`
+	ReasoningEffort string          `json:"reasoning_effort,omitempty"`
+	ResponseFormat  json.RawMessage `json:"response_format,omitempty"`
+	MaxTokens       int             `json:"max_tokens,omitempty"`
+	// MaxCompletionTokens: see chatRequest.
+	MaxCompletionTokens int                `json:"max_completion_tokens,omitempty"`
+	Stream              bool               `json:"stream"`
+	StreamOptions       *streamOptionsBody `json:"stream_options,omitempty"`
+
+	// extra: see chatRequest.
+	extra map[string]any
 }
 
 type streamOptionsBody struct {
@@ -540,14 +673,23 @@ func chatCompletionStreamWithDeployment(ctx context.Context, messages []Message,
 			opt(&baseReq)
 		}
 		requested := localEffort(baseReq.ReasoningEffort)
+		baseReq.MaxTokens = localMaxTokens(baseReq.MaxTokens)
+		release, err := holdChat(ctx, deployment, &baseReq)
+		if err != nil {
+			deltaCh <- StreamDelta{Err: err}
+			return
+		}
+		defer release()
 		streamReq := chatStreamRequest{
-			Model:           baseReq.Model,
-			Messages:        baseReq.Messages,
-			ReasoningEffort: supportedReasoningEffort(deployment, requested),
-			ResponseFormat:  baseReq.ResponseFormat,
-			MaxTokens:       localMaxTokens(baseReq.MaxTokens),
-			Stream:          true,
-			StreamOptions:   &streamOptionsBody{IncludeUsage: true},
+			Model:               baseReq.Model,
+			Messages:            baseReq.Messages,
+			ReasoningEffort:     supportedReasoningEffort(deployment, requested),
+			ResponseFormat:      baseReq.ResponseFormat,
+			MaxTokens:           baseReq.MaxTokens,
+			MaxCompletionTokens: baseReq.MaxCompletionTokens,
+			Stream:              true,
+			StreamOptions:       &streamOptionsBody{IncludeUsage: true},
+			extra:               extraBodyFor(deployment),
 		}
 		timer := newStreamTimer(time.Now)
 		resp, err := sendChat(ctx, url, streamReq)
@@ -555,15 +697,20 @@ func chatCompletionStreamWithDeployment(ctx context.Context, messages []Message,
 			deltaCh <- StreamDelta{Err: err}
 			return
 		}
-		for resp.StatusCode != http.StatusOK && streamReq.ReasoningEffort != "" {
+		for resp.StatusCode != http.StatusOK && (streamReq.ReasoningEffort != "" || streamReq.extra != nil) {
 			respBody, _ := io.ReadAll(resp.Body)
 			resp.Body.Close()
-			if !reasoningEffortRejected(resp.StatusCode, respBody) {
+			switch {
+			case streamReq.ReasoningEffort != "" && reasoningEffortRejected(resp.StatusCode, respBody):
+				markReasoningEffortUnsupported(deployment, streamReq.ReasoningEffort)
+				streamReq.ReasoningEffort = supportedReasoningEffort(deployment, requested)
+			case streamReq.extra != nil && extraBodyRejected(resp.StatusCode, respBody, streamReq.extra):
+				markExtraBodyRefused(deployment, respBody)
+				streamReq.extra = nil
+			default:
 				deltaCh <- StreamDelta{Err: &aiprovider.StatusError{Kind: "chat", Status: resp.StatusCode, Body: string(respBody)}}
 				return
 			}
-			markReasoningEffortUnsupported(deployment, streamReq.ReasoningEffort)
-			streamReq.ReasoningEffort = supportedReasoningEffort(deployment, requested)
 			timer.restart()
 			resp, err = sendChat(ctx, url, streamReq)
 			if err != nil {

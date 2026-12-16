@@ -29,6 +29,7 @@ import SharePopover from "./conversation/SharePopover";
 import ReadingControls from "./conversation/ReadingControls";
 import SourcePane from "./conversation/SourcePane";
 import ErrorModal from "./conversation/ErrorModal";
+import { AI_CREDITS_EXHAUSTED } from "../lib/aiCredits";
 import { CompletedFollowUp, ActiveFollowUp } from "./conversation/FollowUpSection";
 import { ConversationSkeleton, FollowUpBar, PipelineWarning } from "./conversation/ConversationHelpers";
 import StoppedPanel from "./conversation/StoppedPanel";
@@ -551,7 +552,8 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
   const dismissError = useCallback(() => { navigate(-1); }, [navigate]);
   // A stream that failed (as opposed to an answer the server refused) can
   // simply be tried again.
-  const canRetry = !!stream.error && isPending && !data;
+  // Out of AI credits is not a failure another try would get past.
+  const canRetry = !!stream.error && isPending && !data && stream.error.error !== AI_CREDITS_EXHAUSTED;
 
   const handleExportMarkdown = () => {
     if (!data) return;

@@ -252,7 +252,7 @@ func setUserLimitsHandler(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid limits"})
 		return
 	}
-	if (body.StorageLimitBytes != nil && *body.StorageLimitBytes < 0) || (body.MonthlyTokenLimit != nil && *body.MonthlyTokenLimit < 0) {
+	if (body.StorageLimitBytes != nil && *body.StorageLimitBytes < 0) || (body.MonthlyAICredits != nil && *body.MonthlyAICredits < 0) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "limits cannot be negative"})
 		return
 	}
@@ -260,7 +260,7 @@ func setUserLimitsHandler(c *gin.Context) {
 		stateError(c, "set limits", err)
 		return
 	}
-	audit(c, "user.limits", id, map[string]any{"storage_limit_bytes": body.StorageLimitBytes, "monthly_token_limit": body.MonthlyTokenLimit})
+	audit(c, "user.limits", id, map[string]any{"storage_limit_bytes": body.StorageLimitBytes, "monthly_ai_credits": body.MonthlyAICredits})
 	c.JSON(http.StatusOK, body)
 }
 

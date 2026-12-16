@@ -53,6 +53,10 @@ behaviour behind one of these hooks rather than a flag in core.
   back without it.
 - **Storage:** local disk (`STORAGE_DIR`, the compose volume `files`).
 - **Email:** SMTP (`SMTP_*`), optional.
+- **AI credits:** optional monthly allowance per account, counted in what
+  calls cost (`USER_MONTHLY_AI_CREDITS`, `SIGNUP_AI_CREDITS`,
+  `INVITE_SIGNUP_AI_CREDITS`; needs `AI_PRICING_JSON`). Every model call
+  holds its worst-case cost first (`aiusage.Hold`): a new call path must too.
 - **No built-in admin:** a self-hoster without `ADMIN_USERS`/`ADMIN_EMAILS`
   has no admin besides the single-user owner. Don't add a fallback username.
 

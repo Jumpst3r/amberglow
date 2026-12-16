@@ -14,8 +14,9 @@ const (
 	// NotifySignupOverdue tells the admin a request has waited past the
 	// promised review time.
 	NotifySignupOverdue = "signup_overdue"
-	// NotifyTokenBudgetWarning tells a user they are near their monthly budget.
-	NotifyTokenBudgetWarning = "token_budget_warning"
+	// NotifyAICreditsWarning tells a user they have used most of their
+	// monthly AI credits. The value predates credits and stays as stored.
+	NotifyAICreditsWarning = "token_budget_warning"
 	// NotifyDiscoveryPicks tells a user the scheduled ranking pass found new
 	// top recommendations in one of their collections.
 	NotifyDiscoveryPicks = "discovery_picks"

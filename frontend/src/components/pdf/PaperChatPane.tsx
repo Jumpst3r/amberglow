@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { AI_CREDITS_EXHAUSTED, creditsExhaustedMessage, emitAICreditsChanged } from "../../lib/aiCredits";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
@@ -103,7 +104,7 @@ export default function PaperChatPane({ docId }: PaperChatPaneProps) {
           : "Something went wrong. Try again.";
         try {
           const body = await response.json();
-          if (body?.code === "token_budget_exceeded") message = "You have used this month's AI budget. Ask the admin if you need more.";
+          if (body?.code === AI_CREDITS_EXHAUSTED) message = creditsExhaustedMessage(body);
           else if (response.status !== 429 && typeof body?.error === "string") message = body.error;
         } catch { /* not JSON */ }
         throw new Error(message);
@@ -154,6 +155,7 @@ export default function PaperChatPane({ docId }: PaperChatPaneProps) {
     } finally {
       if (controllerRef.current === controller) controllerRef.current = null;
       setStreaming(false);
+      emitAICreditsChanged();
     }
 
     if (failed) {

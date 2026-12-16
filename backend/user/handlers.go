@@ -221,6 +221,9 @@ func RegisterRoutes(r *gin.RouterGroup) {
 	// What the reader is storing, against the per-account limit. Read by the
 	// sidebar meter on every route.
 	r.GET("/storage", storageUsageHandler)
+	// This month's AI credits against the account's allowance, in credits:
+	// the settings page and the sidebar meter read it.
+	r.GET("/ai-credits", aiCreditsHandler)
 	r.PATCH("/documents/:id/metadata", updateDocumentMetadataHandler)
 	r.PATCH("/documents/:id/reading-progress", updateReadingProgressHandler)
 	r.POST("/documents/:id/opened", markDocumentOpenedHandler)

@@ -106,6 +106,9 @@ func cfg() pricing {
 // resetPricingForTest re-reads the environment on the next lookup.
 func resetPricingForTest() { pricingOnce = sync.Once{} }
 
+// ResetPricingForTest is resetPricingForTest for other packages' tests.
+func ResetPricingForTest() { resetPricingForTest() }
+
 // CostCurrency is the ISO code stored costs are expressed in.
 func CostCurrency() string { return cfg().currency }
 

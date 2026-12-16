@@ -16,11 +16,11 @@ import (
 // verified address. Everything else is a notification the person did not ask
 // for and goes out only with their opt-in.
 var emailPolicy = map[string]struct{ needsOptIn bool }{
-	NotifyAccountApproved:    {needsOptIn: false},
-	NotifySignupWaiting:      {needsOptIn: false},
-	NotifySignupOverdue:      {needsOptIn: false},
-	NotifyTokenBudgetWarning: {needsOptIn: true},
-	NotifyDiscoveryDigest:    {needsOptIn: true},
+	NotifyAccountApproved:  {needsOptIn: false},
+	NotifySignupWaiting:    {needsOptIn: false},
+	NotifySignupOverdue:    {needsOptIn: false},
+	NotifyAICreditsWarning: {needsOptIn: true},
+	NotifyDiscoveryDigest:  {needsOptIn: true},
 }
 
 // OnEmailQueued, when set, is called after a transaction that queued an email

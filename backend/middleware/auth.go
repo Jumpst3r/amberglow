@@ -13,6 +13,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
 
+	"github.com/Jumpst3r/amberglow/backend/aiusage"
 	"github.com/Jumpst3r/amberglow/backend/db"
 	"github.com/Jumpst3r/amberglow/backend/ext"
 	"github.com/Jumpst3r/amberglow/backend/logging"
@@ -266,6 +267,12 @@ func ResolveRole(username string) string {
 		}
 	}
 	return "user"
+}
+
+func init() {
+	// Administrators are never limited by AI credits, wherever this process
+	// knows them as such.
+	aiusage.Exempt = func(userID string) bool { return ResolveRole(userID) == "admin" }
 }
 
 // AdminUsernames lists the admins (ADMIN_USERS and GrantAdmin), for

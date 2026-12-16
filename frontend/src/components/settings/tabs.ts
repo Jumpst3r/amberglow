@@ -5,6 +5,7 @@
 
 export type SettingsTabId =
   | "account"
+  | "ai-credits"
   | "profile"
   | "appearance"
   | "mcp"
@@ -41,6 +42,11 @@ export const SETTINGS_TABS: SettingsTabDef[] = [
     id: "account", group: "you", label: "Account",
     hint: "Sign-in, storage, sessions",
     description: "How you sign in, where we email you, and what your library is storing.",
+  },
+  {
+    id: "ai-credits", group: "you", label: "AI credits",
+    hint: "Monthly allowance",
+    description: "Your monthly allowance for answers, paper chats and imports.",
   },
   {
     id: "profile", group: "you", label: "Profile",

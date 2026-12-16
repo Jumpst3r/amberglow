@@ -40,6 +40,8 @@ const defaultDeps: ChunkedUploadDeps = {
 };
 
 function retryable(res: UploadResult): boolean {
+  // Out of AI credits is a 429 too, but waiting a few seconds won't help.
+  if (res.status === 429 && res.data?.code === "ai_credits_exhausted") return false;
   return res.status >= 500 || res.status === 408 || res.status === 429 || res.status === 0;
 }
 

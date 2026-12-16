@@ -12,6 +12,7 @@ import {
 } from "./tabs";
 import SettingsTabIcon from "./SettingsTabIcon";
 import AccountTab from "./AccountTab";
+import AICreditsTab from "./AICreditsTab";
 import AppearanceTab from "./AppearanceTab";
 import DataTab from "./DataTab";
 import ExtensionTab from "./ExtensionTab";
@@ -180,6 +181,8 @@ export default function SettingsPage({ tab, user, profile, onProfileSave, onClos
     switch (active) {
       case "account":
         return <AccountTab user={user} />;
+      case "ai-credits":
+        return <AICreditsTab />;
       case "profile":
         return (
           <ProfileTab

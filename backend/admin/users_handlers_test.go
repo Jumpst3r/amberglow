@@ -70,7 +70,7 @@ func TestAdminUserEndpoints(t *testing.T) {
 	if w := do(r, "POST", "/api/admin/users/"+user+"/suspend", ""); w.Code != http.StatusOK {
 		t.Fatalf("suspend: %d %s", w.Code, w.Body)
 	}
-	if w := do(r, "PUT", "/api/admin/users/"+user+"/limits", `{"storage_limit_bytes": 1048576, "monthly_token_limit": null}`); w.Code != http.StatusOK {
+	if w := do(r, "PUT", "/api/admin/users/"+user+"/limits", `{"storage_limit_bytes": 1048576, "monthly_ai_credits": null}`); w.Code != http.StatusOK {
 		t.Fatalf("limits: %d %s", w.Code, w.Body)
 	}
 	if w := do(r, "PUT", "/api/admin/users/"+user+"/limits", `{"storage_limit_bytes": -1}`); w.Code != http.StatusBadRequest {

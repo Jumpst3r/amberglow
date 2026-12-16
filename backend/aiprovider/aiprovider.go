@@ -49,6 +49,10 @@ type API struct {
 	Authorize func(*http.Request)
 	// WrapTransport, when set, wraps the HTTP transport (token-minting auth).
 	WrapTransport func(http.RoundTripper) (http.RoundTripper, error)
+	// ExtraBody holds provider-specific fields added to every chat completion
+	// request, such as a prompt-caching setting. A field the request already
+	// sets is left as the request has it.
+	ExtraBody map[string]any
 }
 
 // Rerank is a Cohere-v2-compatible rerank API.

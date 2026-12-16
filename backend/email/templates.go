@@ -116,25 +116,27 @@ func render(e db.OutboxEmail, appURL string, lookup userLookup) (Message, error)
 			ActionURL:   link(appURL, "/console/users"),
 		}
 
-	case db.NotifyTokenBudgetWarning:
-		p := "You have used most of this month's AI budget."
-		headline := "You've used most of this month's AI budget"
-		used, uok := detail["used_tokens"].(float64)
-		limit, lok := detail["limit_tokens"].(float64)
+	case db.NotifyAICreditsWarning:
+		// A warning queued before credits replaced tokens carries token
+		// counts, and gets the general wording.
+		p := "You have used most of this month's AI credits."
+		headline := "You've used most of this month's AI credits"
+		used, uok := detail["used_credits"].(float64)
+		limit, lok := detail["limit_credits"].(float64)
 		if uok && lok && limit > 0 {
 			pct := 100 * used / limit
-			p = fmt.Sprintf("You have used %.0f%% of this month's AI budget (%s of %s tokens).",
+			p = fmt.Sprintf("You have used %.0f%% of this month's AI credits (%s of %s).",
 				pct, thousands(used), thousands(limit))
-			headline = fmt.Sprintf("You've used %.0f%% of this month's AI budget", pct)
+			headline = fmt.Sprintf("You've used %.0f%% of this month's AI credits", pct)
 		}
 		if s, ok := detail["resets_at"].(string); ok {
 			if t, err := time.Parse(time.RFC3339, s); err == nil {
-				p += " It resets on " + t.UTC().Format("2 January 2006") + "."
+				p += " They renew on " + t.UTC().Format("2 January 2006") + "."
 			}
 		}
 		c = content{
 			frame: frame{
-				Subject:   "You have used most of this month's " + appName + " AI budget",
+				Subject:   "You have used most of this month's " + appName + " AI credits",
 				Preheader: p,
 				Footer:    "You received this email because you turned on email notifications in " + appName + " settings.",
 				Links:     footerLinks(appURL),
@@ -142,7 +144,7 @@ func render(e db.OutboxEmail, appURL string, lookup userLookup) (Message, error)
 			Headline:    headline,
 			Paragraphs:  []string{"Hi " + nameOf(recipient) + ",", p},
 			ActionLabel: "View your usage",
-			ActionURL:   link(appURL, "/settings"),
+			ActionURL:   link(appURL, "/settings/ai-credits"),
 		}
 
 	case db.NotifyDiscoveryDigest:

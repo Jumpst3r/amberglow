@@ -68,11 +68,17 @@ func TestRender(t *testing.T) {
 		}
 	}
 
-	m, err = render(db.OutboxEmail{UserID: "u_1", To: "ada@example.test", Kind: db.NotifyTokenBudgetWarning,
-		Detail: []byte(`{"used_tokens":850000,"limit_tokens":1000000,"resets_at":"2026-12-01T00:00:00Z"}`)}, "", lookup)
-	if err != nil || !strings.Contains(m.Text, "85% of this month's AI budget (850,000 of 1,000,000 tokens)") ||
+	m, err = render(db.OutboxEmail{UserID: "u_1", To: "ada@example.test", Kind: db.NotifyAICreditsWarning,
+		Detail: []byte(`{"used_credits":850,"limit_credits":1000,"resets_at":"2026-12-01T00:00:00Z"}`)}, "", lookup)
+	if err != nil || !strings.Contains(m.Text, "85% of this month's AI credits (850 of 1,000)") ||
 		!strings.Contains(m.Text, "1 December 2026") {
-		t.Errorf("budget email = %+v, %v", m, err)
+		t.Errorf("credits email = %+v, %v", m, err)
+	}
+	// One queued before credits replaced tokens still renders.
+	m, err = render(db.OutboxEmail{UserID: "u_1", To: "ada@example.test", Kind: db.NotifyAICreditsWarning,
+		Detail: []byte(`{"used_tokens":850000,"limit_tokens":1000000}`)}, "", lookup)
+	if err != nil || !strings.Contains(m.Text, "You have used most of this month's AI credits.") {
+		t.Errorf("legacy credits email = %+v, %v", m, err)
 	}
 
 	if _, err := render(db.OutboxEmail{UserID: "gone", Kind: db.NotifyAccountApproved}, "", lookup); !errors.Is(err, errSkip) {

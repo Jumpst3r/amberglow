@@ -56,6 +56,7 @@ func newTestServer(t *testing.T, respond func(w http.ResponseWriter)) (*httptest
 	chat = testAPI(srv.URL)
 	httpClient = srv.Client()
 	reasoningEffortUnsupported = sync.Map{}
+	extraBodyRefused = sync.Map{}
 
 	return srv, &seen
 }

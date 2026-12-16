@@ -62,10 +62,12 @@ func RateLimiter(limit Limit) gin.HandlerFunc {
 
 	local := newLocalLimiter(limit)
 
-	spendsTokens := strings.HasPrefix(limit.Name, "ai.")
+	// Answers and imports both spend AI credits (an import is embedded and
+	// read by a model), so both are turned away once they are used up.
+	spendsCredits := strings.HasPrefix(limit.Name, "ai.") || strings.HasPrefix(limit.Name, "ingest.")
 
 	return func(c *gin.Context) {
-		if spendsTokens && !allowedByTokenBudget(c) {
+		if spendsCredits && !allowedByAICredits(c) {
 			return
 		}
 		key := limiterKey(c, limit.Name)
@@ -215,36 +217,47 @@ func ConcurrencyLimiter(name string, max int) gin.HandlerFunc {
 	}
 }
 
-// allowedByTokenBudget applies the account's monthly AI token budget to a
-// route that spends tokens, aborting with 429 token_budget_exceeded when it is
-// used up. Admins are exempt, and so is any request whose budget cannot be
-// read: a database blip must not read as an exhausted budget. Crossing the
-// warning threshold puts one notification a month in the person's inbox.
-func allowedByTokenBudget(c *gin.Context) bool {
+// allowedByAICredits refuses a route that spends AI credits once the
+// account's monthly allowance is used up, with 429 ai_credits_exhausted. It is
+// the door check, read from a cache a minute old at most; the allowance itself
+// is held before every model call (aiusage.Hold), so a request let in here
+// still cannot overrun it. Admins are exempt, and so is any request whose
+// allowance cannot be read: a database blip must not read as a used-up
+// allowance. Crossing the warning threshold puts one notification a month in
+// the person's inbox.
+func allowedByAICredits(c *gin.Context) bool {
 	user := GetUser(c)
 	if user == nil || user.Role == "admin" {
 		return true
 	}
-	b, err := db.GetTokenBudget(user.Email)
-	if err != nil || b.LimitTokens <= 0 {
+	b, err := db.GetAICredits(user.Email)
+	if err != nil || b.LimitCredits <= 0 {
 		return true
 	}
-	if b.Exceeded {
-		c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{
-			"error":     "monthly AI budget used up",
-			"code":      "token_budget_exceeded",
-			"budget":    b,
-			"resets_at": b.ResetsAt,
-		})
+	if b.Exhausted {
+		writeAICreditsExhausted(c, b.ResetsAt)
 		return false
 	}
 	if b.Warn {
-		go func(id string, b db.TokenBudget) {
-			defer logging.Recover(c.Request.Context(), "middleware.allowedByTokenBudget")
-			_ = db.NotifyUserOncePerMonth(id, db.NotifyTokenBudgetWarning, map[string]any{
-				"used_tokens": b.UsedTokens, "limit_tokens": b.LimitTokens, "resets_at": b.ResetsAt,
+		go func(id string, b db.AICredits) {
+			defer logging.Recover(c.Request.Context(), "middleware.allowedByAICredits")
+			_ = db.NotifyUserOncePerMonth(id, db.NotifyAICreditsWarning, map[string]any{
+				"used_credits": b.UsedCredits, "limit_credits": b.LimitCredits, "resets_at": b.ResetsAt,
 			})
 		}(user.Email, b)
 	}
 	return true
+}
+
+// AICreditsExhaustedCode is the error code of a request refused because the
+// account's monthly AI credits are used up.
+const AICreditsExhaustedCode = "ai_credits_exhausted"
+
+// writeAICreditsExhausted aborts with the refusal the UI recognises.
+func writeAICreditsExhausted(c *gin.Context, resetsAt string) {
+	c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{
+		"error":     db.AICreditsExhaustedMessage(),
+		"code":      AICreditsExhaustedCode,
+		"resets_at": resetsAt,
+	})
 }

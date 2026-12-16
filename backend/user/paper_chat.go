@@ -335,6 +335,11 @@ func paperChatHandler(c *gin.Context) {
 		}()
 	}()
 	for d := range deltas {
+		if errors.Is(d.Err, aiusage.ErrAICreditsExhausted) {
+			emit("error", gin.H{"message": db.AICreditsExhaustedMessage(),
+				"code": middleware.AICreditsExhaustedCode, "resets_at": db.AICreditsResetAt()})
+			return
+		}
 		if d.Err != nil {
 			logging.Ctx(ctx).Errorf("paper chat: stream for %s: %v", docID, d.Err)
 			emit("error", gin.H{"message": "The model failed to answer. Please try again."})
