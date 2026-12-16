@@ -10,16 +10,24 @@ interface Props {
   credits: AICredits | null;
 }
 
+interface Item {
+  key: string;
+  label: string;
+  percent: number;
+  level: Level;
+  /** What a screen reader and the tooltip say about it. */
+  detail: string;
+}
+
 /**
- * The account's limits at the foot of the sidebar: storage and this month's
- * AI credits, one line each.
+ * The account's limits at the foot of the sidebar: a ring and a percentage
+ * for storage and for this month's AI credits, on one line, which opens
+ * Settings > Usage for the figures and when they renew.
  *
- * Below every section because the limits are on the account, not on the
- * shelf being looked at, and they matter most just before an upload or a
- * question, which can start from anywhere. At rest each is a ring and a
- * figure; a line of words is added only once a limit is close, so a reader
- * with room to spare sees two quiet lines rather than two bars and their
- * captions.
+ * It stays quiet on purpose. The state is in the ring's colour and the
+ * number; the words belong where they are needed: the composer says why it
+ * can't ask, the upload page why a paper wasn't indexed, and the Usage tab
+ * the rest.
  *
  * A limit the account doesn't have isn't shown, and nothing renders until a
  * reading arrives: a ring that sweeps up from zero on every page load would
@@ -27,124 +35,73 @@ interface Props {
  */
 export default function UsageMeter({ usage, credits }: Props) {
   const location = useLocation();
-  const storage = usage && usage.limit_bytes ? usage : null;
-  const ai = credits && credits.limit_credits ? credits : null;
-  if (!storage && !ai) return null;
+  const items: Item[] = [];
 
-  let storageRow = null;
-  if (storage) {
-    const level = storageLevel(storage);
-    const free = `${formatBytes(storage.remaining_bytes)} free`;
-    // The trash is the cheapest space to recover, so it is named once there
-    // is a reason to go looking for space at all.
-    const trash = storage.trash_bytes > 0 ? ` · ${formatBytes(storage.trash_bytes)} in the trash` : "";
-    const note = level === "full" ? `Library full${trash}` : level === "warning" ? `${free}${trash}` : "";
-    storageRow = (
-      <Row
-        label="Storage"
-        level={level}
-        percent={fillPercent(storage)}
-        figures={`${formatBytes(storage.used_bytes)} / ${formatBytes(storage.limit_bytes)}`}
-        title={level === "full" ? "Library full. Free up space to upload." : `${formatBytes(storage.used_bytes)} of ${formatBytes(storage.limit_bytes)} used · ${free}`}
-        valueText={`${formatBytes(storage.used_bytes)} of ${formatBytes(storage.limit_bytes)} used`}
-        note={note}
-      />
-    );
+  if (usage && usage.limit_bytes) {
+    const level = storageLevel(usage);
+    items.push({
+      key: "storage",
+      label: "Storage",
+      percent: fillPercent(usage),
+      level,
+      detail: level === "full"
+        ? `Storage full: ${formatBytes(usage.used_bytes)} of ${formatBytes(usage.limit_bytes)}`
+        : `Storage: ${formatBytes(usage.used_bytes)} of ${formatBytes(usage.limit_bytes)} used`,
+    });
   }
 
-  let aiRow = null;
-  if (ai) {
-    const level = creditsLevel(ai);
-    const day = renewalDay(ai.resets_at);
-    const left = creditsLeft(ai);
-    // Full means too little left for one answer, not necessarily nothing.
-    const note =
-      level === "full"
-        ? `Answers paused until ${day ?? "they renew"}`
-        : level === "warning"
-          ? `${left.toLocaleString()} left${day ? ` · renew ${day}` : ""}`
-          : "";
-    aiRow = (
-      <Row
-        label="AI credits"
-        level={level}
-        percent={creditsPercent(ai)}
-        figures={`${ai.used_credits.toLocaleString()} / ${ai.limit_credits.toLocaleString()}`}
-        title={`${left.toLocaleString()} of ${ai.limit_credits.toLocaleString()} credits left this month${day ? ` · they renew on ${day}` : ""}`}
-        valueText={`${ai.used_credits.toLocaleString()} of ${ai.limit_credits.toLocaleString()} AI credits used this month`}
-        note={note}
-        to="/settings/ai-credits"
-        linkState={overlayLinkState(location)}
-      />
-    );
+  if (credits && credits.limit_credits) {
+    const level = creditsLevel(credits);
+    const day = renewalDay(credits.resets_at);
+    const renew = day ? `, renew on ${day}` : "";
+    items.push({
+      key: "ai",
+      label: "AI credits",
+      percent: creditsPercent(credits),
+      level,
+      detail: level === "full"
+        ? `AI credits: too few left for an answer${renew}`
+        : `AI credits: ${creditsLeft(credits).toLocaleString()} of ${credits.limit_credits.toLocaleString()} left${renew}`,
+    });
   }
 
+  if (items.length === 0) return null;
+
+  const summary = items.map((i) => i.detail).join(". ");
   return (
-    <div className="usage-meter" role="group" aria-label="Account limits">
-      {storageRow}
-      {aiRow}
-    </div>
-  );
-}
-
-interface RowProps {
-  label: string;
-  level: Level;
-  percent: number;
-  figures: string;
-  title: string;
-  valueText: string;
-  /** One line under the row, once the limit is close. */
-  note?: string;
-  to?: string;
-  linkState?: unknown;
-}
-
-function Row({ label, level, percent, figures, title, valueText, note, to, linkState }: RowProps) {
-  const body = (
-    <>
-      <Ring percent={percent} label={`${label} used`} valueText={valueText} />
-      <span className="usage-meter__label">{label}</span>
-      <span className="usage-meter__figures">{figures}</span>
-      {note && <span className="usage-meter__note">{note}</span>}
-    </>
-  );
-  const className = `usage-meter__row usage-meter__row--${level}`;
-  return to ? (
-    <Link className={className} to={to} state={linkState} title={title}>
-      {body}
+    <Link
+      className="usage-meter"
+      to="/settings/usage"
+      state={overlayLinkState(location)}
+      title={`${summary}.`}
+      aria-label={`${summary}. Open usage settings.`}
+    >
+      {items.map((i) => (
+        <span key={i.key} className={`usage-meter__item usage-meter__item--${i.level}`}>
+          <Ring percent={i.percent} />
+          <span className="usage-meter__label">{i.label}</span>
+          <span className="usage-meter__value">{Math.round(i.percent)}%</span>
+        </span>
+      ))}
     </Link>
-  ) : (
-    <div className={className} title={title}>
-      {body}
-    </div>
   );
 }
 
-// r = 5.5 in a 14px box leaves room for the 2px stroke.
-const RADIUS = 5.5;
+// r = 4.75 in a 12px box leaves room for the 1.75px stroke.
+const RADIUS = 4.75;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 
-function Ring({ percent, label, valueText }: { percent: number; label: string; valueText: string }) {
+function Ring({ percent }: { percent: number }) {
   // A sliver stays visible above zero so "a little used" doesn't read as
   // "nothing used".
-  const shown = percent > 0 ? Math.max(percent, 4) : 0;
+  const shown = percent > 0 ? Math.max(percent, 5) : 0;
   return (
-    <svg
-      className="usage-meter__ring"
-      viewBox="0 0 14 14"
-      role="progressbar"
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={Math.round(percent)}
-      aria-valuetext={valueText}
-      aria-label={label}
-    >
-      <circle className="usage-meter__ring-track" cx="7" cy="7" r={RADIUS} />
+    <svg className="usage-meter__ring" viewBox="0 0 12 12" aria-hidden="true">
+      <circle className="usage-meter__ring-track" cx="6" cy="6" r={RADIUS} />
       <circle
         className="usage-meter__ring-fill"
-        cx="7"
-        cy="7"
+        cx="6"
+        cy="6"
         r={RADIUS}
         strokeDasharray={CIRCUMFERENCE}
         strokeDashoffset={CIRCUMFERENCE * (1 - shown / 100)}

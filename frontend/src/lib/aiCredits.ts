@@ -122,6 +122,21 @@ export function renewalDay(resetsAt: string | undefined): string | null {
   return d.toLocaleDateString(undefined, { day: "numeric", month: "long", timeZone: "UTC" });
 }
 
+/**
+ * When the allowance renews, in the reader's own clock: "Friday 1 January at
+ * 01:00", and how many days away that is. Allowances renew at midnight UTC on
+ * the 1st, which is not midnight, or even the 1st, everywhere.
+ */
+export function renewalMoment(resetsAt: string | undefined, now: Date = new Date()): { when: string; inDays: number } | null {
+  if (!resetsAt) return null;
+  const d = new Date(resetsAt);
+  if (Number.isNaN(d.getTime())) return null;
+  const date = d.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
+  const time = d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  const inDays = Math.max(0, Math.ceil((d.getTime() - now.getTime()) / 86_400_000));
+  return { when: `${date} at ${time}`, inDays };
+}
+
 /** What a refusal says, from its response body: the server's sentence when it
  *  wrote one, else one made from the renewal date. */
 export function creditsExhaustedMessage(body: { error?: unknown; message?: unknown; resets_at?: unknown } | null | undefined): string {

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { creditsExhaustedMessage, creditsLeft, creditsLevel, creditsPercent, renewalDay, type AICredits } from "./aiCredits";
+import { creditsExhaustedMessage, creditsLeft, creditsLevel, creditsPercent, renewalDay, renewalMoment, type AICredits } from "./aiCredits";
 
 const base: AICredits = {
   used_credits: 0, limit_credits: 1000, fraction: 0, warn: false, exhausted: false,
@@ -82,5 +82,18 @@ describe("AI credits gating", () => {
     expect(await creditsRefusalMessage(new Response("{}", { status: 500 }))).toBeNull();
     off();
     vi.unstubAllGlobals();
+  });
+});
+
+describe("renewalMoment", () => {
+  it("counts the days to the renewal, rounding up", () => {
+    const m = renewalMoment("2027-01-01T00:00:00Z", new Date("2026-12-16T18:00:00Z"));
+    expect(m?.inDays).toBe(16);
+    expect(m?.when).toContain(" at ");
+  });
+
+  it("is null without a usable date", () => {
+    expect(renewalMoment(undefined)).toBeNull();
+    expect(renewalMoment("not a date")).toBeNull();
   });
 });

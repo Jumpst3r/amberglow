@@ -21,7 +21,7 @@ export default function AICreditsBlockedNote({ credits, className = "" }: {
       </svg>
       <span>
         {creditsBlockedNote(credits)}{" "}
-        <Link className="credits-blocked__link" to="/settings/ai-credits" state={overlayLinkState(location)}>
+        <Link className="credits-blocked__link" to="/settings/usage" state={overlayLinkState(location)}>
           AI credits
         </Link>
       </span>

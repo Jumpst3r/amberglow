@@ -28,6 +28,8 @@ describe("settingsTabFromPath", () => {
     expect(settingsTabFromPath("/settings/connected")).toBe("mcp");
     // The add-in keys' tab: the browser extension's list shows them now.
     expect(settingsTabFromPath("/settings/citations")).toBe("extension");
+    // AI credits joined storage under Usage; emails already sent link here.
+    expect(settingsTabFromPath("/settings/ai-credits")).toBe("usage");
   });
 
   it("ignores anything deeper than the tab segment", () => {
