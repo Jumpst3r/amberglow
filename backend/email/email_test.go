@@ -56,9 +56,28 @@ func TestRender(t *testing.T) {
 		t.Errorf("signup alert for an approved user: err = %v; want errSkip", err)
 	}
 
+	// Let in straight away: the admins hear who, and how they got in.
+	applicant.SignupSource, applicant.SignupInviteLabel = "invite", "Reading group"
+	m, err = render(db.OutboxEmail{UserID: "boss", To: "boss@x", Kind: db.NotifySignupJoined,
+		Detail: []byte(`{"user_id":"u_1"}`)}, "https://app.example", lookup)
+	if err != nil || m.Subject != "New account: Ada <Lovelace>" ||
+		!strings.Contains(m.Text, "created an account through the invite link \u201cReading group\u201d.") ||
+		!strings.Contains(m.Text, "https://app.example/console/users?user=u_1") {
+		t.Errorf("joined email = %+v, %v", m, err)
+	}
+	applicant.SignupSource, applicant.SignupInviteLabel = "open", ""
+	if m, err = render(db.OutboxEmail{UserID: "boss", To: "boss@x", Kind: db.NotifySignupJoined,
+		Detail: []byte(`{"user_id":"u_1"}`)}, "", lookup); err != nil || !strings.Contains(m.Text, "Ada <Lovelace> created an account.") {
+		t.Errorf("joined email, open sign-up = %+v, %v", m, err)
+	}
+	if _, err := render(db.OutboxEmail{UserID: "boss", Kind: db.NotifySignupJoined,
+		Detail: []byte(`{"user_id":"gone"}`)}, "", lookup); !errors.Is(err, errSkip) {
+		t.Errorf("joined email for a deleted account: err = %v; want errSkip", err)
+	}
+
 	m, err = render(db.OutboxEmail{UserID: "u_1", To: "ada@example.test", Kind: db.NotifyAccountApproved},
 		"https://app.example", lookup)
-	if err != nil || !strings.Contains(m.Subject, "approved") || !strings.Contains(m.Text, "https://app.example/library") {
+	if err != nil || !strings.Contains(m.Subject, "account is ready") || !strings.Contains(m.Text, "https://app.example/library") {
 		t.Errorf("approval email = %+v, %v", m, err)
 	}
 	// Every email ends with the legal links, in both parts.
@@ -195,7 +214,7 @@ func TestWorkerSendsApproval(t *testing.T) {
 			mine = append(mine, m)
 		}
 	}
-	if len(mine) != 1 || !strings.Contains(mine[0].Subject, "approved") {
+	if len(mine) != 1 || !strings.Contains(mine[0].Subject, "account is ready") {
 		t.Fatalf("sent = %+v; want one approval email", mine)
 	}
 

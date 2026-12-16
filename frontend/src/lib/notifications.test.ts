@@ -90,3 +90,14 @@ describe("inbox entry view", () => {
     expect(matchesFilter(notificationSource("discovery_picks"), "discovery")).toBe(true);
   });
 });
+
+describe("new-account notifications", () => {
+  const n = { action: "signup_joined", detail: { user_id: "u#ada" } } as unknown as Notification;
+
+  it("name the account and open it in the console", () => {
+    expect(notificationLabel("signup_joined", n.detail)).toBe("u#ada created an account");
+    expect(notificationLink(n)).toBe("/console/users?user=u%23ada");
+    expect(notificationSource("signup_joined")).toBe("account");
+    expect(describeNotification(n).headline).toBe("u#ada created an account");
+  });
+});

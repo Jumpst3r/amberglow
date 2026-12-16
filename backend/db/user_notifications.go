@@ -11,6 +11,9 @@ const (
 	NotifyAccountApproved = "account_approved"
 	// NotifySignupWaiting tells the admin someone joined the queue.
 	NotifySignupWaiting = "signup_waiting"
+	// NotifySignupJoined tells the admins someone created an account and was
+	// let in straight away (open sign-up, an invite, a shared collection).
+	NotifySignupJoined = "signup_joined"
 	// NotifySignupOverdue tells the admin a request has waited past the
 	// promised review time.
 	NotifySignupOverdue = "signup_overdue"

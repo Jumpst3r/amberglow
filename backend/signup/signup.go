@@ -168,8 +168,13 @@ func recordSignup(userID string, a approval, status string, created, promoted bo
 			logging.Errorf("auth: recording signup source for %q: %v", logsafe.User(userID), err)
 		}
 	}
-	if created && status == db.UserStatusPending {
-		notifyAdminsOfSignup(userID)
+	// Every new account tells the admins, once: waiting for them, or already
+	// in. An admin's own account does not.
+	switch {
+	case created && status == db.UserStatusPending:
+		notifyAdmins(db.NotifySignupWaiting, userID)
+	case created && status == db.UserStatusApproved && !a.admin:
+		notifyAdmins(db.NotifySignupJoined, userID)
 	}
 }
 
@@ -187,11 +192,11 @@ func signupSource(a approval) (source, label string) {
 	}
 }
 
-// notifyAdminsOfSignup puts a "someone is waiting" notification in the
-// admin's inbox. Best effort.
-func notifyAdminsOfSignup(userID string) {
+// notifyAdmins puts a sign-up notification (kind) about userID in every
+// admin's inbox, which also emails it. Best effort.
+func notifyAdmins(kind, userID string) {
 	for _, admin := range middleware.AdminUsernames() {
-		if err := db.NotifyUser(admin, db.NotifySignupWaiting, map[string]any{"user_id": userID}); err != nil {
+		if err := db.NotifyUser(admin, kind, map[string]any{"user_id": userID}); err != nil {
 			logging.Errorf("auth: notifying %q of signup %q: %v", admin, logsafe.User(userID), err)
 		}
 	}

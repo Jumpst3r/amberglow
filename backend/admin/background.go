@@ -44,7 +44,18 @@ func runBackgroundOnce() {
 	runDueSchedules()
 }
 
+// reviewsSignups reports whether new accounts wait for an admin to review
+// them (SIGNUP_MODE=approval). Under another policy, an account that waits
+// is not waiting on an admin, so it is never overdue.
+func reviewsSignups() bool {
+	m, ok := ext.Signup.(interface{ SignupMode() string })
+	return ok && m.SignupMode() == "approval"
+}
+
 func alertOverdueSignups() {
+	if !reviewsSignups() {
+		return
+	}
 	overdue, err := db.ClaimOverdueSignups(SignupOverdueAfter)
 	if err != nil {
 		logging.Errorf("overdue signups: %v", err)

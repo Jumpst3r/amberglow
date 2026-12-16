@@ -106,13 +106,14 @@ export function AccountPending({ name, email, onCheck }: PendingProps) {
   };
 
   const who = email || name;
+  const copy = hosted.pending;
 
   return (
     <GateShell>
       <div className="auth-card gate-card">
-        <h1 className="auth-card__title">Your request is in</h1>
+        <h1 className="auth-card__title">{copy?.title ?? "Your request is in"}</h1>
         <p className="auth-card__body">
-          {hosted.pendingReview ?? "An administrator reviews each new account. Nothing more is needed from you."}
+          {copy?.body ?? hosted.pendingReview ?? "An administrator reviews each new account. Nothing more is needed from you."}
         </p>
 
         <ol className="gate-steps">
@@ -126,8 +127,8 @@ export function AccountPending({ name, email, onCheck }: PendingProps) {
           <li className="gate-steps__step gate-steps__step--current" aria-current="step">
             <span className="gate-steps__mark" aria-hidden="true" />
             <span className="gate-steps__copy">
-              <span className="gate-steps__title">Account review</span>
-              <span className="gate-steps__hint">In progress. This page lets you in by itself when it is done.</span>
+              <span className="gate-steps__title">{copy?.stepTitle ?? "Account review"}</span>
+              <span className="gate-steps__hint">{copy?.stepHint ?? "In progress. This page lets you in by itself when it is done."}</span>
             </span>
           </li>
           <li className="gate-steps__step">
@@ -140,9 +141,11 @@ export function AccountPending({ name, email, onCheck }: PendingProps) {
         </ol>
 
         <p className="gate-card__hint">
-          {email && hosted.emailsOnApproval
-            ? <>You can close this tab. We’ll email <strong>{email}</strong> when you’re approved.</>
-            : "You can close this tab and sign in again later; your place in the queue is kept."}
+          {copy?.closing
+            ? copy.closing(email)
+            : email && hosted.emailsOnApproval
+              ? <>You can close this tab. We’ll email <strong>{email}</strong> when you’re approved.</>
+              : "You can close this tab and sign in again later; your place in the queue is kept."}
         </p>
 
         <div className="gate-card__actions">
@@ -161,7 +164,7 @@ export function AccountPending({ name, email, onCheck }: PendingProps) {
         </div>
         <p className="gate-card__status" role="status">
           {state === "still-pending"
-            ? "Still in review. This page keeps checking."
+            ? (copy?.stillWaiting ?? "Still in review. This page keeps checking.")
             : notifyPermission === "granted"
               ? "A browser notification will tell you, as long as this tab stays open."
               : ""}

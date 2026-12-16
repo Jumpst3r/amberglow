@@ -18,6 +18,7 @@ import (
 var emailPolicy = map[string]struct{ needsOptIn bool }{
 	NotifyAccountApproved:  {needsOptIn: false},
 	NotifySignupWaiting:    {needsOptIn: false},
+	NotifySignupJoined:     {needsOptIn: false},
 	NotifySignupOverdue:    {needsOptIn: false},
 	NotifyAICreditsWarning: {needsOptIn: true},
 	NotifyDiscoveryDigest:  {needsOptIn: true},
