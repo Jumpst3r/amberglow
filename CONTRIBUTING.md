@@ -4,8 +4,9 @@ Thanks for helping. Bug reports, fixes and improvements are all welcome.
 
 ## Before you start
 
-- **Bugs:** open an issue saying what you did, what happened and what you
-  expected. Logs from `docker compose logs backend ingestion-worker` help.
+- **Bugs:** open an issue with the template for amberglow.app or for your own
+  instance, saying what you did, what happened and what you expected. Logs
+  from `docker compose logs backend ingestion-worker` help.
 - **Larger changes:** open an issue first, so we can agree on the approach
   before you spend time on it.
 - **Security problems:** report them privately, as [SECURITY.md](SECURITY.md)
