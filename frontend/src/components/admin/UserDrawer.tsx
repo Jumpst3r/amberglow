@@ -4,7 +4,7 @@ import { adminSend, useAdminData } from "./useAdminData";
 import { Badge, Drawer, Empty, ErrorBanner, SimpleTable } from "./ui";
 import { SOURCE_LABEL, STATUS_LABEL, STATUS_TONE } from "./userStatus";
 import { Sparkline } from "./charts";
-import { fmtBytes, fmtCompact, fmtDate, fmtDateTime, fmtDuration, fmtInt, fmtPct, fmtRelative, fmtCost } from "./format";
+import { fmtBytes, fmtDate, fmtDateTime, fmtDuration, fmtInt, fmtPct, fmtRelative, fmtCost } from "./format";
 import { ACTION_LABEL, actionsFor, useUserActions, type UserAction } from "./userActions";
 import { DenyDialog } from "./DenyDialog";
 import { authFetch } from "../../lib/authFetch";
@@ -39,7 +39,7 @@ function ActivityStrip({ days }: { days: string[] }) {
 function LimitsEditor({ detail, onSaved }: { detail: AdminUserDetail; onSaved: () => void }) {
   const u = detail.user;
   const [storageGb, setStorageGb] = useState(u.storage_limit_bytes ? String(+(u.storage_limit_bytes / GB).toFixed(2)) : "");
-  const [tokens, setTokens] = useState(u.monthly_token_limit != null ? String(u.monthly_token_limit) : "");
+  const [credits, setCredits] = useState(u.monthly_ai_credits != null ? String(u.monthly_ai_credits) : "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -47,14 +47,14 @@ function LimitsEditor({ detail, onSaved }: { detail: AdminUserDetail; onSaved: (
   const save = (e: React.FormEvent) => {
     e.preventDefault();
     const s = storageGb.trim() === "" ? null : Math.round(Number(storageGb) * GB);
-    const t = tokens.trim() === "" ? null : Math.round(Number(tokens));
+    const t = credits.trim() === "" ? null : Math.round(Number(credits));
     if ((s != null && (!Number.isFinite(s) || s < 0)) || (t != null && (!Number.isFinite(t) || t < 0))) {
       setError("Limits must be positive numbers, or empty for the default.");
       return;
     }
     setBusy(true);
     setError(null);
-    adminSend(`/api/admin/users/${encodeURIComponent(u.user_id)}/limits`, "PUT", { storage_limit_bytes: s, monthly_token_limit: t })
+    adminSend(`/api/admin/users/${encodeURIComponent(u.user_id)}/limits`, "PUT", { storage_limit_bytes: s, monthly_ai_credits: t })
       .then(() => {
         setSaved(true);
         setTimeout(() => setSaved(false), 1500);
@@ -71,13 +71,13 @@ function LimitsEditor({ detail, onSaved }: { detail: AdminUserDetail; onSaved: (
         <input className="admin-input" type="number" min={0} step="0.1" value={storageGb} onChange={(e) => setStorageGb(e.target.value)} placeholder={`Default (${fmtBytes(detail.storage.limit_bytes && !u.storage_limit_bytes ? detail.storage.limit_bytes : undefined)})`} />
       </label>
       <label>
-        <span>Monthly AI tokens</span>
-        <input className="admin-input" type="number" min={0} step="1000" value={tokens} onChange={(e) => setTokens(e.target.value)} placeholder="Default" />
+        <span>Monthly AI credits</span>
+        <input className="admin-input" type="number" min={0} step="100" value={credits} onChange={(e) => setCredits(e.target.value)} placeholder="Default" />
       </label>
       <button type="submit" className="admin-btn admin-btn--sm" disabled={busy}>
         {busy ? "Saving…" : saved ? "Saved" : "Save limits"}
       </button>
-      <span className="admin-note">Empty means the deployment default. 0 tokens means unlimited.</span>
+      <span className="admin-note">Empty means the deployment default. 0 credits means unlimited; 1,000 credits are {fmtCost(1_000_000)}.</span>
       {error && <ErrorBanner message={error} />}
     </form>
   );
@@ -269,17 +269,18 @@ export default function UserDrawer({ userId, isAdminAccount, onClose, onChanged 
                 · {fmtInt(d.storage.document_count)} papers
                 {d.storage.trash_bytes > 0 ? ` · ${fmtBytes(d.storage.trash_bytes)} in trash` : ""}
               </dd>
-              <dt>AI tokens this month</dt>
+              <dt>AI credits this month</dt>
               <dd>
-                {fmtCompact(d.token_budget.used_tokens)}
-                {d.token_budget.limit_tokens > 0 ? ` of ${fmtCompact(d.token_budget.limit_tokens)} (${fmtPct(d.token_budget.fraction)})` : " · no limit"}
-                {d.token_budget.exceeded && (
+                {fmtInt(d.ai_credits.used_credits)}
+                {d.ai_credits.limit_credits > 0 ? ` of ${fmtInt(d.ai_credits.limit_credits)} (${fmtPct(d.ai_credits.fraction)})` : " · no limit"}
+                {` · ${fmtCost(d.ai_credits.used_credits * 1000)}`}
+                {d.ai_credits.exhausted && (
                   <>
                     {" "}
                     <Badge tone="bad">Used up</Badge>
                   </>
                 )}
-                {!d.token_budget.exceeded && d.token_budget.warn && (
+                {!d.ai_credits.exhausted && d.ai_credits.warn && (
                   <>
                     {" "}
                     <Badge tone="warn">Near limit</Badge>
@@ -301,7 +302,7 @@ export default function UserDrawer({ userId, isAdminAccount, onClose, onChanged 
                 {d.extension_tokens[0]?.last_used_at ? ` (last used ${fmtRelative(d.extension_tokens[0].last_used_at)})` : ""} · {d.bib_feeds} bibliography feed{d.bib_feeds === 1 ? "" : "s"}
               </dd>
             </dl>
-            <LimitsEditor key={`${u.storage_limit_bytes}-${u.monthly_token_limit}`} detail={d} onSaved={() => { reload(); onChanged(); }} />
+            <LimitsEditor key={`${u.storage_limit_bytes}-${u.monthly_ai_credits}`} detail={d} onSaved={() => { reload(); onChanged(); }} />
           </section>
 
           <section className="admin-drawer__section">

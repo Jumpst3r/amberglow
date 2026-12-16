@@ -121,7 +121,7 @@ export function notificationLabel(action: string, detail: Record<string, string>
     case "signup_overdue":
       return `${detail.user_id ?? "A signup"} has waited more than ${detail.minutes ?? "30"} minutes for approval`;
     case "token_budget_warning":
-      return "You have used most of this month's AI budget";
+      return "You have used most of this month's AI credits";
     default:
       return action.replace(/_/g, " ");
   }
@@ -154,7 +154,7 @@ function firstDoi(detail: Notification["detail"] | undefined): string | null {
 export function notificationLink(n: Notification): string {
   if (n.action === "signup_waiting" || n.action === "signup_overdue") return "/console/users";
   if (n.action === "account_approved") return "/library";
-  if (n.action === "token_budget_warning") return "/settings";
+  if (n.action === "token_budget_warning") return "/settings/ai-credits";
   // News from a followed author or a watched topic opens the watching page on
   // that author's or topic's papers, with the first paper the entry names in
   // the detail pane. Older entries carry no id and open on the whole page.
@@ -316,8 +316,8 @@ export function describeNotification(n: Notification): NotificationView {
       return {
         source,
         glyph: "alert",
-        context: "AI budget",
-        headline: "Most of this month's AI budget is used",
+        context: "AI credits",
+        headline: "Most of this month's AI credits are used",
         isTitle: false,
         detail: "",
       };

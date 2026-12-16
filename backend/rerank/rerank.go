@@ -90,6 +90,12 @@ func Rerank(ctx context.Context, query string, documents []string, topK int) ([]
 		return nil, nil, fmt.Errorf("rerank client not initialized")
 	}
 
+	release, err := aiusage.Hold(ctx, model, aiusage.PricedUsage{SearchUnits: searchUnitEstimate(query, documents)})
+	if err != nil {
+		return nil, nil, err
+	}
+	defer release()
+
 	resp, err := client.V2.Rerank(ctx, &cohere.V2RerankRequest{
 		Model:     model,
 		Query:     query,
@@ -131,6 +137,18 @@ func Rerank(ctx context.Context, query string, documents []string, topK int) ([]
 		BilledUnits: int64(meta.SearchUnits), BillingUnit: "search_unit",
 	})
 	return results, &meta, nil
+}
+
+// searchUnitEstimate bounds the search units a rerank bills: one per hundred
+// documents, a document counting once for each 500 tokens it and the query
+// run to. Rerankers bill long documents as several, in chunks of 500 tokens
+// or more, so this errs high.
+func searchUnitEstimate(query string, documents []string) int64 {
+	var chunks int64
+	for _, d := range documents {
+		chunks += (aiusage.EstimateTokens(len(query)+len(d)) + 499) / 500
+	}
+	return max(1, (chunks+99)/100)
 }
 
 // Result holds the index into the original documents slice and its relevance score.

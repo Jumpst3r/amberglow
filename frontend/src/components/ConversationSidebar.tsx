@@ -17,10 +17,12 @@ import { WatchMark } from "./watches/watchParts";
 import { WATCHES_PATH, watchesUrl } from "../lib/watchlist";
 import { refreshWatchlistUnseen, useWatchlistState } from "../lib/watchlistStore";
 import StorageMeter from "./StorageMeter";
+import AICreditsMeter from "./AICreditsMeter";
 import WorkspaceBootstrap from "./WorkspaceBootstrap";
 import { useLibraryScope } from "../hooks/LibraryScopeContext";
 import { useDocuments } from "../lib/documentsStore";
 import { useStorageUsage } from "../hooks/useStorageUsage";
+import { useAICredits } from "../hooks/useAICredits";
 import { isOverlayPath, overlayLinkState } from "../lib/overlayRoutes";
 import { prefetchConversation } from "../lib/conversationCache";
 import { usePendingChats } from "../lib/pendingChats";
@@ -195,6 +197,7 @@ export default function ConversationSidebar({ conversations, onDelete, onBulkDel
   const { count: pendingApprovals, attention } = usePendingApprovals(isAdmin);
   const { documents } = useLibraryScope();
   const { usage: storageUsage, refresh: refreshStorage } = useStorageUsage();
+  const { credits: aiCredits } = useAICredits();
 
   // A paper arriving or leaving changes the footprint, and the reader is
   // looking straight at the meter when it happens — waiting out the poll
@@ -1065,6 +1068,7 @@ export default function ConversationSidebar({ conversations, onDelete, onBulkDel
         {/* Below every section, because the limit is on the account rather
             than on the shelf being looked at. */}
         <StorageMeter usage={storageUsage} />
+        <AICreditsMeter credits={aiCredits} />
       </div>
 
       {/* Undo-delete toast */}

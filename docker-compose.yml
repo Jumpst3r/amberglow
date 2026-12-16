@@ -120,6 +120,17 @@ services:
       SIGNUP_MODE: ${SIGNUP_MODE:-approval}
       ADMIN_EMAILS: ${ADMIN_EMAILS:-}
       ADMIN_USERS: ${ADMIN_USERS:-}
+      # Optional monthly AI credits per account (one credit is a thousandth
+      # of AI_COST_CURRENCY; unset means no limit). Credits count what calls
+      # cost, so they need the models priced: AI_PRICING_JSON maps each model
+      # to its rates per million tokens, in USD. SIGNUP_AI_CREDITS and
+      # INVITE_SIGNUP_AI_CREDITS give new accounts their own allowance:
+      # without an invite, and through an invite or an admin's share link.
+      USER_MONTHLY_AI_CREDITS: ${USER_MONTHLY_AI_CREDITS:-}
+      SIGNUP_AI_CREDITS: ${SIGNUP_AI_CREDITS:-}
+      INVITE_SIGNUP_AI_CREDITS: ${INVITE_SIGNUP_AI_CREDITS:-}
+      AI_PRICING_JSON: ${AI_PRICING_JSON:-}
+      AI_COST_CURRENCY: ${AI_COST_CURRENCY:-}
       # Optional notification email over SMTP; without SMTP_HOST, emails are
       # written to the log instead.
       EMAIL_SENDER_ADDRESS: ${EMAIL_SENDER_ADDRESS:-}
@@ -251,6 +262,11 @@ services:
       DEV_MODE: "true"
       WORKER_PIPELINES: ${WORKER_PIPELINES:-8}
       EMBEDDING_CONCURRENCY: ${EMBEDDING_CONCURRENCY:-8}
+      # AI credits: imports and background work draw on them too (see the
+      # backend's settings).
+      USER_MONTHLY_AI_CREDITS: ${USER_MONTHLY_AI_CREDITS:-}
+      AI_PRICING_JSON: ${AI_PRICING_JSON:-}
+      AI_COST_CURRENCY: ${AI_COST_CURRENCY:-}
       # Infra (Docker hostnames). secrets.sh makes POSTGRES_URL of these.
       POSTGRES_USER: ${POSTGRES_USER:-technorag}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}

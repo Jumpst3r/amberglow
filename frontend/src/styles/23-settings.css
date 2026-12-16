@@ -1159,6 +1159,9 @@
 .settings-storage--warning .settings-storage__free { color: var(--warning); font-weight: 500; }
 .settings-storage--full .settings-storage__free { color: var(--danger); font-weight: 600; }
 
+/* When AI credits renew: a fact, not part of the alarm. */
+.settings-storage__renews { font-size: var(--fs-xs); color: var(--text-tertiary); }
+
 .settings-storage__track {
   display: flex;
   gap: 2px;

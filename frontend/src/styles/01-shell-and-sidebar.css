@@ -1316,6 +1316,12 @@ textarea:focus-visible,
   color: var(--danger);
 }
 
+/* The AI credits meter under the storage one: one footer, not two. */
+.storage-meter + .storage-meter {
+  border-top: none;
+  padding-top: 0.125rem;
+}
+
 /* ── App content shift when sidebar is open ──────────────── */
 .app-content {
   min-height: 100vh;

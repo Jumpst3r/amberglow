@@ -5,12 +5,14 @@ import ErrorBoundary from "../ErrorBoundary";
 import ThemeToggle from "../ThemeToggle";
 import { useBackDismiss } from "../../hooks/useBackDismiss";
 import StorageMeter from "../StorageMeter";
+import AICreditsMeter from "../AICreditsMeter";
 import CollectionTree from "../library/CollectionTree";
 import { ClearNotificationsButton, NotificationFeed } from "../NotificationInbox";
 import { useNotificationsState } from "../../hooks/NotificationsContext";
 import { hosted } from "../../ext";
 import { usePendingApprovals } from "../../hooks/usePendingApprovals";
 import { useStorageUsage } from "../../hooks/useStorageUsage";
+import { useAICredits } from "../../hooks/useAICredits";
 import { timeAgo } from "../../lib/timeAgo";
 import { avatarSrc } from "../../lib/avatar";
 
@@ -91,6 +93,7 @@ export default function MobileMenu({ user, isAdmin, conversations, onDeleteConve
   const location = useLocation();
   const { refresh, markAllSeen } = useNotificationsState();
   const { usage } = useStorageUsage();
+  const { credits } = useAICredits();
   const { count: pendingApprovals } = usePendingApprovals(isAdmin);
 
   const screen = stack.length > 0 ? stack[stack.length - 1] : null;
@@ -230,8 +233,9 @@ export default function MobileMenu({ user, isAdmin, conversations, onDeleteConve
 
       {/* Storage closes the list rather than being pinned over it, where it
           would hide the groups on a short phone. */}
-      <section className="mgroup mstorage" aria-label="Storage">
+      <section className="mgroup mstorage" aria-label="Storage and AI credits">
         <StorageMeter usage={usage} />
+        <AICreditsMeter credits={credits} />
       </section>
 
       <a className="msignout" href="/api/auth/logout">

@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+
+	"github.com/Jumpst3r/amberglow/backend/db"
 )
 
 func TestPublicMessage(t *testing.T) {
@@ -20,6 +22,8 @@ func TestPublicMessage(t *testing.T) {
 		{"public", Public("This PDF couldn't be read.", raw), "This PDF couldn't be read."},
 		{"public wrapped further", fmt.Errorf("job: %w", Public("No text.", nil)), "No text."},
 		{"cancelled", fmt.Errorf("embed: %w", context.Canceled), CancelledFailure},
+		{"out of AI credits", fmt.Errorf("embed chunks: %w", db.ErrAICreditsExhausted), AICreditsFailure},
+		{"out of AI credits under a public message", Public("Indexing failed.", db.ErrAICreditsExhausted), AICreditsFailure},
 	}
 	for _, c := range cases {
 		if got := PublicMessage(c.err); got != c.want {

@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
@@ -125,29 +126,116 @@ func TestUserLimitsOverrideDefaults(t *testing.T) {
 	if got := StorageLimitBytesFor(user); got != StorageLimitBytes() {
 		t.Fatalf("default storage = %d", got)
 	}
-	storage, tokens := int64(5<<20), int64(1000)
-	if err := SetUserLimits(user, UserLimits{StorageLimitBytes: &storage, MonthlyTokenLimit: &tokens}); err != nil {
+	storage, credits := int64(5<<20), int64(1000)
+	if err := SetUserLimits(user, UserLimits{StorageLimitBytes: &storage, MonthlyAICredits: &credits}); err != nil {
 		t.Fatal(err)
 	}
 	if got := StorageLimitBytesFor(user); got != storage {
 		t.Fatalf("override storage = %d", got)
 	}
-	if _, err := DB.Exec(`INSERT INTO ai_usage_events (charged_user_id, provider, total_tokens) VALUES ($1, 'test', 900)`, user); err != nil {
+	// 900,000 micros is 900 credits: 90% of the allowance.
+	if _, err := DB.Exec(`INSERT INTO ai_usage_events (charged_user_id, provider, total_tokens, estimated_cost_micros) VALUES ($1, 'test', 5000000, 900000)`, user); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _, _ = DB.Exec(`DELETE FROM ai_usage_events WHERE charged_user_id = $1`, user) })
 	forgetUserLimits(user)
-	b, err := GetTokenBudget(user)
+	b, err := GetAICredits(user)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b.UsedTokens != 900 || b.LimitTokens != 1000 || !b.Warn || b.Exceeded {
-		t.Fatalf("budget = %+v", b)
+	if b.UsedCredits != 900 || b.LimitCredits != 1000 || !b.Warn || b.Exhausted {
+		t.Fatalf("credits = %+v", b)
+	}
+	if got, err := AICreditLimitMicros(user); err != nil || got != 1_000_000 {
+		t.Fatalf("limit micros = %d, %v", got, err)
 	}
 	if err := SetUserLimits("nobody@example.test", UserLimits{}); !errors.Is(err, ErrUserNotFound) {
 		t.Fatalf("unknown user: %v", err)
 	}
 }
+
+func TestHoldAICost(t *testing.T) {
+	requireTestDB(t)
+	const user = "holds-user@example.test"
+	t.Cleanup(func() {
+		_, _ = DB.Exec(`DELETE FROM ai_usage_events WHERE charged_user_id = $1`, user)
+		_, _ = DB.Exec(`DELETE FROM ai_credit_holds WHERE user_id = $1`, user)
+	})
+	ctx := context.Background()
+	const limit = 1_000_000
+	if _, err := DB.Exec(`INSERT INTO ai_usage_events (charged_user_id, provider, estimated_cost_micros) VALUES ($1, 'test', 900000)`, user); err != nil {
+		t.Fatal(err)
+	}
+	// Last month's use does not count.
+	if _, err := DB.Exec(`INSERT INTO ai_usage_events (charged_user_id, provider, estimated_cost_micros, created_at) VALUES ($1, 'test', 900000, NOW() - INTERVAL '40 days')`, user); err != nil {
+		t.Fatal(err)
+	}
+	first, err := HoldAICost(ctx, user, limit, 60_000, time.Minute)
+	if err != nil {
+		t.Fatalf("first hold: %v", err)
+	}
+	// 900k spent + 60k held + 60k asked passes the million.
+	if _, err := HoldAICost(ctx, user, limit, 60_000, time.Minute); !errors.Is(err, ErrAICreditsExhausted) {
+		t.Fatalf("second hold: %v, want ErrAICreditsExhausted", err)
+	}
+	if err := ReleaseAICost(first); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := HoldAICost(ctx, user, limit, 60_000, time.Minute); err != nil {
+		t.Fatalf("hold after release: %v", err)
+	}
+	// A hold left by a call that never finished stops counting once it lapses.
+	if _, err := DB.Exec(`UPDATE ai_credit_holds SET expires_at = NOW() - INTERVAL '1 second' WHERE user_id = $1`, user); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := HoldAICost(ctx, user, limit, 100_000, time.Minute); err != nil {
+		t.Fatalf("hold after lapse: %v", err)
+	}
+	if n := countRows(t, `SELECT COUNT(*) FROM ai_credit_holds WHERE user_id = $1`, user); n != 1 {
+		t.Fatalf("holds = %d, want the lapsed one swept", n)
+	}
+}
+
+func TestSignupSourceSetsAICredits(t *testing.T) {
+	requireTestDB(t)
+	t.Setenv(SignupAICreditsEnv, "1000")
+	t.Setenv(InviteSignupAICreditsEnv, "5000")
+	for source, want := range map[string]*int64{"queue": int64Ptr(1000), "open": int64Ptr(1000), "invite": int64Ptr(5000), "share": int64Ptr(5000), "admin": nil} {
+		user := "credits-" + source + "@example.test"
+		cleanupUser(t, user)
+		if _, _, err := UpsertUser(user, user, true); err != nil {
+			t.Fatal(err)
+		}
+		if err := SetSignupSource(user, source, ""); err != nil {
+			t.Fatal(err)
+		}
+		rec, err := GetUserByID(user)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if (rec.MonthlyAICredits == nil) != (want == nil) || (want != nil && *rec.MonthlyAICredits != *want) {
+			t.Errorf("%s: credits = %v, want %v", source, rec.MonthlyAICredits, want)
+		}
+	}
+	// An account given an allowance of its own keeps it.
+	const user = "credits-kept@example.test"
+	cleanupUser(t, user)
+	if _, _, err := UpsertUser(user, user, true); err != nil {
+		t.Fatal(err)
+	}
+	none := int64(0)
+	if err := SetUserLimits(user, UserLimits{MonthlyAICredits: &none}); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetSignupSource(user, "queue", ""); err != nil {
+		t.Fatal(err)
+	}
+	if rec, _ := GetUserByID(user); rec == nil || rec.MonthlyAICredits == nil || *rec.MonthlyAICredits != 0 {
+		t.Errorf("kept allowance = %+v", rec)
+	}
+}
+
+func int64Ptr(v int64) *int64 { return &v }
 
 func TestInviteLinks(t *testing.T) {
 	requireTestDB(t)
@@ -238,10 +326,10 @@ func TestAdminQueriesRun(t *testing.T) {
 	if err := NotifyUser(user, NotifyAccountApproved, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := NotifyUserOncePerMonth(user, NotifyTokenBudgetWarning, nil); err != nil {
+	if err := NotifyUserOncePerMonth(user, NotifyAICreditsWarning, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := NotifyUserOncePerMonth(user, NotifyTokenBudgetWarning, nil); err != nil {
+	if err := NotifyUserOncePerMonth(user, NotifyAICreditsWarning, nil); err != nil {
 		t.Fatal(err)
 	}
 	if n, err := CountDirectNotificationsSince(user, time.Time{}); err != nil || n != 2 {

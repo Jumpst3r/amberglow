@@ -37,6 +37,9 @@ func Init() {
 	cfg := dbLogConfig.Load()
 	logging.Infof("Connected to PostgreSQL (pool max %d; slow-statement threshold %s; per-statement debug logging %t)",
 		DB.Stats().MaxOpenConnections, cfg.slow, cfg.logAll)
+	for _, w := range WarnRetiredLimitSettings() {
+		logging.Warnf("%s", w)
+	}
 	monitorPool(DB, nil)
 }
 

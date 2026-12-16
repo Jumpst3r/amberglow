@@ -284,7 +284,9 @@ export interface RegisteredUser {
   signup_source?: string;
   signup_invite_label?: string;
   storage_limit_bytes?: number | null;
-  monthly_token_limit?: number | null;
+  /** Monthly AI credits (a thousandth of the cost currency each); null for
+   *  the deployment default, 0 for no limit. */
+  monthly_ai_credits?: number | null;
 }
 
 export interface UserOverviewRow extends RegisteredUser {
@@ -306,15 +308,16 @@ export interface UsersOverviewPage {
   users: UserOverviewRow[];
   total: number;
   default_storage_limit_bytes: number;
-  default_monthly_token_limit: number;
+  default_monthly_ai_credits: number;
 }
 
-interface TokenBudget {
-  used_tokens: number;
-  limit_tokens: number;
+interface AICredits {
+  used_credits: number;
+  /** 0 means no limit. */
+  limit_credits: number;
   fraction: number;
   warn: boolean;
-  exceeded: boolean;
+  exhausted: boolean;
   resets_at: string;
 }
 
@@ -341,7 +344,7 @@ export interface AuditEntry {
 export interface AdminUserDetail {
   user: RegisteredUser;
   storage: UserStorage;
-  token_budget: TokenBudget;
+  ai_credits: AICredits;
   collections: number;
   shared_with_them: number;
   extension_tokens: { name: string; created_at: string; last_used_at?: string | null }[];

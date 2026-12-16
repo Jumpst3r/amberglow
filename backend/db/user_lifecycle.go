@@ -33,7 +33,7 @@ type UserRecord struct {
 	SignupSource      string     `json:"signup_source,omitempty"`
 	SignupInviteLabel string     `json:"signup_invite_label,omitempty"`
 	StorageLimitBytes *int64     `json:"storage_limit_bytes,omitempty"`
-	MonthlyTokenLimit *int64     `json:"monthly_token_limit,omitempty"`
+	MonthlyAICredits  *int64     `json:"monthly_ai_credits,omitempty"`
 	// Providers lists the sign-in methods linked to the account. Empty for an
 	// account from before identities existed that has not signed in since.
 	Providers []string `json:"providers"`
@@ -41,7 +41,7 @@ type UserRecord struct {
 
 const userRecordColumns = `user_id, username, status, COALESCE(created_at, NOW()), approved_at, rejected_at,
 	suspended_at, last_seen_at, deny_reason, display_name, email, avatar_url, provider_created_at,
-	signup_source, signup_invite_label, storage_limit_bytes, monthly_token_limit,
+	signup_source, signup_invite_label, storage_limit_bytes, monthly_ai_credits,
 	COALESCE((SELECT array_agg(i.provider ORDER BY i.created_at) FROM user_identities i
 	          WHERE i.user_id = users.user_id), '{}')`
 
@@ -49,7 +49,7 @@ func scanUserRecord(row interface{ Scan(...any) error }) (UserRecord, error) {
 	var u UserRecord
 	err := row.Scan(&u.UserID, &u.Username, &u.Status, &u.CreatedAt, &u.ApprovedAt, &u.RejectedAt,
 		&u.SuspendedAt, &u.LastSeenAt, &u.DenyReason, &u.DisplayName, &u.Email, &u.AvatarURL, &u.ProviderCreatedAt,
-		&u.SignupSource, &u.SignupInviteLabel, &u.StorageLimitBytes, &u.MonthlyTokenLimit, pq.Array(&u.Providers))
+		&u.SignupSource, &u.SignupInviteLabel, &u.StorageLimitBytes, &u.MonthlyAICredits, pq.Array(&u.Providers))
 	if u.Providers == nil {
 		u.Providers = []string{}
 	}
@@ -89,13 +89,17 @@ func RecordSignIn(userID string, p SignInProfile, approved bool) error {
 	return err
 }
 
-// SetSignupSource records how a freshly created account arrived. Written only
-// once: a later sign-in through an invite does not rewrite history.
+// SetSignupSource records how a freshly created account arrived, and gives it
+// the monthly AI allowance for accounts that arrive that way (SignupAICredits)
+// unless it already has one. Written only once: a later sign-in through an
+// invite does not rewrite history.
 func SetSignupSource(userID, source, inviteLabel string) error {
 	_, err := DB.Exec(`
-		UPDATE users SET signup_source = $2, signup_invite_label = $3
+		UPDATE users SET signup_source = $2, signup_invite_label = $3,
+			monthly_ai_credits = COALESCE(monthly_ai_credits, $4)
 		WHERE user_id = $1 AND signup_source = ''
-	`, userID, source, inviteLabel)
+	`, userID, source, inviteLabel, SignupAICredits(source))
+	forgetUserLimits(userID)
 	return err
 }
 
@@ -159,13 +163,13 @@ func UnsuspendUser(userID string) error {
 // UserLimits are per-account overrides. Nil means the deployment default.
 type UserLimits struct {
 	StorageLimitBytes *int64 `json:"storage_limit_bytes"`
-	MonthlyTokenLimit *int64 `json:"monthly_token_limit"`
+	MonthlyAICredits  *int64 `json:"monthly_ai_credits"`
 }
 
 // SetUserLimits replaces both overrides.
 func SetUserLimits(userID string, l UserLimits) error {
-	res, err := DB.Exec(`UPDATE users SET storage_limit_bytes = $2, monthly_token_limit = $3 WHERE user_id = $1`,
-		userID, l.StorageLimitBytes, l.MonthlyTokenLimit)
+	res, err := DB.Exec(`UPDATE users SET storage_limit_bytes = $2, monthly_ai_credits = $3 WHERE user_id = $1`,
+		userID, l.StorageLimitBytes, l.MonthlyAICredits)
 	if err != nil {
 		return err
 	}

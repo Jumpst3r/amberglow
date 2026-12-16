@@ -63,6 +63,14 @@ describe("uploadZoteroInChunks", () => {
     expect(calls).toHaveLength(2);
   });
 
+  it("does not retry a piece refused for want of AI credits", async () => {
+    const outOfCredits: UploadResult = { ok: false, status: 429, data: { code: "ai_credits_exhausted", error: "You have used this month's AI credits." } };
+    const { calls, deps } = fakeServer((c) => (c.url.endsWith("/uploads") ? started : outOfCredits));
+    const res = await uploadZoteroInChunks(file, {}, () => {}, deps);
+    expect(res).toMatchObject({ ok: false, status: 429, data: { code: "ai_credits_exhausted" } });
+    expect(calls.filter((c) => c.url.includes("/chunks/"))).toHaveLength(1);
+  });
+
   it("returns the start refusal, such as a file over the limit", async () => {
     const { calls, deps } = fakeServer(() => fail(413, "file exceeds maximum allowed size (768 MB)"));
     const res = await uploadZoteroInChunks(file, {}, () => {}, deps);

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, useRef } from "react";
+import { AI_CREDITS_EXHAUSTED, creditsExhaustedMessage, emitAICreditsChanged } from "../lib/aiCredits";
 import { authFetch } from "../lib/authFetch";
 import type { AnswerStats } from "../types/conversation";
 
@@ -185,6 +186,8 @@ export function useStreamingConversation(
     let ended = false;
     const onEvent = (event: string, data: Record<string, unknown>) => {
       if (event === "done" || event === "error") ended = true;
+      // Whichever way it ended, the answer spent credits.
+      if (event === "done" || event === "error") emitAICreditsChanged();
       if (event === "started" && typeof data.id === "string") idRef.current = data.id;
       dispatchEvent(event, data, setState);
     };
@@ -232,14 +235,13 @@ export function useStreamingConversation(
 
       if (!response.ok || !response.body) {
         const body = response.status === 429 ? await response.json().catch(() => null) : null;
-        const budget = body?.code === "token_budget_exceeded";
-        const resets = budget && typeof body?.resets_at === "string" ? new Date(body.resets_at).toLocaleDateString() : null;
+        const outOfCredits = body?.code === AI_CREDITS_EXHAUSTED;
         setState((prev) => ({
           ...prev,
           error: {
-            error: response.status === 429 ? "rate_limited" : "llm_error",
-            message: budget
-              ? `You have used this month's AI budget${resets ? `. It resets on ${resets}` : ""}. Ask the admin if you need more.`
+            error: outOfCredits ? AI_CREDITS_EXHAUSTED : response.status === 429 ? "rate_limited" : "llm_error",
+            message: outOfCredits
+              ? creditsExhaustedMessage(body)
               : response.status === 429
                 ? "Too many questions at once. Wait a moment and try again."
                 : "Couldn't start this answer. Try again.",

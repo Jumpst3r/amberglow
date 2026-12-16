@@ -68,7 +68,7 @@ func TestNotifyUserQueuesEmail(t *testing.T) {
 	if err := NotifyUser(user, NotifyAccountApproved, map[string]any{"k": "v"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := NotifyUser(user, NotifyTokenBudgetWarning, nil); err != nil {
+	if err := NotifyUser(user, NotifyAICreditsWarning, nil); err != nil {
 		t.Fatal(err)
 	}
 	got := outboxFor(t, user)
@@ -80,7 +80,7 @@ func TestNotifyUserQueuesEmail(t *testing.T) {
 	}
 
 	setTestEmail(t, user, "person@example.test", true, true)
-	if err := NotifyUser(user, NotifyTokenBudgetWarning, nil); err != nil {
+	if err := NotifyUser(user, NotifyAICreditsWarning, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := outboxFor(t, user); len(got) != 2 {
@@ -188,7 +188,7 @@ func TestQueueEmailFallsBackToVerifiedIdentity(t *testing.T) {
 	if err := NotifyUser(user, NotifySignupWaiting, map[string]any{"user_id": "someone"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := NotifyUser(user, NotifyTokenBudgetWarning, nil); err != nil {
+	if err := NotifyUser(user, NotifyAICreditsWarning, nil); err != nil {
 		t.Fatal(err)
 	}
 	got := outboxFor(t, user)

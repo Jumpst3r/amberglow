@@ -27,6 +27,23 @@ func storageUsageHandler(c *gin.Context) {
 	c.JSON(http.StatusOK, usage)
 }
 
+// aiCreditsHandler reports the signed-in reader's AI credits this month, in
+// credits only: what they cost is for the admin console. An administrator,
+// never limited, reads as having no limit.
+func aiCreditsHandler(c *gin.Context) {
+	user := middleware.GetUser(c)
+	credits, err := db.GetAICreditsNow(user.Email)
+	if err != nil {
+		logging.Ctx(c.Request.Context()).Errorf("user aiCredits: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to read AI credits"})
+		return
+	}
+	if user.Role == "admin" {
+		credits = db.AICredits{UsedCredits: credits.UsedCredits, ResetsAt: credits.ResetsAt}
+	}
+	c.JSON(http.StatusOK, credits)
+}
+
 // quotaFailClosedBytes is where an unanswerable quota check stops being
 // tolerable. Below it, letting the write through costs a few megabytes of
 // overshoot that the next upload re-checks. At or above it, a caller who can

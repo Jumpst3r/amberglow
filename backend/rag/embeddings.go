@@ -195,6 +195,16 @@ func callEmbeddingAPI(ctx context.Context, client *http.Client, gate chan struct
 	if err != nil {
 		return nil, err
 	}
+	// One hold covers the batch's retries: only one of them is billed.
+	textBytes := 0
+	for _, t := range texts {
+		textBytes += len(t)
+	}
+	release, err := aiusage.Hold(ctx, deployment, aiusage.PricedUsage{InputTokens: aiusage.EstimateTokens(textBytes)})
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 
 	for attempt := 0; ; attempt++ {
 		select {

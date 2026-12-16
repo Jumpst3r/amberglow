@@ -28,7 +28,7 @@ type UserOverviewRow struct {
 // userRecordColumnsU is userRecordColumns qualified with the "u" alias.
 const userRecordColumnsU = `u.user_id, u.username, u.status, COALESCE(u.created_at, NOW()), u.approved_at, u.rejected_at,
 	u.suspended_at, u.last_seen_at, u.deny_reason, u.display_name, u.email, u.avatar_url, u.provider_created_at,
-	u.signup_source, u.signup_invite_label, u.storage_limit_bytes, u.monthly_token_limit,
+	u.signup_source, u.signup_invite_label, u.storage_limit_bytes, u.monthly_ai_credits,
 	COALESCE((SELECT array_agg(i.provider ORDER BY i.created_at) FROM user_identities i
 	          WHERE i.user_id = u.user_id), '{}')`
 
@@ -39,7 +39,7 @@ type UsersOverviewPage struct {
 	// Defaults the per-account limits fall back to, so the list can show
 	// usage against the effective limit.
 	DefaultStorageLimitBytes int64 `json:"default_storage_limit_bytes"`
-	DefaultMonthlyTokenLimit int64 `json:"default_monthly_token_limit"`
+	DefaultMonthlyAICredits  int64 `json:"default_monthly_ai_credits"`
 }
 
 // ListUsersOverview returns accounts newest-signup first, with per-account
@@ -49,7 +49,7 @@ func ListUsersOverview(limit, offset int) (*UsersOverviewPage, error) {
 	page := &UsersOverviewPage{
 		Users:                    []UserOverviewRow{},
 		DefaultStorageLimitBytes: StorageLimitBytes(),
-		DefaultMonthlyTokenLimit: DefaultMonthlyTokenLimit(),
+		DefaultMonthlyAICredits:  DefaultMonthlyAICredits(),
 	}
 	if err := DB.QueryRow(`SELECT COUNT(*) FROM users`).Scan(&page.Total); err != nil {
 		return nil, err
@@ -101,7 +101,7 @@ func ListUsersOverview(limit, offset int) (*UsersOverviewPage, error) {
 		u := &r.UserRecord
 		if err := rows.Scan(&u.UserID, &u.Username, &u.Status, &u.CreatedAt, &u.ApprovedAt, &u.RejectedAt,
 			&u.SuspendedAt, &u.LastSeenAt, &u.DenyReason, &u.DisplayName, &u.Email, &u.AvatarURL, &u.ProviderCreatedAt,
-			&u.SignupSource, &u.SignupInviteLabel, &u.StorageLimitBytes, &u.MonthlyTokenLimit, pq.Array(&u.Providers),
+			&u.SignupSource, &u.SignupInviteLabel, &u.StorageLimitBytes, &u.MonthlyAICredits, pq.Array(&u.Providers),
 			&r.Documents, &r.Conversations, &r.Tokens4w, &r.CostMicros4w, &r.StorageBytes, &r.ActiveDays30, &r.TokensThisMonth); err != nil {
 			return nil, err
 		}
@@ -117,7 +117,7 @@ func ListUsersOverview(limit, offset int) (*UsersOverviewPage, error) {
 type AdminUserDetail struct {
 	User            UserRecord          `json:"user"`
 	Storage         *UserStorage        `json:"storage"`
-	TokenBudget     TokenBudget         `json:"token_budget"`
+	AICredits       AICredits           `json:"ai_credits"`
 	Collections     int                 `json:"collections"`
 	SharedWithThem  int                 `json:"shared_with_them"`
 	ExtensionTokens []ExtensionTokenRow `json:"extension_tokens"`
@@ -176,7 +176,7 @@ func GetAdminUserDetail(userID string) (*AdminUserDetail, error) {
 		return nil, err
 	}
 	forgetUserLimits(userID)
-	if d.TokenBudget, err = GetTokenBudget(userID); err != nil {
+	if d.AICredits, err = GetAICredits(userID); err != nil {
 		return nil, err
 	}
 	if err := DB.QueryRow(`

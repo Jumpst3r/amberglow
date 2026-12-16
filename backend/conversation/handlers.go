@@ -466,10 +466,16 @@ func streamHandler(c *gin.Context) {
 			logging.Ctx(clientCtx).Infof("[conversation %s] cancelled by user after %dms", id, durationMs)
 			return
 		}
-		errData, _ := json.Marshal(map[string]string{
+		body := map[string]string{
 			"id": id, "query": req.Query,
 			"error": "llm_error", "message": "An error occurred while processing your query.",
-		})
+		}
+		if errors.Is(err, aiusage.ErrAICreditsExhausted) {
+			// Let in with credits left, then run out partway through.
+			body["error"], body["message"] = middleware.AICreditsExhaustedCode, db.AICreditsExhaustedMessage()
+			body["resets_at"] = db.AICreditsResetAt()
+		}
+		errData, _ := json.Marshal(body)
 		emit(SSEEvent{Event: "error", Data: string(errData)})
 		return
 	}

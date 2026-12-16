@@ -3,6 +3,8 @@ package jobs
 import (
 	"context"
 	"errors"
+
+	"github.com/Jumpst3r/amberglow/backend/db"
 )
 
 // A job's failure is shown to the person who started it (the importing tray,
@@ -17,6 +19,10 @@ import (
 // GenericFailure is what a failure says when nothing more specific was
 // written for the person who will read it.
 const GenericFailure = "Something went wrong on our side. Try again in a moment."
+
+// AICreditsFailure is what a job says when its owner's monthly AI credits
+// ran out before it could finish.
+const AICreditsFailure = "Your AI credits for this month are used up, so this couldn't be processed. Try again once they renew on the 1st."
 
 // CancelledFailure is what a job ended by its context's cancellation says.
 const CancelledFailure = "Cancelled."
@@ -47,6 +53,11 @@ func Public(msg string, cause error) error {
 func PublicMessage(err error) string {
 	if err == nil {
 		return ""
+	}
+	// Ahead of any Public message: whatever step ran out, the reason and the
+	// remedy are the same.
+	if errors.Is(err, db.ErrAICreditsExhausted) {
+		return AICreditsFailure
 	}
 	var pe *publicError
 	if errors.As(err, &pe) {
