@@ -2064,6 +2064,10 @@
 }
 
 @media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
-  /* Storage, as the menu's last group: the meter with the group's padding. */
-  .mstorage { padding: 0.75rem 0.875rem; }
+  /* Storage and AI credits, as the menu's last group: the meter with the
+     group's padding, and rows tall enough to tap. */
+  .mstorage { padding: 0.5rem 0.625rem; }
+  .mstorage .usage-meter { padding: 0; border-top: none; }
+  .mstorage .usage-meter__row { min-height: 2.25rem; font-size: var(--fs-xs); }
+  .mstorage .usage-meter__ring { width: 16px; height: 16px; }
 }

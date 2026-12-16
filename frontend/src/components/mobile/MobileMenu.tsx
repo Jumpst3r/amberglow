@@ -4,8 +4,7 @@ import MobileScreen from "./MobileScreen";
 import ErrorBoundary from "../ErrorBoundary";
 import ThemeToggle from "../ThemeToggle";
 import { useBackDismiss } from "../../hooks/useBackDismiss";
-import StorageMeter from "../StorageMeter";
-import AICreditsMeter from "../AICreditsMeter";
+import UsageMeter from "../UsageMeter";
 import CollectionTree from "../library/CollectionTree";
 import { ClearNotificationsButton, NotificationFeed } from "../NotificationInbox";
 import { useNotificationsState } from "../../hooks/NotificationsContext";
@@ -234,8 +233,7 @@ export default function MobileMenu({ user, isAdmin, conversations, onDeleteConve
       {/* Storage closes the list rather than being pinned over it, where it
           would hide the groups on a short phone. */}
       <section className="mgroup mstorage" aria-label="Storage and AI credits">
-        <StorageMeter usage={usage} />
-        <AICreditsMeter credits={credits} />
+        <UsageMeter usage={usage} credits={credits} />
       </section>
 
       <a className="msignout" href="/api/auth/logout">

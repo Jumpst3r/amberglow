@@ -16,8 +16,7 @@ import SidebarWatchesPanel from "./watches/SidebarWatchesPanel";
 import { WatchMark } from "./watches/watchParts";
 import { WATCHES_PATH, watchesUrl } from "../lib/watchlist";
 import { refreshWatchlistUnseen, useWatchlistState } from "../lib/watchlistStore";
-import StorageMeter from "./StorageMeter";
-import AICreditsMeter from "./AICreditsMeter";
+import UsageMeter from "./UsageMeter";
 import WorkspaceBootstrap from "./WorkspaceBootstrap";
 import { useLibraryScope } from "../hooks/LibraryScopeContext";
 import { useDocuments } from "../lib/documentsStore";
@@ -1067,8 +1066,7 @@ export default function ConversationSidebar({ conversations, onDelete, onBulkDel
 
         {/* Below every section, because the limit is on the account rather
             than on the shelf being looked at. */}
-        <StorageMeter usage={storageUsage} />
-        <AICreditsMeter credits={aiCredits} />
+        <UsageMeter usage={storageUsage} credits={aiCredits} />
       </div>
 
       {/* Undo-delete toast */}
