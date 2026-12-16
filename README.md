@@ -110,10 +110,9 @@ curl -fsSL https://raw.githubusercontent.com/Jumpst3r/amberglow/main/scripts/ins
 ```
 
 The installer can also download [dblp](https://dblp.org/)'s metadata for
-offline lookups (see Configure below).
+offline lookups (see [`.example.env`](.example.env)).
 
 </details>
-
 
 Put [`docker-compose.yml`](docker-compose.yml) in a folder with a `.env` that
 names your models, start it, and open <http://localhost>:
@@ -124,14 +123,13 @@ docker compose up -d --wait
 docker compose logs setup   # the password
 ```
 
-
 ## Configure
 
 See [`.example.env`](.example.env).
 
 ### Local models
 
-Use `scripts/pick-local-model.sh --pull --write .env` to chooses a model that fits your machine. Uses [canirun.ai](https://canirun.ai/).
+Use `scripts/pick-local-model.sh --pull --write .env` to choose a model that fits your machine. Uses [canirun.ai](https://canirun.ai/).
 
 ## Back up
 
