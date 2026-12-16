@@ -21,6 +21,14 @@ body:
     attributes:
       label: How you manage now
       description: Workarounds, or other tools that do this well.
+  - type: dropdown
+    id: where
+    attributes:
+      label: Which Amberglow you use
+      multiple: true
+      options:
+        - amberglow.app
+        - My own instance
   - type: checkboxes
     id: help
     attributes:

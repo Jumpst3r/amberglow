@@ -1,0 +1,71 @@
+name: Bug on amberglow.app
+description: Something is wrong on the hosted version, including the browser extension or Word add-in connected to it.
+title: "[amberglow.app] "
+labels: ["bug", "hosted"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Running Amberglow yourself? Use **Bug on my own instance** instead.
+
+        Security problems go to a [private report](https://github.com/Jumpst3r/amberglow/security/advisories/new), not here. Issues are public: leave out your email, other personal data and the contents of your papers.
+  - type: textarea
+    id: what
+    attributes:
+      label: What went wrong
+      description: What you did, what happened, and what you expected instead. Quote any error message word for word.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open a paper
+        2. Click ...
+        3. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Which part
+      options:
+        - Library, reader or notes
+        - Answers, chat or search
+        - Uploads and imports
+        - Sign-in or account
+        - Sharing
+        - Email
+        - Browser extension
+        - Word add-in
+        - Something else
+    validations:
+      required: true
+  - type: input
+    id: when
+    attributes:
+      label: When it happened
+      description: Date and time with your time zone, so we can find it in the server logs.
+      placeholder: 2026-12-16 14:30 CET
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and OS
+      description: For the Word add-in, the Word version too.
+      placeholder: Firefox 147 on macOS 26
+    validations:
+      required: true
+  - type: textarea
+    id: screenshot
+    attributes:
+      label: Screenshot or recording
+      description: Drag an image or short video in here. Crop or blur anything private.
+  - type: textarea
+    id: console
+    attributes:
+      label: Browser console errors
+      description: Anything red in the developer tools console (F12), if there is any.
+      render: text

@@ -1,0 +1,104 @@
+name: Bug on my own instance
+description: Something is wrong in an Amberglow you run yourself, from installing it to using it.
+title: "[self-hosted] "
+labels: ["bug", "self-hosted"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Using amberglow.app? Use **Bug on amberglow.app** instead.
+
+        Security problems go to a [private report](https://github.com/Jumpst3r/amberglow/security/advisories/new), not here. Issues are public: leave out keys, personal data and the contents of your papers.
+  - type: textarea
+    id: what
+    attributes:
+      label: What went wrong
+      description: What you did, what happened, and what you expected instead. Quote any error message word for word.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Upload a PDF of ...
+        2. Ask ...
+        3. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Which part
+      options:
+        - Installing, updating or starting
+        - Library, reader or notes
+        - Answers, chat or search
+        - Uploads and imports
+        - Sign-in or accounts
+        - Sharing
+        - Email
+        - Browser extension
+        - Word add-in
+        - Something else
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: |
+        In your Amberglow folder (`~/amberglow` if you used the installer), run
+        `docker inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' $(docker compose ps -q backend)`.
+        If that prints nothing because you build from source, run `git describe --tags --always` in your clone.
+      placeholder: 0.1.0, or a commit such as 1274685
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How you run it
+      options:
+        - Installer script, published images
+        - Installer script, built from source
+        - docker-compose.yml by hand
+        - Something else (say how under Setup)
+    validations:
+      required: true
+  - type: textarea
+    id: setup
+    attributes:
+      label: Setup
+      description: How people sign in, which models you use, and anything you changed from the defaults.
+      placeholder: |
+        Sign-in: password
+        Models: Ollama, llama3.1 + nomic-embed-text, no reranker
+        Host: Ubuntu 24.04, Docker 28
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: |
+        Run `docker compose logs --since 30m backend ingestion-worker` and paste what's around the error. For install or start-up problems, `docker compose ps` and `docker compose logs setup` help too. Check the output for keys and personal data first.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and OS
+      description: If the problem shows in the app, the extension or the Word add-in.
+      placeholder: Firefox 147 on macOS 26
+  - type: textarea
+    id: screenshot
+    attributes:
+      label: Screenshot or recording
+      description: Drag an image or short video in here. Crop or blur anything private.
+  - type: textarea
+    id: console
+    attributes:
+      label: Browser console errors
+      description: Anything red in the developer tools console (F12), if there is any.
+      render: text
