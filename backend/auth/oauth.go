@@ -77,7 +77,15 @@ const sessionHintCookie = "signed_in"
 // setSessionCookie sets (or, with an empty token, clears) the session cookie
 // and its readable hint together.
 func setSessionCookie(c *gin.Context, token string) {
-	maxAge, hint := int(24*time.Hour/time.Second), "1"
+	setSessionCookieFor(c, token, middleware.SessionTTL)
+}
+
+// setSessionCookieFor is setSessionCookie for a token valid for ttl.
+func setSessionCookieFor(c *gin.Context, token string, ttl time.Duration) {
+	maxAge, hint := int(ttl/time.Second), "1"
+	if maxAge < 1 {
+		maxAge = 1
+	}
 	if token == "" {
 		maxAge, hint = -1, ""
 	}
@@ -787,7 +795,7 @@ func issueSession(c *gin.Context, userID, name, avatarURL, status string) bool {
 	}
 	// The JWT's "email" claim carries the account key (user_id), a legacy
 	// name; the notification address lives in the users table.
-	tokenString, err := middleware.MintJWT(middleware.SessionAudience, name, userID, avatarURL, middleware.ResolveRole(userID), status, tokenVersion, 24*time.Hour)
+	tokenString, err := middleware.MintJWT(middleware.SessionAudience, name, userID, avatarURL, middleware.ResolveRole(userID), status, tokenVersion, middleware.SessionTTL)
 	if err != nil {
 		_ = c.Error(err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to mint JWT"})
@@ -987,6 +995,10 @@ func tokenHandler(c *gin.Context) {
 // and, if it has changed, issues a fresh auth_token cookie with the updated
 // status. This lets a pending user gain access immediately after an admin
 // approves them without having to log out and log back in.
+//
+// The new cookie keeps the session's sign-in time, so renewing cannot keep a
+// session (or a stolen cookie) alive past middleware.SessionMaxAge: after
+// that the cookie is cleared and the person signs in again.
 func refreshStatusHandler(c *gin.Context) {
 	// A browser session only: no other credential may mint tokens.
 	user := sessionUser(c)
@@ -1003,13 +1015,18 @@ func refreshStatusHandler(c *gin.Context) {
 	}
 
 	// Mint a fresh JWT with the current status from the database.
-	tokenString, err := middleware.MintJWT(middleware.SessionAudience, user.Name, user.Email, user.AvatarURL, user.Role, currentStatus, tokenVersion, 24*time.Hour)
+	tokenString, ttl, err := middleware.RenewSessionJWT(user, user.Role, currentStatus, tokenVersion)
+	if errors.Is(err, middleware.ErrSessionTooOld) {
+		setSessionCookie(c, "")
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "session expired; sign in again", "code": "session_expired"})
+		return
+	}
 	if err != nil {
 		_ = c.Error(err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to mint token"})
 		return
 	}
-	setSessionCookie(c, tokenString)
+	setSessionCookieFor(c, tokenString, ttl)
 	c.JSON(http.StatusOK, gin.H{"status": currentStatus})
 }
 

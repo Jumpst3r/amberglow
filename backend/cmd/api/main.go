@@ -53,6 +53,9 @@ func main() {
 	bootstrap.MustHaveEnv(append(bootstrap.CommonRequired,
 		"JWT_SECRET",
 	)...)
+	if problem := middleware.SessionMaxAgeProblem(); problem != "" {
+		logging.Errorf("%s", problem)
+	}
 
 	// Before anything stages a file: from here on every temp file this
 	// process makes lands in the unlistable staging root.
