@@ -52,7 +52,7 @@ func ClaimRefImportBatch(batchSize int, claimedBy string) ([]RefImportQueueItem,
 	var items []RefImportQueueItem
 	for rows.Next() {
 		var it RefImportQueueItem
-		if err := rows.Scan(&it.JobID, &it.BlobName, &it.FilePath, &it.PDFsBlob, &it.PDFsPath); err != nil {
+		if err := rows.Scan(&it.JobID, &it.BlobName, &it.FilePath, &it.PDFsBlob, &it.PDFsPath, &it.StaleClaims); err != nil {
 			return nil, err
 		}
 		items = append(items, it)
