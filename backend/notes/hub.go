@@ -1,12 +1,14 @@
 package notes
 
 import (
-	"github.com/Jumpst3r/amberglow/backend/logging"
-	"github.com/Jumpst3r/amberglow/backend/logsafe"
 	"sync"
 	"time"
 
 	"github.com/gorilla/websocket"
+
+	"github.com/Jumpst3r/amberglow/backend/db"
+	"github.com/Jumpst3r/amberglow/backend/logging"
+	"github.com/Jumpst3r/amberglow/backend/logsafe"
 )
 
 const (
@@ -16,6 +18,29 @@ const (
 	maxMsgSize = 1 << 20 // 1 MB
 )
 
+// recheckPeriod is how often an open socket re-checks that its user may still
+// edit the document. Access is checked at the upgrade, but a socket can stay
+// open for hours: without this, a collaborator removed from the collection, a
+// paper moved to the trash, a suspended account or a "sign out everywhere"
+// would leave an open editor broadcasting until the tab closed. A variable so
+// tests can shorten it.
+var recheckPeriod = 30 * time.Second
+
+// stillAllowed reports whether c's user may keep the socket open: the session
+// is still valid the way middleware.Auth validates one on every request (the
+// account exists, is approved and is on the same token generation), and the
+// user still has write access to the document. The session state is cached
+// for a few seconds per process (db.GetStatusAndTokenVersionCached), so the
+// cost is one access query per socket per recheckPeriod. A variable so tests
+// can replace it.
+var stillAllowed = func(c *Client) bool {
+	status, tv, err := db.GetStatusAndTokenVersionCached(c.userID)
+	if err != nil || tv != c.tokenVersion || status != db.UserStatusApproved {
+		return false
+	}
+	return canAccessNotes(c.userID, c.room, "write")
+}
+
 // Client represents a single WebSocket connection in a room.
 type Client struct {
 	hub      *Hub
@@ -23,7 +48,10 @@ type Client struct {
 	room     string
 	userID   string
 	userName string
-	send     chan []byte
+	// tokenVersion is the session's token generation at the upgrade
+	// (middleware.UserClaims.TokenVersion), re-checked by stillAllowed.
+	tokenVersion int
+	send         chan []byte
 }
 
 // Room holds the set of active clients for a document.
@@ -137,8 +165,10 @@ func (c *Client) readPump() {
 // writePump writes messages from the send channel to the WebSocket.
 func (c *Client) writePump() {
 	ticker := time.NewTicker(pingPeriod)
+	recheck := time.NewTicker(recheckPeriod)
 	defer func() {
 		ticker.Stop()
+		recheck.Stop()
 		c.conn.Close()
 	}()
 	for {
@@ -155,6 +185,16 @@ func (c *Client) writePump() {
 		case <-ticker.C:
 			c.conn.SetWriteDeadline(time.Now().Add(writeWait))
 			if err := c.conn.WriteMessage(websocket.PingMessage, nil); err != nil {
+				return
+			}
+		case <-recheck.C:
+			if !stillAllowed(c) {
+				// Closing the connection ends readPump too, which leaves
+				// the room, so nothing more is broadcast to or from it.
+				logging.Infof("notes: closing socket of %s in room %s: access no longer held", logsafe.User(c.userID), c.room)
+				c.conn.SetWriteDeadline(time.Now().Add(writeWait))
+				c.conn.WriteMessage(websocket.CloseMessage,
+					websocket.FormatCloseMessage(websocket.ClosePolicyViolation, "access revoked"))
 				return
 			}
 		}

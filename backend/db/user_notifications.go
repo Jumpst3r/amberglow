@@ -2,6 +2,7 @@ package db
 
 import (
 	"encoding/json"
+	"github.com/lib/pq"
 	"time"
 )
 
@@ -71,6 +72,16 @@ func NotifyUser(userID, kind string, detail map[string]any) error {
 	}
 	notifyInboxChanged(userID)
 	return nil
+}
+
+// CountRecentNotifications counts userID's notifications of the given kinds
+// created in the last window.
+func CountRecentNotifications(userID string, kinds []string, window time.Duration) (int, error) {
+	var n int
+	err := DB.QueryRow(`SELECT COUNT(*) FROM user_notifications
+		WHERE user_id = $1 AND kind = ANY($2::text[]) AND created_at > NOW() - make_interval(secs => $3)`,
+		userID, pq.Array(kinds), window.Seconds()).Scan(&n)
+	return n, err
 }
 
 // NotifyUserOncePerMonth adds a notification unless one of the same kind was

@@ -186,6 +186,20 @@ func TestClaimCreditsReindexTargets(t *testing.T) {
 	if got, _ := ClaimCreditsReindexTargets(user, "", 10); len(got) != 0 {
 		t.Fatalf("an indexed document was claimed: %+v", got)
 	}
+
+	// A document whose re-index has failed creditsReindexMaxAttempts times is
+	// not claimed again, by a sweep or by the reader asking for it.
+	failing := insert(user, "f.pdf", EmbeddingSkippedAICredits, false)
+	if _, err := DB.Exec(`UPDATE documents SET reindex_attempts = $2, reindex_requested_at = NOW() - INTERVAL '1 day' WHERE id = $1`,
+		failing, creditsReindexMaxAttempts); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := ClaimCreditsReindexTargets(user, failing, 10); len(got) != 0 {
+		t.Fatalf("the reader's ask claimed a document out of attempts: %+v", got)
+	}
+	if got, _ := ClaimCreditsReindexTargets(user, "", 10); len(got) != 0 {
+		t.Fatalf("a sweep claimed a document out of attempts: %+v", got)
+	}
 }
 
 func contains(list []string, s string) bool {

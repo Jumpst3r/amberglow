@@ -104,6 +104,7 @@ func validFrontendURL() string {
 }
 
 func RegisterRoutes(r *gin.RouterGroup) {
+	signInLimiter := middleware.RateLimiter(middleware.SignInLimit())
 	r.GET("/auth/providers", providersHandler)
 	// The provider-neutral entry point every "Log in" link, invite QR code
 	// and share link uses. It always forwards to the sign-in page, even with
@@ -111,11 +112,13 @@ func RegisterRoutes(r *gin.RouterGroup) {
 	r.GET("/auth/login", loginEntryHandler)
 	for _, p := range providers {
 		name := p.Name()
-		r.GET("/auth/"+name+"/login", providerLoginHandler(name))
-		r.GET("/auth/"+name+"/callback", providerCallbackHandler(name))
+		// Each start writes a state row and each callback costs a token
+		// exchange with the provider, for anyone: bounded per client.
+		r.GET("/auth/"+name+"/login", signInLimiter, providerLoginHandler(name))
+		r.GET("/auth/"+name+"/callback", signInLimiter, providerCallbackHandler(name))
 		if a, ok := p.(CallbackAliases); ok {
 			for _, path := range a.CallbackAliases() {
-				r.GET(path, providerCallbackHandler(name))
+				r.GET(path, signInLimiter, providerCallbackHandler(name))
 			}
 		}
 	}

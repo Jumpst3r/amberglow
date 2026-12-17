@@ -8,6 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
 
+	"github.com/Jumpst3r/amberglow/backend/authz"
 	"github.com/Jumpst3r/amberglow/backend/db"
 	"github.com/Jumpst3r/amberglow/backend/logging"
 	"github.com/Jumpst3r/amberglow/backend/logsafe"
@@ -59,30 +60,18 @@ func RegisterRoutes(r *gin.RouterGroup, hub *Hub) {
 }
 
 // canAccessNotes checks whether the user can access notes for a document.
-// requiredPerm is "read" or "write".
+// requiredPerm is "read" or "write". It goes through the same rules as every
+// other document route (db.DocumentAccess): a trashed paper's notes are out of
+// reach, and a paper shared through any of its collections, or one above
+// them, is shared.
 func canAccessNotes(userEmail, docID, requiredPerm string) bool {
-	doc, err := db.GetDocument(docID)
-	if err != nil {
-		return false
+	access := db.DocumentAccess(authz.Subject{UserID: userEmail}, docID)
+	switch requiredPerm {
+	case "write":
+		return access == authz.Owner || access == authz.Write
+	default:
+		return access.CanRead()
 	}
-	if doc.UserID == userEmail {
-		return true
-	}
-	col, err := db.GetCollectionForDocument(docID)
-	if err != nil || col == nil {
-		return false
-	}
-	// Membership is resolved over the collection's ancestors too: a paper in a
-	// sub-collection of a shared collection is shared.
-	permission, err := db.EffectiveMemberPermission(userEmail, col.ID)
-	if err != nil || permission == "" {
-		return false
-	}
-	// "read" is satisfied by any membership; "write" requires write permission.
-	if requiredPerm == "write" && permission != "write" {
-		return false
-	}
-	return true
 }
 
 func getNotesHandler(c *gin.Context) {
@@ -191,12 +180,13 @@ func wsHandler(hub *Hub) gin.HandlerFunc {
 		io.Copy(io.Discard, c.Request.Body)
 
 		client := &Client{
-			hub:      hub,
-			conn:     conn,
-			room:     docID,
-			userID:   u.Email,
-			userName: u.Name,
-			send:     make(chan []byte, 256),
+			hub:          hub,
+			conn:         conn,
+			room:         docID,
+			userID:       u.Email,
+			userName:     u.Name,
+			tokenVersion: u.TokenVersion,
+			send:         make(chan []byte, 256),
 		}
 
 		hub.Join(client)

@@ -17,12 +17,17 @@ var ClientAddrResolver func(*gin.Context) (addr netip.Addr, ok bool)
 // ClientIP returns the address anonymous callers are rate limited by. IPv6
 // addresses are reduced to their /64, the smallest block an ISP routinely
 // assigns one subscriber, so a single visitor cannot step through addresses
-// in their own prefix to get a fresh bucket each time.
+// in their own prefix to get a fresh bucket each time. That holds whether the
+// address comes from ClientAddrResolver or from gin.
 func ClientIP(c *gin.Context) string {
 	if addr, ok := resolvedClientAddr(c); ok {
 		return rateLimitPrefix(addr)
 	}
-	return c.ClientIP()
+	ip := c.ClientIP()
+	if addr, err := netip.ParseAddr(ip); err == nil {
+		return rateLimitPrefix(addr.Unmap())
+	}
+	return ip
 }
 
 // ClientAddr is the visitor's full address, resolved as ClientIP resolves it

@@ -138,6 +138,12 @@ func transition(userID, from, to, setClause string, wrongState error, args ...an
 	return wrongState
 }
 
+// ReturnToWaiting puts an account that was just approved back in the
+// approval queue, as if it had never been let in.
+func ReturnToWaiting(userID string) error {
+	return transition(userID, UserStatusApproved, UserStatusPending, ", approved_at = NULL", ErrNotPending)
+}
+
 // RejectUser turns down a pending signup request, optionally with a reason
 // the person will see. Returns ErrUserNotFound or ErrNotPending otherwise.
 func RejectUser(userID, reason string) error {

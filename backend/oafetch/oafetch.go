@@ -45,7 +45,7 @@ const (
 
 var (
 	lookupClient   = netegress.Client(lookupTimeout)
-	downloadClient = netegress.Client(downloadTimeout)
+	downloadClient = ImportClient(downloadTimeout)
 )
 
 // Swappable in tests.
@@ -96,6 +96,27 @@ var importHosts = map[string]bool{
 
 // ImportHostAllowed reports whether a one-click import may download from host.
 func ImportHostAllowed(host string) bool { return importHosts[strings.ToLower(host)] }
+
+// ImportCheckRedirect is the redirect policy for downloads from the import
+// hosts: a redirect is followed only to another import host, over http(s)
+// with no explicit port, and is then checked against the process-wide egress
+// allowlist as well. The egress allowlist alone is wider than what a reader
+// may ask the server to fetch, so it is not enough on its own.
+func ImportCheckRedirect(req *http.Request, via []*http.Request) error {
+	u := req.URL
+	if (u.Scheme != "http" && u.Scheme != "https") || u.Port() != "" || !ImportHostAllowed(u.Hostname()) {
+		return fmt.Errorf("redirect to a host outside the open-access import hosts")
+	}
+	return netegress.CheckRedirect(req, via)
+}
+
+// ImportClient is an HTTP client for downloads from the import hosts: the
+// egress-checked transport with ImportCheckRedirect as its redirect policy.
+func ImportClient(timeout time.Duration) *http.Client {
+	c := netegress.Client(timeout)
+	c.CheckRedirect = ImportCheckRedirect
+	return c
+}
 
 // ImportHostsLabel names the import hosts for an error message.
 const ImportHostsLabel = "arxiv.org, biorxiv.org, medrxiv.org"

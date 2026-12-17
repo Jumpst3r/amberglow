@@ -28,11 +28,14 @@ func WithAttribution(ctx context.Context, chargedUserID, operation, subjectID st
 	})
 }
 
+// unattributedOperation marks a call whose context carries no attribution.
+const unattributedOperation = "unattributed"
+
 func attributionFrom(ctx context.Context) Attribution {
 	if a, ok := ctx.Value(attributionKey{}).(Attribution); ok {
 		return a
 	}
-	return Attribution{ChargedUserID: "system", Operation: "unattributed"}
+	return Attribution{ChargedUserID: "system", Operation: unattributedOperation}
 }
 
 type Event struct {

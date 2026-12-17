@@ -144,6 +144,11 @@ func forgetUserLimits(userID string) {
 // whatever the session's time zone: the month an allowance covers.
 const monthStartSQL = `(date_trunc('month', NOW() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')`
 
+// carriedSpendSQL is what users row u carried over this month from a deleted
+// account of the same person (see deleted_account_marks.go).
+const carriedSpendSQL = `(CASE WHEN u.carried_ai_spend_month = ` + monthStartSQL + `
+	THEN u.carried_ai_spend_micros ELSE 0 END)`
+
 func loadUserLimits(userID string) (limitsEntry, error) {
 	if DB == nil {
 		return limitsEntry{}, errors.New("database not connected")
@@ -161,6 +166,7 @@ func loadUserLimits(userID string) (limitsEntry, error) {
 		SELECT u.storage_limit_bytes, u.monthly_ai_credits,
 			COALESCE((SELECT SUM(estimated_cost_micros) FROM ai_usage_events
 				WHERE charged_user_id = u.user_id AND created_at >= `+monthStartSQL+`), 0)
+			+ `+carriedSpendSQL+`
 		FROM users u WHERE u.user_id = $1
 	`, userID).Scan(&e.storage, &e.credits, &e.spent)
 	if err == sql.ErrNoRows {
@@ -325,6 +331,7 @@ func AICreditsCommittedMicros(ctx context.Context, userID string) (int64, error)
 const committedSQL = `
 		SELECT COALESCE((SELECT SUM(estimated_cost_micros) FROM ai_usage_events
 				WHERE charged_user_id = $1 AND created_at >= ` + monthStartSQL + `), 0)
+			+ COALESCE((SELECT ` + carriedSpendSQL + ` FROM users u WHERE u.user_id = $1), 0)
 			+ COALESCE((SELECT SUM(cost_micros) FROM ai_credit_holds
 				WHERE user_id = $1 AND expires_at > NOW()), 0)`
 

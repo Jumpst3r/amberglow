@@ -10,6 +10,7 @@
 package avatarproxy
 
 import (
+	"container/list"
 	"io"
 	"net/http"
 	"net/url"
@@ -28,9 +29,12 @@ import (
 var Hosts []string
 
 const (
-	maxBytes   = 512 << 10
-	cacheTTL   = 24 * time.Hour
-	maxEntries = 1000
+	maxBytes = 512 << 10
+	cacheTTL = 24 * time.Hour
+	// maxCacheBytes bounds the cache's memory, whatever URLs are asked for:
+	// the API runs in a small container, and the cache key is part of the
+	// request. Least recently used entries go first.
+	maxCacheBytes = 32 << 20
 )
 
 var allowedTypes = map[string]bool{
@@ -41,15 +45,18 @@ var allowedTypes = map[string]bool{
 }
 
 type entry struct {
+	src         string
 	body        []byte
 	contentType string
 	fetched     time.Time
 }
 
 var (
-	mu     sync.Mutex
-	cache  = map[string]entry{}
-	client = netegress.Client(10 * time.Second)
+	mu         sync.Mutex
+	cache      = map[string]*list.Element{}
+	order      = list.New() // front: most recently used
+	cacheBytes int
+	client     = netegress.Client(10 * time.Second)
 )
 
 // Allowed reports whether raw is an avatar URL the proxy serves.
@@ -90,30 +97,37 @@ func Handler(c *gin.Context) {
 func lookup(src string) (entry, bool) {
 	mu.Lock()
 	defer mu.Unlock()
-	e, ok := cache[src]
-	if ok && time.Since(e.fetched) > cacheTTL {
-		delete(cache, src)
+	el, ok := cache[src]
+	if !ok {
 		return entry{}, false
 	}
-	return e, ok
+	e := el.Value.(entry)
+	if time.Since(e.fetched) > cacheTTL {
+		removeLocked(el)
+		return entry{}, false
+	}
+	order.MoveToFront(el)
+	return e, true
 }
 
 func store(src string, e entry) {
 	mu.Lock()
 	defer mu.Unlock()
-	if len(cache) >= maxEntries {
-		// Drop everything stale, and if that frees nothing, start over: a
-		// cache this size refills from a handful of requests.
-		for k, v := range cache {
-			if time.Since(v.fetched) > cacheTTL {
-				delete(cache, k)
-			}
-		}
-		if len(cache) >= maxEntries {
-			cache = map[string]entry{}
-		}
+	if el, ok := cache[src]; ok {
+		removeLocked(el)
 	}
-	cache[src] = e
+	e.src = src
+	cache[src] = order.PushFront(e)
+	cacheBytes += len(e.body)
+	for cacheBytes > maxCacheBytes && order.Len() > 1 {
+		removeLocked(order.Back())
+	}
+}
+
+func removeLocked(el *list.Element) {
+	e := order.Remove(el).(entry)
+	delete(cache, e.src)
+	cacheBytes -= len(e.body)
 }
 
 type errUpstream string

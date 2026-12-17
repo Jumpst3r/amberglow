@@ -34,7 +34,7 @@ func TestRender(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m.Subject != "New sign-up waiting for approval: Ada <Lovelace>" ||
+	if m.Subject != "New sign-up waiting for approval: \u201cAda <Lovelace>\u201d" ||
 		!strings.Contains(m.Text, "Email: ada@example.test") ||
 		!strings.Contains(m.Text, "https://app.example/console/users") {
 		t.Errorf("signup email = %+v", m)
@@ -60,14 +60,14 @@ func TestRender(t *testing.T) {
 	applicant.SignupSource, applicant.SignupInviteLabel = "invite", "Reading group"
 	m, err = render(db.OutboxEmail{UserID: "boss", To: "boss@x", Kind: db.NotifySignupJoined,
 		Detail: []byte(`{"user_id":"u_1"}`)}, "https://app.example", lookup)
-	if err != nil || m.Subject != "New account: Ada <Lovelace>" ||
+	if err != nil || m.Subject != "New account: \u201cAda <Lovelace>\u201d" ||
 		!strings.Contains(m.Text, "created an account through the invite link \u201cReading group\u201d.") ||
 		!strings.Contains(m.Text, "https://app.example/console/users?user=u_1") {
 		t.Errorf("joined email = %+v, %v", m, err)
 	}
 	applicant.SignupSource, applicant.SignupInviteLabel = "open", ""
 	if m, err = render(db.OutboxEmail{UserID: "boss", To: "boss@x", Kind: db.NotifySignupJoined,
-		Detail: []byte(`{"user_id":"u_1"}`)}, "", lookup); err != nil || !strings.Contains(m.Text, "Ada <Lovelace> created an account.") {
+		Detail: []byte(`{"user_id":"u_1"}`)}, "", lookup); err != nil || !strings.Contains(m.Text, "\u201cAda <Lovelace>\u201d created an account.") {
 		t.Errorf("joined email, open sign-up = %+v, %v", m, err)
 	}
 	if _, err := render(db.OutboxEmail{UserID: "boss", Kind: db.NotifySignupJoined,

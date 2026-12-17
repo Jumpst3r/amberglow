@@ -356,7 +356,7 @@ Use inline citations with this syntax: [^N|verbatim quote] where N is the 1-base
 Pass the sources array from query_rag results through UNCHANGED. Do not reorder, filter, or modify them — the citation indices must match.
 
 ## Verification
-Before anything is saved, every source is checked against the library (its doc_id must be a document you can read, and its text must come from that document) and every quote is checked against the source it cites. If anything fails, nothing is saved and the call returns the list of problems: fix them and call again.
+Before anything is saved, every source is checked against the library (its doc_id must be a document you can read, and its text must come from that document) and every quote is checked against the source it cites. The answer needs at least one source and at least one citation. If anything fails, nothing is saved and the call returns the list of problems: fix them and call again. The page shows each source's file name, title, authors and page as the library records them, and renders Markdown only: HTML tags are removed.
 
 It creates a shareable page and returns a URL — show this URL to the user so they can view your answer with full formatting and source citations.`,
 	}, func(ctx context.Context, req *mcp.CallToolRequest, args presentAnswerArgs) (*mcp.CallToolResult, any, error) {
@@ -372,9 +372,17 @@ It creates a shareable page and returns a URL — show this URL to the user so t
 			return errResult("either 'markdown' or 'parts' is required"), nil, nil
 		}
 
+		// The page renders markdown; HTML in it is dropped before anything
+		// is checked, so what is verified is what the page shows.
+		args.Markdown = stripRawHTML(args.Markdown)
+		for i := range args.Parts {
+			args.Parts[i].Markdown = stripRawHTML(args.Parts[i].Markdown)
+		}
+
 		// Nothing is saved until every source is real and every citation
 		// holds: the page is what the user reads as verified, so a broken
 		// citation is sent back to the agent to fix rather than published.
+		// Each source's display metadata is replaced with the library's.
 		problems, err := validateAnswer(ctx, user.Email, args.Sources, args.Markdown, args.Parts)
 		if err != nil {
 			logging.Ctx(ctx).Errorf("[mcp present_answer] validating sources: %v", err)

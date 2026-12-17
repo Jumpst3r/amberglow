@@ -11,6 +11,7 @@ package zotero
 
 import (
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"io"
 	"net/url"
@@ -110,6 +111,133 @@ type node struct {
 	Text     string     `xml:",chardata"`
 }
 
+// The RDF is read whole into a tree of nodes, so its size and the tree's
+// memory are bounded: an export made of many tiny elements costs far more as
+// a tree than as text, and the worker that parses it runs everyone's imports.
+const (
+	// maxRDFBytes bounds the export itself. A Zotero RDF of tens of
+	// thousands of items is a few tens of megabytes.
+	maxRDFBytes = 256 << 20
+	// maxTreeBytes bounds the estimated memory of the tree built from it.
+	maxTreeBytes = 768 << 20
+)
+
+// ErrRDFTooLarge is returned for an export past maxRDFBytes or whose tree
+// would pass maxTreeBytes.
+var ErrRDFTooLarge = errors.New("the Zotero export is too large to import in one go")
+
+// Per-node and per-attribute overheads used to estimate a tree's memory: the
+// structs themselves, slice headers and growth, and allocator rounding.
+const (
+	nodeOverhead = 160
+	attrOverhead = 64
+)
+
+// decodeTree reads one XML document into a node tree, as xml.Decoder.Decode
+// into node would, but refuses input past maxInput bytes and a tree whose
+// estimated size passes maxTree.
+func decodeTree(r io.Reader, maxInput, maxTree int64) (node, error) {
+	lr := &limitedReader{r: r, n: maxInput}
+	dec := xml.NewDecoder(lr)
+	dec.Strict = false
+	dec.Entity = xml.HTMLEntity
+	var used int64
+	charge := func(n int64) error {
+		used += n
+		if used > maxTree {
+			return ErrRDFTooLarge
+		}
+		return nil
+	}
+	var stack []*node
+	var root node
+	haveRoot := false
+	for {
+		tok, err := dec.Token()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			if lr.over {
+				return node{}, ErrRDFTooLarge
+			}
+			return node{}, err
+		}
+		switch t := tok.(type) {
+		case xml.StartElement:
+			cost := int64(nodeOverhead + len(t.Name.Space) + len(t.Name.Local))
+			for _, a := range t.Attr {
+				cost += int64(attrOverhead + len(a.Name.Space) + len(a.Name.Local) + len(a.Value))
+			}
+			if err := charge(cost); err != nil {
+				return node{}, err
+			}
+			n := node{XMLName: t.Name}
+			if len(t.Attr) > 0 {
+				n.Attrs = t.Attr
+			}
+			if len(stack) == 0 {
+				if haveRoot {
+					// Decode stops after the first element; so does this.
+					return root, nil
+				}
+				root, haveRoot = n, true
+				stack = append(stack, &root)
+				continue
+			}
+			parent := stack[len(stack)-1]
+			parent.Children = append(parent.Children, n)
+			stack = append(stack, &parent.Children[len(parent.Children)-1])
+		case xml.EndElement:
+			if len(stack) > 0 {
+				stack = stack[:len(stack)-1]
+			}
+			if len(stack) == 0 && haveRoot {
+				return root, nil
+			}
+		case xml.CharData:
+			if len(stack) > 0 {
+				if err := charge(int64(len(t))); err != nil {
+					return node{}, err
+				}
+				top := stack[len(stack)-1]
+				top.Text += string(t)
+			}
+		}
+	}
+	if !haveRoot {
+		return node{}, io.ErrUnexpectedEOF
+	}
+	if len(stack) > 0 {
+		return node{}, io.ErrUnexpectedEOF
+	}
+	return root, nil
+}
+
+// limitedReader reads at most n bytes and records whether r had more.
+type limitedReader struct {
+	r    io.Reader
+	n    int64
+	over bool
+}
+
+func (l *limitedReader) Read(p []byte) (int, error) {
+	if l.n <= 0 {
+		var one [1]byte
+		if k, _ := l.r.Read(one[:]); k > 0 {
+			l.over = true
+			return 0, ErrRDFTooLarge
+		}
+		return 0, io.EOF
+	}
+	if int64(len(p)) > l.n {
+		p = p[:l.n]
+	}
+	k, err := l.r.Read(p)
+	l.n -= int64(k)
+	return k, err
+}
+
 func (n node) attr(local string) string {
 	for _, a := range n.Attrs {
 		if a.Name.Local == local {
@@ -170,11 +298,8 @@ var itemTypes = map[string]bool{
 // item it contains. PDF attachments are resolved by following each
 // item's link:link references to top-level z:Attachment nodes.
 func Parse(r io.Reader) ([]Item, error) {
-	var root node
-	dec := xml.NewDecoder(r)
-	dec.Strict = false
-	dec.Entity = xml.HTMLEntity
-	if err := dec.Decode(&root); err != nil {
+	root, err := decodeTree(r, maxRDFBytes, maxTreeBytes)
+	if err != nil {
 		return nil, fmt.Errorf("decode rdf: %w", err)
 	}
 	if root.XMLName.Local != "RDF" {

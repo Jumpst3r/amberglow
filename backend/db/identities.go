@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/base32"
+	"encoding/binary"
 	"errors"
 	"strings"
 	"time"
@@ -120,6 +121,16 @@ func UserIDTaken(userID string) (bool, error) {
 	return exists, err
 }
 
+// randomTokenVersion is a token generation for a new account, in 1 to 2^30
+// so bumps never overflow the column.
+func randomTokenVersion() (int, error) {
+	var b [4]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return 0, err
+	}
+	return int(binary.BigEndian.Uint32(b[:])>>2) + 1, nil
+}
+
 // CreateUserWithIdentity inserts a new account and its first identity in one
 // transaction. ok is false when userID was taken in the meantime, so the
 // caller can retry under another key.
@@ -137,11 +148,18 @@ func CreateUserWithIdentity(userID, username, avatarURL string, approved bool, i
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	// A new account starts on a random token generation, not 0: an account
+	// deleted and created again under the same id (a provider login) must
+	// not accept tokens minted for the one before it.
+	tv, err := randomTokenVersion()
+	if err != nil {
+		return false, err
+	}
 	res, err := tx.Exec(`
-		INSERT INTO users (user_id, username, status, avatar_url, approved_at)
-		VALUES ($1, $2, $3, $4, CASE WHEN $3 = 'approved' THEN NOW() ELSE NULL END)
+		INSERT INTO users (user_id, username, status, avatar_url, approved_at, token_version)
+		VALUES ($1, $2, $3, $4, CASE WHEN $3 = 'approved' THEN NOW() ELSE NULL END, $5)
 		ON CONFLICT (user_id) DO NOTHING`,
-		userID, username, status, avatarURL,
+		userID, username, status, avatarURL, tv,
 	)
 	if err != nil {
 		return false, err
@@ -151,6 +169,12 @@ func CreateUserWithIdentity(userID, username, avatarURL string, approved bool, i
 	}
 	ident.UserID = userID
 	if err := insertIdentity(tx, ident); err != nil {
+		return false, err
+	}
+	key := markKey()
+	if err := carryDeletedAccountSpend(tx, userID, []string{
+		identityHashFor(key, ident.Provider, ident.Subject), legacyUserHash(key, userID),
+	}); err != nil {
 		return false, err
 	}
 	return true, tx.Commit()

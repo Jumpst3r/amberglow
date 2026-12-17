@@ -48,6 +48,13 @@
 # an Ollama that doesn't listen on 127.0.0.1:11434.
 set -eu
 
+# Everything runs from main, called on the script's last line, so a download
+# cut short runs nothing.
+main() {
+# The .env it writes holds API keys and the password: keep what it makes
+# private.
+umask 077
+
 CANIRUN_URL=${CANIRUN_URL:-https://canirun.ai}
 MIN_TOKS=8       # slower than this, an answer takes minutes
 LIGHT_BELOW=20   # tok/s; a slower main model gets a small LLM_MODEL_LIGHT
@@ -126,12 +133,26 @@ get_env() {
 del_env() {
 	[ -f "$1" ] || return 0
 	grep -v "^[[:space:]]*\(export[[:space:]][[:space:]]*\)\{0,1\}$2=" "$1" >"$1.tmp" || true
+	chmod 600 "$1.tmp"
 	cat "$1.tmp" >"$1"
+	chmod 600 "$1"
 	rm -f "$1.tmp"
 }
 set_env() {
+	# One line per setting: a value with a line break would add others.
+	case $3 in *'
+'* | *"$(printf '\r')"*) die "the value for $2 has a line break" ;; esac
 	del_env "$1" "$2"
 	printf '%s=%s\n' "$2" "$3" >>"$1"
+	chmod 600 "$1"
+}
+# ollama_tag TAG: succeeds when TAG is a plain Ollama model tag (name, and
+# optionally :variant), as a model's ollamaId from canirun.ai must be before
+# it is pulled or written to .env.
+ollama_tag() {
+	case $1 in *'
+'*) return 1 ;; esac
+	printf '%s\n' "$1" | grep -Eqx '[a-z0-9._/-]+(:[A-Za-z0-9._-]+)?'
 }
 
 # ── Questions ───────────────────────────────────────────────
@@ -307,6 +328,10 @@ while IFS=$tab read -r id status params toks name; do
 	fi
 	tag=$(get "api/models/$(jq -rn --arg s "$id" '$s | @uri')" | jq -r '.ollamaId // empty') || continue
 	[ -n "$tag" ] || continue
+	if ! ollama_tag "$tag"; then
+		say "Skipping $id: canirun.ai gave it an Ollama tag that isn't one"
+		continue
+	fi
 	speed=${toks:+, $toks+ tok/s}
 
 	if [ -n "$heavy" ]; then
@@ -399,3 +424,6 @@ else
 	printf '%s\n' "EMBEDDING_MODEL=$embedding" "EMBEDDING_DIMENSIONS=$dims"
 	[ "$context" = 0 ] || printf '%s\n' "LLM_CONTEXT_TOKENS=$context"
 fi
+}
+
+main "$@"

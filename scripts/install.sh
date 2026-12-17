@@ -32,6 +32,13 @@
 # Docker with Compose 2.24 or newer, and curl. On Windows, run it in WSL.
 set -eu
 
+# Everything runs from main, called on the script's last line, so a download
+# cut short (`curl | sh`) runs nothing.
+main() {
+# .env holds the API key and the password: files this script makes are the
+# user's alone.
+umask 077
+
 REPO=Jumpst3r/amberglow
 RAW=https://raw.githubusercontent.com/$REPO
 CODELOAD=https://codeload.github.com/$REPO/tar.gz
@@ -125,12 +132,18 @@ get_env() {
 }
 del_env() {
 	grep -v "^[[:space:]]*\(export[[:space:]][[:space:]]*\)\{0,1\}$1=" .env >.env.tmp || true
+	chmod 600 .env.tmp
 	cat .env.tmp >.env
+	chmod 600 .env
 	rm -f .env.tmp
 }
 set_env() {
+	# One line per setting: a value with a line break would add others.
+	case $2 in *'
+'* | *"$(printf '\r')"*) die "the value for $1 has a line break" ;; esac
 	del_env "$1"
 	printf '%s=%s\n' "$1" "$2" >>.env
+	chmod 600 .env
 }
 
 # ── Docker ──────────────────────────────────────────────────
@@ -188,6 +201,8 @@ else
 	[ -f .env ] || { : >.env; chmod 600 .env; }
 	set_env AMBERGLOW_VERSION "$image_tag"
 fi
+# An .env from before this script made it private.
+chmod 600 .env
 
 # Has this install started before? Then its library may be indexed already,
 # and the setup service has made (and printed) a password.
@@ -278,7 +293,8 @@ local)
 	if ! command -v ollama >/dev/null 2>&1; then
 		if [ "$(uname -s)" = Linux ] && can_ask &&
 			yes_no "Ollama isn't installed. Install it with its official script (https://ollama.com/install.sh, uses sudo)? [y/N] " n; then
-			curl -fsSL https://ollama.com/install.sh | sh
+			# What it installs is for every user of the machine.
+			(umask 022 && curl -fsSL https://ollama.com/install.sh | sh)
 		else
 			die "install Ollama from https://ollama.com/download, start it, and run this again"
 		fi
@@ -514,7 +530,9 @@ elif [ "$from_source" = 1 ]; then
 	say "Building the images from source: this takes several minutes."
 	src=$(mktemp -d)
 	trap 'rm -rf "$src"; rm -f "${picker:-}"' EXIT
-	curl -fsSL "$CODELOAD/$ref" | tar -xz -C "$src" --strip-components=1 ||
+	# The images copy these files as they are: readable by the containers'
+	# own users, not only this one.
+	(umask 022 && curl -fsSL "$CODELOAD/$ref" | tar -xz -C "$src" --strip-components=1) ||
 		die "couldn't download the source of $version"
 	AMBERGLOW_VERSION=$image_tag AMBERGLOW_REGISTRY=$(get_env AMBERGLOW_REGISTRY) \
 		docker compose -f "$src/docker-compose.yml" --project-directory "$src" ${with_dblp:+--profile dblp} build
@@ -609,3 +627,6 @@ if [ "$clone" = 1 ]; then
 else
 	say "Update:   run this installer again.   Stop: cd $dir && docker compose down"
 fi
+}
+
+main "$@"

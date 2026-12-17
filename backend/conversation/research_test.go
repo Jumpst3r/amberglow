@@ -449,7 +449,7 @@ func TestExternalSourcesStayOutOfLibraryLookups(t *testing.T) {
 		t.Errorf("overviews of external papers: %v, %v", ov, err)
 	}
 	ext := extSource("10.1/x", "Outside")
-	if got := reusedSources(context.Background(), "user", []Source{ext}); len(got) != 1 {
+	if got := reusedSources(context.Background(), "user", "user", CollectionScope{}, []Source{ext}); len(got) != 1 {
 		t.Errorf("an external paper carries over to a reformatting follow-up, got %d", len(got))
 	}
 	turn := priorTurn{Sources: []Source{ext, {DocID: "d1", Text: "t"}}}

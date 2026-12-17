@@ -1,4 +1,5 @@
 import ReactMarkdown from "react-markdown";
+import AnswerLink, { MODEL_MARKDOWN_DISALLOWED } from "../conversation/AnswerLink";
 import remarkGfm from "remark-gfm";
 
 /** One `## Heading` block of the generated summary. */
@@ -47,7 +48,9 @@ export default function DocAiSummary({ summary }: { summary: string }) {
   const md = (body: string) => (
     <ReactMarkdown
       remarkPlugins={[remarkGfm]}
+      disallowedElements={MODEL_MARKDOWN_DISALLOWED}
       components={{
+        a: AnswerLink,
         h1: ({ children }) => <h3 className="doc-summary-heading">{children}</h3>,
         h2: ({ children }) => <h3 className="doc-summary-heading">{children}</h3>,
         h3: ({ children }) => <h3 className="doc-summary-heading">{children}</h3>,

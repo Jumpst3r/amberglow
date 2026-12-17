@@ -25,7 +25,7 @@ import { useSmoothPdfZoom } from "../hooks/useSmoothPdfZoom";
 import { usePdfDocumentText, type ExtractedPageText } from "../hooks/usePdfDocumentText";
 import { getCachedUserEmail } from "../lib/currentUser";
 import { getPdfObjectUrl, peekPdfObjectUrl, pdfStreamSource, putPdfBytes } from "../lib/pdfCache";
-import { pdfDocumentOptions } from "../lib/pdfWorker";
+import { pdfDocumentOptions, PDF_EXTERNAL_LINKS } from "../lib/pdfWorker";
 import { fetchDocMetadata } from "../lib/docMetadataCache";
 import { onPdfReadingThemeChange, readPdfReadingTheme, type PdfReadingTheme } from "../lib/pdfViewingPrefs";
 import type { Citation } from "../types/library";
@@ -1454,7 +1454,7 @@ function PdfViewerInner({
           {!file && !error && <div style={{ padding: 20 }}>Loading PDF...</div>}
           {file && (
             <div ref={inlineContentRef}>
-              <Document file={file} options={pdfDocumentOptions()} suspense={false} onLoadSuccess={handleDocumentLoad} onItemClick={handleInternalPdfLink} onLoadError={handleInlineLoadError}>
+              <Document file={file} options={pdfDocumentOptions()} {...PDF_EXTERNAL_LINKS} suspense={false} onLoadSuccess={handleDocumentLoad} onItemClick={handleInternalPdfLink} onLoadError={handleInlineLoadError}>
                 <VirtualPageList
                   numPages={numPages}
                   width={inlinePageWidth}

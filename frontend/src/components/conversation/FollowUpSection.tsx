@@ -5,6 +5,7 @@ import remarkMath from "remark-math";
 import { rehypeKatexLazy, useKatexReady } from "../../lib/lazyKatex";
 
 import { renderCitedAnswer, renderMarkdownAnswer } from "./AnswerRenderer";
+import AnswerLink, { MODEL_MARKDOWN_DISALLOWED } from "./AnswerLink";
 import ReferenceList from "./ReferenceList";
 import CopyAnswerButton from "./CopyAnswerButton";
 import FeedbackForm from "../FeedbackForm";
@@ -76,7 +77,7 @@ export function CompletedFollowUp({ followUp: fu, activePdf, onCiteClick, warnin
             : fuFmt === "markdown" && fuMd
             ? renderMarkdownAnswer(fuMd.markdown, "", fuSrcs, fuDnm, fuCiteClick, false, activePdf)
             : fu.answer
-            ? <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatexLazy]}>{preprocessMath(fu.answer)}</ReactMarkdown>
+            ? <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatexLazy]} disallowedElements={MODEL_MARKDOWN_DISALLOWED} components={{ a: AnswerLink }}>{preprocessMath(fu.answer)}</ReactMarkdown>
             : null}
         </div>
         <ReferenceList

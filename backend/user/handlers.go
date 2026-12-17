@@ -28,6 +28,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Jumpst3r/amberglow/backend/aiusage"
+	"github.com/Jumpst3r/amberglow/backend/authz"
 	"github.com/Jumpst3r/amberglow/backend/autofile"
 	"github.com/Jumpst3r/amberglow/backend/bibgen"
 	"github.com/Jumpst3r/amberglow/backend/blob"
@@ -39,7 +40,6 @@ import (
 	"github.com/Jumpst3r/amberglow/backend/logging"
 	"github.com/Jumpst3r/amberglow/backend/logsafe"
 	"github.com/Jumpst3r/amberglow/backend/middleware"
-	"github.com/Jumpst3r/amberglow/backend/netegress"
 	"github.com/Jumpst3r/amberglow/backend/oafetch"
 	"github.com/Jumpst3r/amberglow/backend/openalex"
 	"github.com/Jumpst3r/amberglow/backend/opencitations"
@@ -73,7 +73,7 @@ func RegisterRoutes(r *gin.RouterGroup) {
 	r.GET("/jobs/stream", legacyJobsStreamHandler)
 	r.POST("/warm-search", warmSearchHandler)
 	r.DELETE("/jobs/:jobId", cancelJobHandler)
-	r.POST("/jobs/:jobId/retry", retryJobHandler)
+	r.POST("/jobs/:jobId/retry", middleware.RateLimiter(middleware.JobRetryLimit()), retryJobHandler)
 	r.GET("/documents", documentsHandler)
 	r.GET("/documents/by-source-url", documentBySourceURLHandler)
 	r.GET("/documents/version", documentsVersionHandler)
@@ -208,9 +208,11 @@ func RegisterRoutes(r *gin.RouterGroup) {
 		zoteroUploadStartHandler)
 	r.PUT("/import-zotero/uploads/:uploadId/chunks/:index",
 		middleware.MaxBody(zoteroChunkBytes),
+		middleware.RateLimiter(middleware.ZoteroChunkLimit()),
 		middleware.ConcurrencyLimiter("ingest.zotero-chunk", 4),
 		zoteroUploadChunkHandler)
 	r.POST("/import-zotero/uploads/:uploadId/complete",
+		middleware.RateLimiter(middleware.ZoteroCompleteLimit()),
 		middleware.ConcurrencyLimiter("ingest.bulk-import", 1),
 		zoteroUploadCompleteHandler)
 	r.GET("/zotero-import/:jobId", zoteroImportStatusHandler)
@@ -235,7 +237,7 @@ func RegisterRoutes(r *gin.RouterGroup) {
 	r.POST("/documents/:id/opened", markDocumentOpenedHandler)
 	// Index now a document stored without embedding for want of AI credits,
 	// rather than wait for the sweep (rag.QueueCreditsReindex).
-	r.POST("/documents/:id/reindex", middleware.RateLimiter(middleware.WriteLimit()), reindexDocumentHandler)
+	r.POST("/documents/:id/reindex", middleware.RateLimiter(middleware.ReindexLimit()), reindexDocumentHandler)
 	r.PUT("/documents/:id/read-later", setReadLaterHandler)
 	r.DELETE("/documents/:id/duplicate-flag", dismissDuplicateFlagHandler)
 	r.GET("/tags", listTagsHandler)
@@ -1254,11 +1256,23 @@ func etagMatches(header, etag string) bool {
 	return false
 }
 
+// generateDocumentSummary is rag.GenerateDocumentSummary, a variable so tests
+// can run the handler without a model.
+var generateDocumentSummary = rag.GenerateDocumentSummary
+
+// canWriteDocument reports whether an access level from checkDocAccess lets
+// the caller change the document itself: its owner (or the owner of a
+// collection it is filed in) or a collaborator with write access.
+func canWriteDocument(access string) bool {
+	return access == string(authz.Owner) || access == string(authz.Write)
+}
+
 func documentSummaryHandler(c *gin.Context) {
 	user := middleware.GetUser(c)
 	id := c.Param("id")
 
-	if access := checkDocAccess(user.Email, id); access == "" {
+	access := checkDocAccess(user.Email, id)
+	if access == "" {
 		c.JSON(http.StatusNotFound, gin.H{"error": "document not found"})
 		return
 	}
@@ -1277,10 +1291,13 @@ func documentSummaryHandler(c *gin.Context) {
 		return
 	}
 
+	// The caller pays for the summary they asked for, whoever owns the
+	// paper; the chunks it is written from are read from the owner's index
+	// (rag.GenerateDocumentSummary).
 	usageCtx := aiusage.WithAttribution(c.Request.Context(), user.Email, "document_summary", id)
 	ctx, cancel := context.WithTimeout(usageCtx, 120*time.Second)
 	defer cancel()
-	summary, err = rag.GenerateDocumentSummary(ctx, id, user.Email)
+	summary, err = generateDocumentSummary(ctx, id, user.Email)
 	if errors.Is(err, aiusage.ErrAICreditsExhausted) {
 		// Not an error to show as one: the page says why there is no
 		// summary, and asks again once the credits renew.
@@ -1294,8 +1311,13 @@ func documentSummaryHandler(c *gin.Context) {
 		return
 	}
 
-	if err := db.SetDocumentSummary(id, summary); err != nil {
-		logging.Ctx(ctx).Errorf("user documentSummary: SetDocumentSummary error: %v", err)
+	// Only someone who may edit the paper stores the summary on it: a
+	// read-only collaborator gets theirs, but does not write to the owner's
+	// paper.
+	if canWriteDocument(access) {
+		if err := db.SetDocumentSummary(id, summary); err != nil {
+			logging.Ctx(ctx).Errorf("user documentSummary: SetDocumentSummary error: %v", err)
+		}
 	}
 
 	c.JSON(http.StatusOK, gin.H{"summary": summary})
@@ -3481,10 +3503,10 @@ func resolveUnpaywallHandler(c *gin.Context) {
 
 // openAccessHTTPClient is a dedicated HTTP client for open-access imports.
 // oafetch.ImportHostAllowed is the narrower policy for what a user may ask
-// this endpoint to fetch; netegress is the broader process-wide egress allowlist,
-// and it additionally rejects redirect targets that resolve to private or
-// link-local addresses.
-var openAccessHTTPClient = netegress.Client(60 * time.Second)
+// this endpoint to fetch, and redirects are held to it too; netegress, the
+// broader process-wide egress allowlist, checks every hop as well and rejects
+// targets that resolve to private or link-local addresses.
+var openAccessHTTPClient = oafetch.ImportClient(60 * time.Second)
 
 // importFromURLHandler downloads an open-access PDF and enqueues it for processing.
 func importFromURLHandler(c *gin.Context) {
@@ -3635,8 +3657,11 @@ func importFromURLHandler(c *gin.Context) {
 	var inferErr error
 	var hasText, inferredHere bool
 	if description == "" && inspectErr == nil && inspected.TextErr() == nil {
+		// Charged to the importer, like /extract-metadata: their allowance
+		// bounds the call, and a refusal leaves the inference to the worker.
+		usageCtx := aiusage.WithAttribution(c.Request.Context(), user.Email, "ingestion_metadata", token)
 		inferCtx, inferCancel := context.WithTimeout(
-			tracing.WithContentConsent(c.Request.Context(), db.TraceContentConsent(user.Email), user.Email),
+			tracing.WithContentConsent(usageCtx, db.TraceContentConsent(user.Email), user.Email),
 			120*time.Second)
 		defer inferCancel()
 		in := rag.WorkInputFromInspection(inspected.Text, inspected.Info, inspected.LastPage, inspected.PageCount)

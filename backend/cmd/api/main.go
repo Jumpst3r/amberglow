@@ -179,7 +179,7 @@ func main() {
 	api.Use(reqstats.Middleware())
 	auth.RegisterRoutes(api)
 	// Public: share pages show their owner's avatar to signed-out visitors.
-	api.GET("/avatar", avatarproxy.Handler)
+	api.GET("/avatar", middleware.RateLimiter(middleware.AvatarLimit()), avatarproxy.Handler)
 
 	// Public endpoint: share link preview (no sensitive data, no auth required).
 	api.GET("/share/preview/:token", func(c *gin.Context) {
@@ -260,6 +260,12 @@ func main() {
 		if !ok {
 			return
 		}
+		// The owner's own file names stay private, as on the PDF route.
+		sources, err := user.PublicConversationSources(json.RawMessage(conv.Sources))
+		if err != nil {
+			c.JSON(http.StatusNotFound, gin.H{"error": "conversation share not found"})
+			return
+		}
 		c.Header("Cache-Control", "no-store")
 		c.JSON(http.StatusOK, gin.H{
 			"id":                conv.ID,
@@ -267,7 +273,7 @@ func main() {
 			"rewritten_query":   conv.RewrittenQuery,
 			"answer":            conv.Answer,
 			"structured_answer": conv.StructuredAnswer,
-			"sources":           json.RawMessage(conv.Sources),
+			"sources":           sources,
 			"error":             conv.Error,
 			"message":           conv.Message,
 			"created_at":        conv.CreatedAt,
@@ -318,7 +324,7 @@ func main() {
 		// outlive a revocation in any cache. The owner's own file name stays
 		// private: the reader gets a neutral one.
 		anon := *doc
-		anon.FileName = "source.pdf"
+		anon.FileName = user.PublicSourceFileName
 		c.Header("X-Content-Type-Options", "nosniff")
 		serveDocumentPDF(c, &anon, "inline", "no-store")
 	})
@@ -742,11 +748,12 @@ func liveConversationShare(c *gin.Context) (*db.ConversationShareLink, *db.Conve
 		c.JSON(http.StatusNotFound, gin.H{"error": "conversation share not found"})
 		return nil, nil, false
 	}
-	// Checked on every request, not only when the link was made: a link whose
-	// paper's licence is (or has since been found to be) restrictive stops
-	// serving. Which papers is not said: this response goes to anyone holding
-	// the link.
-	restricted, err := user.ConversationRestrictedSources(conv)
+	// Checked on every request, not only when the link was made: a link stops
+	// serving once a cited paper's licence is (or has since been found to be)
+	// restrictive, or once its creator can no longer read a cited paper
+	// (trashed, deleted, or in a collection they have left). Which papers is
+	// not said: this response goes to anyone holding the link.
+	restricted, err := user.ConversationRestrictedSources(conv, link.CreatedBy)
 	if err != nil {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "conversation share unavailable"})
 		return nil, nil, false
@@ -754,7 +761,7 @@ func liveConversationShare(c *gin.Context) (*db.ConversationShareLink, *db.Conve
 	if len(restricted) > 0 {
 		c.Header("Cache-Control", "no-store")
 		c.JSON(http.StatusForbidden, gin.H{
-			"error": "This conversation is no longer shared publicly: it draws on papers whose licence doesn't allow them to be republished.",
+			"error": "This conversation is no longer shared publicly: it draws on papers that are no longer available or whose licence doesn't allow them to be republished.",
 			"code":  "license_restricted",
 		})
 		return nil, nil, false

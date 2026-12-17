@@ -91,3 +91,90 @@ func TestConversationShareRefusedForRestrictedSources(t *testing.T) {
 		t.Errorf("restricted = %v", restricted)
 	}
 }
+
+// A public link draws on its creator's authority over every cited paper: a
+// paper that is trashed, deleted or no longer readable by them restricts it
+// just as a restrictive licence does.
+func TestConversationRestrictedSourcesRequiresSharerAccess(t *testing.T) {
+	requireTestDB(t)
+	const (
+		sharer   = "license-access-sharer@example.com"
+		colOwner = "license-access-owner@example.com"
+		ownDoc   = "1c0e0003-0003-4000-8000-000000000001"
+		sharedDc = "1c0e0003-0003-4000-8000-000000000002"
+		goneDoc  = "1c0e0003-0003-4000-8000-000000000003"
+	)
+	cleanup := func() {
+		db.DB.Exec(`DELETE FROM documents WHERE user_id IN ($1, $2)`, sharer, colOwner)
+		db.DB.Exec(`DELETE FROM collections WHERE owner_id = $1`, colOwner)
+	}
+	cleanup()
+	t.Cleanup(cleanup)
+	var colID string
+	if err := db.DB.QueryRow(`INSERT INTO collections (owner_id, name) VALUES ($1, 'Shared') RETURNING id`, colOwner).Scan(&colID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.DB.Exec(`INSERT INTO documents (id, file_name, description, user_id, user_name) VALUES ($1, 'p.pdf', 'Own', $2, 'S')`, ownDoc, sharer); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.DB.Exec(`INSERT INTO documents (id, file_name, description, user_id, user_name, collection, collection_id) VALUES ($1, 'q.pdf', 'Shared', $2, 'O', 'Shared', $3)`, sharedDc, colOwner, colID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.DB.Exec(`INSERT INTO document_collections (document_id, collection_id) VALUES ($1, $2)`, sharedDc, colID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.DB.Exec(`INSERT INTO collection_members (collection_id, user_id, permission) VALUES ($1, $2, 'read')`, colID, sharer); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{ownDoc, sharedDc} {
+		if err := db.SetDocumentLicense(id, "cc-by", "", "arxiv"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	conv := func(docs ...string) *db.Conversation {
+		var sources []map[string]any
+		for _, d := range docs {
+			sources = append(sources, map[string]any{"doc_id": d, "description": "Title of " + d})
+		}
+		sources = append(sources, map[string]any{"doc_id": "external:10.1/x", "external": true})
+		raw, _ := json.Marshal(sources)
+		return &db.Conversation{Sources: raw}
+	}
+	restrictedIDs := func(c *db.Conversation) []string {
+		t.Helper()
+		got, err := ConversationRestrictedSources(c, sharer)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ids []string
+		for _, r := range got {
+			if !r.Unavailable || r.Title != "Title of "+r.DocID {
+				t.Errorf("restricted source %+v: want unavailable, named from the conversation", r)
+			}
+			ids = append(ids, r.DocID)
+		}
+		return ids
+	}
+
+	if got := restrictedIDs(conv(ownDoc, sharedDc)); len(got) != 0 {
+		t.Fatalf("readable permissive sources restricted: %v", got)
+	}
+	// A paper that does not exist (deleted for good) restricts the link.
+	if got := restrictedIDs(conv(ownDoc, goneDoc)); len(got) != 1 || got[0] != goneDoc {
+		t.Errorf("missing paper: restricted = %v", got)
+	}
+	// So does leaving the collection a cited paper came from.
+	if _, err := db.DB.Exec(`DELETE FROM collection_members WHERE user_id = $1`, sharer); err != nil {
+		t.Fatal(err)
+	}
+	if got := restrictedIDs(conv(ownDoc, sharedDc)); len(got) != 1 || got[0] != sharedDc {
+		t.Errorf("unreadable paper: restricted = %v", got)
+	}
+	// And trashing one, even with a permissive licence.
+	if _, err := db.DB.Exec(`UPDATE documents SET deleted_at = NOW() WHERE id = $1`, ownDoc); err != nil {
+		t.Fatal(err)
+	}
+	if got := restrictedIDs(conv(ownDoc)); len(got) != 1 || got[0] != ownDoc {
+		t.Errorf("trashed paper: restricted = %v", got)
+	}
+}

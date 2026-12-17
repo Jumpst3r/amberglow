@@ -4,11 +4,14 @@ import "time"
 
 // ZoteroImportQueueItem represents a row in the zotero_import_queue table.
 type ZoteroImportQueueItem struct {
-	JobID     string
-	BlobName  string
-	FilePath  string
-	ClaimedAt *time.Time
-	ClaimedBy string
+	// StaleClaims counts the claims on it that went stale: the worker
+	// holding it died or hung.
+	StaleClaims int
+	JobID       string
+	BlobName    string
+	FilePath    string
+	ClaimedAt   *time.Time
+	ClaimedBy   string
 }
 
 // EnqueueZoteroImport inserts a new entry into the Zotero import queue.
@@ -35,7 +38,7 @@ func ClaimZoteroImportBatch(batchSize int, claimedBy string) ([]ZoteroImportQueu
 			LIMIT $1
 			FOR UPDATE SKIP LOCKED
 		)
-		RETURNING job_id, blob_name, file_path
+		RETURNING job_id, blob_name, file_path, stale_claims
 	`, batchSize, claimedBy)
 	if err != nil {
 		return nil, err
@@ -44,7 +47,7 @@ func ClaimZoteroImportBatch(batchSize int, claimedBy string) ([]ZoteroImportQueu
 	var items []ZoteroImportQueueItem
 	for rows.Next() {
 		var item ZoteroImportQueueItem
-		if err := rows.Scan(&item.JobID, &item.BlobName, &item.FilePath); err != nil {
+		if err := rows.Scan(&item.JobID, &item.BlobName, &item.FilePath, &item.StaleClaims); err != nil {
 			return nil, err
 		}
 		items = append(items, item)
@@ -58,13 +61,17 @@ func DeleteZoteroImportItem(jobID string) error {
 	return err
 }
 
+// MaxImportStaleClaims is how many stale claims an import (Zotero or
+// reference list) survives: the worker that next claims it fails it instead.
+const MaxImportStaleClaims = 2
+
 // ReclaimStaleZoteroImport returns claims older than staleAfter to the
 // unclaimed pool so another replica can pick them up if the original worker
 // died mid-job.
 func ReclaimStaleZoteroImport(staleAfter time.Duration) (int, error) {
 	res, err := DB.Exec(`
 		UPDATE zotero_import_queue
-		SET claimed_at = NULL, claimed_by = ''
+		SET claimed_at = NULL, claimed_by = '', stale_claims = stale_claims + 1
 		WHERE claimed_at IS NOT NULL AND claimed_at < NOW() - $1::interval
 	`, staleAfter.String())
 	if err != nil {

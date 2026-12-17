@@ -245,6 +245,12 @@ func DeleteUserAccount(userID string) error {
 	if _, err := tx.Exec(`UPDATE users SET token_version = token_version + 1 WHERE user_id = $1`, userID); err != nil {
 		return err
 	}
+	// Before its identities and usage go: what lets a new account of the
+	// same person carry this month's AI spend and count against a sign-up
+	// cap (see deleted_account_marks.go).
+	if err := writeDeletedAccountMark(tx, userID); err != nil {
+		return err
+	}
 
 	stmts := []string{
 		// Background jobs. The per-job queues (pdf_work_queue,
@@ -331,11 +337,19 @@ func DeleteUserAccount(userID string) error {
 // reverses an earlier rejection or suspension.
 func ApproveUser(userID string) error {
 	defer forgetSessionState(userID)
+	// A waiting account whose arrival is already recorded but has no
+	// allowance (it queued before allowances were set) gets its source's
+	// allowance on approval, so approving it never makes it unlimited. One
+	// whose arrival is not recorded yet gets it from SetSignupSource.
 	res, err := DB.Exec(`
 		UPDATE users SET status = $1, approved_at = COALESCE(approved_at, NOW()),
-			rejected_at = NULL, suspended_at = NULL, deny_reason = ''
+			rejected_at = NULL, suspended_at = NULL, deny_reason = '',
+			monthly_ai_credits = CASE
+				WHEN status = 'pending' AND monthly_ai_credits IS NULL AND signup_source IN ('invite', 'share') THEN $4
+				WHEN status = 'pending' AND monthly_ai_credits IS NULL AND signup_source NOT IN ('', 'admin') THEN $3
+				ELSE monthly_ai_credits END
 		WHERE user_id = $2
-	`, UserStatusApproved, userID)
+	`, UserStatusApproved, userID, SignupAICredits("queue"), SignupAICredits("invite"))
 	if err != nil {
 		return err
 	}

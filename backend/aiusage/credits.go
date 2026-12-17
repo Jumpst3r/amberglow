@@ -3,7 +3,9 @@ package aiusage
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -64,6 +66,9 @@ func EstimateTokens(bytes int) int64 {
 // leaves the call unlimited: a database blip must not stop every answer.
 func limitFor(ctx context.Context) (userID string, limitMicros int64, ok bool) {
 	a := attributionFrom(ctx)
+	if a.Operation == unattributedOperation {
+		warnUnattributed(ctx)
+	}
 	if a.ChargedUserID == "" || a.ChargedUserID == "system" {
 		return "", 0, false
 	}
@@ -219,4 +224,32 @@ func Fits(ctx context.Context, userID string, reserveMicros int64) (ok bool, lef
 	}
 	left := max(limit-committed, 0)
 	return committed+reserveMicros <= limit && committed < limit, left
+}
+
+var unattributedWarned sync.Map
+
+// warnUnattributed logs, once per call site, a model call made with no
+// attribution: it is charged to nobody and no allowance bounds it, which is
+// right only for the operator's own background work, and that should say so
+// with WithAttribution(ctx, "system", ...). The call site is the first frame
+// outside the packages that wrap model calls.
+func warnUnattributed(ctx context.Context) {
+	pcs := make([]uintptr, 32)
+	n := runtime.Callers(2, pcs)
+	frames := runtime.CallersFrames(pcs[:n])
+	site := "unknown"
+	for {
+		f, more := frames.Next()
+		if !strings.Contains(f.Function, "/backend/aiusage.") && !strings.Contains(f.Function, "/backend/llm.") &&
+			!strings.Contains(f.Function, "/backend/rerank.") && !strings.Contains(f.Function, "/backend/aiprovider.") {
+			site = fmt.Sprintf("%s (%s:%d)", f.Function, f.File, f.Line)
+			break
+		}
+		if !more {
+			break
+		}
+	}
+	if _, seen := unattributedWarned.LoadOrStore(site, struct{}{}); !seen {
+		logging.Ctx(ctx).Warnf("ai credits: model call from %s has no attribution, so no account is charged and no allowance bounds it", site)
+	}
 }

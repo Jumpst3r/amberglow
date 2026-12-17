@@ -98,6 +98,11 @@ func newFlowEnv(t *testing.T) *flowEnv {
 			t.Fatalf("connecting to the test database: %v", err)
 		}
 	}
+	// Every test signs in from the same test address: start each with a
+	// fresh sign-in budget.
+	if _, err := db.DB.Exec(`DELETE FROM rate_limit_buckets WHERE bucket_key LIKE 'auth.signin|%'`); err != nil {
+		t.Fatalf("resetting the sign-in budget: %v", err)
+	}
 	t.Setenv("JWT_SECRET", "test-secret")
 	t.Setenv("ADMIN_USERS", "no-such-admin")
 	t.Setenv("FRONTEND_URL", "https://app.test")
