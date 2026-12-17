@@ -4120,14 +4120,10 @@ func setReadLaterHandler(c *gin.Context) {
 	if err := db.SetReadLater(id, user.Email, body.ReadLater); err != nil {
 		if err == sql.ErrNoRows {
 			// Not the user's own document — it may be a shared-collection paper.
-			// Toggle the user's own shared read-later flag if they have access.
-			col, cerr := db.GetCollectionForDocument(id)
-			if cerr != nil || col == nil {
-				c.JSON(http.StatusNotFound, gin.H{"error": "document not found"})
-				return
-			}
-			hasAccess, aerr := db.UserHasCollectionAccess(user.Email, col.ID, "read")
-			if aerr != nil || !hasAccess {
+			// Toggle the user's own shared read-later flag if they may read it
+			// (the shared document lookup: any of its collections counts, and
+			// a trashed paper does not).
+			if !checkDocAccessReadable(user.Email, id) {
 				c.JSON(http.StatusNotFound, gin.H{"error": "document not found"})
 				return
 			}

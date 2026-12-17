@@ -9,6 +9,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/Jumpst3r/amberglow/backend/authz"
 	"github.com/Jumpst3r/amberglow/backend/bibgen"
 	"github.com/Jumpst3r/amberglow/backend/conversation"
 	"github.com/Jumpst3r/amberglow/backend/db"
@@ -44,17 +45,11 @@ func readableDocument(callerEmail, docID string) (*db.Document, string, error) {
 	if err != nil || doc == nil {
 		return nil, "", fmt.Errorf("document %s not found", docID)
 	}
-	if doc.UserID != callerEmail {
-		col, cerr := db.GetCollectionForDocument(doc.ID)
-		if cerr != nil || col == nil {
-			return nil, "", fmt.Errorf("document %s not found", docID)
-		}
-		if col.OwnerID != callerEmail {
-			ok, aerr := db.UserHasCollectionAccess(callerEmail, col.ID, "read")
-			if aerr != nil || !ok {
-				return nil, "", fmt.Errorf("document %s not found", docID)
-			}
-		}
+	// Someone else's paper goes through the lookup every document route
+	// shares (db.DocumentAccess). It also refuses a trashed paper, which only
+	// its owner is told about below: a collaborator cannot restore it.
+	if doc.UserID != callerEmail && !db.DocumentAccess(authz.Subject{UserID: callerEmail}, doc.ID).CanRead() {
+		return nil, "", fmt.Errorf("document %s not found", docID)
 	}
 	if doc.DeletedAt != nil {
 		return nil, "", fmt.Errorf("document %s is in the trash; restore_documents brings it back", docID)

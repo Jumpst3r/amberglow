@@ -435,18 +435,11 @@ func main() {
 		if doc.UserID == u.Email {
 			return doc
 		}
-		facts := authz.DocumentFacts{OwnerID: doc.UserID}
-		if col, err := db.GetCollectionForDocument(docID); err == nil && col != nil {
-			facts.CollectionOwnerID = col.OwnerID
-			// Resolved over the collection's ancestors, not just the
-			// collection itself: a share on a parent reaches every paper
-			// filed anywhere below it.
-			if perm, err := db.EffectiveMemberPermission(u.Email, col.ID); err == nil {
-				facts.MemberPermission = perm
-			}
-		}
+		// Everyone else goes through the lookup every document route shares:
+		// a share on any collection the paper is filed in, or on one above
+		// it, lets them read it.
 		subject := authz.Subject{UserID: u.Email, IsAdmin: u.Role == "admin"}
-		if !authz.DocumentAccess(subject, facts).CanRead() {
+		if !db.DocumentAccess(subject, docID).CanRead() {
 			return nil
 		}
 		return doc

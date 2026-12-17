@@ -21,6 +21,11 @@ func checkDocAccess(userEmail, docID string) string {
 	return string(documentAccess(authz.Subject{UserID: userEmail}, docID))
 }
 
+// checkDocAccessReadable reports whether the caller may read the document.
+func checkDocAccessReadable(userEmail, docID string) bool {
+	return documentAccess(authz.Subject{UserID: userEmail}, docID).CanRead()
+}
+
 // documentAccess is the shared lookup behind every document permission check
 // (db.DocumentAccess, which also refuses a trashed document).
 func documentAccess(subject authz.Subject, docID string) authz.Access {
