@@ -181,22 +181,29 @@ func arxivDOI(sourceURL string) string {
 func ingestStaged(ctx context.Context, userEmail, userName string, pdf *stagedPDF, opt ingestOptions) *mcp.CallToolResult {
 	// An agent filling a library is exactly the case the per-account storage
 	// limit exists for, so it applies here as it does to an upload — and says
-	// how much room is left, so the agent can stop rather than retry.
-	if err := db.CheckStorageHeadroom(userEmail, pdf.size); err != nil {
+	// how much room is left, so the agent can stop rather than retry. The
+	// room is set aside until the job takes it over, so parallel calls cannot
+	// all fit into it; a reservation that cannot be written refuses the
+	// ingest, since an agent ingesting in a loop is exactly who would fill
+	// storage while the quota cannot be read.
+	reservation := "mcp-ingest:" + uuid.NewString()
+	if err := db.ReserveStorage(ctx, db.Reservation{
+		Key: reservation, UserID: userEmail, Bytes: pdf.size, Documents: 1, TTL: db.IngestReservationTTL,
+	}); err != nil {
+		pdf.discard()
 		var limitErr *db.StorageLimitError
 		if errors.As(err, &limitErr) {
-			pdf.discard()
 			return errResult(fmt.Sprintf("%s. Empty the trash or remove papers to free space, then try again.", limitErr.Error()))
 		}
-		logging.Ctx(ctx).Errorf("mcp ingest: storage quota check: %v", err)
-		// An agent ingesting in a loop is exactly who would fill storage
-		// while the quota query is unanswerable, so a large write is refused
-		// rather than waved through. Small ones still pass.
-		if pdf.size >= quotaFailClosedBytes {
-			pdf.discard()
-			return errResult("storage quota cannot be verified right now; try again shortly")
-		}
+		logging.Ctx(ctx).Errorf("mcp ingest: storage reservation: %v", err)
+		return errResult("storage quota cannot be verified right now; try again shortly")
 	}
+	submitted := false
+	defer func() {
+		if !submitted {
+			_ = db.ReleaseStorageReservation(reservation)
+		}
+	}()
 
 	// First pass on what is known before reading the PDF: the exact bytes,
 	// the DOI an arXiv URL implies, and whatever title the agent passed.
@@ -290,6 +297,8 @@ func ingestStaged(ctx context.Context, userEmail, userName string, pdf *stagedPD
 		ImportedVia:     "mcp",
 		AutoCollection:  opt.AutoCollection && strings.TrimSpace(opt.Collection) == "",
 		AutoRoute:       "mcp",
+
+		StorageReservation: reservation,
 	}
 	if inferredHere {
 		meta.AdoptInference(inferred, inferErr, hasText)
@@ -301,6 +310,7 @@ func ingestStaged(ctx context.Context, userEmail, userName string, pdf *stagedPD
 		logging.Ctx(ctx).Errorf("[mcp ingest] submit job: %v", err)
 		return errResult("failed to create the processing job; try again shortly")
 	}
+	submitted = true
 	logging.Ctx(ctx).Infof("[mcp ingest] enqueued job %s for %q (doc_id=%s, user=%s)", jobID, logsafe.Ref(opt.FileName), newDocID, logsafe.User(userEmail))
 
 	return textResult(fmt.Sprintf(

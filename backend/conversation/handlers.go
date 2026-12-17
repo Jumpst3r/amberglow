@@ -13,6 +13,7 @@ import (
 	"github.com/Jumpst3r/amberglow/backend/aiusage"
 	"github.com/Jumpst3r/amberglow/backend/db"
 	"github.com/Jumpst3r/amberglow/backend/logging"
+	"github.com/Jumpst3r/amberglow/backend/logsafe"
 	"github.com/Jumpst3r/amberglow/backend/middleware"
 	"github.com/Jumpst3r/amberglow/backend/rag"
 	"github.com/Jumpst3r/amberglow/backend/tracing"
@@ -316,6 +317,9 @@ func streamHandler(c *gin.Context) {
 		c.JSON(http.StatusForbidden, gin.H{"error": resolveErr.Error()})
 		return
 	}
+	if !conversationFits(c, user.Email) {
+		return
+	}
 
 	id := uuid.New().String()
 
@@ -518,6 +522,23 @@ func streamHandler(c *gin.Context) {
 	logging.Ctx(clientCtx).Infof("[conversation %s] stream complete, trace_id=%s, duration=%dms, stages=%s", id, result.TraceID, durationMs, timer.String())
 }
 
+// conversationFits refuses a new conversation, with the storage-limit
+// refusal, when the reader's account is over its storage limit: a saved
+// conversation is stored data that counts against it. A usage read that
+// fails lets the question through; one conversation is small.
+func conversationFits(c *gin.Context, userID string) bool {
+	err := db.CheckStorageHeadroom(userID, 0)
+	var limitErr *db.StorageLimitError
+	if errors.As(err, &limitErr) {
+		c.JSON(http.StatusRequestEntityTooLarge, limitErr.ResponseBody())
+		return false
+	}
+	if err != nil {
+		logging.Ctx(c.Request.Context()).Warnf("conversation: storage check for %s: %v", logsafe.User(userID), err)
+	}
+	return true
+}
+
 // sseHeartbeat is how often a quiet conversation stream sends a keep-alive
 // comment: well inside a typical proxy's 100 s idle-response limit.
 const sseHeartbeat = 20 * time.Second
@@ -540,6 +561,9 @@ func createHandler(c *gin.Context) {
 	searchUserID, scope, resolveErr := resolveSearchUserID(user.Email, &req)
 	if resolveErr != nil {
 		c.JSON(http.StatusForbidden, gin.H{"error": resolveErr.Error()})
+		return
+	}
+	if !conversationFits(c, user.Email) {
 		return
 	}
 	// Wake Qdrant while the pipeline rewrites and embeds the query.

@@ -121,6 +121,11 @@ type Metadata struct {
 	// fills it in from the file it extracted, whatever route the upload took,
 	// and it is stored on the document row as the owner's storage usage.
 	FileSizeBytes int64
+	// StorageReservation is the key of the storage the submitting route set
+	// aside for this job (db.ReserveStorage), which SubmitJob hands to the
+	// job; empty when the route reserved nothing, and SubmitJob records the
+	// job's footprint itself. Never stored with the job.
+	StorageReservation string
 	// AutoCollection asks the worker to choose an existing collection for
 	// the paper (autofile), because nobody is there to choose one: a
 	// quick-save from the extension, an MCP ingest, a URL import. It is

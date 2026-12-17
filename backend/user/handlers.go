@@ -359,10 +359,14 @@ func extractMetadataHandler(c *gin.Context) {
 		return
 	}
 	// Checked before a byte is staged: the alternative is uploading 180 MB to
-	// blob storage and then telling the reader it did not fit.
-	if !enforceStorageQuota(c, user.Email, file.Size) {
+	// blob storage and then telling the reader it did not fit. Reserved, not
+	// only checked, until the pending upload is recorded (it counts from
+	// then on), so parallel uploads cannot all fit into the same room.
+	_, releaseReservation, ok := reserveIngest(c, user.Email, file.Size, 1)
+	if !ok {
 		return
 	}
+	defer releaseReservation()
 
 	src, err := file.Open()
 	if err != nil {
@@ -666,6 +670,9 @@ func confirmUploadHandler(c *gin.Context) {
 		CollectionID:    resolvedCollectionID,
 		ContentHash:     pending.ContentHash,
 		BlobName:        pending.BlobName,
+		// What the job's storage reservation holds while it runs: the
+		// pending row that counted it is gone now.
+		FileSizeBytes: pending.SizeBytes,
 	}
 	if t := strings.TrimSpace(body.ItemType); db.KnownItemType(t) && !db.IsWebItemType(t) {
 		meta.ItemType = t
@@ -3565,7 +3572,7 @@ func importFromURLHandler(c *gin.Context) {
 	// A library with no room left is told so before the fetch: downloading a
 	// paper only to throw it away wastes the reader's time and the source's
 	// bandwidth. The real size is checked again once it has landed.
-	if !enforceStorageQuota(c, user.Email, 0) {
+	if !enforceStorageQuota(c, user.Email, 0, 1) {
 		return
 	}
 
@@ -3632,8 +3639,11 @@ func importFromURLHandler(c *gin.Context) {
 	}
 	contentHash := hex.EncodeToString(hasher.Sum(nil))
 
-	// Now the size is known, so the limit can be applied to it properly.
-	if !enforceStorageQuota(c, user.Email, downloadedBytes) {
+	// Now the size is known, so the limit can be applied to it properly, and
+	// the room set aside until the job takes it over: parallel imports
+	// cannot all fit into it.
+	reservation, releaseReservation, ok := reserveIngest(c, user.Email, downloadedBytes, 1)
+	if !ok {
 		os.Remove(tmpPath)
 		return
 	}
@@ -3724,7 +3734,8 @@ func importFromURLHandler(c *gin.Context) {
 		AutoCollection:  body.CollectionMode == "auto" && strings.TrimSpace(body.Collection) == "",
 		AutoRoute:       "url",
 		// Kept so the licence sweep reads the licence of this very copy.
-		SourceURL: body.URL,
+		SourceURL:          body.URL,
+		StorageReservation: reservation,
 	}
 	// A link is most often to a paper, and stays one unless its pages say
 	// otherwise: a report or a standard is not looked up in DBLP.
@@ -3737,6 +3748,7 @@ func importFromURLHandler(c *gin.Context) {
 
 	jobID, err := rag.SubmitJob(tmpPath, meta)
 	if err != nil {
+		releaseReservation()
 		_ = c.Error(err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create processing job"})
 		return

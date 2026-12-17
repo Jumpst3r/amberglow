@@ -96,6 +96,13 @@ func createHighlightHandler(c *gin.Context) {
 		return
 	}
 
+	// A highlight is stored data, charged to its author: refused when their
+	// account has no room for it.
+	size := int64(len(body.SelectedText) + len(body.Note) + len(body.ContextBefore) + len(body.ContextAfter))
+	if !dataFits(c, u.Email, size) {
+		return
+	}
+
 	h := &db.Highlight{
 		UserID:        u.Email,
 		DocumentID:    body.DocumentID,
@@ -154,6 +161,14 @@ func updateHighlightHandler(c *gin.Context) {
 	if err := c.ShouldBindJSON(&body); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request"})
 		return
+	}
+	if body.Note != nil {
+		old, err := db.HighlightNoteBytes(id, u.Email)
+		if err != nil {
+			logging.Ctx(c.Request.Context()).Warnf("update highlight: read note size: %v", err)
+		} else if !dataFits(c, u.Email, int64(len(*body.Note))-old) {
+			return
+		}
 	}
 	h, err := db.UpdateHighlight(id, u.Email, db.HighlightPatch{
 		Color: body.Color,

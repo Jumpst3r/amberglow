@@ -178,7 +178,7 @@ func extensionImportHandler(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "this page is too large to save (40 MB)"})
 		return
 	}
-	if !enforceStorageQuota(c, user.Email, file.Size) {
+	if !enforceStorageQuota(c, user.Email, file.Size, 1) {
 		return
 	}
 
@@ -336,8 +336,17 @@ func extensionImportHandler(c *gin.Context) {
 	pageCount := 0
 
 	newDocID := uuid.New().String()
+	newDocs := 1
 	if attachTo != "" {
 		newDocID = attachTo
+		newDocs = 0
+	}
+	// The room is set aside until the job takes it over, so a burst of saves
+	// cannot all pass the check above before any of them is recorded.
+	reservation, releaseReservation, ok := reserveIngest(c, user.Email, file.Size, newDocs)
+	if !ok {
+		os.Remove(tmpPath)
+		return
 	}
 	blobName := ""
 	if blob.Enabled() {
@@ -370,6 +379,8 @@ func extensionImportHandler(c *gin.Context) {
 		ImportedVia:     "extension",
 		AutoCollection:  autoCollection,
 		AutoRoute:       "extension",
+
+		StorageReservation: reservation,
 	}
 	if attachTo != "" {
 		// The row exists: its title, dates and filing stay as the reader set
@@ -397,6 +408,7 @@ func extensionImportHandler(c *gin.Context) {
 	// while still populating fields the enrichment steps depend on.
 	jobID, err := rag.SubmitJob(tmpPath, meta)
 	if err != nil {
+		releaseReservation()
 		_ = c.Error(err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create processing job"})
 		return

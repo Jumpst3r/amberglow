@@ -2,6 +2,7 @@ package mcpserver
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -18,11 +19,6 @@ import (
 	"github.com/Jumpst3r/amberglow/backend/logsafe"
 	"github.com/Jumpst3r/amberglow/backend/tracing"
 )
-
-// quotaFailClosedBytes mirrors the REST API's threshold (user/storage_handlers.go):
-// below it an unanswerable quota check is tolerated, at or above it the write
-// is refused.
-const quotaFailClosedBytes = 8 << 20 // 8 MB
 
 func registerTools(server *mcp.Server) {
 	registerListCollections(server)
@@ -443,6 +439,18 @@ It creates a shareable page and returns a URL — show this URL to the user so t
 			Query:            args.Query,
 			StructuredAnswer: string(saJSON),
 			Sources:          srcJSON,
+		}
+
+		// A saved answer is stored data: refused, saying why, when the
+		// account is over its storage limit. A usage read that fails lets
+		// it through; one answer page is small.
+		size := int64(len(conv.Query) + len(conv.StructuredAnswer) + len(conv.Sources))
+		if err := db.CheckDataGrowth(user.Email, size); err != nil {
+			var limitErr *db.StorageLimitError
+			if errors.As(err, &limitErr) {
+				return errResult(limitErr.Error() + ". Empty the trash or remove papers, notes or conversations to free space, then try again."), nil, nil
+			}
+			logging.Ctx(ctx).Warnf("[mcp present_answer] storage check: %v", err)
 		}
 
 		if err := db.InsertConversation(conv); err != nil {

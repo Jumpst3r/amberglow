@@ -131,7 +131,7 @@ func importRefsHandler(c *gin.Context) {
 		// parsed into rows, and a paper it names but has no PDF for is a
 		// metadata-only document that stores nothing. As with the Zotero
 		// export, the worker re-checks per paper once the zip is open.
-		if !enforceStorageQuota(c, user.Email, pdfFile.Size) {
+		if !enforceStorageQuota(c, user.Email, pdfFile.Size, 1) {
 			return
 		}
 		pdfsStaged := filepath.Join(uploadDir, importToken+"-pdfs.zip")

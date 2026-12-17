@@ -101,9 +101,16 @@ func addReferenceHandler(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "a DOI is required"})
 		return
 	}
+	// Before the lookups: a library with no room is told so at once.
+	if !enforceStorageQuota(c, u.Email, 0, 1) {
+		return
+	}
 	docID, err := rag.AddReferenceByDOI(c.Request.Context(), u.Email, u.Name, body.DOI, body.Collection)
 	var dup *rag.DuplicateReferenceError
+	var limitErr *db.StorageLimitError
 	switch {
+	case errors.As(err, &limitErr):
+		writeStorageLimitResponse(c, limitErr)
 	case errors.As(err, &dup):
 		c.JSON(http.StatusConflict, gin.H{
 			"error":        "That paper is already in your library.",
@@ -146,9 +153,15 @@ func addWebPageHandler(c *gin.Context) {
 	if len(body.Title) > 1000 {
 		body.Title = strings.ToValidUTF8(body.Title[:1000], "")
 	}
+	if !enforceStorageQuota(c, u.Email, 0, 1) {
+		return
+	}
 	docID, err := rag.AddWebPage(c.Request.Context(), u.Email, u.Name, pageURL, body.Title, body.Collection)
 	var dup *rag.DuplicateWebPageError
+	var limitErr *db.StorageLimitError
 	switch {
+	case errors.As(err, &limitErr):
+		writeStorageLimitResponse(c, limitErr)
 	case errors.As(err, &dup):
 		c.JSON(http.StatusConflict, gin.H{
 			"error":        "That page is already in your library.",
@@ -210,9 +223,20 @@ func attachPDFHandler(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "file exceeds maximum allowed size (200 MB)"})
 		return
 	}
-	if !enforceStorageQuota(c, u.Email, file.Size) {
+	// The paper exists: only the PDF's bytes are new. Set aside until the
+	// job takes them over.
+	reservation, releaseReservation, ok := reserveIngest(c, u.Email, file.Size, 0)
+	if !ok {
 		return
 	}
+	// The job owns tmpPath and the reservation once it is submitted; every
+	// earlier exit removes and releases them.
+	submitted := false
+	defer func() {
+		if !submitted {
+			releaseReservation()
+		}
+	}()
 
 	uploadDir := filepath.Join(os.TempDir(), "techno-rag-uploads")
 	if err := staging.EnsureDir(uploadDir); err != nil {
@@ -227,8 +251,6 @@ func attachPDFHandler(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to save file"})
 		return
 	}
-	// The job owns tmpPath once it is submitted; every earlier exit removes it.
-	submitted := false
 	defer func() {
 		if !submitted {
 			os.Remove(tmpPath)
@@ -282,6 +304,8 @@ func attachPDFHandler(c *gin.Context) {
 		ContentHash:     contentHash,
 		BlobName:        blobName,
 		AttachExisting:  true,
+
+		StorageReservation: reservation,
 	}
 	jobID, err := rag.SubmitJob(tmpPath, meta)
 	if err != nil {

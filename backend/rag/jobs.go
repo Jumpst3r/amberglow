@@ -758,12 +758,46 @@ func SubmitJob(filePath string, meta Metadata) (string, error) {
 		return "", fmt.Errorf("failed to create job for doc %s", meta.DocID)
 	}
 
+	reserveJobStorage(job.ID(), filePath, meta)
 	if err := db.EnqueuePDFWork(job.ID(), blobName, filePath); err != nil {
 		logging.Errorf("[submit] failed to enqueue work item for job %s: %v", job.ID(), err)
 	}
 	workerwake.Notify()
 
 	return job.ID(), nil
+}
+
+// reserveJobStorage counts what a new ingestion job will store against its
+// owner's limits while it is in flight: until it finishes, its document row
+// does not carry the PDF's size, and a paper it creates does not exist yet,
+// so without this a burst of queued imports would pass every check. The
+// route's own reservation (meta.StorageReservation, checked when it was
+// taken) is handed to the job; without one the job's PDF and, for a new
+// paper, its record are recorded unchecked, as the route checked them
+// already. A re-embed stores nothing new.
+func reserveJobStorage(jobID, filePath string, meta Metadata) {
+	if meta.StorageReservation != "" {
+		if err := db.LinkStorageReservation(meta.StorageReservation, jobID); err != nil {
+			logging.Errorf("[submit] hand storage reservation to job %s: %v", jobID, err)
+		}
+		return
+	}
+	if meta.Reembed || meta.UserID == "" || (filePath == "" && meta.BlobName == "") {
+		return
+	}
+	size := meta.FileSizeBytes
+	if size <= 0 && filePath != "" {
+		if fi, err := os.Stat(filePath); err == nil {
+			size = fi.Size()
+		}
+	}
+	docs := 1
+	if meta.AttachExisting {
+		docs = 0
+	}
+	if err := db.ReserveStorageForJob(meta.UserID, jobID, size, docs); err != nil {
+		logging.Errorf("[submit] record storage for job %s: %v", jobID, err)
+	}
 }
 
 // Job is the snapshot of a job returned by the polling endpoints.

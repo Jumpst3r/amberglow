@@ -343,6 +343,13 @@ func processImport(item db.ZoteroImportQueueItem) {
 		failJob(job, &cancelled, jobs.Public("the export contains no items", nil))
 		return
 	}
+	// One import is held to a number of entries, so a huge export cannot
+	// fill the database; checked before the preview, which is the first
+	// thing that works through them.
+	if err := db.CheckImportEntries(row.UserID, len(items)); err != nil {
+		failJob(job, &cancelled, jobs.Public(err.Error(), nil))
+		return
+	}
 	logging.Infof("[zotero-worker] job %s parsed %d items from %s", item.JobID, len(items), rdfPath)
 
 	// With review on, stop here and show the owner what the import would do
@@ -705,6 +712,14 @@ func (r *importRun) importItem(ctx context.Context, it Item) itemResult {
 		}
 	}
 
+	// Every item is a document row: it needs room under the document cap
+	// and for its record, PDF or not.
+	if err := r.budget.ReserveDocument(); err != nil {
+		if stagedPath != "" {
+			os.Remove(stagedPath)
+		}
+		return itemResult{outcome: outcomeFailed, err: fmt.Errorf("not added: %w", err), missing: missing}
+	}
 	docID, primaryID, primaryPath, err := r.insertReference(it, sourceURL)
 	if err != nil {
 		if stagedPath != "" {
@@ -886,10 +901,18 @@ func (r *importRun) insertReference(it Item, sourceURL string) (docID, primaryID
 				parts = append(parts, clean)
 			}
 		}
-		if len(parts) > 0 {
+		notes := strings.Join(parts, "<hr>")
+		switch {
+		case len(parts) == 0:
+		case int64(len(notes)) > db.MaxNoteBytes:
+			// Held to the cap a note typed here has.
+			logging.Warnf("[zotero-worker] notes on %s left out: %d bytes, over the %d-byte cap", docID, len(notes), db.MaxNoteBytes)
+		case r.budget.ReserveData(int64(len(notes))) != nil:
+			logging.Warnf("[zotero-worker] notes on %s left out: no storage left", docID)
+		default:
 			// No editor state yet: the notes pane builds it from this HTML
 			// the first time the paper's notes are opened.
-			if err := db.UpsertDocumentNotes(docID, r.userID, []byte{}, strings.Join(parts, "<hr>")); err != nil {
+			if err := db.UpsertDocumentNotes(docID, r.userID, []byte{}, notes); err != nil {
 				logging.Errorf("[zotero-worker] notes on %s: %v", docID, err)
 			}
 		}
@@ -904,6 +927,14 @@ func (r *importRun) insertReference(it Item, sourceURL string) (docID, primaryID
 // PDF once that is ingested.
 func (r *importRun) restoreHighlights(it Item, docID string) {
 	if r.sidecar == nil {
+		return
+	}
+	var size int64
+	for _, h := range r.sidecar.Highlights[it.ID] {
+		size += int64(len(h.SelectedText) + len(h.Note) + len(h.ContextBefore) + len(h.ContextAfter))
+	}
+	if err := r.budget.ReserveData(size); err != nil {
+		logging.Warnf("[zotero-worker] highlights on %s left out: %v", docID, err)
 		return
 	}
 	for _, h := range r.sidecar.Highlights[it.ID] {

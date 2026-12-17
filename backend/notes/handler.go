@@ -2,6 +2,8 @@ package notes
 
 import (
 	"encoding/base64"
+	"errors"
+	"fmt"
 	"io"
 	"net/http"
 
@@ -103,9 +105,11 @@ func getNotesHandler(c *gin.Context) {
 	})
 }
 
-// maxNotesBodyBytes caps one notes save: the base64 Yjs state and the
-// Markdown rendering of the same note. Typed notes are far smaller; the cap
-// bounds what one document's notes can take in storage.
+// maxNotesBodyBytes caps one notes save request: the base64 Yjs state and
+// the Markdown rendering of the same note, as JSON. The note itself is held
+// to db.MaxNoteBytes (2 MiB) when it grows; the request ceiling stays at the
+// 8 MiB that note sizes were once capped by, so a note saved larger before
+// that can still be opened, trimmed and saved.
 const maxNotesBodyBytes int64 = 8 << 20
 
 func putNotesHandler(hub *Hub) gin.HandlerFunc {
@@ -144,6 +148,10 @@ func putNotesHandler(hub *Hub) gin.HandlerFunc {
 			}
 		}
 
+		if !noteFits(c, docID, int64(len(yjsBytes)+len(body.Markdown))) {
+			return
+		}
+
 		if err := db.UpsertDocumentNotes(docID, u.Email, yjsBytes, body.Markdown); err != nil {
 			logging.Ctx(c.Request.Context()).Errorf("notes: upsert error for %s: %v", docID, err)
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to save notes"})
@@ -152,6 +160,46 @@ func putNotesHandler(hub *Hub) gin.HandlerFunc {
 
 		c.JSON(http.StatusOK, gin.H{"ok": true})
 	}
+}
+
+// noteFits refuses, writing the response, a save that grows a note past
+// db.MaxNoteBytes (413 note_too_large) or grows it while the paper's owner,
+// whose storage notes count against, has no room (413 with the storage-limit
+// refusal). A save that keeps the note's size or shrinks it always passes,
+// so a note over either limit can still be trimmed. A size or usage read
+// that fails lets the save through below the cap: losing typed notes would
+// be the worse failure, and the cap still bounds it.
+func noteFits(c *gin.Context, docID string, newSize int64) bool {
+	oldSize, err := db.DocumentNotesBytes(docID)
+	if err != nil {
+		logging.Ctx(c.Request.Context()).Warnf("notes: read size of %s: %v", docID, err)
+		oldSize = 0
+	}
+	growth := newSize - oldSize
+	if growth <= 0 {
+		return true
+	}
+	if newSize > db.MaxNoteBytes {
+		c.JSON(http.StatusRequestEntityTooLarge, gin.H{
+			"error": fmt.Sprintf("These notes are too long to save: one paper's notes can be at most %s. Shorten them, or move part of them to another paper.", db.FormatBytes(db.MaxNoteBytes)),
+			"code":  "note_too_large",
+		})
+		return false
+	}
+	owner, err := db.GetDocumentOwner(docID)
+	if err != nil || owner == "" {
+		return true
+	}
+	err = db.CheckDataGrowth(owner, growth)
+	var limitErr *db.StorageLimitError
+	if errors.As(err, &limitErr) {
+		c.JSON(http.StatusRequestEntityTooLarge, limitErr.ResponseBody())
+		return false
+	}
+	if err != nil {
+		logging.Ctx(c.Request.Context()).Warnf("notes: storage check for %s: %v", docID, err)
+	}
+	return true
 }
 
 func wsHandler(hub *Hub) gin.HandlerFunc {
