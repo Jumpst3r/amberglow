@@ -4033,3 +4033,30 @@
 .answer-outline__item--turn:not(:first-child) { margin-top: 0.625rem; }
 /* Under a question, its answer's sections step in. */
 .answer-outline__item--turn ~ .answer-outline__item--section button { padding-left: 1.375rem; }
+
+/* ── Inside the public site's bar and footer (PublicChrome) ─────
+   A shared answer read signed out: the window scrolls, so the site's footer
+   follows the answer, and the rail sticks under the site's bar instead of
+   being a second full-height scroller. */
+@media (min-width: 901px) {
+  .public-chrome .conversation-page--with-viewer .conversation-content {
+    height: auto;
+    max-height: none;
+    min-height: calc(100vh - var(--public-bar-h, 0px));
+    min-height: calc(100dvh - var(--public-bar-h, 0px));
+    overflow: visible;
+    padding-bottom: 3rem;
+  }
+
+  .public-chrome .conversation-page--with-viewer .pdf-viewer-pane {
+    top: var(--public-bar-h, 0px);
+    height: calc(100vh - var(--public-bar-h, 0px));
+    height: calc(100dvh - var(--public-bar-h, 0px));
+  }
+}
+
+/* The site's bar already carries the brand and the sign-up. */
+.public-chrome .share-bar__brand,
+.public-chrome .share-bar__actions {
+  display: none;
+}
