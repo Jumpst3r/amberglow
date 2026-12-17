@@ -36,6 +36,7 @@ func RegisterShareRoutes(r *gin.RouterGroup) {
 	r.POST("/collections/:name/share-links", middleware.SharingAllowed(), createShareLinkHandler)
 	r.GET("/collections/:name/share-links", listShareLinksHandler)
 	r.DELETE("/share-links/:id", revokeShareLinkHandler)
+	r.GET("/share-links", listOwnedShareLinksHandler)
 	r.GET("/collections/:name/members", listMembersHandler)
 	r.DELETE("/collections/:name/members/:uid", removeMemberHandler)
 	r.POST("/share/accept", middleware.SharingAllowed(), acceptShareHandler)
@@ -348,6 +349,20 @@ func listShareLinksHandler(c *gin.Context) {
 		links = []db.ShareLink{}
 	}
 	c.JSON(http.StatusOK, links)
+}
+
+// listOwnedShareLinksHandler returns every live public link the account
+// made, to conversations and collections alike, so Settings can show what is
+// shared and revoke it in one place.
+func listOwnedShareLinksHandler(c *gin.Context) {
+	u := middleware.GetUser(c)
+	links, err := db.ListLiveShareLinksByOwner(u.Email)
+	if err != nil {
+		logging.Ctx(c.Request.Context()).Errorf("share: list owned links: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list share links"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"links": links})
 }
 
 // revokeShareLinkHandler marks a share link as revoked (owner only).

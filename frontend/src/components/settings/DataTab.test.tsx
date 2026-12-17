@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { MemoryRouter } from "react-router-dom";
 
 const authFetch = vi.fn();
 vi.mock("../../lib/authFetch", () => ({ authFetch: (...a: unknown[]) => authFetch(...a) }));
@@ -22,11 +23,19 @@ afterEach(() => {
 });
 
 async function mount(isAdmin: boolean, body: unknown) {
-  authFetch.mockResolvedValue(new Response(JSON.stringify(body), { status: 200 }));
+  authFetch.mockImplementation(async (url: string) => {
+    if (url.includes("trace-content")) return new Response(JSON.stringify(body), { status: 200 });
+    if (url.includes("share-links")) return new Response(JSON.stringify({ links: [] }), { status: 200 });
+    return new Response("{}", { status: 200 });
+  });
   host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
-  await act(async () => root!.render(<DataTab userEmail="a@example.com" isAdmin={isAdmin} />));
+  await act(async () => root!.render(
+    <MemoryRouter>
+      <DataTab userEmail="a@example.com" isAdmin={isAdmin} />
+    </MemoryRouter>,
+  ));
   return host;
 }
 
@@ -47,6 +56,6 @@ describe("DataTab debug logging", () => {
 
   it("never asks for non-admins", async () => {
     expect(hasDebugLogging(await mount(false, { consent: true, tracing: true }))).toBe(false);
-    expect(authFetch).not.toHaveBeenCalled();
+    expect(authFetch.mock.calls.some(([url]) => String(url).includes("trace-content"))).toBe(false);
   });
 });

@@ -122,6 +122,14 @@ export function renewalDay(resetsAt: string | undefined): string | null {
   return d.toLocaleDateString(undefined, { day: "numeric", month: "long", timeZone: "UTC" });
 }
 
+/** "1 Jan": renewalDay for a tight space. */
+export function renewalDayShort(resetsAt: string | undefined): string | null {
+  if (!resetsAt) return null;
+  const d = new Date(resetsAt);
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toLocaleDateString(undefined, { day: "numeric", month: "short", timeZone: "UTC" });
+}
+
 /**
  * When the allowance renews, in the reader's own clock: "Friday 1 January at
  * 01:00", and how many days away that is. Allowances renew at midnight UTC on

@@ -1242,16 +1242,16 @@ textarea:focus-visible,
 }
 
 /* ── Usage meter (storage, AI credits) ────────────────────
-   The last row of the panel, under whichever section is open: the limits are
-   on the account, not on the shelf. Sized like the panel footer it sits beside,
-   so it reads as chrome rather than as content. */
+   The last block of the panel, under whichever section is open: the limits
+   are on the account, not on the shelf. Monochrome like the rest of the
+   chrome; colour only says a limit is near (amber) or reached (red). */
 .usage-meter {
   flex: none;
   display: flex;
-  align-items: center;
-  gap: 1rem;
-  margin: 0.375rem 0.5rem 0.5rem;
-  padding: 0.375rem 0.5rem;
+  flex-direction: column;
+  gap: 0.625rem;
+  margin: 0.25rem 0.5rem 0.5rem;
+  padding: 0.625rem 0.625rem 0.6875rem;
   border-radius: var(--radius-sm);
   color: var(--text-tertiary);
   text-decoration: none;
@@ -1272,55 +1272,56 @@ textarea:focus-visible,
 }
 
 .usage-meter__item {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4375rem;
+  min-width: 0;
+}
+
+.usage-meter__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
   white-space: nowrap;
 }
 
 .usage-meter__value {
   font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.usage-meter__ring {
-  flex: none;
-  width: 12px;
-  height: 12px;
-  /* Start the sweep at twelve o'clock. */
-  transform: rotate(-90deg);
+.usage-meter__track {
+  display: block;
+  height: 2px;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--text-tertiary) 22%, transparent);
+  overflow: hidden;
 }
 
-.usage-meter__ring circle {
-  fill: none;
-  stroke-width: 1.75;
+.usage-meter__fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--text-secondary) 70%, transparent);
+  transition: width var(--dur-3) ease-out, background-color var(--dur-2);
 }
 
-.usage-meter__ring-track {
-  stroke: color-mix(in srgb, var(--text-tertiary) 30%, transparent);
+.usage-meter__item--warning .usage-meter__fill {
+  background: var(--accent);
 }
 
-.usage-meter__ring-fill {
-  /* Teal at rest so the amber of "nearly full" is a change of state rather
-     than the same accent the rest of the chrome is already painted in. */
-  stroke: var(--accent2);
-  stroke-linecap: round;
-  transition: stroke-dashoffset var(--dur-3) ease-out, stroke var(--dur-2);
-}
-
-.usage-meter__item--warning .usage-meter__ring-fill {
-  stroke: var(--accent);
-}
-
-.usage-meter__item--full .usage-meter__ring-fill {
-  stroke: var(--danger);
+.usage-meter__item--full .usage-meter__fill {
+  background: var(--danger);
 }
 
 .usage-meter__item--full .usage-meter__value {
-  color: var(--danger);
+  color: var(--text-secondary);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .usage-meter__ring-fill {
+  .usage-meter__fill {
     transition: none;
   }
 }

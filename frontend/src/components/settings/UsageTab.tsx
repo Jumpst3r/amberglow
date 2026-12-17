@@ -8,13 +8,12 @@ import { Card, Confirm, FlashFor, Row, Section } from "./ui";
 import { useFlash } from "./useFlash";
 
 /**
- * What the account is using against its limits: storage, and this month's AI
- * credits with when they renew. The sidebar's meter is only two rings and
- * opens this tab; the figures, the breakdown and the explanations live here.
+ * What the account is using against its limits: this month's AI credits and
+ * when they renew, and storage with the one action that frees it. The
+ * sidebar's meter opens this tab.
  *
  * Credits are shown as credits only, never as money: what a credit is worth
- * is the operator's business, and the reader needs to know how much is left,
- * what spends it and when it comes back, not what it costs.
+ * is the operator's business.
  */
 export default function UsageTab() {
   const { usage } = useStorageUsage();
@@ -41,58 +40,38 @@ function CreditsSection({ credits }: { credits: AICredits | null }) {
   const limited = !!credits?.limit_credits;
   const moment = renewalMoment(credits?.resets_at);
   const day = renewalDay(credits?.resets_at);
+  const inDays = moment
+    ? moment.inDays === 0 ? "today" : moment.inDays === 1 ? "tomorrow" : `in ${moment.inDays} days`
+    : null;
 
   return (
-    <>
-      <Section title="AI credits">
-        <Card>
-          {!credits ? (
-            <Loading />
-          ) : !limited ? (
-            <Row
-              label="No monthly limit"
-              help="Your account can use AI features without a monthly allowance."
-            />
-          ) : (
-            <>
-              <CreditsBar credits={credits} />
+    <Section
+      title="AI credits"
+      description={limited ? "Answers use the most; adding papers and weekly picks use a little." : undefined}
+    >
+      <Card>
+        {!credits ? (
+          <Loading />
+        ) : !limited ? (
+          <Row label="No monthly limit" />
+        ) : (
+          <>
+            <CreditsBar credits={credits} />
+            {credits.exhausted ? (
+              <Row
+                label={day ? `Questions are paused until ${day}` : "Questions are paused until the credits renew"}
+                help="Reading, notes and imports keep working; new papers are indexed then."
+              />
+            ) : (
               <Row
                 label="Renews"
-                help={
-                  moment
-                    ? `${moment.when}, ${moment.inDays === 0 ? "today" : moment.inDays === 1 ? "tomorrow" : `in ${moment.inDays} days`}. Every allowance renews at the start of each month (midnight UTC). Unused credits don't carry over.`
-                    : "At the start of each month (midnight UTC). Unused credits don't carry over."
-                }
+                help={moment ? `${moment.when}, ${inDays}. Unused credits don't carry over.` : "On the 1st. Unused credits don't carry over."}
               />
-            </>
-          )}
-        </Card>
-      </Section>
-
-      {limited && (
-        <Section title="What uses credits">
-          <Card>
-            <Row
-              label="Questions and paper chats"
-              help={`Each answer uses some credits. Longer answers, deep research and chatting with a whole paper use more.${credits?.reserve_credits ? ` A question needs up to ${credits.reserve_credits.toLocaleString()} credits free to start; what it doesn't use is not counted.` : ""}`}
-            />
-            <Row label="Adding papers" help="Reading and indexing a new paper uses a little." />
-            <Row label="Discovery" help="Your weekly paper recommendations use a little." />
-          </Card>
-        </Section>
-      )}
-
-      {credits?.exhausted && (
-        <Section title="Until they renew">
-          <Card>
-            <Row
-              label="Your library keeps working"
-              help={`Reading, notes, collections and exports work as usual. Questions wait until your credits renew${day ? ` on ${day}` : ""}. New papers are still added: any your credits can't cover are marked "Not indexed yet" and join search, chat and summaries once they renew. Discovery keeps its feed, without the AI ranking.`}
-            />
-          </Card>
-        </Section>
-      )}
-    </>
+            )}
+          </>
+        )}
+      </Card>
+    </Section>
   );
 }
 
@@ -105,10 +84,10 @@ function CreditsBar({ credits }: { credits: AICredits }) {
     <div className={`settings-storage settings-storage--${level}`}>
       <div className="settings-storage__line">
         <span className="settings-storage__figures">
-          <strong>{used}</strong> of {limit} credits used
+          <strong>{used}</strong> of {limit} used
         </span>
         <span className="settings-storage__free">
-          {level === "full" ? (left > 0 ? `${left.toLocaleString()} left: too few for an answer` : "Used up") : `${left.toLocaleString()} left`}
+          {level === "full" ? (left > 0 ? `${left.toLocaleString()} left, too few for an answer` : "Used up") : `${left.toLocaleString()} left`}
         </span>
       </div>
       <div
@@ -162,10 +141,7 @@ function StorageSection({ usage }: { usage: StorageUsage | null }) {
   const level = usage ? storageLevel(usage) : "ok";
 
   return (
-    <Section
-      title="Storage"
-      description={usage?.limit_bytes ? "Storage doesn't renew: deleting papers and emptying the trash frees it." : undefined}
-    >
+    <Section title="Storage">
       <Card>
         {!usage ? (
           <Loading />
@@ -218,39 +194,32 @@ function StorageSection({ usage }: { usage: StorageUsage | null }) {
                 </li>
               </ul>
             </div>
-            <Row
-              label="Empty the trash"
-              help={
-                usage.trash_bytes > 0
-                  ? `Frees ${formatBytes(usage.trash_bytes)} now. Cannot be undone.`
-                  : "The trash is empty."
-              }
-              control={
-                !confirmEmpty && (
-                  <button
-                    type="button"
-                    className="settings-btn"
-                    disabled={usage.trash_bytes <= 0}
-                    onClick={() => setConfirmEmpty(true)}
+            {(usage.trash_bytes > 0 || confirmEmpty || flash?.at === "trash") && (
+              <Row
+                label="Empty the trash"
+                help={usage.trash_bytes > 0 ? `Frees ${formatBytes(usage.trash_bytes)}. Cannot be undone.` : undefined}
+                control={
+                  !confirmEmpty && usage.trash_bytes > 0 && (
+                    <button type="button" className="settings-btn" onClick={() => setConfirmEmpty(true)}>
+                      Empty trash
+                    </button>
+                  )
+                }
+              >
+                {confirmEmpty && (
+                  <Confirm
+                    confirmLabel="Empty trash"
+                    busyLabel="Emptying…"
+                    busy={emptying}
+                    onConfirm={emptyTrash}
+                    onCancel={() => setConfirmEmpty(false)}
                   >
-                    Empty trash
-                  </button>
-                )
-              }
-            >
-              {confirmEmpty && (
-                <Confirm
-                  confirmLabel="Empty trash"
-                  busyLabel="Emptying…"
-                  busy={emptying}
-                  onConfirm={emptyTrash}
-                  onCancel={() => setConfirmEmpty(false)}
-                >
-                  Every paper in the trash is purged for good.
-                </Confirm>
-              )}
-              <FlashFor flash={flash} at="trash" />
-            </Row>
+                    Every paper in the trash is purged for good.
+                  </Confirm>
+                )}
+                <FlashFor flash={flash} at="trash" />
+              </Row>
+            )}
           </>
         )}
       </Card>

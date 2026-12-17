@@ -29,6 +29,7 @@ import { onSyncedPref, readSyncedPref, writeSyncedPref } from "../../lib/uiPrefs
 import { useThemePref, type ThemePref } from "../../hooks/useThemePref";
 import { Card, Row, Section, Segmented, type SegmentedOption } from "./ui";
 import LibraryPicksSetting from "./LibraryPicksSetting";
+import StartOver from "./StartOver";
 
 /**
  * Everything that decides how the app looks, in one place. Each control also
@@ -300,6 +301,8 @@ export default function AppearanceTab() {
           <LibraryPicksSetting />
         </Card>
       </Section>
+
+      <StartOver />
     </div>
   );
 }
