@@ -179,7 +179,7 @@ func main() {
 	api.Use(reqstats.Middleware())
 	auth.RegisterRoutes(api)
 	// Public: share pages show their owner's avatar to signed-out visitors.
-	api.GET("/avatar", avatarproxy.Handler)
+	api.GET("/avatar", middleware.RateLimiter(middleware.AvatarLimit()), avatarproxy.Handler)
 
 	// Public endpoint: share link preview (no sensitive data, no auth required).
 	api.GET("/share/preview/:token", func(c *gin.Context) {

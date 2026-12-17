@@ -100,6 +100,13 @@ func PublicShareLimit() Limit {
 	return Limit{Name: "public.share", RPS: 1, Burst: 60, Cost: 1}
 }
 
+// AvatarLimit bounds the public avatar proxy per client. A cache miss is an
+// upstream fetch, and the browser caches each picture for a day, so a reader
+// needs few: the burst covers a page full of members.
+func AvatarLimit() Limit {
+	return Limit{Name: "public.avatar", RPS: 1, Burst: 120, Cost: 1}
+}
+
 // PublicSharePDFLimit bounds PDF downloads through a public conversation share
 // per client IP. Each request streams a whole file out of blob storage
 // uncached, so this is the expensive half of a share link. The burst lets a
