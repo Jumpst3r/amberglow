@@ -21,6 +21,7 @@ import NerdStats from "./conversation/NerdStats";
 import { LivePipelineStatus } from "./OnboardingOverlay";
 import { useStreamingConversation } from "../hooks/useStreamingConversation";
 import { renderCitedAnswer, renderMarkdownAnswer } from "./conversation/AnswerRenderer";
+import AnswerLink, { MODEL_MARKDOWN_DISALLOWED } from "./conversation/AnswerLink";
 import ReferenceList from "./conversation/ReferenceList";
 import CopyAnswerButton from "./conversation/CopyAnswerButton";
 import { PublicShareBar, PublicShareCta, PublicShareUnavailable } from "./conversation/PublicShareChrome";
@@ -886,7 +887,7 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
                   activePdf,
                 )
               ) : data?.answer ? (
-                <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatexLazy]}>{preprocessMath(data.answer)}</ReactMarkdown>
+                <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatexLazy]} disallowedElements={MODEL_MARKDOWN_DISALLOWED} components={{ a: AnswerLink }}>{preprocessMath(data.answer)}</ReactMarkdown>
               ) : null}
             </div>
 

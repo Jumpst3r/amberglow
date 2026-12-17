@@ -3,6 +3,7 @@ import { AI_CREDITS_EXHAUSTED, creditsBlockAnswers, creditsExhaustedMessage, emi
 import { useAICredits } from "../../hooks/useAICredits";
 import AICreditsBlockedNote from "../AICreditsBlockedNote";
 import ReactMarkdown from "react-markdown";
+import AnswerLink, { MODEL_MARKDOWN_DISALLOWED } from "../conversation/AnswerLink";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import { rehypeKatexLazy, useKatexReady } from "../../lib/lazyKatex";
@@ -224,7 +225,7 @@ export default function PaperChatPane({ docId }: PaperChatPaneProps) {
           <div key={i} className={`paper-chat-msg paper-chat-msg--${m.role}`}>
             {m.role === "assistant" ? (
               <div className="paper-chat-md">
-                <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatexLazy]}>
+                <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatexLazy]} disallowedElements={MODEL_MARKDOWN_DISALLOWED} components={{ a: AnswerLink }}>
                   {preprocessMath(m.content)}
                 </ReactMarkdown>
               </div>

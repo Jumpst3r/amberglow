@@ -55,16 +55,47 @@ export function parseCitationsFromMarkdown(md: string): {
   return { displayNumberMap, citedItems };
 }
 
+// ── Citation elements ─────────────────────────────────────────
+// The renderer turns citation markers into <sup> elements in the markdown it
+// hands to the HTML parser. Each carries the render's nonce, so the renderer
+// can tell the citations it made from HTML the answer text itself contains
+// (see AnswerRenderer's rehypeOwnHtmlOnly), which never becomes a citation.
+
+/** A random token for one render; hex only, so it is safe in a pattern. */
+export function makeRenderNonce(): string {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** The opening tag of a citation the renderer made, for one render's nonce. */
+export function ownCitationTagRe(nonce: string): RegExp {
+  return new RegExp(`^<sup data-cite="1" data-nonce="${nonce}" data-num="\\d+" data-src="\\d+" data-quote="[^"<>]*">$`);
+}
+
+/** The citation element for display number `num`, or "" for a malformed one. */
+export function citationSupHtml(num: number, sourceIndex: unknown, quote: unknown, nonce: string): string {
+  const src = typeof sourceIndex === "number" ? sourceIndex : parseInt(String(sourceIndex), 10);
+  if (!Number.isSafeInteger(num) || num < 1 || !Number.isSafeInteger(src) || src < 0) return "";
+  let encodedQuote: string;
+  try {
+    encodedQuote = encodeURIComponent(String(quote ?? ""));
+  } catch {
+    return ""; // a lone surrogate cannot be encoded
+  }
+  return `<sup data-cite="1" data-nonce="${nonce}" data-num="${num}" data-src="${src}" data-quote="${encodedQuote}">${num}</sup>`;
+}
+
 export function replaceCitationsWithElements(
   md: string,
   displayNumberMap: Map<string, number>,
+  nonce: string,
 ): string {
   return md.replace(CITATION_RE, (_, idx, quote) => {
     const key = citationKey(parseInt(idx, 10), quote);
     const num = displayNumberMap.get(key);
     if (!num) return "";
-    const encodedQuote = encodeURIComponent(quote);
-    return `<sup data-cite="1" data-num="${num}" data-src="${idx}" data-quote="${encodedQuote}">${num}</sup>`;
+    return citationSupHtml(num, idx, quote, nonce);
   });
 }
 
@@ -107,6 +138,7 @@ export function replaceCiteMarkersWithElements(
   md: string,
   references: AnswerReference[],
   displayNumberMap: Map<string, number>,
+  nonce: string,
 ): string {
   return md.replace(CITE_MARKER_WITH_SPACE_RE, (whole: string, nStr: string, offset: number) => {
     // At the very start of a line, keep the marker's own position.
@@ -118,8 +150,8 @@ export function replaceCiteMarkersWithElements(
     const key = citationKey(ref.source_index, ref.quote);
     const num = displayNumberMap.get(key);
     if (!num) return "";
-    const encodedQuote = encodeURIComponent(ref.quote);
-    return `${lead}<sup data-cite="1" data-num="${num}" data-src="${ref.source_index}" data-quote="${encodedQuote}">${num}</sup>`;
+    const sup = citationSupHtml(num, ref.source_index, ref.quote, nonce);
+    return sup ? `${lead}${sup}` : "";
   });
 }
 
