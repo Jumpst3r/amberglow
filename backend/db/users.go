@@ -245,6 +245,12 @@ func DeleteUserAccount(userID string) error {
 	if _, err := tx.Exec(`UPDATE users SET token_version = token_version + 1 WHERE user_id = $1`, userID); err != nil {
 		return err
 	}
+	// Before its identities and usage go: what lets a new account of the
+	// same person carry this month's AI spend and count against a sign-up
+	// cap (see deleted_account_marks.go).
+	if err := writeDeletedAccountMark(tx, userID); err != nil {
+		return err
+	}
 
 	stmts := []string{
 		// Background jobs. The per-job queues (pdf_work_queue,

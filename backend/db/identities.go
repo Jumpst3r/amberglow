@@ -153,6 +153,12 @@ func CreateUserWithIdentity(userID, username, avatarURL string, approved bool, i
 	if err := insertIdentity(tx, ident); err != nil {
 		return false, err
 	}
+	key := markKey()
+	if err := carryDeletedAccountSpend(tx, userID, []string{
+		identityHashFor(key, ident.Provider, ident.Subject), legacyUserHash(key, userID),
+	}); err != nil {
+		return false, err
+	}
 	return true, tx.Commit()
 }
 
