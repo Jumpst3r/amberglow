@@ -3635,8 +3635,11 @@ func importFromURLHandler(c *gin.Context) {
 	var inferErr error
 	var hasText, inferredHere bool
 	if description == "" && inspectErr == nil && inspected.TextErr() == nil {
+		// Charged to the importer, like /extract-metadata: their allowance
+		// bounds the call, and a refusal leaves the inference to the worker.
+		usageCtx := aiusage.WithAttribution(c.Request.Context(), user.Email, "ingestion_metadata", token)
 		inferCtx, inferCancel := context.WithTimeout(
-			tracing.WithContentConsent(c.Request.Context(), db.TraceContentConsent(user.Email), user.Email),
+			tracing.WithContentConsent(usageCtx, db.TraceContentConsent(user.Email), user.Email),
 			120*time.Second)
 		defer inferCancel()
 		in := rag.WorkInputFromInspection(inspected.Text, inspected.Info, inspected.LastPage, inspected.PageCount)

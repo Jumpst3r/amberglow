@@ -542,7 +542,9 @@ func processIndexing(job *jobs.Job, docItems []DocItem, artifactCandidates []Art
 	}
 
 	// Re-embed mode: the document row already exists in Postgres; refresh
-	// chunk_count and regenerate the AI summary against the new chunks.
+	// chunk_count and regenerate the AI summary against the new chunks. The
+	// summary is charged to the document's owner, like its embeddings: this
+	// path also indexes documents whose upload was skipped for lack of credits.
 	// Re-embed is a manual admin action with a different latency profile,
 	// so the summary stays inline rather than going through the async queue.
 	if meta.Reembed {
@@ -558,7 +560,7 @@ func processIndexing(job *jobs.Job, docItems []DocItem, artifactCandidates []Art
 				return nil
 			}
 			summaryCtx, cancel := context.WithTimeout(
-				aiusage.WithAttribution(usageCtx, "system", "maintenance_reembed", job.ID()), 120*time.Second)
+				aiusage.WithAttribution(usageCtx, meta.UserID, "maintenance_reembed", job.ID()), 120*time.Second)
 			defer cancel()
 			// A web page gets no summary, as in processEnrichment.
 			isWeb := false
