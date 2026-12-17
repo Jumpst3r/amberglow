@@ -32,6 +32,8 @@ interface CompletedFollowUpProps {
   onCiteClick: (docId: string, page: number, highlightText: string) => void;
   /** The stream's warning about this answer (e.g. thin evidence), if any. */
   warning?: string | null;
+  /** The source rail lists this answer's papers, so its list starts closed. */
+  referencesInRail?: boolean;
 }
 
 // A follow-up has no "In short" box: it continues an answer the reader has
@@ -39,7 +41,7 @@ interface CompletedFollowUpProps {
 // model still writes one (the next turn's context carries it); the page and
 // the export leave it out.
 
-export function CompletedFollowUp({ followUp: fu, activePdf, onCiteClick, warning }: CompletedFollowUpProps) {
+export function CompletedFollowUp({ followUp: fu, activePdf, onCiteClick, warning, referencesInRail = false }: CompletedFollowUpProps) {
   // Re-render with KaTeX once an answer with math has loaded it (lib/lazyKatex).
   useKatexReady();
   const [warningDismissed, setWarningDismissed] = useState(false);
@@ -62,20 +64,14 @@ export function CompletedFollowUp({ followUp: fu, activePdf, onCiteClick, warnin
 
   return (
     <div className="followup-section">
-      <div className="conversation-query conversation-query--followup">
-        <span className="conversation-label">Follow-up</span>
+      <div className="conversation-query conversation-query--followup" data-question={polishQuery(fu.query)}>
+        <span className="sr-only">Follow-up</span>
         <p>{polishQuery(fu.query)}</p>
       </div>
       {warning && !warningDismissed && (
         <PipelineWarning message={warning} onDismiss={() => setWarningDismissed(true)} />
       )}
       <div className="conversation-answer">
-        <div className="conversation-answer__head">
-          <span className="conversation-label">Answer</span>
-          <div className="answer-toolbar">
-            <CopyAnswerButton getText={copyText} />
-          </div>
-        </div>
         <div className="answer-text">
           {fuFmt === "cited" && fuCitedAns
             ? renderCitedAnswer({ ...fuCitedAns, tldr: "" }, fuSrcs, fuDnm, fuCiteClick, undefined, activePdf)
@@ -90,9 +86,11 @@ export function CompletedFollowUp({ followUp: fu, activePdf, onCiteClick, warnin
           sources={fuSrcs}
           activePdf={activePdf}
           onOpenPdf={onCiteClick}
+          startClosed={referencesInRail}
         />
         <div className="answer-footer">
           {fu.id && <FeedbackForm conversationId={fu.id} />}
+          <CopyAnswerButton getText={copyText} label="Copy this answer" iconOnly />
           <NerdStats
             stats={fu.stats}
             sources={fuSrcs}
@@ -179,8 +177,8 @@ export const ActiveFollowUp = forwardRef<HTMLDivElement, ActiveFollowUpProps>(fu
   const hasContent = markdownChunks.length > 0;
   return (
     <div className="followup-section" ref={ref}>
-      <div className="conversation-query conversation-query--followup">
-        <span className="conversation-label">Follow-up</span>
+      <div className="conversation-query conversation-query--followup" data-question={polishQuery(query)}>
+        <span className="sr-only">Follow-up</span>
         <p>{polishQuery(query)}</p>
       </div>
       {warning && !warningDismissed && (
@@ -190,11 +188,6 @@ export const ActiveFollowUp = forwardRef<HTMLDivElement, ActiveFollowUpProps>(fu
           but the error; one partway leaves what arrived readable above it. */}
       {(!error || hasContent) && (
         <div className="conversation-answer">
-          {/* The same head as a finished follow-up, so nothing shifts when
-              the answer lands and its toolbar appears. */}
-          <div className="conversation-answer__head">
-            <span className="conversation-label">Answer</span>
-          </div>
           <div className="answer-text">
             {stopped && !hasContent ? (
               <StoppedPanel

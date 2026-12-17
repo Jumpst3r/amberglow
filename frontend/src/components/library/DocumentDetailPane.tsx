@@ -38,6 +38,7 @@ import { paperShareUrl } from "../../lib/paperLink";
 import { discoveryMapUrl } from "../../lib/discovery";
 import { rememberLibraryView } from "../../lib/libraryReturn";
 import { useNavigate } from "react-router-dom";
+import NotIndexedNotice from "./NotIndexedNotice";
 
 // The PDF viewer (pdf.js), the collaborative notes editor (TipTap + Yjs) and
 // the citation chart (recharts) are fetched the first time their tab or
@@ -148,6 +149,7 @@ export default function DocumentDetailPane({
   // Summary
   const [summary, setSummary] = useState("");
   const [summaryLoading, setSummaryLoading] = useState(false);
+  const [summaryNote, setSummaryNote] = useState<string | null>(null);
 
   // Citations
   const [citations, setCitations] = useState<Citation[]>([]);
@@ -259,8 +261,14 @@ export default function DocumentDetailPane({
 
     if (!web) getPrefetchable(`/api/user/documents/${docId}/summary`)
       .then((res) => res.json())
-      .then((data) => setSummary(data.summary ?? ""))
-      .catch(() => setSummary("Failed to load summary."))
+      .then((data) => {
+        setSummary(data.summary ?? "");
+        // Not written for want of AI credits: say so rather than "none yet".
+        setSummaryNote(data.unavailable === "ai_credits_exhausted"
+          ? `No summary yet: ${typeof data.message === "string" ? data.message : "your AI credits are used up."}`
+          : null);
+      })
+      .catch(() => { setSummary("Failed to load summary."); setSummaryNote(null); })
       .finally(() => setSummaryLoading(false));
 
     if (!web) getPrefetchable(`/api/user/documents/${docId}/citations`)
@@ -1252,6 +1260,12 @@ export default function DocumentDetailPane({
           </div>
         )}
 
+        {/* Stored while the reader's AI credits could not cover indexing it:
+            readable, not yet searchable, indexed once they can. */}
+        {doc?.embedding_skipped === "ai_credits" && !sharedOwnerName && (
+          <NotIndexedNotice docId={doc.id} onQueued={() => window.setTimeout(() => onDocumentsChangeRef.current(), 60_000)} />
+        )}
+
         {/* Possible-duplicate notice from the post-ingestion check */}
         {doc?.possible_duplicate_of && (
           <DuplicateNotice
@@ -1367,7 +1381,9 @@ export default function DocumentDetailPane({
                   // were the summary. Say there is none yet instead.
                   <p className="doc-ai-summary-empty">{doc?.embedding_skipped === "too_large"
                     ? "No summary: this PDF is too large."
-                    : "No summary yet."}</p>
+                    : doc?.embedding_skipped === "ai_credits"
+                      ? "No summary yet: it is written once this paper is indexed."
+                      : summaryNote ?? "No summary yet."}</p>
                 )
               )}
             </div>

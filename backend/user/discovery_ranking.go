@@ -3,6 +3,7 @@ package user
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"strconv"
@@ -136,6 +137,14 @@ func runRankingPass(req db.DiscoveryRankingRequest) {
 		refreshCollectionLanes(tagged, req.UserID, req.Collection)
 	}
 
+	// Out of AI credits, the pass waits for them rather than fail three
+	// times and give up: the page shows the feed in its own order and says
+	// why (pauseRankingForCredits). The lanes above cost no credits.
+	if fits, _ := aiusage.Fits(context.Background(), req.UserID, aiusage.LightReserveMicros()); !fits {
+		waitForCredits(req)
+		return
+	}
+
 	// The semantic vectors come next, for the same reason: the feed this pass
 	// ranks, and the window it shows the model, are ordered on them.
 	prepareSemantics(req)
@@ -185,6 +194,10 @@ func runRankingPass(req db.DiscoveryRankingRequest) {
 
 	fillWindowAbstracts(ctx, req.UserID, feed)
 	ranking, err := discovery.GenerateRanking(ctx, profile, feed)
+	if errors.Is(err, aiusage.ErrAICreditsExhausted) {
+		waitForCredits(req)
+		return
+	}
 	if err != nil {
 		retryRankingPass(req, err)
 		return
@@ -302,6 +315,24 @@ func finishRankingPass(req db.DiscoveryRankingRequest) {
 // worker do not trade the same non-answer every hour.
 func holdRankingPass(req db.DiscoveryRankingRequest, note string) {
 	if err := db.HoldDiscoveryRanking(req.UserID, req.Collection, note, rankingIdleHold); err != nil {
+		logging.Errorf("[discovery-rank] parking %s/%q: %v", logsafe.User(req.UserID), req.Collection, err)
+	}
+}
+
+// creditsRecheck is how long a pass waiting for AI credits is parked before
+// it looks again: an administrator may raise the allowance before it renews.
+const creditsRecheck = 6 * time.Hour
+
+// waitForCredits parks a pass its owner's AI credits cannot cover until they
+// renew, or creditsRecheck if that is sooner, without counting it as a
+// failure.
+func waitForCredits(req db.DiscoveryRankingRequest) {
+	wait := creditsRecheck
+	if renew, err := time.Parse(time.RFC3339, db.AICreditsResetAt()); err == nil && time.Until(renew) < wait {
+		wait = max(time.Until(renew), time.Minute)
+	}
+	logging.Infof("[discovery-rank] %s/%q waits for AI credits (%s)", logsafe.User(req.UserID), req.Collection, wait.Round(time.Minute))
+	if err := db.HoldDiscoveryRanking(req.UserID, req.Collection, "waiting for AI credits", wait); err != nil {
 		logging.Errorf("[discovery-rank] parking %s/%q: %v", logsafe.User(req.UserID), req.Collection, err)
 	}
 }

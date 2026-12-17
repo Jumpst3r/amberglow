@@ -2064,6 +2064,8 @@
 }
 
 @media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
-  /* Storage, as the menu's last group: the meter with the group's padding. */
-  .mstorage { padding: 0.75rem 0.875rem; }
+  /* Storage and AI credits, as the menu's last group: one line, tall
+     enough to tap, opening Settings > Usage. */
+  .mstorage { padding: 0.25rem; }
+  .mstorage .usage-meter { margin: 0; min-height: 2.75rem; padding: 0 0.625rem; font-size: var(--fs-xs); }
 }

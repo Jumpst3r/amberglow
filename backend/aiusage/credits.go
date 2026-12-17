@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Jumpst3r/amberglow/backend/aiprovider"
 	"github.com/Jumpst3r/amberglow/backend/db"
 	"github.com/Jumpst3r/amberglow/backend/logging"
 )
@@ -87,6 +88,12 @@ func Limited(ctx context.Context) bool {
 	return ok
 }
 
+// WorstCost is worstCost, for a caller judging whether a call will fit
+// before it starts (see Fits).
+func WorstCost(deployment string, worst PricedUsage) (int64, bool) {
+	return worstCost(deployment, worst)
+}
+
 // worstCost prices the most a call can cost: worst's tokens, with its input
 // at the dearer of the plain and cache-write rates, since the provider may
 // write the prompt to its cache.
@@ -132,7 +139,8 @@ func Hold(ctx context.Context, deployment string, worst PricedUsage) (func(), er
 	}
 	id, err := db.HoldAICost(ctx, userID, limit, cost, holdTTL)
 	if errors.Is(err, db.ErrAICreditsExhausted) {
-		return noRelease, ErrAICreditsExhausted
+		// Kept as it is: it says how much was left (db.CreditsShortError).
+		return noRelease, err
 	}
 	if err != nil {
 		logging.Ctx(ctx).Warnf("ai credits: holding %d micros: %v; not limiting this call", cost, err)
@@ -144,4 +152,71 @@ func Hold(ctx context.Context, deployment string, worst PricedUsage) (func(), er
 			logging.Ctx(ctx).Warnf("ai credits: releasing hold %d: %v", id, err)
 		}
 	}, nil
+}
+
+// Reserves: the most one call of a kind can cost, which a request that makes
+// one has to find left in the allowance before it starts. Without them a
+// request let in with a few credits left runs its cheap steps (planning,
+// embedding the question, reranking), spends on them, and is refused only at
+// the answer, whose hold is far larger than what is left.
+const (
+	// answerReservePromptTokens is the prompt an answer is reserved for:
+	// the passages, instructions and earlier turns of a typical question.
+	// A larger prompt (papers read whole, a long paper chat) holds more when
+	// it is made, and is refused then if that does not fit.
+	answerReservePromptTokens = 16_000
+	// lightReservePromptTokens is the prompt of a small task (a summary
+	// title, a suggestion) on the light model.
+	lightReservePromptTokens = 4_000
+)
+
+func init() {
+	// The meter, the admin console and the door all judge "used up" by
+	// whether an answer still fits.
+	db.AICreditReserveMicros = AnswerReserveMicros
+}
+
+// AnswerReserveMicros is the most an answer on the answer model can cost
+// (see answerReservePromptTokens), in cost micro-units; 0 when the model is
+// not configured or has no rates.
+func AnswerReserveMicros() int64 {
+	return reserveFor(func(c *aiprovider.Config) string { return c.HeavyModel }, answerReservePromptTokens)
+}
+
+// LightReserveMicros is the most a small task on the light model can cost.
+func LightReserveMicros() int64 {
+	return reserveFor(func(c *aiprovider.Config) string { return c.LightModel }, lightReservePromptTokens)
+}
+
+func reserveFor(model func(*aiprovider.Config) string, promptTokens int64) int64 {
+	c, err := aiprovider.Load()
+	if err != nil || c == nil || model(c) == "" {
+		return 0
+	}
+	cost, ok := worstCost(model(c), PricedUsage{InputTokens: promptTokens, OutputTokens: int64(MaxOutputTokens())})
+	if !ok {
+		return 0
+	}
+	return cost
+}
+
+// Fits reports whether userID's allowance, read fresh with the holds in
+// force, still has reserveMicros left, and how much it has left. An account
+// without a limit, an exempt one and a failed read all fit: a database blip
+// must not read as a used-up allowance.
+func Fits(ctx context.Context, userID string, reserveMicros int64) (ok bool, leftMicros int64) {
+	if userID == "" || userID == "system" || (Exempt != nil && Exempt(userID)) {
+		return true, 0
+	}
+	limit, err := db.AICreditLimitMicros(userID)
+	if err != nil || limit <= 0 {
+		return true, 0
+	}
+	committed, err := db.AICreditsCommittedMicros(ctx, userID)
+	if err != nil {
+		logging.Ctx(ctx).Warnf("ai credits: reading what is spent: %v; letting this through", err)
+		return true, 0
+	}
+	left := max(limit-committed, 0)
+	return committed+reserveMicros <= limit && committed < limit, left
 }

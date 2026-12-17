@@ -157,7 +157,7 @@ export function notificationLink(n: Notification): string {
   if (n.action === "signup_waiting" || n.action === "signup_overdue") return "/console/users";
   if (n.action === "signup_joined") return n.detail?.user_id ? `/console/users?user=${encodeURIComponent(String(n.detail.user_id))}` : "/console/users";
   if (n.action === "account_approved") return "/library";
-  if (n.action === "token_budget_warning") return "/settings/ai-credits";
+  if (n.action === "token_budget_warning") return "/settings/usage";
   // News from a followed author or a watched topic opens the watching page on
   // that author's or topic's papers, with the first paper the entry names in
   // the detail pane. Older entries carry no id and open on the whole page.

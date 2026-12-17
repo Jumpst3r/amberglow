@@ -566,6 +566,10 @@ func main() {
 	// its queue is empty, so a sweeper that only ran when there was already
 	// work would never fill it. The passes themselves run in the worker.
 	user.StartDiscoveryRankingScheduler(stopSweeper)
+	// Documents stored without embedding while their owner's AI credits
+	// could not cover it are indexed once they can; the sweep lives here for
+	// the same reason.
+	rag.StartCreditsReindexScheduler(stopSweeper)
 
 	// Admin console: overdue-signup alerts, the daily size snapshot and the
 	// scheduled metadata jobs.

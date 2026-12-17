@@ -5,13 +5,13 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"golang.org/x/time/rate"
 
+	"github.com/Jumpst3r/amberglow/backend/aiusage"
 	"github.com/Jumpst3r/amberglow/backend/db"
 	"github.com/Jumpst3r/amberglow/backend/logging"
 )
@@ -47,6 +47,36 @@ type Limit struct {
 	// request as more expensive than a plain API call: an LLM turn, a parser
 	// run, an import that will fan out into many upstream fetches.
 	Cost float64
+	// Credits is what the route needs left of the account's monthly AI
+	// credits to be let in at all (see CreditsGate).
+	Credits CreditsGate
+}
+
+// CreditsGate says what a route needs left of the account's AI credits
+// before it starts. The allowance itself is enforced before every model call
+// (aiusage.Hold); the gate turns a request away at the door, with
+// ai_credits_exhausted, when its main model call could not be made anyway,
+// rather than let it spend on its cheaper steps and fail at the end.
+type CreditsGate int
+
+const (
+	// CreditsNone lets the route in whatever is left: it has a use without
+	// the model (an upload is stored and indexed later, a feed is ordered
+	// without it) and copes with a refused call itself.
+	CreditsNone CreditsGate = iota
+	// CreditsAnswer needs room for one answer on the answer model
+	// (aiusage.AnswerReserveMicros): questions, paper chat, the assistant.
+	CreditsAnswer
+	// CreditsLight needs room for one small task on the light model.
+	CreditsLight
+)
+
+// WithoutCreditsGate is limit with no AI credits gate, for a route that
+// serves what is already made (a stored summary) and only calls the model
+// when it has to.
+func (l Limit) WithoutCreditsGate() Limit {
+	l.Credits = CreditsNone
+	return l
 }
 
 // RateLimiter returns middleware enforcing limit, keyed by the authenticated
@@ -62,12 +92,8 @@ func RateLimiter(limit Limit) gin.HandlerFunc {
 
 	local := newLocalLimiter(limit)
 
-	// Answers and imports both spend AI credits (an import is embedded and
-	// read by a model), so both are turned away once they are used up.
-	spendsCredits := strings.HasPrefix(limit.Name, "ai.") || strings.HasPrefix(limit.Name, "ingest.")
-
 	return func(c *gin.Context) {
-		if spendsCredits && !allowedByAICredits(c) {
+		if limit.Credits != CreditsNone && !allowedByAICredits(c, limit.Credits) {
 			return
 		}
 		key := limiterKey(c, limit.Name)
@@ -217,28 +243,28 @@ func ConcurrencyLimiter(name string, max int) gin.HandlerFunc {
 	}
 }
 
-// allowedByAICredits refuses a route that spends AI credits once the
-// account's monthly allowance is used up, with 429 ai_credits_exhausted. It is
-// the door check, read from a cache a minute old at most; the allowance itself
-// is held before every model call (aiusage.Hold), so a request let in here
-// still cannot overrun it. Admins are exempt, and so is any request whose
-// allowance cannot be read: a database blip must not read as a used-up
-// allowance. Crossing the warning threshold puts one notification a month in
-// the person's inbox.
-func allowedByAICredits(c *gin.Context) bool {
+// allowedByAICredits refuses a route that needs AI credits (see CreditsGate)
+// when the account's allowance, read fresh with the holds of calls in flight,
+// cannot cover the route's main model call, with 429 ai_credits_exhausted.
+// This is the same test the hold before that call makes, so a request let in
+// here gets its answer and one turned away would not have. Admins are exempt,
+// and so is any request whose allowance cannot be read: a database blip must
+// not read as a used-up allowance. Crossing the warning threshold puts one
+// notification a month in the person's inbox.
+func allowedByAICredits(c *gin.Context, gate CreditsGate) bool {
 	user := GetUser(c)
 	if user == nil || user.Role == "admin" {
 		return true
 	}
-	b, err := db.GetAICredits(user.Email)
-	if err != nil || b.LimitCredits <= 0 {
-		return true
+	reserve := aiusage.AnswerReserveMicros()
+	if gate == CreditsLight {
+		reserve = aiusage.LightReserveMicros()
 	}
-	if b.Exhausted {
-		writeAICreditsExhausted(c, b.ResetsAt)
+	if ok, left := aiusage.Fits(c.Request.Context(), user.Email, reserve); !ok {
+		writeAICreditsRefusal(c, left)
 		return false
 	}
-	if b.Warn {
+	if b, err := db.GetAICredits(user.Email); err == nil && b.LimitCredits > 0 && b.Warn {
 		go func(id string, b db.AICredits) {
 			defer logging.Recover(c.Request.Context(), "middleware.allowedByAICredits")
 			_ = db.NotifyUserOncePerMonth(id, db.NotifyAICreditsWarning, map[string]any{
@@ -250,14 +276,24 @@ func allowedByAICredits(c *gin.Context) bool {
 }
 
 // AICreditsExhaustedCode is the error code of a request refused because the
-// account's monthly AI credits are used up.
+// account's monthly AI credits cannot cover it.
 const AICreditsExhaustedCode = "ai_credits_exhausted"
 
-// writeAICreditsExhausted aborts with the refusal the UI recognises.
-func writeAICreditsExhausted(c *gin.Context, resetsAt string) {
-	c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{
-		"error":     db.AICreditsExhaustedMessage(),
+// writeAICreditsRefusal aborts with the refusal the UI recognises, saying
+// "used up" or "too few left" by what leftMicros the allowance had.
+func writeAICreditsRefusal(c *gin.Context, leftMicros int64) {
+	c.AbortWithStatusJSON(http.StatusTooManyRequests, AICreditsRefusalBody(&db.CreditsShortError{LeftMicros: leftMicros}))
+}
+
+// AICreditsRefusalBody is the JSON of a refusal for want of AI credits, for
+// err an ErrAICreditsExhausted: the reader's sentence, the code the UI
+// recognises and when the credits renew. Streams send it as their error
+// event.
+func AICreditsRefusalBody(err error) gin.H {
+	return gin.H{
+		"error":     db.AICreditsRefusalMessage(err),
+		"message":   db.AICreditsRefusalMessage(err),
 		"code":      AICreditsExhaustedCode,
-		"resets_at": resetsAt,
-	})
+		"resets_at": db.AICreditsResetAt(),
+	}
 }

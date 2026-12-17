@@ -472,7 +472,7 @@ func streamHandler(c *gin.Context) {
 		}
 		if errors.Is(err, aiusage.ErrAICreditsExhausted) {
 			// Let in with credits left, then run out partway through.
-			body["error"], body["message"] = middleware.AICreditsExhaustedCode, db.AICreditsExhaustedMessage()
+			body["error"], body["message"] = middleware.AICreditsExhaustedCode, db.AICreditsRefusalMessage(err)
 			body["resets_at"] = db.AICreditsResetAt()
 		}
 		errData, _ := json.Marshal(body)
@@ -571,6 +571,11 @@ func createHandler(c *gin.Context) {
 		}
 	}
 	durationMs := int(time.Since(start).Milliseconds())
+	if errors.Is(err, aiusage.ErrAICreditsExhausted) {
+		// Let in with credits left, then run out partway through.
+		c.JSON(http.StatusTooManyRequests, middleware.AICreditsRefusalBody(err))
+		return
+	}
 	if err != nil {
 		_ = c.Error(err)
 		c.JSON(http.StatusInternalServerError, createResponse{

@@ -33,7 +33,7 @@ const ICONS: Record<SettingsTabId, ReactNode> = {
     </Glyph>
   ),
   // A gauge: an allowance being drawn down.
-  "ai-credits": (
+  usage: (
     <Glyph>
       <path d="M4 18a8 8 0 1 1 16 0" />
       <path d="M12 18l4-5" />

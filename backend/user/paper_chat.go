@@ -336,8 +336,7 @@ func paperChatHandler(c *gin.Context) {
 	}()
 	for d := range deltas {
 		if errors.Is(d.Err, aiusage.ErrAICreditsExhausted) {
-			emit("error", gin.H{"message": db.AICreditsExhaustedMessage(),
-				"code": middleware.AICreditsExhaustedCode, "resets_at": db.AICreditsResetAt()})
+			emit("error", middleware.AICreditsRefusalBody(d.Err))
 			return
 		}
 		if d.Err != nil {

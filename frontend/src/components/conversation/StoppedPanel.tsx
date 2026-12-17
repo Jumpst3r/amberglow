@@ -1,4 +1,7 @@
 import { useId, useState } from "react";
+import { useAICredits } from "../../hooks/useAICredits";
+import { creditsBlockAnswers } from "../../lib/aiCredits";
+import AICreditsBlockedNote from "../AICreditsBlockedNote";
 
 /** What the answer area shows after Stop: the way back into the question. */
 export default function StoppedPanel({
@@ -18,6 +21,11 @@ export default function StoppedPanel({
 }) {
   const [draft, setDraft] = useState(query);
   const inputId = useId();
+  const { credits } = useAICredits();
+  // Asking again is a new answer: closed without credits for one.
+  if (creditsBlockAnswers(credits)) {
+    return <AICreditsBlockedNote credits={credits} className="stopped-panel" />;
+  }
   if (editing) {
     return (
       <form

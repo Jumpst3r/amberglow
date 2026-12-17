@@ -1,5 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { warmSearch } from "../../lib/warmSearch";
+import { useAICredits } from "../../hooks/useAICredits";
+import { creditsBlockAnswers } from "../../lib/aiCredits";
+import AICreditsBlockedNote from "../AICreditsBlockedNote";
 
 /**
  * Placeholder while a saved conversation loads. It has the loaded page's
@@ -40,12 +43,16 @@ export function ConversationSkeleton({ stillWriting = false }: { stillWriting?: 
 
 export function FollowUpBar({ onSubmit }: { onSubmit: (query: string) => void }) {
   const [query, setQuery] = useState("");
+  const { credits } = useAICredits();
+  const outOfCredits = creditsBlockAnswers(credits);
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    if (!query.trim()) return;
+    if (!query.trim() || outOfCredits) return;
     onSubmit(query.trim());
   };
+
+  if (outOfCredits) return <AICreditsBlockedNote credits={credits} className="followup-bar__credits" />;
 
   return (
     <form className="followup-bar" onSubmit={handleSubmit}>

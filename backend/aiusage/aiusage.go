@@ -47,6 +47,9 @@ type Event struct {
 	CacheWriteTokens int64
 	BilledUnits      int64
 	BillingUnit      string
+	// Estimated marks usage the provider never reported (a stream stopped
+	// before its usage chunk), counted from what was sent and received.
+	Estimated bool
 }
 
 // Record stores one successful provider response. Observation must never
@@ -65,8 +68,11 @@ func Record(ctx context.Context, e Event) {
 	}
 	cost, priced := Cost(e.Model, pu)
 	basis := db.CostBasisExact
-	if !priced {
+	switch {
+	case !priced:
 		basis = db.CostBasisUnpriced
+	case e.Estimated:
+		basis = db.CostBasisEstimate
 	}
 	if t, ok := ctx.Value(tallyKey{}).(*Tally); ok {
 		t.add(e, cost)

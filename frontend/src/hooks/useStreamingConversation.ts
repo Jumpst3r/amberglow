@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, useRef } from "react";
-import { AI_CREDITS_EXHAUSTED, creditsExhaustedMessage, emitAICreditsChanged } from "../lib/aiCredits";
+import { AI_CREDITS_EXHAUSTED, creditsExhaustedMessage, emitAICreditsChanged, emitAICreditsRefused, isCreditsRefusal } from "../lib/aiCredits";
 import { authFetch } from "../lib/authFetch";
 import type { AnswerStats } from "../types/conversation";
 
@@ -188,6 +188,8 @@ export function useStreamingConversation(
       if (event === "done" || event === "error") ended = true;
       // Whichever way it ended, the answer spent credits.
       if (event === "done" || event === "error") emitAICreditsChanged();
+      // Run out partway: every composer closes at once.
+      if (event === "error" && isCreditsRefusal(data)) emitAICreditsRefused();
       if (event === "started" && typeof data.id === "string") idRef.current = data.id;
       dispatchEvent(event, data, setState);
     };
@@ -236,6 +238,7 @@ export function useStreamingConversation(
       if (!response.ok || !response.body) {
         const body = response.status === 429 ? await response.json().catch(() => null) : null;
         const outOfCredits = body?.code === AI_CREDITS_EXHAUSTED;
+        if (outOfCredits) emitAICreditsRefused();
         setState((prev) => ({
           ...prev,
           error: {

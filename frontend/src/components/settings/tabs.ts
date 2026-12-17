@@ -5,7 +5,7 @@
 
 export type SettingsTabId =
   | "account"
-  | "ai-credits"
+  | "usage"
   | "profile"
   | "appearance"
   | "mcp"
@@ -40,13 +40,13 @@ interface SettingsTabDef {
 export const SETTINGS_TABS: SettingsTabDef[] = [
   {
     id: "account", group: "you", label: "Account",
-    hint: "Sign-in, storage, sessions",
-    description: "How you sign in, where we email you, and what your library is storing.",
+    hint: "Sign-in, sessions",
+    description: "How you sign in and where we email you.",
   },
   {
-    id: "ai-credits", group: "you", label: "AI credits",
-    hint: "Monthly allowance",
-    description: "Your monthly allowance for answers, paper chats and imports.",
+    id: "usage", group: "you", label: "Usage",
+    hint: "AI credits, storage",
+    description: "Your AI credits this month and when they renew, and what your library is storing.",
   },
   {
     id: "profile", group: "you", label: "Profile",
@@ -84,10 +84,12 @@ export const DEFAULT_SETTINGS_TAB: SettingsTabId = "account";
 
 /** Retired tab ids, kept so old links still resolve: "connected" was the MCP
  *  server and the browser extension together; "citations" was the add-in
- *  keys, which the browser extension's list now shows. */
+ *  keys, which the browser extension's list now shows; "ai-credits" is now
+ *  part of Usage, and is in emails already sent. */
 const RETIRED_TABS: Record<string, SettingsTabId> = {
   connected: "mcp",
   citations: "extension",
+  "ai-credits": "usage",
 };
 
 export function isSettingsTab(value: string | undefined): value is SettingsTabId {

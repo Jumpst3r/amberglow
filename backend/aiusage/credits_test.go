@@ -107,10 +107,33 @@ func TestHoldEnforcesTheAllowance(t *testing.T) {
 		t.Fatalf("holds after release = %d, %v", held, err)
 	}
 
+	// Fits judges what is left, holds counted, against a reserve: the door
+	// check for a request whose main call needs that much.
+	if ok, left := Fits(ctx, user, 50_000); !ok || left != 100_000 {
+		t.Fatalf("Fits(50k) = %v, %d; want true with 100000 left", ok, left)
+	}
+	release, err = Hold(ctx, "llm-light", PricedUsage{InputTokens: 1_000, OutputTokens: 1_000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok, left := Fits(ctx, user, 100_000); ok || left >= 100_000 {
+		t.Fatalf("Fits(100k) with a hold in force = %v, %d; want false", ok, left)
+	}
+	release()
+	// A refused hold says how much was left.
+	_, err = Hold(ctx, "llm-heavy", PricedUsage{InputTokens: 1_000, OutputTokens: int64(MaxOutputTokens())})
+	var short *db.CreditsShortError
+	if !errors.As(err, &short) || short.LeftMicros != 100_000 {
+		t.Fatalf("refusal = %v; want a CreditsShortError with 100000 left", err)
+	}
+
 	// Exempt accounts are never held.
 	Exempt = func(id string) bool { return id == user }
 	t.Cleanup(func() { Exempt = nil })
 	if Limited(ctx) {
 		t.Fatal("an exempt account should not be limited")
+	}
+	if ok, _ := Fits(ctx, user, 1<<40); !ok {
+		t.Fatal("an exempt account should always fit")
 	}
 }

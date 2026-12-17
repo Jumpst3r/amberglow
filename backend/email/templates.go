@@ -169,7 +169,7 @@ func render(e db.OutboxEmail, appURL string, lookup userLookup) (Message, error)
 			Headline:    headline,
 			Paragraphs:  []string{"Hi " + nameOf(recipient) + ",", p},
 			ActionLabel: "View your usage",
-			ActionURL:   link(appURL, "/settings/ai-credits"),
+			ActionURL:   link(appURL, "/settings/usage"),
 		}
 
 	case db.NotifyDiscoveryDigest:

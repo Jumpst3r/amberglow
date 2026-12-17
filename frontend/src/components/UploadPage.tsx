@@ -11,6 +11,8 @@ import { emitStorageChanged } from "../hooks/useStorageUsage";
 import { classifyLibraryDrop, formatFileSize, isPdf } from "../lib/uploadFiles";
 import { useExtension } from "../hooks/useExtension";
 import { isOverlayPath, overlayLinkState } from "../lib/overlayRoutes";
+import { useAICredits } from "../hooks/useAICredits";
+import { creditsBlockAnswers, renewalDay } from "../lib/aiCredits";
 
 // ── Types ──────────────────────────────────────────────────────
 
@@ -272,6 +274,7 @@ interface ZoteroState {
 }
 
 export default function UploadPage({ documents, collections, sharedCollections = [], initialCollection = "", initialMode = "pdf", onDocumentsChange, onCollectionsChange, onClose, onFileQueued, onFileTitleResolved, onFileFailed, onViewDuplicate, initialFiles, initialLink = "" }: UploadPageProps) {
+  const { credits: aiCredits } = useAICredits();
   const location = useLocation();
   const { detected: extensionDetected } = useExtension();
   const [selectedCollection, setSelectedCollectionState] = useState<string>(initialCollection);
@@ -774,6 +777,19 @@ export default function UploadPage({ documents, collections, sharedCollections =
       </div>
 
       <div className="upload-v2__body">
+        {importMode === "pdf" && creditsBlockAnswers(aiCredits) && (
+          <p className="credits-blocked" role="status">
+            <svg className="credits-blocked__icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M4 18a8 8 0 1 1 16 0" /><path d="M12 18l4-5" />
+            </svg>
+            <span>
+              Your AI credits are nearly used up. New papers are still saved and readable; any your remaining credits
+              can't cover are marked <strong>Not indexed yet</strong> and added to search, chat and summaries
+              {renewalDay(aiCredits?.resets_at) ? ` when credits renew on ${renewalDay(aiCredits?.resets_at)}` : " when credits renew"}.
+            </span>
+          </p>
+        )}
         <UploadCollectionPicker
           collections={collections}
           documents={documents as { collection?: string | null }[]}

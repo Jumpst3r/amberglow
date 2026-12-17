@@ -726,6 +726,26 @@ func chatCompletionStreamWithDeployment(ctx context.Context, messages []Message,
 			return
 		}
 
+		// The provider reports usage in the stream's last chunk. A stream
+		// that ends before it (the reader pressed stop, the connection
+		// dropped) is still billed for what was generated, so it is charged
+		// an estimate: the prompt from its size, the output from what
+		// arrived. Thinking that never surfaced as text is not counted.
+		// Registered after the hold's release, so it runs before it: the
+		// charge is in the ledger before the hold stops counting.
+		usageSeen, streamedBytes := false, 0
+		defer func() {
+			if usageSeen {
+				return
+			}
+			aiusage.Record(ctx, aiusage.Event{
+				Provider: chat.Name, Model: deployment,
+				InputTokens:  promptTokenEstimate(&baseReq),
+				OutputTokens: aiusage.EstimateTokens(streamedBytes),
+				Estimated:    true,
+			})
+		}()
+
 		scanner := bufio.NewScanner(resp.Body)
 		// A structured completion's SSE line can exceed the default 64 KiB.
 		scanner.Buffer(make([]byte, 1024*1024), 1024*1024)
@@ -749,9 +769,11 @@ func chatCompletionStreamWithDeployment(ctx context.Context, messages []Message,
 				timer.chunk()
 			}
 			if len(chunk.Choices) > 0 && chunk.Choices[0].Delta.Content != "" {
+				streamedBytes += len(chunk.Choices[0].Delta.Content)
 				deltaCh <- StreamDelta{Content: chunk.Choices[0].Delta.Content}
 			}
 			if chunk.Usage != nil {
+				usageSeen = true
 				if s, ok := timer.sample(deployment, chunk.Usage.CompletionTokens); ok {
 					recordSpeed(s)
 				}

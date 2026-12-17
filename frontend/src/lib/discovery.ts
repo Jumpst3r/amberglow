@@ -165,6 +165,11 @@ export interface DiscoveryResponse {
    */
   ranking_pending?: boolean;
   ranking_error?: string;
+  /** Set while the model's ranking waits for AI credits
+   *  ("ai_credits_exhausted"): the feed is in its own order, or the last
+   *  ranking made, and ranking_note says so. */
+  ranking_paused?: string;
+  ranking_note?: string;
   /** How many items are marked is_new. */
   new_count?: number;
   /** The visit "new" is measured from; absent on a first visit. */

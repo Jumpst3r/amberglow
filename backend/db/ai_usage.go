@@ -30,6 +30,10 @@ const (
 	CostBasisExact    = "exact"
 	CostBasisBackfill = "backfill"
 	CostBasisUnpriced = "unpriced"
+	// CostBasisEstimate is usage the provider did not report (a stream
+	// stopped before its usage chunk), estimated from the text sent and
+	// received.
+	CostBasisEstimate = "estimate"
 )
 
 // InsertAIUsageEvent persists a successful model response. It is best-effort:
