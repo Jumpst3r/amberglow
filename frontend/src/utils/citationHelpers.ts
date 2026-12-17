@@ -267,18 +267,3 @@ export function sharedReferenceItems(citedItems: CitationItem[], sources: Source
     displayNum: index + 1,
   }));
 }
-
-/** A finished follow-up's cited passages, parsed the way its answer is shown. */
-export function followUpCitations(fu: ConversationData): { sources: Source[]; citedItems: CitationItem[] } {
-  const sources = fu.sources ?? [];
-  if (!fu.structured_answer) return { sources, citedItems: [] };
-  const format = detectAnswerFormat(fu.structured_answer);
-  const cited = format === "cited" ? parseCitedAnswer(fu.structured_answer) : null;
-  const md = format === "markdown" ? parseMarkdownAnswer(fu.structured_answer) : null;
-  const { citedItems } = cited
-    ? parseCitationsFromCitedAnswer(cited)
-    : md
-    ? parseCitationsFromMarkdown(md.markdown)
-    : { citedItems: [] as CitationItem[] };
-  return { sources, citedItems };
-}

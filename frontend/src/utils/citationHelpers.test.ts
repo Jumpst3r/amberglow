@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { followUpCitations, parseCitationsFromMarkdown, sharedReferenceItems } from "./citationHelpers";
-import type { ConversationData, Source } from "../types/conversation";
+import { parseCitationsFromMarkdown, sharedReferenceItems } from "./citationHelpers";
+import type { Source } from "../types/conversation";
 
 const src = (doc_id: string, text: string): Source => ({ doc_id, file_name: `${doc_id}.pdf`, page: 1, text, score: 1 });
 
@@ -22,21 +22,5 @@ describe("sharedReferenceItems", () => {
       [1, 1, "alpha"],
       [2, 2, "beta"],
     ]);
-  });
-});
-
-describe("followUpCitations", () => {
-  const fu = (structured_answer?: string) =>
-    ({ id: "f", query: "q", answer: "", sources: [src("a", "alpha"), src("b", "beta")], structured_answer }) as unknown as ConversationData;
-
-  it("reads a Markdown answer's citations in the order it makes them", () => {
-    const { sources, citedItems } = followUpCitations(fu(JSON.stringify({ markdown: "B [^2|bet], then A [^1|alp]." })));
-    expect(sources).toHaveLength(2);
-    expect(citedItems.map((i) => [i.sourceIndex, i.displayNum])).toEqual([[2, 1], [1, 2]]);
-  });
-
-  it("has no citations for an answer without a structured form", () => {
-    expect(followUpCitations(fu()).citedItems).toEqual([]);
-    expect(followUpCitations(fu("not json")).citedItems).toEqual([]);
   });
 });

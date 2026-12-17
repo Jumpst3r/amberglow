@@ -32,8 +32,6 @@ interface CompletedFollowUpProps {
   onCiteClick: (docId: string, page: number, highlightText: string) => void;
   /** The stream's warning about this answer (e.g. thin evidence), if any. */
   warning?: string | null;
-  /** The source rail lists this answer's papers, so its list starts closed. */
-  referencesInRail?: boolean;
 }
 
 // A follow-up has no "In short" box: it continues an answer the reader has
@@ -41,7 +39,7 @@ interface CompletedFollowUpProps {
 // model still writes one (the next turn's context carries it); the page and
 // the export leave it out.
 
-export function CompletedFollowUp({ followUp: fu, activePdf, onCiteClick, warning, referencesInRail = false }: CompletedFollowUpProps) {
+export function CompletedFollowUp({ followUp: fu, activePdf, onCiteClick, warning }: CompletedFollowUpProps) {
   // Re-render with KaTeX once an answer with math has loaded it (lib/lazyKatex).
   useKatexReady();
   const [warningDismissed, setWarningDismissed] = useState(false);
@@ -86,7 +84,6 @@ export function CompletedFollowUp({ followUp: fu, activePdf, onCiteClick, warnin
           sources={fuSrcs}
           activePdf={activePdf}
           onOpenPdf={onCiteClick}
-          startClosed={referencesInRail}
         />
         <div className="answer-footer">
           {fu.id && <FeedbackForm conversationId={fu.id} />}

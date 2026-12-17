@@ -49,6 +49,7 @@ import { readNudgeSnooze, shouldShowProfileNudge, writeNudgeSnooze } from "./lib
 import "./App.css";
 import { afterBoot } from "./lib/afterBoot";
 import SpinningMark from "./components/SpinningMark";
+import PublicChrome from "./components/PublicChrome";
 
 // Each page is its own chunk, fetched on first visit. The shell (sidebar,
 // search bar, tab bar) stays in the entry bundle; everything a given visit
@@ -93,7 +94,13 @@ function routeSection(path: string): string {
 
 function PublicConversationRoute({ signedIn }: { signedIn: boolean }) {
   const { token } = useParams<{ token: string }>();
-  return token ? <ConversationPage shareToken={token} signedIn={signedIn} /> : <Navigate to="/" replace />;
+  if (!token) return <Navigate to="/" replace />;
+  // Signed out, inside the public site's bar and footer when there is one.
+  return (
+    <PublicChrome show={!signedIn}>
+      <ConversationPage shareToken={token} signedIn={signedIn} />
+    </PublicChrome>
+  );
 }
 
 const OVERLAY_TITLES: Record<string, string> = {
@@ -803,7 +810,12 @@ function App() {
               )
             }
           />
-          <Route path="/mcp" element={user || hosted.SiteBar ? <McpServer isLoggedIn={!!user} /> : <SignInFirst />} />
+          <Route
+            path="/mcp"
+            element={user || hosted.SiteBar
+              ? <PublicChrome show={!user}><McpServer isLoggedIn={!!user} /></PublicChrome>
+              : <SignInFirst />}
+          />
           <Route
             path="/extension"
             element={user ? <ExtensionPage isLoggedIn /> : <Navigate to="/" replace />}

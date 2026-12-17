@@ -34,6 +34,11 @@ function scan(root: HTMLElement): Entry[] {
  * enough to have one: where the reader is lit, and each one a jump. With
  * follow-ups, each question heads its own answer's sections.
  */
+/** Whether the column is its own scroller, rather than the window. */
+function scrollsItself(el: HTMLElement): boolean {
+  return el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(el).overflowY);
+}
+
 export default function AnswerOutline({ rootRef }: { rootRef: RefObject<HTMLElement | null> }) {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [current, setCurrent] = useState(0);
@@ -77,20 +82,26 @@ export default function AnswerOutline({ rootRef }: { rootRef: RefObject<HTMLElem
     let frame = 0;
     const update = () => {
       frame = 0;
-      const line = root.getBoundingClientRect().top + READ_LINE;
+      const own = scrollsItself(root);
+      const line = (own ? root.getBoundingClientRect().top : 0) + READ_LINE;
       let at = 0;
       entries.forEach((e, i) => { if (e.el.getBoundingClientRect().top <= line) at = i; });
       // At the very end, the last section is the one on screen.
-      if (root.scrollTop + root.clientHeight >= root.scrollHeight - 2) {
-        const bottom = root.getBoundingClientRect().bottom;
+      const atEnd = own
+        ? root.scrollTop + root.clientHeight >= root.scrollHeight - 2
+        : window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
+      if (atEnd) {
+        const bottom = own ? root.getBoundingClientRect().bottom : window.innerHeight;
         entries.forEach((e, i) => { if (i > at && e.el.getBoundingClientRect().top < bottom) at = i; });
       }
       setCurrent(at);
     };
     const onScroll = () => { if (!frame) frame = requestAnimationFrame(update); };
     update();
-    root.addEventListener("scroll", onScroll, { passive: true });
-    return () => { root.removeEventListener("scroll", onScroll); cancelAnimationFrame(frame); };
+    // The column scrolls itself, or (stacked, or inside the public site's
+    // chrome) the window does: listen to both.
+    document.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    return () => { document.removeEventListener("scroll", onScroll, { capture: true }); cancelAnimationFrame(frame); };
   }, [rootRef, entries]);
 
   const sections = entries.filter((e) => e.kind === "section").length;
@@ -100,9 +111,12 @@ export default function AnswerOutline({ rootRef }: { rootRef: RefObject<HTMLElem
     const root = rootRef.current;
     if (!root) return;
     const margin = parseFloat(getComputedStyle(el).scrollMarginTop) || 0;
-    const top = root.scrollTop + el.getBoundingClientRect().top - root.getBoundingClientRect().top - margin;
-    const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    root.scrollTo({ top, behavior: smooth ? "smooth" : "auto" });
+    const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+    if (scrollsItself(root)) {
+      root.scrollTo({ top: root.scrollTop + el.getBoundingClientRect().top - root.getBoundingClientRect().top - margin, behavior });
+    } else {
+      window.scrollTo({ top: window.scrollY + el.getBoundingClientRect().top - margin, behavior });
+    }
   };
 
   return (
