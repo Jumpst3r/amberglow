@@ -1,7 +1,11 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
 import { authFetch } from "../../lib/authFetch";
-import { resetSyncedPrefs } from "../../lib/uiPrefs";
 import { clearListCache } from "../../lib/listCache";
+import { legalLinks } from "../../legalLinks";
+import { overlayLinkState } from "../../lib/overlayRoutes";
+import MetadataLookups from "./MetadataLookups";
+import PublicLinksSection from "./PublicLinksSection";
 import { Card, Disclosure, FlashFor, Row, Section, Status, Switch } from "./ui";
 import { useFlash } from "./useFlash";
 
@@ -14,11 +18,11 @@ interface Props {
 }
 
 /**
- * What you can take with you, what is logged, what you can put back, and how
- * to leave.
+ * What leaves the account and who can see it, then what you can take with
+ * you, and how to leave.
  *
  * Closing an account loses the library unless it was exported first, so the
- * export sits at the top and again inside the delete flow. Each action reports
+ * export sits above the delete flow and again inside it. Each action reports
  * next to its own button.
  */
 export default function DataTab({ userEmail, isAdmin }: Props) {
@@ -31,8 +35,6 @@ export default function DataTab({ userEmail, isAdmin }: Props) {
   // says yes: without a tracer it would record a choice that does nothing.
   const [tracing, setTracing] = useState(false);
   const [savingConsent, setSavingConsent] = useState(false);
-  const [restoringBootstrap, setRestoringBootstrap] = useState(false);
-  const [resetting, setResetting] = useState(false);
 
   const [showDelete, setShowDelete] = useState(false);
   const [confirmText, setConfirmText] = useState("");
@@ -69,13 +71,7 @@ export default function DataTab({ userEmail, isAdmin }: Props) {
       if (!res.ok) throw new Error("Could not save that. Please try again.");
       const data = await res.json();
       setTraceConsent(Boolean(data.consent));
-      say(
-        "consent",
-        "ok",
-        next
-          ? "Debug logging is on: your requests now produce full traces."
-          : "Debug logging is off: traces no longer include your content.",
-      );
+      say("consent", "ok", next ? "Full traces are on." : "Full traces are off.");
     } catch (e) {
       say("consent", "error", e instanceof Error ? e.message : "Could not save that.");
     } finally {
@@ -96,38 +92,7 @@ export default function DataTab({ userEmail, isAdmin }: Props) {
     a.click();
     a.remove();
     setExportedBeforeDelete(true);
-    say(
-      "export",
-      "ok",
-      format === "json"
-        ? "Your export is downloading."
-        : "Your export is downloading. With your PDFs included a large library can take a few minutes.",
-    );
-  };
-
-  const restoreBootstrap = async () => {
-    setRestoringBootstrap(true);
-    clear();
-    try {
-      const res = await authFetch("/api/user/preferences/tour-dismissed", {
-        method: "DELETE",
-        credentials: "include",
-      });
-      if (!res.ok) throw new Error("Could not restore the getting-started panel.");
-      say("tour", "ok", "It will show again next time you open the library.");
-    } catch (e) {
-      say("tour", "error", e instanceof Error ? e.message : "Could not restore the getting-started panel.");
-    } finally {
-      setRestoringBootstrap(false);
-    }
-  };
-
-  const resetAppearance = async () => {
-    setResetting(true);
-    clear();
-    await resetSyncedPrefs();
-    setResetting(false);
-    say("appearance", "ok", "Back to the defaults.");
+    say("export", "ok", format === "json" ? "Downloading." : "Downloading. A large library takes a few minutes.");
   };
 
   const deleteAccount = async () => {
@@ -180,41 +145,9 @@ export default function DataTab({ userEmail, isAdmin }: Props) {
 
   return (
     <div className="settings-stack">
-      <Section title="Your data">
-        <Card>
-          <Row
-            label="Export your library"
-            help="A .zip with your PDFs, notes, highlights, collections, tags and chats. Zotero can import it, and so can Amberglow."
-            control={
-              <button type="button" className="settings-btn" onClick={() => download()}>
-                Download export
-              </button>
-            }
-          >
-            <FlashFor flash={flash} at="export" />
-            <Disclosure summary="What is in it, and how to import it">
-              <p>
-                The archive holds a Zotero RDF file with your papers&rsquo; metadata, collections, tags, notes and
-                citation keys, your PDFs beside it, and <code>amberglow.json</code> with everything else: your
-                highlights as data, your conversations and your profile. Each paper you highlighted also gets a
-                &ldquo;Highlights&rdquo; note, so you can read them in Zotero.
-              </p>
-              <p>
-                <strong>Zotero:</strong> unzip it, then choose File &rarr; Import and pick{" "}
-                <code>amberglow-library.rdf</code>. <strong>Amberglow:</strong> upload the .zip as it is under Import
-                &rarr; Zotero; your highlights come back too.
-              </p>
-              <p>
-                Only need the data?{" "}
-                <button type="button" className="settings-text-btn" onClick={() => download("json")}>
-                  Download it as JSON, without PDFs
-                </button>
-                .
-              </p>
-            </Disclosure>
-          </Row>
-        </Card>
-      </Section>
+      <MetadataLookups />
+
+      <PublicLinksSection />
 
       {isAdmin && tracing && (
       <Section title="Logging">
@@ -222,7 +155,7 @@ export default function DataTab({ userEmail, isAdmin }: Props) {
           <Row
             label="Debug logging"
             labelId={consentId}
-            help="Sends full request traces so bad answers can be investigated. Off by default."
+            help="Full traces of your requests, to investigate bad answers."
             control={
               <Switch
                 checked={traceConsent ?? false}
@@ -233,25 +166,11 @@ export default function DataTab({ userEmail, isAdmin }: Props) {
             }
           >
             <FlashFor flash={flash} at="consent" />
-            <Disclosure summary="What is logged, and where it goes">
+            <Disclosure summary="What is sent">
               <p>
-                Only admin accounts are traced, and only requests that touch
-                no other account&rsquo;s library. Every such answer is traced so its cost, timing and failures can be
-                investigated. Those traces leave out your questions, the answers
-                and the text of your papers. With debug logging on, each of your
-                requests produces a full trace that includes that content and the
-                retrieved passages. That helps when you report a bad answer that
-                cannot be reproduced without seeing it.
-              </p>
-              <p>
-                The traces go to LangSmith, an observability service outside
-                this application. Your answer is built from your papers and from
-                any shared library you are reading, so content is only ever
-                included when every account involved has turned this on.
-              </p>
-              <p>
-                You can turn it back off at any time; traces already sent are
-                not recalled.
+                Admin requests are always traced to LangSmith without their content. With this on, traces
+                include your questions, answers and the passages used. Content from another account&rsquo;s
+                library is included only if that account turned this on too. Traces already sent stay.
               </p>
             </Disclosure>
           </Row>
@@ -259,29 +178,31 @@ export default function DataTab({ userEmail, isAdmin }: Props) {
       </Section>
       )}
 
-      <Section title="Start over" description="Neither of these touches your papers.">
+      <Section title="Your data">
         <Card>
           <Row
-            label="Getting-started panel"
-            help="Bring back the first steps shown in a new library."
+            label="Export your library"
+            help="PDFs, notes, highlights, collections and chats, as a .zip that Zotero opens."
             control={
-              <button type="button" className="settings-btn" onClick={restoreBootstrap} disabled={restoringBootstrap}>
-                {restoringBootstrap ? "Restoring…" : "Show again"}
+              <button type="button" className="settings-btn" onClick={() => download()}>
+                Download
               </button>
             }
           >
-            <FlashFor flash={flash} at="tour" />
-          </Row>
-          <Row
-            label="Appearance settings"
-            help="Theme, answer text, highlight defaults and row density, back to how they started."
-            control={
-              <button type="button" className="settings-btn" onClick={resetAppearance} disabled={resetting}>
-                {resetting ? "Resetting…" : "Reset"}
-              </button>
-            }
-          >
-            <FlashFor flash={flash} at="appearance" />
+            <FlashFor flash={flash} at="export" />
+            <Disclosure summary="How to import it">
+              <p>
+                <strong>Zotero:</strong> unzip it, then File &rarr; Import <code>amberglow-library.rdf</code>.
+              </p>
+              <p>
+                <strong>Amberglow:</strong> upload the .zip under Import &rarr; Zotero, highlights included.
+              </p>
+              <p>
+                <button type="button" className="settings-text-btn" onClick={() => download("json")}>
+                  Download as JSON, without PDFs
+                </button>
+              </p>
+            </Disclosure>
           </Row>
         </Card>
       </Section>
@@ -289,8 +210,8 @@ export default function DataTab({ userEmail, isAdmin }: Props) {
       <Section title="Delete account" danger>
         <Card>
           <Row
-            label="Delete your account"
-            help="Removes all your data. Cannot be undone."
+            label="Delete everything"
+            help="Your papers, notes, chats and sign-in. Cannot be undone."
             control={
               !showDelete && (
                 <button type="button" className="settings-btn settings-btn--danger-outline" onClick={() => setShowDelete(true)}>
@@ -362,6 +283,31 @@ export default function DataTab({ userEmail, isAdmin }: Props) {
           </Row>
         </Card>
       </Section>
+
+      <LegalFooter />
     </div>
+  );
+}
+
+/** The deployment's privacy policy and terms, when it has them. A path opens
+ *  as an overlay in place of Settings (see overlayLinkState); a URL opens in a
+ *  new tab. */
+function LegalFooter() {
+  const location = useLocation();
+  const entries = [
+    { label: "Privacy policy", href: legalLinks.privacy },
+    { label: "Terms of use", href: legalLinks.terms },
+  ].filter((e): e is { label: string; href: string } => !!e.href);
+  if (entries.length === 0) return null;
+  return (
+    <p className="settings-legal">
+      {entries.map((e) =>
+        e.href.startsWith("/") ? (
+          <Link key={e.label} to={e.href} state={overlayLinkState(location)} replace>{e.label}</Link>
+        ) : (
+          <a key={e.label} href={e.href} target="_blank" rel="noopener noreferrer">{e.label}</a>
+        ),
+      )}
+    </p>
   );
 }

@@ -46,7 +46,7 @@ export const SETTINGS_TABS: SettingsTabDef[] = [
   {
     id: "usage", group: "you", label: "Usage",
     hint: "AI credits, storage",
-    description: "Your AI credits this month and when they renew, and what your library is storing.",
+    description: "AI credits and storage.",
   },
   {
     id: "profile", group: "you", label: "Profile",
@@ -56,17 +56,17 @@ export const SETTINGS_TABS: SettingsTabDef[] = [
   {
     id: "appearance", group: "preferences", label: "Appearance",
     hint: "Theme, text, highlights",
-    description: "How the app looks. These follow your account to every device you sign in on.",
+    description: "How the app looks, on every device you use.",
   },
   {
     id: "integrations", group: "preferences", label: "Importing",
-    hint: "Auto-filing, metadata sources",
-    description: "Filing and metadata lookups.",
+    hint: "Auto-filing",
+    description: "Where new papers go.",
   },
   {
     id: "mcp", group: "connections", label: "MCP server",
     hint: "Connect an AI agent",
-    description: "Lets an AI agent search and read your library over the Model Context Protocol.",
+    description: "Let an AI agent search and read your library.",
   },
   {
     id: "extension", group: "connections", label: "Browser extension",
@@ -75,8 +75,8 @@ export const SETTINGS_TABS: SettingsTabDef[] = [
   },
   {
     id: "data", group: "privacy", label: "Data & privacy",
-    hint: "Export, logging, delete",
-    description: "Take your library with you, choose what is logged, or close your account.",
+    hint: "Lookups, links, export",
+    description: "What leaves your library, and how to take it with you.",
   },
 ];
 

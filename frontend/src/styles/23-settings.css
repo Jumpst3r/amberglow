@@ -1622,3 +1622,53 @@
 }
 .setup-tools-disclosure[open] > summary::before { transform: rotate(45deg); }
 .setup-tools-disclosure .setup-tools { margin-top: 0.625rem; }
+
+/* A quiet link beside a row's label: a service's privacy policy. */
+.settings-row__link {
+  font-size: var(--fs-2xs);
+  font-weight: 400;
+  color: var(--text-tertiary);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+  text-underline-offset: 3px;
+}
+.settings-row__link:hover { color: var(--text-secondary); }
+
+/* A row named by something of the reader's (a question, a collection): one
+   line, cut short, so a long question doesn't push the button down. */
+.settings-row__title,
+.settings-row__title-link {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.settings-row__title-link {
+  color: inherit;
+  text-decoration: none;
+}
+.settings-row__title-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* The deployment's policies, under the last section. */
+.settings-legal {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  margin: 0;
+  font-size: var(--fs-xs);
+}
+.settings-legal a {
+  color: var(--text-secondary);
+  text-underline-offset: 3px;
+}
+.settings-legal a:hover { color: var(--text); }
+
+/* A switch for the whole block lines up with the switches of its rows. */
+.settings-section__head > .settings-switch {
+  flex: none;
+  margin-right: calc(1rem + 1px);
+}
