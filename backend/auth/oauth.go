@@ -6,6 +6,8 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"errors"
+	"fmt"
+	"html"
 	"net/http"
 	"net/url"
 	"os"
@@ -132,7 +134,12 @@ func RegisterRoutes(r *gin.RouterGroup) {
 	r.DELETE("/auth/identities/:provider", unlinkIdentityHandler)
 	r.PUT("/auth/account-email", setAccountEmailHandler)
 
-	r.GET("/auth/logout", logoutHandler)
+	// Signing out changes state, so it is a POST: a GET (an <img> in a
+	// shared answer, a link on another site) must not sign anyone out. The
+	// GET only shows a page with a sign-out button, for links still pointing
+	// here (an app tab opened before this changed, a bookmark).
+	r.POST("/auth/logout", logoutHandler)
+	r.GET("/auth/logout", logoutPageHandler)
 	r.GET("/auth/me", meHandler)
 	r.GET("/auth/token", tokenHandler)
 	r.GET("/auth/refresh-status", refreshStatusHandler)
@@ -831,14 +838,59 @@ func cancelPendingLinkHandler(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
+// logoutHandler signs the browser out. The session cookie is SameSite=Strict,
+// as for every other state-changing route, so a form on another site posting
+// here arrives without it; only a request that carries the cookie clears it,
+// and a cross-site POST signs no one out.
+//
+// The app posts with fetch and gets 204. The sign-out page's form gets a 303
+// to the app.
 func logoutHandler(c *gin.Context) {
-	// Logged only for a live browser session: a stray GET from a signed-out
-	// browser is not an event.
-	if user := sessionUser(c); user != nil {
-		secevent.Record(c, secevent.Event{Type: secevent.SignOut, Subject: user.Email})
+	c.Header("Cache-Control", "no-store")
+	if cookie, _ := c.Cookie("auth_token"); cookie != "" {
+		// Logged only for a live browser session: a sign-out from an
+		// expired or revoked one is not an event.
+		if user := sessionUser(c); user != nil {
+			secevent.Record(c, secevent.Event{Type: secevent.SignOut, Subject: user.Email})
+		}
+		setSessionCookie(c, "")
 	}
-	setSessionCookie(c, "")
-	c.Redirect(http.StatusTemporaryRedirect, validFrontendURL())
+	if c.ContentType() == "application/x-www-form-urlencoded" {
+		c.Redirect(http.StatusSeeOther, validFrontendURL())
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+// logoutPage asks for a click before signing out. The form posts to the URL
+// the page was served from, so it works wherever the API is mounted.
+const logoutPage = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Sign out</title>
+<style>
+body{font:16px/1.5 system-ui,sans-serif;margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#faf8f5;color:#222}
+main{text-align:center;padding:2rem}
+button{font:inherit;padding:.5rem 1.25rem;border-radius:6px;border:1px solid #b45309;background:#b45309;color:#fff;cursor:pointer}
+a{color:inherit;margin-left:1rem}
+</style>
+</head>
+<body>
+<main>
+<p>Sign out of Amberglow on this browser?</p>
+<form method="post"><button type="submit">Sign out</button><a href="%s">Cancel</a></form>
+</main>
+</body>
+</html>
+`
+
+// logoutPageHandler answers a GET on the sign-out URL. It signs no one out.
+func logoutPageHandler(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+	c.Data(http.StatusOK, "text/html; charset=utf-8", []byte(fmt.Sprintf(logoutPage, html.EscapeString(validFrontendURL()))))
 }
 
 func meHandler(c *gin.Context) {

@@ -11,6 +11,7 @@ import { useDocuments, scheduleDocumentsRefresh, refreshDocuments, resetDocument
 import { resetTaxonomyVenues } from "./lib/taxonomyVenues";
 import DetachedAnswerWatcher from "./components/DetachedAnswerWatcher";
 import { clearListCache, readList, writeList } from "./lib/listCache";
+import { SIGN_OUT_URL, signOut } from "./lib/signOut";
 import ChatComposer from "./components/chat/ChatComposer";
 import QuestionCandidates from "./components/QuestionCandidates";
 import { lazyWithPreload } from "./lib/lazyWithPreload";
@@ -465,16 +466,17 @@ function App() {
 
   }, []);
 
-  // Signing out is a plain link to the server. Clear the lists this browser
-  // keeps between visits first, so they do not outlive the session on a
-  // shared machine; the navigation waits at most a moment for it.
+  // Sign-out links point at the server's sign-out page (a GET there only
+  // offers a button). A plain click on one signs out here instead: signOut()
+  // clears the lists this browser keeps between visits, so they do not
+  // outlive the session on a shared machine, and POSTs the sign-out.
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       const a = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
-      if (!a || new URL(a.href, window.location.href).pathname !== "/api/auth/logout") return;
+      if (!a || new URL(a.href, window.location.href).pathname !== SIGN_OUT_URL) return;
       e.preventDefault();
-      void clearListCache().finally(() => { window.location.href = a.href; });
+      void signOut();
     };
     document.addEventListener("click", onClick, true);
     return () => document.removeEventListener("click", onClick, true);
