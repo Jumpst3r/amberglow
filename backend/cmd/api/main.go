@@ -53,6 +53,13 @@ func main() {
 	bootstrap.MustHaveEnv(append(bootstrap.CommonRequired,
 		"JWT_SECRET",
 	)...)
+	// A short JWT_SECRET is reported loudly rather than refused: production
+	// and installs configured by hand set their own, and its length is not
+	// known here, so refusing could stop a running site on upgrade. The
+	// compose setup generates 32 random bytes (backend/docker/secrets.sh).
+	if problem := middleware.JWTSecretProblem(); problem != "" {
+		logging.Errorf("SECURITY: %s", problem)
+	}
 	if problem := middleware.SessionMaxAgeProblem(); problem != "" {
 		logging.Errorf("%s", problem)
 	}

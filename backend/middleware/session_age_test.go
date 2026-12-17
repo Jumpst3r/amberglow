@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -143,6 +144,18 @@ func TestSessionMaxAgeSetting(t *testing.T) {
 		if got := SessionMaxAgeProblem() != ""; got != c.problem {
 			t.Errorf("%q: problem reported = %v, want %v", c.value, got, c.problem)
 		}
+	}
+}
+
+func TestJWTSecretProblem(t *testing.T) {
+	t.Setenv("JWT_SECRET", "short-secret")
+	p := JWTSecretProblem()
+	if p == "" || strings.Contains(p, "short-secret") {
+		t.Errorf("short secret: problem = %q (must be reported, without the secret)", p)
+	}
+	t.Setenv("JWT_SECRET", strings.Repeat("x", MinJWTSecretBytes))
+	if p := JWTSecretProblem(); p != "" {
+		t.Errorf("32-byte secret reported: %q", p)
 	}
 }
 

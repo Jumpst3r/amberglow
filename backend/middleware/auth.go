@@ -330,6 +330,24 @@ func mintJWT(audience, name, email, avatarURL, role, status string, tokenVersion
 	return token.SignedString([]byte(secret))
 }
 
+// MinJWTSecretBytes is the shortest JWT_SECRET that is not reported as weak.
+// Every session, MCP token, unsubscribe link and upload ticket is signed with
+// it (HMAC-SHA256), so a short one can be guessed offline from any token and
+// used to forge an admin session.
+const MinJWTSecretBytes = 32
+
+// JWTSecretProblem describes a JWT_SECRET shorter than MinJWTSecretBytes, for
+// the startup log; "" when it is long enough. It never includes the secret.
+func JWTSecretProblem() string {
+	n := len(os.Getenv("JWT_SECRET"))
+	if n >= MinJWTSecretBytes {
+		return ""
+	}
+	return fmt.Sprintf("JWT_SECRET is %d bytes; use at least %d random bytes (e.g. `openssl rand -base64 32`). "+
+		"A short secret can be guessed offline from any session token and used to sign in as anyone, admins included. "+
+		"Changing it signs everyone out once.", n, MinJWTSecretBytes)
+}
+
 // granted holds accounts that are admins whatever ADMIN_USERS says: the
 // single user of a password install, accounts whose verified email is listed
 // in ADMIN_EMAILS.
