@@ -104,6 +104,11 @@ export interface HostedApp {
   };
   /** Whether an approved account is told by email. */
   emailsOnApproval?: boolean;
+  /**
+   * Where "Report a bug" sends a signed-in reader. Without one, the core's own
+   * issue form for self-hosted instances; null leaves the link out.
+   */
+  bugReportUrl?: (() => string) | null;
   /** The sign-up button's label on the public pages. */
   signUpLabel?: string;
   /** An extra badge for an account in the admin approval queue, given its

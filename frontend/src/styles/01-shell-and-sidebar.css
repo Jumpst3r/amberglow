@@ -1326,6 +1326,29 @@ textarea:focus-visible,
   }
 }
 
+/* "Report a bug": the panel's last line, under the meter, in its type. */
+.report-bug {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.4375rem;
+  margin: -0.25rem 0.5rem 0.5rem;
+  padding: 0.4375rem 0.625rem;
+  border-radius: var(--radius-sm);
+  color: var(--text-tertiary);
+  text-decoration: none;
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  line-height: 1;
+  transition: background-color var(--dur-1), color var(--dur-1);
+}
+.report-bug svg { width: 13px; height: 13px; flex: none; }
+.report-bug__out { margin-left: auto; opacity: 0; transition: opacity var(--dur-1); }
+.report-bug:hover { background: var(--chrome-hover); color: var(--text-secondary); }
+.report-bug:hover .report-bug__out,
+.report-bug:focus-visible .report-bug__out { opacity: 1; }
+.report-bug:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
 /* ── App content shift when sidebar is open ──────────────── */
 .app-content {
   min-height: 100vh;

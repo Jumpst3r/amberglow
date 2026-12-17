@@ -5,6 +5,7 @@ import ErrorBoundary from "../ErrorBoundary";
 import ThemeToggle from "../ThemeToggle";
 import { useBackDismiss } from "../../hooks/useBackDismiss";
 import UsageMeter from "../UsageMeter";
+import { bugReportUrl } from "../../lib/bugReportTarget";
 import CollectionTree from "../library/CollectionTree";
 import { ClearNotificationsButton, NotificationFeed } from "../NotificationInbox";
 import { useNotificationsState } from "../../hooks/NotificationsContext";
@@ -208,6 +209,13 @@ export default function MobileMenu({ user, isAdmin, conversations, onDeleteConve
         {(hosted.pages ?? []).filter((p) => p.menuLabel).map((p) => (
           <Row key={p.path} label={p.menuLabel!} onClick={() => go(p.path)} icon={p.icon} />
         ))}
+        {bugReportUrl() && (
+          <Row
+            label="Report a bug"
+            onClick={() => window.open(bugReportUrl()!, "_blank", "noopener,noreferrer")}
+            icon={<Stroke><path d="M9 7.13v-1a3 3 0 1 1 6 0v1" /><path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6M12 20v-9" /><path d="M6 13H2M22 13h-4" /></Stroke>}
+          />
+        )}
         <Row
           label="Open-source licenses"
           onClick={() => go("/licenses")}
