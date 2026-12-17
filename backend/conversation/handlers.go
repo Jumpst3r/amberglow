@@ -179,20 +179,19 @@ func dedupeStrings(in []string) []string {
 // verifies the caller has at least read access. For collection scope it
 // returns the subtree filter to apply; otherwise the scope is empty.
 func ResolveSearchScope(callerEmail, docID, collectionID string) (searchUserID string, scope CollectionScope, err error) {
-	// Single-doc mode: look up the document's collection owner.
+	// Single-doc mode: the caller must be able to read the paper now, by the
+	// rules every document route uses (db.DocumentAccess: trashed papers
+	// refused, shares through any of its collections or their ancestors
+	// honoured), and the search runs as the paper's uploader, whose library
+	// its passages are indexed in. That is not always the owner of the
+	// collection it is filed in: a collaborator with write access uploads
+	// into someone else's collection.
 	if docID != "" {
-		col, err := db.GetCollectionForDocument(docID)
-		if err != nil {
-			return "", CollectionScope{}, fmt.Errorf("resolve collection for doc: %w", err)
+		owner, ok := db.ReadableDocumentOwner(callerEmail, docID)
+		if !ok {
+			return "", CollectionScope{}, fmt.Errorf("access denied")
 		}
-		if col != nil && col.OwnerID != callerEmail {
-			ok, err := db.UserHasCollectionAccess(callerEmail, col.ID, "read")
-			if err != nil || !ok {
-				return "", CollectionScope{}, fmt.Errorf("access denied")
-			}
-			return col.OwnerID, CollectionScope{}, nil
-		}
-		return callerEmail, CollectionScope{}, nil
+		return owner, CollectionScope{}, nil
 	}
 
 	// Collection-scoped mode: resolve the collection owner.
