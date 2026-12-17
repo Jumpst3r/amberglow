@@ -1,4 +1,4 @@
--- The code before 000137 looks links up by their plaintext token, which rows
+-- The code before 000136 looks links up by their plaintext token, which rows
 -- created or sealed since no longer hold and which cannot be recovered in
 -- SQL. Such links stop resolving after this down (they are not deleted): each
 -- gets a unique placeholder that no link carries, so the column can be NOT
