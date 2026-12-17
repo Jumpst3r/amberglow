@@ -143,6 +143,9 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_TLS: ${SMTP_TLS:-}
       JWT_SECRET: ${JWT_SECRET:-}
+      # A browser session ends this many days after signing in, however
+      # often it is renewed (default 30).
+      SESSION_MAX_AGE_DAYS: ${SESSION_MAX_AGE_DAYS:-}
       FRONTEND_URL: ${FRONTEND_URL:-/}
       # The address(es) the browser opens the app at: requests from any other
       # origin are refused, sign-in included.
