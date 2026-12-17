@@ -310,7 +310,58 @@ func providerCallbackHandler(name string) gin.HandlerFunc {
 	}
 }
 
+// CallbackHostsEnv lists the hosts, comma-separated, an OAuth callback may
+// complete on, as middleware.PublicHost reports them: the host of the app's
+// registered redirect URLs, typically. A callback that arrives on any other
+// host (an API hostname reached directly, bypassing the front end and any
+// access control in front of it) is refused. Unset, any host is accepted.
+const CallbackHostsEnv = "OAUTH_CALLBACK_HOSTS"
+
+// callbackHosts reads CallbackHostsEnv, normalised (see normalizeHost).
+func callbackHosts() []string {
+	var out []string
+	for _, h := range strings.Split(os.Getenv(CallbackHostsEnv), ",") {
+		if h = normalizeHost(h); h != "" {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
+// normalizeHost lower-cases a host[:port] and drops a trailing dot and the
+// https port.
+func normalizeHost(h string) string {
+	h = strings.ToLower(strings.TrimSpace(h))
+	h = strings.TrimSuffix(h, ":443")
+	return strings.TrimSuffix(h, ".")
+}
+
+// callbackHostAllowed reports whether this callback arrived on a host
+// CallbackHostsEnv allows.
+func callbackHostAllowed(c *gin.Context) bool {
+	allowed := callbackHosts()
+	if len(allowed) == 0 {
+		return true
+	}
+	host := normalizeHost(middleware.PublicHost(c))
+	for _, h := range allowed {
+		if h == host {
+			return true
+		}
+	}
+	return false
+}
+
 func callback(c *gin.Context, p Provider) {
+	// Before the state is used up: a callback replayed on a host it was not
+	// meant for (say, an API hostname outside the front end's access
+	// control) must not complete the sign-in.
+	if !callbackHostAllowed(c) {
+		logging.Ctx(c.Request.Context()).Warnf("auth: %s callback on a host %s does not list (denying login)", p.Name(), CallbackHostsEnv)
+		secevent.Record(c, secevent.Event{Type: secevent.SignIn, Outcome: secevent.Failure, Provider: p.Name(), Reason: "callback_host"})
+		authFailed(c, "auth_failed")
+		return
+	}
 	stateParam := c.Query("state")
 	st, ok := db.ConsumeOAuthState(stateParam)
 	if !ok || st.Provider != p.Name() {

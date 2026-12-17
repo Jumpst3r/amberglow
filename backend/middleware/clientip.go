@@ -59,3 +59,21 @@ func rateLimitPrefix(addr netip.Addr) string {
 	}
 	return addr.String()
 }
+
+// PublicHostResolver, when set, reports the host the visitor's browser
+// addressed, for a deployment whose edge proxy reaches the API under another
+// host and carries the original in a header of its own. ok false falls back
+// to the request's Host. A deployment sets it from an init function, and
+// must only report a host its own proxy set, never one a client could send.
+var PublicHostResolver func(*gin.Context) (host string, ok bool)
+
+// PublicHost is the host the visitor's browser addressed: PublicHostResolver's
+// answer, else the request's Host header.
+func PublicHost(c *gin.Context) string {
+	if PublicHostResolver != nil {
+		if h, ok := PublicHostResolver(c); ok && h != "" {
+			return h
+		}
+	}
+	return c.Request.Host
+}
