@@ -108,6 +108,12 @@ func processImport(item db.RefImportQueueItem) {
 	if job == nil {
 		job = jobs.R.Restore(*row)
 	}
+	if item.StaleClaims >= db.MaxImportStaleClaims {
+		// It took its worker down (or hung it) every time it was tried.
+		logging.Errorf("[refimport-worker] job %s: claim went stale %d times; giving up", item.JobID, item.StaleClaims)
+		failAndCleanup(item, job, jobs.Public("this import stopped partway several times, so it was cancelled; try importing fewer references at a time", nil))
+		return
+	}
 
 	stage := strFromExtra(row.Extra, "stage")
 	switch stage {

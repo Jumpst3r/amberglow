@@ -255,6 +255,13 @@ func processImport(item db.ZoteroImportQueueItem) {
 		// local registry so SetExtra etc. work.
 		job = jobs.R.Restore(*row)
 	}
+	if item.StaleClaims >= db.MaxImportStaleClaims {
+		// It took its worker down (or hung it) every time it was tried.
+		logging.Errorf("[zotero-worker] job %s: claim went stale %d times; giving up", item.JobID, item.StaleClaims)
+		var notCancelled atomic.Bool
+		failJob(job, &notCancelled, jobs.Public("this import stopped partway several times, so it was cancelled; try exporting fewer items at a time", nil))
+		return
+	}
 
 	// Reset progress in case this is a re-claim after a crashed worker;
 	// every counter is recomputed from scratch as we re-walk the items (the
@@ -325,6 +332,10 @@ func processImport(item db.ZoteroImportQueueItem) {
 	rdfFile.Close()
 	if err != nil {
 		logging.Errorf("[zotero-worker] parse rdf job %s: %v", item.JobID, err)
+		if errors.Is(err, ErrRDFTooLarge) {
+			failJob(job, &cancelled, jobs.Public("this Zotero export is too large to import in one go; export a few collections at a time and upload each", nil))
+			return
+		}
 		failJob(job, &cancelled, jobs.Public("this file is not a Zotero RDF export (export with the “Zotero RDF” format)", nil))
 		return
 	}
