@@ -63,7 +63,7 @@ func createConversationShareLinkHandler(c *gin.Context) {
 		return
 	}
 
-	restricted, err := ConversationRestrictedSources(conv)
+	restricted, err := ConversationRestrictedSources(conv, u.Email)
 	if err != nil {
 		logging.Ctx(c.Request.Context()).Errorf("conversation share: check licences: %v", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create share link"})
@@ -154,7 +154,7 @@ func listConversationShareLinksHandler(c *gin.Context) {
 	}
 	// Whether a link can be made (or still works) at all, so the share menu
 	// can say why not before the owner tries.
-	restricted, err := ConversationRestrictedSources(conv)
+	restricted, err := ConversationRestrictedSources(conv, u.Email)
 	if err != nil {
 		logging.Ctx(c.Request.Context()).Errorf("conversation share: check licences: %v", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list share links"})
