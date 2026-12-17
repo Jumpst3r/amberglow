@@ -61,3 +61,59 @@ func TestConversationShareLinkExpiry(t *testing.T) {
 		t.Fatalf("revoked link still listed: %+v", links)
 	}
 }
+
+func TestListLiveShareLinksByOwner(t *testing.T) {
+	requireTestDB(t)
+	owner := "owned-links@example.com"
+	var convID, colID string
+	if err := DB.QueryRow(`INSERT INTO conversations (id, user_email, query) VALUES (gen_random_uuid(), $1, 'What is scene parsing?') RETURNING id`, owner).Scan(&convID); err != nil {
+		t.Fatalf("insert conversation: %v", err)
+	}
+	t.Cleanup(func() { DB.Exec(`DELETE FROM conversations WHERE id = $1`, convID) })
+	if err := DB.QueryRow(`INSERT INTO collections (owner_id, name) VALUES ($1, 'Scene understanding') RETURNING id`, owner).Scan(&colID); err != nil {
+		t.Fatalf("insert collection: %v", err)
+	}
+	t.Cleanup(func() { DB.Exec(`DELETE FROM collections WHERE id = $1`, colID) })
+
+	soon := time.Now().Add(24 * time.Hour)
+	past := time.Now().Add(-time.Hour)
+	conv, err := CreateConversationShareLink(convID, owner, "tok-owned-conv-"+convID, &soon)
+	if err != nil {
+		t.Fatalf("create conversation link: %v", err)
+	}
+	if _, err := CreateConversationShareLink(convID, owner, "tok-owned-expired-"+convID, &past); err != nil {
+		t.Fatalf("create expired link: %v", err)
+	}
+	col, err := CreateShareLink(colID, owner, "read", "tok-owned-col-"+colID, "", nil, nil)
+	if err != nil {
+		t.Fatalf("create collection link: %v", err)
+	}
+	revoked, err := CreateShareLink(colID, owner, "read", "tok-owned-revoked-"+colID, "", nil, nil)
+	if err != nil {
+		t.Fatalf("create revoked link: %v", err)
+	}
+	if err := RevokeShareLink(revoked.ID, owner); err != nil {
+		t.Fatalf("revoke: %v", err)
+	}
+
+	links, err := ListLiveShareLinksByOwner(owner)
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	if len(links) != 2 {
+		t.Fatalf("got %d links, want the live conversation and collection links: %+v", len(links), links)
+	}
+	byID := map[string]OwnedShareLink{}
+	for _, l := range links {
+		byID[l.ID] = l
+	}
+	if l := byID[conv.ID]; l.Kind != "conversation" || l.Title != "What is scene parsing?" || l.TargetID != convID || l.ExpiresAt == nil {
+		t.Fatalf("conversation link: %+v", l)
+	}
+	if l := byID[col.ID]; l.Kind != "collection" || l.Title != "Scene understanding" || l.TargetID != colID || l.ExpiresAt != nil {
+		t.Fatalf("collection link: %+v", l)
+	}
+	if others, _ := ListLiveShareLinksByOwner("someone-else@example.com"); len(others) != 0 {
+		t.Fatalf("stranger sees links: %+v", others)
+	}
+}
