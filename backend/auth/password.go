@@ -5,7 +5,10 @@ import (
 	"crypto/subtle"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -61,21 +64,96 @@ func passwordMatches(attempt string) bool {
 	return subtle.ConstantTimeCompare(sum[:], passwordDigest) == 1
 }
 
+// The per-address limit in front of the password sign-in
+// (middleware.PasswordLoginLimit) does nothing against guesses spread over
+// many addresses, so failed attempts also spend from one budget shared by
+// every caller. The first passwordFreeFailures wrong passwords cost nothing;
+// each one after that shuts the sign-in for twice as long as the last, up to
+// passwordMaxBackoff. The count is forgotten after passwordFailureMemory with
+// no failure, and on a successful sign-in.
+//
+// The cap is short on purpose: the budget is shared with the owner, and a
+// long lock would let anyone keep them out.
+const (
+	passwordFreeFailures  = 10
+	passwordMaxBackoff    = time.Minute
+	passwordFailureMemory = 15 * time.Minute
+)
+
+// loginBackoff counts failed password attempts across all callers. It lives
+// in this process: single-user mode runs one API process.
+type loginBackoff struct {
+	mu       sync.Mutex
+	failures int
+	last     time.Time
+	until    time.Time
+	now      func() time.Time
+}
+
+var passwordFailures = &loginBackoff{now: time.Now}
+
+// wait is how long the sign-in stays shut, zero when it is open.
+func (b *loginBackoff) wait() time.Duration {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if d := b.until.Sub(b.now()); d > 0 {
+		return d
+	}
+	return 0
+}
+
+// fail records a wrong password.
+func (b *loginBackoff) fail() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	now := b.now()
+	if now.Sub(b.last) > passwordFailureMemory {
+		b.failures = 0
+	}
+	b.failures++
+	b.last = now
+	if over := b.failures - passwordFreeFailures; over > 0 {
+		d := passwordMaxBackoff
+		if over <= 6 {
+			d = min(time.Second<<(over-1), passwordMaxBackoff)
+		}
+		b.until = now.Add(d)
+	}
+}
+
+// reset forgets the failures, after a successful sign-in.
+func (b *loginBackoff) reset() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.failures, b.last, b.until = 0, time.Time{}, time.Time{}
+}
+
 // passwordLoginHandler signs the single user in. The rate limit in front of
-// it (middleware.PasswordLoginLimit) is keyed by client address.
+// it (middleware.PasswordLoginLimit) is keyed by client address; the shared
+// failed-attempt budget (passwordFailures) covers every address at once.
 func passwordLoginHandler(c *gin.Context) {
 	if HasProviders() {
 		c.JSON(http.StatusNotFound, gin.H{"error": "password sign-in is not enabled"})
+		return
+	}
+	// While the sign-in is shut no attempt is checked, right or wrong.
+	if d := passwordFailures.wait(); d > 0 {
+		c.Header("Retry-After", strconv.Itoa(int((d+time.Second-1)/time.Second)))
+		c.JSON(http.StatusTooManyRequests, gin.H{"error": "too many failed sign-in attempts; try again shortly", "code": "rate_limited"})
 		return
 	}
 	var req struct {
 		Password string `json:"password"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil || !passwordMatches(req.Password) {
+		if err == nil {
+			passwordFailures.fail()
+		}
 		secevent.Record(c, secevent.Event{Type: secevent.SignIn, Outcome: secevent.Failure, Provider: "password", Reason: "wrong_password"})
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "wrong password", "code": "wrong_password"})
 		return
 	}
+	passwordFailures.reset()
 	status, _, err := db.UpsertUser(OwnerID, OwnerID, true)
 	if err != nil {
 		logging.Ctx(c.Request.Context()).Errorf("auth: creating the owner account: %v", err)
