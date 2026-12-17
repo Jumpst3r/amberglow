@@ -25,6 +25,12 @@ const ERRORS: Record<string, { title: string; body: string }> = {
     title: "Sign-in was cancelled",
     body: "Nothing was shared. Choose a sign-in method to try again.",
   },
+  // backend/auth/oauth.go: an older account carries this username, but
+  // nothing on record shows it belongs to the account that just signed in.
+  account_unverified: {
+    title: "We couldn’t confirm this account is yours",
+    body: "An older account uses this username, and we can’t confirm it belongs to the account you signed in with. Ask the administrator to restore your access.",
+  },
 };
 
 /** How long a "Redirecting…" button waits for the provider's page before it

@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -51,23 +52,37 @@ func (f *fakeProvider) Exchange(_ context.Context, code, nonce, verifier string)
 }
 
 // keyedFakeProvider is a fakeProvider whose logins are account keys (see
-// AccountKeys): an account keyed by the login with no identity from this
-// provider yet is a legacy account the login claims.
-type keyedFakeProvider struct{ fakeProvider }
+// AccountKeys). An account with no identity yet is a legacy account, which
+// an identity claims only when legacy ties the account to its subject; one
+// keyed by the login that nothing ties is unverified.
+type keyedFakeProvider struct {
+	fakeProvider
+	legacy map[string]string // user_id → subject
+}
 
 func (f *keyedFakeProvider) NewAccountID(ident *ProviderIdentity) string { return ident.Login }
 func (f *keyedFakeProvider) Username(ident *ProviderIdentity) string     { return ident.Login }
 func (f *keyedFakeProvider) CallbackAliases() []string                   { return []string{"/auth/callback"} }
 
 func (f *keyedFakeProvider) LegacyAccount(ident *ProviderIdentity) (string, error) {
-	var exists bool
-	err := db.DB.QueryRow(`SELECT EXISTS (SELECT 1 FROM users u WHERE u.user_id = $1
-		AND NOT EXISTS (SELECT 1 FROM user_identities i WHERE i.user_id = u.user_id AND i.provider = $2))`,
-		ident.Login, f.name).Scan(&exists)
-	if err != nil || !exists {
-		return "", err
+	legacy := func(userID string) (bool, error) {
+		var exists bool
+		err := db.DB.QueryRow(`SELECT EXISTS (SELECT 1 FROM users u WHERE u.user_id = $1
+			AND NOT EXISTS (SELECT 1 FROM user_identities i WHERE i.user_id = u.user_id))`, userID).Scan(&exists)
+		return exists, err
 	}
-	return ident.Login, nil
+	for userID, subject := range f.legacy {
+		if subject != ident.Subject {
+			continue
+		}
+		if ok, err := legacy(userID); err != nil || ok {
+			return userID, err
+		}
+	}
+	if ok, err := legacy(ident.Login); err != nil || ok {
+		return "", errors.Join(err, ErrLegacyAccountUnverified)
+	}
+	return "", nil
 }
 
 var uniq atomic.Int64
@@ -110,7 +125,7 @@ func newFlowEnv(t *testing.T) *flowEnv {
 
 	env := &flowEnv{
 		t:      t,
-		github: &keyedFakeProvider{fakeProvider{name: "github", identities: map[string]*ProviderIdentity{}}},
+		github: &keyedFakeProvider{fakeProvider: fakeProvider{name: "github", identities: map[string]*ProviderIdentity{}}, legacy: map[string]string{}},
 		google: &fakeProvider{name: "google", identities: map[string]*ProviderIdentity{}},
 	}
 	prev := providers
@@ -268,10 +283,28 @@ func TestLegacyAccountIsClaimedOnceThenPinned(t *testing.T) {
 	}
 	e.track(login)
 
+	// Someone who registered the login (the owner renamed away) signs in
+	// first: nothing ties the account to their id, so they are refused, and
+	// no second account is made under the name.
+	e.github.identities["early-squatter"] = &ProviderIdentity{Provider: "github", Subject: unique("0"), Login: login, Name: "Squatter"}
+	b0 := newBrowser()
+	dest := e.signIn(b0, "github", "early-squatter", "")
+	if dest.Path != "/login" || dest.Query().Get("error") != "account_unverified" {
+		t.Errorf("unverified claim redirected to %s; want /login?error=account_unverified", dest)
+	}
+	if got := e.me(b0); got != "" {
+		e.track(got)
+		t.Fatalf("unverified claim signed in as %q", got)
+	}
+	if ids, _ := db.ListIdentities(login); len(ids) != 0 {
+		t.Fatalf("unverified claim linked %v", ids)
+	}
+
 	owner := unique("1")
+	e.github.legacy[login] = owner
 	e.github.identities["owner"] = &ProviderIdentity{Provider: "github", Subject: owner, Login: login, Name: "Octo", Email: login + "@example.com", EmailVerified: true}
 	b := newBrowser()
-	dest := e.signIn(b, "github", "owner", "redirect=/library")
+	dest = e.signIn(b, "github", "owner", "redirect=/library")
 	if got := e.me(b); got != login {
 		t.Fatalf("legacy owner signed in to %q; want %q", got, login)
 	}
@@ -282,8 +315,8 @@ func TestLegacyAccountIsClaimedOnceThenPinned(t *testing.T) {
 		t.Errorf("legacy account email = %q; want it filled from the identity", acct.Email)
 	}
 
-	// Someone else later registers the same login (the owner renamed away).
-	// They must not get the owner's library.
+	// Once pinned, someone else with the same login gets an account of
+	// their own, never the owner's library.
 	e.github.identities["squatter"] = &ProviderIdentity{Provider: "github", Subject: unique("2"), Login: login, Name: "Squatter"}
 	b2 := newBrowser()
 	e.signIn(b2, "github", "squatter", "")

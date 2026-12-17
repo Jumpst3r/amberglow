@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/Jumpst3r/amberglow/backend/db"
@@ -167,9 +168,19 @@ type AccountKeys interface {
 	Username(ident *ProviderIdentity) string
 	// LegacyAccount is the key of an account from before sign-in identities
 	// that ident claims at its first sign-in, or "" when there is none. The
-	// claim records ident, so later sign-ins resolve by its subject.
+	// claim records ident, so later sign-ins resolve by its subject. It must
+	// tie the account to ident.Subject by data the deployment already holds
+	// (never by a login or other name a newcomer could register), and return
+	// ErrLegacyAccountUnverified when an older account looks like ident's but
+	// cannot be tied to it that way: the sign-in is then refused rather than
+	// given a second, empty account, and an admin restores access.
 	LegacyAccount(ident *ProviderIdentity) (userID string, err error)
 }
+
+// ErrLegacyAccountUnverified is returned by AccountKeys.LegacyAccount for an
+// account from before sign-in identities that the signing-in identity cannot
+// be shown to own.
+var ErrLegacyAccountUnverified = errors.New("an older account matches this sign-in but cannot be verified as its own")
 
 // CallbackAliases is a Provider that also answers its OAuth callback on
 // other paths under /api than /auth/<name>/callback, for app registrations

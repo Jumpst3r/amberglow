@@ -362,6 +362,12 @@ func callback(c *gin.Context, p Provider) {
 	}
 
 	userID, created, err := resolveAccount(c, ident, st)
+	if errors.Is(err, ErrLegacyAccountUnverified) {
+		logging.Ctx(c.Request.Context()).Warnf("auth: %s sign-in matches an older account it cannot be verified to own (denying login)", p.Name())
+		secevent.Record(c, secevent.Event{Type: secevent.SignIn, Outcome: secevent.Failure, Provider: p.Name(), Reason: "legacy_unverified"})
+		authFailed(c, "account_unverified")
+		return
+	}
 	if err != nil {
 		logging.Ctx(c.Request.Context()).Errorf("auth: resolving %s identity failed: %v (denying login)", p.Name(), err)
 		secevent.Record(c, secevent.Event{Type: secevent.SignIn, Outcome: secevent.Failure, Provider: p.Name(), Reason: "account_resolution"})
@@ -461,8 +467,9 @@ func resolveAccount(c *gin.Context, ident *ProviderIdentity, st db.OAuthState) (
 		return userID, false, err
 	}
 
-	// An account from before identities existed, which the provider says
-	// this identity claims. Linking it pins the subject from then on.
+	// An account from before identities existed, which the provider ties to
+	// this identity by its immutable id. Linking it pins the subject from
+	// then on.
 	if k := accountKeys(ident); k != nil {
 		legacy, err := k.LegacyAccount(ident)
 		if err != nil {
