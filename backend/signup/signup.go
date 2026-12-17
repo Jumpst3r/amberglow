@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/Jumpst3r/amberglow/backend/db"
 	"github.com/Jumpst3r/amberglow/backend/logging"
@@ -229,10 +230,22 @@ func signupSource(a approval) (source, label string) {
 	}
 }
 
+// signupNoticesPerHour bounds the sign-up notices one admin gets an hour.
+const signupNoticesPerHour = 20
+
+var signupNoticeKinds = []string{db.NotifySignupWaiting, db.NotifySignupJoined}
+
 // notifyAdmins puts a sign-up notification (kind) about userID in every
 // admin's inbox, which also emails it. Best effort.
 func notifyAdmins(kind, userID string) {
 	for _, admin := range middleware.AdminUsernames() {
+		// Anyone can sign up: past signupNoticesPerHour an hour, a flood of
+		// accounts stops reaching the admins' inbox and email one by one.
+		// The console's Users page still lists every account.
+		if n, err := db.CountRecentNotifications(admin, signupNoticeKinds, time.Hour); err == nil && n >= signupNoticesPerHour {
+			logging.Warnf("auth: %d sign-up notices to %q in the last hour; not adding one for %q", n, logsafe.User(admin), logsafe.User(userID))
+			continue
+		}
 		if err := db.NotifyUser(admin, kind, map[string]any{"user_id": userID}); err != nil {
 			logging.Errorf("auth: notifying %q of signup %q: %v", admin, logsafe.User(userID), err)
 		}

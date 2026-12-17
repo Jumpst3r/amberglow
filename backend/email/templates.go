@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/Jumpst3r/amberglow/backend/db"
 )
@@ -89,7 +90,7 @@ func render(e db.OutboxEmail, appURL string, lookup userLookup) (Message, error)
 		if applicant == nil || applicant.Status != db.UserStatusPending {
 			return Message{}, errSkip
 		}
-		who := nameOf(applicant)
+		who := quotedName(applicant)
 		lead := who + " signed up and is waiting for approval."
 		subject := "New sign-up waiting for approval: " + who
 		headline := who + " is waiting for approval"
@@ -125,7 +126,7 @@ func render(e db.OutboxEmail, appURL string, lookup userLookup) (Message, error)
 		if account == nil { // deleted since
 			return Message{}, errSkip
 		}
-		who := nameOf(account)
+		who := quotedName(account)
 		lead := who + " created an account" + arrivedThrough(account) + "."
 		c = content{
 			frame: frame{
@@ -192,6 +193,47 @@ func nameOf(u *db.UserRecord) string {
 	return "there"
 }
 
+// maxNameRunes bounds a name shown to the admins.
+const maxNameRunes = 60
+
+// inertName is a name the person chose, made safe to show the admins: no
+// control or invisible formatting characters (which can reorder or hide
+// text), no dots or at signs a mail client would turn into a link or an
+// address, and no longer than maxNameRunes. Anyone can sign up, and these
+// emails come from the deployment's own address.
+func inertName(s string) string {
+	var b strings.Builder
+	n := 0
+	for _, r := range s {
+		switch {
+		case unicode.Is(unicode.Cc, r) || unicode.Is(unicode.Cf, r):
+			continue
+		case r == '.':
+			r = '\u2024' // one dot leader: reads as a dot, links nowhere
+		case r == '@':
+			r = '\uFE6B' // small commercial at
+		case r == ':':
+			r = '\uA789' // modifier letter colon: no "https:"
+		}
+		if n == maxNameRunes {
+			b.WriteRune('\u2026')
+			break
+		}
+		b.WriteRune(r)
+		n++
+	}
+	if out := strings.TrimSpace(b.String()); out != "" {
+		return out
+	}
+	return "someone"
+}
+
+// quotedName is inertName in quotation marks, so a name written to read as
+// a sentence ("Security alert: ...") still reads as a name.
+func quotedName(u *db.UserRecord) string {
+	return "\u201c" + inertName(nameOf(u)) + "\u201d"
+}
+
 // applicantFactList is what an admin needs to recognise a sign-up.
 // arrivedThrough says how an account got in, for the admins' email: " through
 // the invite link "Reading group"", or nothing when it signed up on its own.
@@ -209,9 +251,9 @@ func arrivedThrough(u *db.UserRecord) string {
 }
 
 func applicantFactList(u *db.UserRecord) []fact {
-	out := []fact{{"Name", nameOf(u)}}
+	out := []fact{{"Name", inertName(nameOf(u))}}
 	if u.Username != "" && u.Username != nameOf(u) {
-		out = append(out, fact{"Username", u.Username})
+		out = append(out, fact{"Username", inertName(u.Username)})
 	}
 	if u.Email != "" {
 		out = append(out, fact{"Email", u.Email})
