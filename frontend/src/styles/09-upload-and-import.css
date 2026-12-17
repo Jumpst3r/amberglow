@@ -2029,6 +2029,16 @@
   pointer-events: none;
 }
 
+.notes-save-error {
+  margin: 0.5rem 0.75rem 0;
+  padding: 0.4em 0.65em;
+  font-size: var(--fs-xs);
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 8%, var(--bg));
+  border: 1px solid color-mix(in srgb, var(--danger) 30%, var(--border-subtle));
+  border-radius: var(--radius-sm);
+}
+
 .notes-readonly-badge {
   position: absolute;
   bottom: 0.75rem;

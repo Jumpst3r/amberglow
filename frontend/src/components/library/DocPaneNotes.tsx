@@ -117,6 +117,11 @@ function NotesEditor({ docId, ydoc, canWrite, userName, seedHtml }: { docId: str
     };
   }, [docId, ydoc, canWrite]);
 
+  // A save the server refuses (the note is over its size cap, or the account
+  // is out of storage) is said in the pane: the text stays in the editor, but
+  // it is not stored until the reader makes room.
+  const [saveError, setSaveError] = useState<string | null>(null);
+
   const save = useCallback(() => {
     const state = Y.encodeStateAsUpdate(ydoc);
     const b64 = btoa(String.fromCharCode(...state));
@@ -126,7 +131,19 @@ function NotesEditor({ docId, ydoc, canWrite, userName, seedHtml }: { docId: str
       credentials: "include",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ yjs_state: b64, markdown: typeof text === "string" ? text : "" }),
-    }).catch(() => {});
+    })
+      .then(async (res) => {
+        if (res.ok) {
+          setSaveError(null);
+          return;
+        }
+        if (res.status === 413) {
+          const body = await res.json().catch(() => null);
+          const message = typeof body?.message === "string" ? body.message : typeof body?.error === "string" ? body.error : "";
+          setSaveError(`Not saved. ${message || "These notes are too large to store."}`);
+        }
+      })
+      .catch(() => {});
   }, [docId, ydoc]);
 
   // Save on local doc changes (debounced 3s).
@@ -209,6 +226,7 @@ function NotesEditor({ docId, ydoc, canWrite, userName, seedHtml }: { docId: str
   return (
     <div className="notes-editor-container">
       {canWrite && editor && <NotesToolbar editor={editor} />}
+      {saveError && <div className="notes-save-error" role="alert">{saveError}</div>}
       <div className="notes-editor-content">
         <EditorContent editor={editor} />
       </div>
