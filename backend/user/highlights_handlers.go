@@ -21,26 +21,10 @@ func checkDocAccess(userEmail, docID string) string {
 	return string(documentAccess(authz.Subject{UserID: userEmail}, docID))
 }
 
-// documentAccess is the shared lookup behind every document permission check.
+// documentAccess is the shared lookup behind every document permission check
+// (db.DocumentAccess, which also refuses a trashed document).
 func documentAccess(subject authz.Subject, docID string) authz.Access {
-	// One query for every fact the rule needs (db.GetDocumentAccessFacts).
-	f, err := db.GetDocumentAccessFacts(docID, subject.UserID)
-	if err != nil {
-		return authz.None
-	}
-	// A trashed document is out of reach for everyone, owner included: this is
-	// the one check every access-gated read path shares, so gating it here is
-	// what keeps a paper in the trash out of the reader, the exports, the
-	// highlights and the per-paper chat. The trash's own handlers load the row
-	// directly, because they are the routes that are supposed to see it.
-	if f.Deleted {
-		return authz.None
-	}
-	facts := authz.DocumentFacts{OwnerID: f.OwnerID, MemberPermission: f.MemberPermission}
-	if f.OwnsCollection {
-		facts.CollectionOwnerID = subject.UserID
-	}
-	return authz.DocumentAccess(subject, facts)
+	return db.DocumentAccess(subject, docID)
 }
 
 // listHighlightsHandler returns all highlights for a document.

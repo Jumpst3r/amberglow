@@ -2,6 +2,8 @@ package db
 
 import (
 	"database/sql"
+
+	"github.com/Jumpst3r/amberglow/backend/authz"
 )
 
 // DocumentAccessFacts is what a permission check needs to know about one
@@ -54,4 +56,47 @@ func GetDocumentAccessFacts(docID, userID string) (DocumentAccessFacts, error) {
 	// 'write' sorts after 'read', so MAX() is the strongest permission held.
 	f.MemberPermission = perm.String
 	return f, nil
+}
+
+// DocumentAccess resolves what subject may do with a document under the rules
+// in package authz. It is the one lookup behind every document permission
+// check, so the API's routes, the notes socket, conversation follow-ups and
+// public conversation links all agree on who may read a paper.
+//
+// A trashed document is out of reach for everyone, owner included: this is
+// the check every access-gated read path shares, so gating it here is what
+// keeps a paper in the trash out of the reader, the exports, the highlights,
+// the notes and the per-paper chat. The trash's own handlers load the row
+// directly, because they are the routes that are supposed to see it. An
+// unknown document, or a failed lookup, is authz.None.
+func DocumentAccess(subject authz.Subject, docID string) authz.Access {
+	f, err := GetDocumentAccessFacts(docID, subject.UserID)
+	if err != nil || f.Deleted {
+		return authz.None
+	}
+	facts := authz.DocumentFacts{OwnerID: f.OwnerID, MemberPermission: f.MemberPermission}
+	if f.OwnsCollection {
+		facts.CollectionOwnerID = subject.UserID
+	}
+	return authz.DocumentAccess(subject, facts)
+}
+
+// ReadableDocumentIDs reports which of ids userID may currently read
+// (DocumentAccess, without the admin override). Missing, trashed and
+// unreadable documents are absent from the result.
+func ReadableDocumentIDs(userID string, ids []string) map[string]bool {
+	out := make(map[string]bool, len(ids))
+	if userID == "" {
+		return out
+	}
+	subject := authz.Subject{UserID: userID}
+	for _, id := range ids {
+		if out[id] {
+			continue
+		}
+		if DocumentAccess(subject, id).CanRead() {
+			out[id] = true
+		}
+	}
+	return out
 }

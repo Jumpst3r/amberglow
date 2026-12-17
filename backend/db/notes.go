@@ -6,11 +6,14 @@ import (
 )
 
 // GetDocumentNotes returns the persisted Yjs state and markdown for a document.
-// Returns empty values if no notes exist yet.
+// Returns empty values if no notes exist yet, or if the document is in the
+// trash: a trashed paper's notes are kept for a restore but not served.
 func GetDocumentNotes(docID string) (yjsState []byte, markdown string, updatedBy string, updatedAt time.Time, err error) {
 	err = DB.QueryRow(`
-		SELECT yjs_state, markdown, updated_by, updated_at
-		FROM document_notes WHERE document_id = $1
+		SELECT n.yjs_state, n.markdown, n.updated_by, n.updated_at
+		FROM document_notes n
+		JOIN documents d ON d.id = n.document_id AND d.deleted_at IS NULL
+		WHERE n.document_id = $1
 	`, docID).Scan(&yjsState, &markdown, &updatedBy, &updatedAt)
 	if err == sql.ErrNoRows {
 		return nil, "", "", time.Time{}, nil
