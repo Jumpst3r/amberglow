@@ -27,6 +27,11 @@ func EnqueueZoteroImport(jobID, blobName, filePath string) error {
 // ClaimZoteroImportBatch atomically claims up to batchSize unclaimed items
 // using SELECT FOR UPDATE SKIP LOCKED so multiple worker replicas can pull
 // without double-processing.
+//
+// Imports are taken in the order they were queued. An account has at most one
+// running import of a kind (idx_jobs_one_running_per_user_type), so queue
+// order takes the accounts in turn; ordering by the random job id, as before,
+// let a later import overtake an earlier one indefinitely.
 func ClaimZoteroImportBatch(batchSize int, claimedBy string) ([]ZoteroImportQueueItem, error) {
 	rows, err := DB.Query(`
 		UPDATE zotero_import_queue
@@ -34,7 +39,7 @@ func ClaimZoteroImportBatch(batchSize int, claimedBy string) ([]ZoteroImportQueu
 		WHERE job_id IN (
 			SELECT job_id FROM zotero_import_queue
 			WHERE claimed_at IS NULL AND NOT held
-			ORDER BY job_id
+			ORDER BY enqueued_at, job_id
 			LIMIT $1
 			FOR UPDATE SKIP LOCKED
 		)
