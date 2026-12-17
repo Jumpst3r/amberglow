@@ -117,7 +117,9 @@ func getBibFeedHandler(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load feed"})
 		return
 	}
-	if f == nil {
+	// A feed whose link cannot be recovered (sealed under a JWT_SECRET since
+	// replaced) reads as none: the page offers a new link, which replaces it.
+	if f == nil || f.Token == "" {
 		c.JSON(http.StatusNotFound, gin.H{"error": "no feed for this collection"})
 		return
 	}

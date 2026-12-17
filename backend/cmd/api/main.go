@@ -73,6 +73,17 @@ func main() {
 
 	shutdown := bootstrap.InitInfra(bootstrap.Options{JobEventsListener: true})
 	defer shutdown()
+	// Link tokens from before they were hashed: seal them and clear the
+	// plaintext (see db/link_tokens.go). Until then they still resolve.
+	logging.Go("db.SealLegacyLinkTokens", func() {
+		n, err := db.SealLegacyLinkTokens()
+		if err != nil {
+			logging.Errorf("link tokens: converting stored plaintext: %v", err)
+		}
+		if n > 0 {
+			logging.Infof("link tokens: %d stored as hashes, plaintext cleared", n)
+		}
+	})
 
 	auth.Init()
 	if !auth.SignInConfigured() {

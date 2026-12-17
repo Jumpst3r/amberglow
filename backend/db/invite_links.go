@@ -13,7 +13,10 @@ import (
 // approved without waiting in the queue. A link stops working when it is
 // revoked, expires, or has been used max_uses times.
 type InviteLink struct {
-	ID         int64      `json:"id"`
+	ID int64 `json:"id"`
+	// Token is recovered from its sealed copy (see link_tokens.go) so the
+	// admin can copy the link again; "" when it cannot be (sealed under a
+	// JWT_SECRET since replaced): the link still works but cannot be shown.
 	Token      string     `json:"token"`
 	Label      string     `json:"label"`
 	CreatedAt  time.Time  `json:"created_at"`
@@ -26,12 +29,20 @@ type InviteLink struct {
 	Live bool `json:"live"`
 }
 
-const inviteColumns = `id, token, label, created_at, expires_at, max_uses, use_count, last_used_at, revoked_at,
+const inviteColumns = `id, token_sealed, token, label, created_at, expires_at, max_uses, use_count, last_used_at, revoked_at,
 	(revoked_at IS NULL AND (expires_at IS NULL OR expires_at > NOW()) AND (max_uses IS NULL OR use_count < max_uses))`
+
+// inviteByToken matches a link by its token's hash, or a legacy row not
+// converted yet by its plaintext. $1 is the hash, $2 the token.
+const inviteByToken = `(token_hash = $1 OR (token_hash IS NULL AND token = $2))`
 
 func scanInvite(row interface{ Scan(...any) error }) (InviteLink, error) {
 	var l InviteLink
-	err := row.Scan(&l.ID, &l.Token, &l.Label, &l.CreatedAt, &l.ExpiresAt, &l.MaxUses, &l.UseCount, &l.LastUsedAt, &l.RevokedAt, &l.Live)
+	var sealed, legacy sql.NullString
+	err := row.Scan(&l.ID, &sealed, &legacy, &l.Label, &l.CreatedAt, &l.ExpiresAt, &l.MaxUses, &l.UseCount, &l.LastUsedAt, &l.RevokedAt, &l.Live)
+	if err == nil {
+		l.Token = openLinkToken(linkPurposeInvite, sealed, legacy)
+	}
 	return l, err
 }
 
@@ -85,11 +96,12 @@ func CreateInviteLink(in NewInviteLink) (*InviteLink, error) {
 		label = label[:100]
 	}
 	l, err := scanInvite(DB.QueryRow(`
-		INSERT INTO invite_links (token, label, expires_at, max_uses) VALUES ($1, $2, $3, $4)
-		RETURNING `+inviteColumns, token, label, in.ExpiresAt, in.MaxUses))
+		INSERT INTO invite_links (token_hash, token_sealed, label, expires_at, max_uses) VALUES ($1, $2, $3, $4, $5)
+		RETURNING `+inviteColumns, HashLinkToken(token), sealLinkToken(linkPurposeInvite, token), label, in.ExpiresAt, in.MaxUses))
 	if err != nil {
 		return nil, err
 	}
+	l.Token = token
 	return &l, nil
 }
 
@@ -113,10 +125,11 @@ func LiveInvite(token string) *InviteLink {
 	if token == "" {
 		return nil
 	}
-	l, err := scanInvite(DB.QueryRow(`SELECT `+inviteColumns+` FROM invite_links WHERE token = $1`, token))
+	l, err := scanInvite(DB.QueryRow(`SELECT `+inviteColumns+` FROM invite_links WHERE `+inviteByToken, HashLinkToken(token), token))
 	if err != nil || !l.Live {
 		return nil
 	}
+	l.Token = token
 	return &l
 }
 
@@ -126,7 +139,7 @@ func InviteTokenExists(token string) bool {
 		return false
 	}
 	var exists bool
-	if err := DB.QueryRow(`SELECT EXISTS (SELECT 1 FROM invite_links WHERE token = $1)`, token).Scan(&exists); err != nil {
+	if err := DB.QueryRow(`SELECT EXISTS (SELECT 1 FROM invite_links WHERE `+inviteByToken+`)`, HashLinkToken(token), token).Scan(&exists); err != nil {
 		return false
 	}
 	return exists

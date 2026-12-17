@@ -150,6 +150,12 @@ func listConversationShareLinksHandler(c *gin.Context) {
 	}
 	out := make([]gin.H, 0, len(links))
 	for i := range links {
+		// A link whose token cannot be recovered (sealed under a JWT_SECRET
+		// since replaced) cannot be shown, so the menu makes a new one. It
+		// keeps working for whoever holds it, and Settings lists it to revoke.
+		if links[i].Token == "" {
+			continue
+		}
 		out = append(out, conversationShareJSON(c, &links[i]))
 	}
 	// Whether a link can be made (or still works) at all, so the share menu
