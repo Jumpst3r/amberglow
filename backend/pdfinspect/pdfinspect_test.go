@@ -14,6 +14,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Jumpst3r/amberglow/backend/workerauth"
 )
 
 // testPDF builds a minimal valid PDF with one line of text per page.
@@ -273,5 +275,33 @@ func TestHandlerAnswersBusyWhenNoSlotFrees(t *testing.T) {
 	h.ServeHTTP(w, req)
 	if w.Code != http.StatusServiceUnavailable {
 		t.Fatalf("status = %d, want 503", w.Code)
+	}
+}
+
+// With WORKER_INTERNAL_TOKEN set on both sides, the API's request carries the
+// token the worker's endpoint asks for, and a request without it is refused.
+func TestInspectSendsTheWorkerToken(t *testing.T) {
+	requirePoppler(t)
+	t.Setenv(workerauth.EnvVar, "inspect-token")
+	srv := httptest.NewServer(workerauth.Require(Handler()))
+	defer srv.Close()
+	t.Setenv("INGESTION_WORKER_URL", srv.URL)
+	t.Setenv("PDF_INSPECT_LOCAL", "")
+
+	res, err := Inspect(context.Background(), writePDF(t, testPDF("Token page")), 1)
+	if err != nil {
+		t.Fatalf("Inspect with the token: %v", err)
+	}
+	if res.PageCount != 1 {
+		t.Errorf("got %+v", res)
+	}
+
+	resp, err := http.Post(srv.URL+Path+"?pages=1", "application/pdf", bytes.NewReader(testPDF("x")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Errorf("request without the token: status %d, want 401", resp.StatusCode)
 	}
 }

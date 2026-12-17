@@ -22,6 +22,7 @@ import (
 	"github.com/Jumpst3r/amberglow/backend/rerank"
 	"github.com/Jumpst3r/amberglow/backend/staging"
 	"github.com/Jumpst3r/amberglow/backend/user"
+	"github.com/Jumpst3r/amberglow/backend/workerauth"
 	"github.com/Jumpst3r/amberglow/backend/zotero"
 )
 
@@ -97,6 +98,7 @@ func main() {
 	// and the polling loops above then claim queue rows on their own. The
 	// same listener serves PDF inspections for the API tier, which does not
 	// run a parser itself (see pdfinspect).
+	workerauth.WarnIfUnset("ingestion-worker")
 	wakeServer := newWakeServer()
 	logging.Go("main.startWakeServer", func() {
 		if err := wakeServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -140,13 +142,16 @@ func shutdownDrainTimeout() time.Duration {
 
 func newWakeServer() *http.Server {
 	mux := http.NewServeMux()
-	mux.HandleFunc("/wake", func(w http.ResponseWriter, _ *http.Request) {
+	// The internal endpoints take the shared WORKER_INTERNAL_TOKEN when one
+	// is set (see workerauth); the health check stays open for the platform's
+	// probes.
+	mux.Handle("/wake", workerauth.Require(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
-	})
+	})))
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	})
-	mux.Handle(pdfinspect.Path, pdfinspect.Handler())
+	mux.Handle(pdfinspect.Path, workerauth.Require(pdfinspect.Handler()))
 	return &http.Server{
 		Addr:              ":8080",
 		Handler:           mux,

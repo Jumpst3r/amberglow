@@ -38,6 +38,21 @@ fill() {
 	export "$1"
 }
 
+# fill_optional VAR NAME: as fill, but a missing generated value leaves VAR
+# unset instead of stopping the start, for a secret added after the install
+# was set up whose absence the app tolerates (it logs a warning).
+fill_optional() {
+	eval "cur=\${$1:-}"
+	if [ -z "$cur" ] && [ -r "$DIR/$2" ]; then
+		v=
+		IFS= read -r v <"$DIR/$2" || true
+		if [ -n "$v" ]; then
+			eval "$1=\$v"
+			export "$1"
+		fi
+	fi
+}
+
 # The password is generated only for single-user sign-in: not with a password
 # file, nor with OIDC, which replaces the password.
 wants_password() {
@@ -46,7 +61,7 @@ wants_password() {
 
 init() {
 	umask 077
-	for spec in postgres_password:16 qdrant_api_key:16 jwt_secret:32 password:8; do
+	for spec in postgres_password:16 qdrant_api_key:16 jwt_secret:32 worker_internal_token:32 password:8; do
 		name=${spec%%:*}
 		bytes=${spec#*:}
 		if [ ! -s "$DIR/$name" ]; then
@@ -79,6 +94,9 @@ run() {
 		POSTGRES_URL="postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=disable"
 		export POSTGRES_URL
 		unset POSTGRES_PASSWORD
+		# The API's calls to the worker's internal endpoints carry it, and
+		# the worker checks it (backend/workerauth).
+		fill_optional WORKER_INTERNAL_TOKEN worker_internal_token
 		if [ "$role" = api ]; then
 			fill JWT_SECRET jwt_secret
 			if wants_password; then

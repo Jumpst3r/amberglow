@@ -12,6 +12,9 @@
 // first pages, and the API does all of its interpretation (scanned-PDF check,
 // first-page text, paper-chat text) on that text.
 //
+// The endpoint takes the shared WORKER_INTERNAL_TOKEN when one is set
+// (package workerauth); this client sends it.
+//
 // Inspect parses in-process only when PDF_INSPECT_LOCAL=1 is set and no worker
 // URL is configured, for running the API alone during development. Otherwise
 // an API without INGESTION_WORKER_URL refuses rather than quietly parsing.
@@ -33,6 +36,7 @@ import (
 	"time"
 
 	"github.com/Jumpst3r/amberglow/backend/parserexec"
+	"github.com/Jumpst3r/amberglow/backend/workerauth"
 )
 
 // Path is where the worker serves inspections.
@@ -200,6 +204,7 @@ func inspectRemote(ctx context.Context, base, path string, pages int, o options)
 	if o.account != "" {
 		req.Header.Set(AccountHeader, o.account)
 	}
+	workerauth.SetHeader(req)
 
 	resp, err := client.Do(req)
 	if err != nil {

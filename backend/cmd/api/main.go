@@ -43,6 +43,7 @@ import (
 	"github.com/Jumpst3r/amberglow/backend/rerank"
 	"github.com/Jumpst3r/amberglow/backend/signup"
 	"github.com/Jumpst3r/amberglow/backend/user"
+	"github.com/Jumpst3r/amberglow/backend/workerauth"
 
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
@@ -711,6 +712,9 @@ func hardenAgainstParsers() {
 		logging.Errorf("PDF inspection unavailable: INGESTION_WORKER_URL is not set, so uploads, imports and paper chat will fail (set PDF_INSPECT_LOCAL=1 to parse in-process during development)")
 	default:
 		logging.Infof("PDF parsing: %s", mode)
+	}
+	if strings.HasPrefix(mode, "remote") {
+		workerauth.WarnIfUnset("api")
 	}
 	if strings.HasPrefix(mode, "in-process") {
 		if status := parserexec.SandboxStatus(); status != "seccomp+landlock" {
