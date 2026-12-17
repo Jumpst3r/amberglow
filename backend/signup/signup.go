@@ -69,6 +69,9 @@ func (p Policy) AfterSignIn(userID, inviteToken string, created bool) (string, e
 	if err != nil {
 		return "", err
 	}
+	if status, err = claimInviteUse(userID, &appr, status, created && p.Mode != Open, promoted); err != nil {
+		return "", err
+	}
 	if p.Mode == Invite && created && status == db.UserStatusPending {
 		// No invite: turned away rather than queued. The account row keeps
 		// the person from being asked again on every sign-in.
@@ -152,16 +155,50 @@ func applyApproval(userID string, a approval, inviteToken string, created bool) 
 	return db.UserStatusApproved, true, nil
 }
 
-// recordSignup does the bookkeeping for an account that was just created or
-// let in: counting the invite use, recording how it arrived, and telling the
-// admins someone is waiting. All best effort.
-func recordSignup(userID string, a approval, status string, created, promoted bool) {
-	// An invite link counts a use only when it actually let someone in.
-	if a.invite != nil && (created || promoted) && status == db.UserStatusApproved && !a.admin {
-		if _, err := db.ConsumeInvite(a.invite.ID); err != nil {
-			logging.Errorf("auth: counting invite use for %q: %v", logsafe.User(userID), err)
+// claimInviteUse counts the use of the invite link that let userID in.
+// AutoApprove found the link live before the account was created approved,
+// so sign-ins racing for its last use can all get that far; the use is
+// counted atomically here, and an account whose use could not be counted
+// (or whose link died meanwhile) goes back to waiting, recorded as arriving
+// without the invite. createdOnInvite is a new account that only an invite
+// can have approved (not open sign-up). Returns the account's status.
+func claimInviteUse(userID string, a *approval, status string, createdOnInvite, promoted bool) (string, error) {
+	if a.admin || a.viaShare || !(createdOnInvite || promoted) || status != db.UserStatusApproved {
+		return status, nil
+	}
+	if !promoted {
+		// A deployment's policy may have let the new account in by other
+		// means first (a sign-up cap records the arrival as it does).
+		if u, err := db.GetUserByID(userID); err != nil {
+			return "", err
+		} else if u != nil && u.SignupSource != "" {
+			return status, nil
 		}
 	}
+	if a.invite != nil {
+		counted, err := db.ConsumeInvite(a.invite.ID)
+		if err != nil {
+			// The link was live a moment ago; a ledger blip must not lock
+			// the person out.
+			logging.Errorf("auth: counting invite use for %q: %v", logsafe.User(userID), err)
+			return status, nil
+		}
+		if counted {
+			return status, nil
+		}
+	}
+	logging.Warnf("auth: the invite that let %q in was used up meanwhile; it waits instead", logsafe.User(userID))
+	if err := db.ReturnToWaiting(userID); err != nil {
+		return "", err
+	}
+	a.invite, a.auto = nil, false
+	return db.UserStatusPending, nil
+}
+
+// recordSignup does the bookkeeping for an account that was just created or
+// let in: recording how it arrived, and telling the admins someone is
+// waiting. All best effort.
+func recordSignup(userID string, a approval, status string, created, promoted bool) {
 	if created || promoted {
 		source, label := signupSource(a)
 		if err := db.SetSignupSource(userID, source, label); err != nil {

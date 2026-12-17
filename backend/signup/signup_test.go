@@ -94,3 +94,54 @@ func TestNewAccountsNotifyAdmins(t *testing.T) {
 		t.Errorf("admin's own sign-up notices = %v, want none", got)
 	}
 }
+
+// Sign-ins racing for a single-use invite each found it live; only one use
+// is counted, and the others wait in the queue instead.
+func TestRacingSignInsSpendASingleUseInviteOnce(t *testing.T) {
+	requireDB(t)
+	one := 1
+	inv, err := db.CreateInviteLink(db.NewInviteLink{Label: "race", MaxUses: &one})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = db.DB.Exec(`DELETE FROM invite_links WHERE id = $1`, inv.ID) })
+	p := Policy{Mode: Approval}
+	run := fmt.Sprintf("invrace%d", time.Now().UnixNano())
+	ids := []string{run + "-a", run + "-b", run + "-c"}
+	// Each is created approved: the link was live when each started.
+	for _, id := range ids {
+		if !p.AutoApprove(id, inv.Token) {
+			t.Fatal("a live invite did not auto-approve")
+		}
+		if ok, err := db.CreateUserWithIdentity(id, id, "", true, db.Identity{Provider: "github", Subject: id, Login: id}); err != nil || !ok {
+			t.Fatalf("creating %s: ok=%v err=%v", id, ok, err)
+		}
+	}
+	approved := 0
+	for _, id := range ids {
+		status, err := p.AfterSignIn(id, inv.Token, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var source string
+		if err := db.DB.QueryRow(`SELECT signup_source FROM users WHERE user_id = $1`, id).Scan(&source); err != nil {
+			t.Fatal(err)
+		}
+		switch status {
+		case db.UserStatusApproved:
+			approved++
+			if source != "invite" {
+				t.Errorf("%s: approved with source %q, want invite", id, source)
+			}
+		case db.UserStatusPending:
+			if source != "queue" {
+				t.Errorf("%s: waiting with source %q, want queue", id, source)
+			}
+		default:
+			t.Errorf("%s: status %s", id, status)
+		}
+	}
+	if approved != 1 {
+		t.Fatalf("%d accounts got in on a single-use invite, want 1", approved)
+	}
+}
