@@ -225,7 +225,9 @@ func TestStreamWithoutUsageIsChargedAnEstimate(t *testing.T) {
 		Scan(&in, &out, &basis); err != nil {
 		t.Fatalf("no usage recorded for a stream without a usage chunk: %v", err)
 	}
-	if basis != db.CostBasisEstimate || out != aiusage.EstimateTokens(30) || in <= 0 {
+	// The answer's 30 bytes, plus whatever the clock allows for thinking
+	// before them (next to nothing against a local server).
+	if basis != db.CostBasisEstimate || out < aiusage.EstimateTokens(30) || out > aiusage.EstimateTokens(30)+50 || in <= 0 {
 		t.Fatalf("recorded in=%d out=%d basis=%q; want an estimate of %d output tokens", in, out, basis, aiusage.EstimateTokens(30))
 	}
 

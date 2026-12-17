@@ -10,6 +10,7 @@ import (
 	"io"
 	"math/rand/v2"
 	"net/http"
+	"net/http/httptrace"
 	"strconv"
 	"strings"
 	"sync"
@@ -100,10 +101,10 @@ func Ping(ctx context.Context, model string) error {
 		req.Model = deployment
 	}
 	url := chat.URL("chat/completions", deployment)
-	status, body, _, err := postChatHeader(ctx, url, req)
+	status, body, _, _, err := postChatHeader(ctx, url, req)
 	if err == nil && status == http.StatusBadRequest && strings.Contains(string(body), "max_tokens") {
 		req.MaxTokens = 0
-		status, body, _, err = postChatHeader(ctx, url, req)
+		status, body, _, _, err = postChatHeader(ctx, url, req)
 	}
 	if err != nil {
 		return err
@@ -278,10 +279,57 @@ func chatCompletionWithDeployment(ctx context.Context, messages []Message, deplo
 	if err != nil {
 		return "", Usage{}, err
 	}
-	defer release()
-
 	chatReq.extra = extraBodyFor(deployment)
-	status, respBody, err := postChatRetrying(ctx, url, chatReq)
+
+	// The call runs detached from ctx's cancellation (bounded by
+	// detachedCallTimeout instead), so a caller that gives up — the reader
+	// pressed stop, closed the page, or a deadline passed — still has the
+	// completion it started read to the end and its real usage recorded,
+	// with the hold kept until then. The provider bills a completion whether
+	// or not anyone reads it; cancelling the request would only lose the
+	// count. The caller itself returns as soon as ctx is done.
+	type result struct {
+		content string
+		usage   Usage
+		err     error
+	}
+	done := make(chan result, 1)
+	callCtx, cancelCall := context.WithTimeout(context.WithoutCancel(ctx), detachedCallTimeout)
+	go func() {
+		defer logging.Recover(ctx, "llm.chatCompletionWithDeployment")
+		defer cancelCall()
+		content, usage, err := completeChat(callCtx, ctx, url, deployment, chatReq, requested)
+		// Released once the usage is in the ledger, and before the caller
+		// hears back, so its next call sees the allowance as it now is.
+		release()
+		done <- result{content, usage, err}
+	}()
+	select {
+	case r := <-done:
+		return r.content, r.usage, r.err
+	case <-ctx.Done():
+		return "", Usage{}, fmt.Errorf("chat completion: %w", ctx.Err())
+	}
+}
+
+// detachedCallTimeout bounds a completion that runs on after its caller has
+// given up on it (see chatCompletionWithDeployment): longer than any answer
+// takes, well inside the hold's lifetime.
+const detachedCallTimeout = 10 * time.Minute
+
+// completeChat makes the completion on callCtx and records its usage. stop is
+// the caller's own context: once it is done, a failed attempt is not tried
+// again, since nobody is waiting for the answer.
+//
+// Every request the provider received is recorded: from the usage it
+// reports, or, when the response was lost after the request went out (a
+// dropped connection, a timeout, a body that would not parse), as an
+// estimate of what the hold assumed, the prompt from its size and the most
+// output the call could make (see recordLostCall). A request refused with a
+// status is not billed and records nothing.
+func completeChat(callCtx, stop context.Context, url, deployment string, chatReq chatRequest, requested string) (string, Usage, error) {
+	lost := func() { recordLostCall(callCtx, deployment, &chatReq) }
+	status, respBody, err := postChatRetrying(callCtx, stop, url, chatReq, lost)
 	if err != nil {
 		return "", Usage{}, err
 	}
@@ -300,7 +348,10 @@ resend:
 		default:
 			break resend
 		}
-		status, respBody, err = postChatRetrying(ctx, url, chatReq)
+		if stop.Err() != nil {
+			return "", Usage{}, stop.Err()
+		}
+		status, respBody, err = postChatRetrying(callCtx, stop, url, chatReq, lost)
 		if err != nil {
 			return "", Usage{}, err
 		}
@@ -312,6 +363,7 @@ resend:
 
 	var result chatResponse
 	if err := json.Unmarshal(respBody, &result); err != nil {
+		lost()
 		return "", Usage{}, fmt.Errorf("unmarshal response: %w", err)
 	}
 	if result.Error != nil {
@@ -325,7 +377,18 @@ resend:
 	if result.Usage != nil {
 		usage = *result.Usage
 	}
-	aiusage.Record(ctx, usageEvent(deployment, usage))
+	if usage.PromptTokens+usage.CompletionTokens+usage.TotalTokens > 0 {
+		aiusage.Record(callCtx, usageEvent(deployment, usage))
+	} else {
+		// Answered without a usage report: counted from what was sent and
+		// what came back.
+		aiusage.Record(callCtx, aiusage.Event{
+			Provider: chat.Name, Model: deployment,
+			InputTokens:  promptTokenEstimate(&chatReq),
+			OutputTokens: aiusage.EstimateTokens(len(result.Choices[0].Message.Content)),
+			Estimated:    true,
+		})
+	}
 
 	// An answer cut off at the token limit is not the JSON the schema asked
 	// for; say so rather than leave the caller a parse error to puzzle over.
@@ -334,6 +397,33 @@ resend:
 	}
 
 	return result.Choices[0].Message.Content, usage, nil
+}
+
+// outputBound is the most output, reasoning included, a request can make:
+// the bound it was sent with (see holdChat), else the bound a limited
+// account's calls get, which is what an unbounded call is assumed to have
+// made when its response is lost.
+func outputBound(maxTokens, maxCompletionTokens int) int64 {
+	switch {
+	case maxTokens > 0:
+		return int64(maxTokens)
+	case maxCompletionTokens > 0:
+		return int64(maxCompletionTokens)
+	}
+	return int64(aiusage.MaxOutputTokens())
+}
+
+// recordLostCall charges a request the provider received but whose response
+// never arrived whole: what its hold assumed, the prompt estimated from its
+// size and the most output it could make. Never nothing, since the provider
+// bills the completion all the same.
+func recordLostCall(ctx context.Context, deployment string, req *chatRequest) {
+	aiusage.Record(ctx, aiusage.Event{
+		Provider: chat.Name, Model: deployment,
+		InputTokens:  promptTokenEstimate(req),
+		OutputTokens: outputBound(req.MaxTokens, req.MaxCompletionTokens),
+		Estimated:    true,
+	})
 }
 
 // holdChat holds what a completion charged to an account with AI credits
@@ -406,12 +496,17 @@ func retryDelay(n int, header http.Header) time.Duration {
 }
 
 // postChatRetrying is postChat, tried again on a transient failure as many
-// times as the request's WithRetries allows.
-func postChatRetrying(ctx context.Context, url string, req chatRequest) (int, []byte, error) {
+// times as the request's WithRetries allows, and not once stop is done.
+// lost is called for every attempt the provider received whose response was
+// lost (see postChatHeader), so each is charged.
+func postChatRetrying(ctx, stop context.Context, url string, req chatRequest, lost func()) (int, []byte, error) {
 	for attempt := 0; ; attempt++ {
-		status, body, header, err := postChatHeader(ctx, url, req)
+		status, body, header, sent, err := postChatHeader(ctx, url, req)
+		if err != nil && sent && lost != nil {
+			lost()
+		}
 		retryable := (err != nil && ctx.Err() == nil) || (err == nil && retryableStatus(status))
-		if !retryable || attempt >= req.retries {
+		if !retryable || attempt >= req.retries || stop.Err() != nil {
 			return status, body, err
 		}
 		wait := retryDelay(attempt, header)
@@ -422,6 +517,8 @@ func postChatRetrying(ctx context.Context, url string, req chatRequest) (int, []
 		logging.Ctx(ctx).Warnf("llm: attempt %d failed (status %d, err %v); retrying in %s", attempt+1, status, err, wait)
 		select {
 		case <-ctx.Done():
+			return status, body, err
+		case <-stop.Done():
 			return status, body, err
 		case <-time.After(wait):
 		}
@@ -527,19 +624,31 @@ func withExtraBody(body []byte, extra map[string]any) ([]byte, error) {
 // postChatHeader is sendChat for the non-streaming callers: it reads and
 // closes the body, returning the status and headers alongside it so the caller
 // can inspect an error payload (and its retry hints) without leaking the
-// connection.
-func postChatHeader(ctx context.Context, url string, payload any) (int, []byte, http.Header, error) {
+// connection. sent reports, for a call that failed, whether the request had
+// been written out in full first: one the provider may have answered, and
+// billed, though its answer never arrived.
+func postChatHeader(ctx context.Context, url string, payload any) (status int, body []byte, header http.Header, sent bool, err error) {
+	var wrote atomic.Bool
+	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
+		WroteRequest: func(info httptrace.WroteRequestInfo) {
+			if info.Err == nil {
+				wrote.Store(true)
+			}
+		},
+	})
 	resp, err := sendChat(ctx, url, payload)
 	if err != nil {
-		return 0, nil, nil, err
+		return 0, nil, nil, wrote.Load(), err
 	}
 	defer resp.Body.Close()
 
 	respBody, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return 0, nil, resp.Header, fmt.Errorf("read response: %w", err)
+		// A 200 whose body was cut off is a completion made and lost; an
+		// error status's body is not billed.
+		return 0, nil, resp.Header, resp.StatusCode == http.StatusOK, fmt.Errorf("read response: %w", err)
 	}
-	return resp.StatusCode, respBody, resp.Header, nil
+	return resp.StatusCode, respBody, resp.Header, false, nil
 }
 
 // reasoningEffortRejected reports whether an error response is the deployment
@@ -646,6 +755,11 @@ type streamChunkResponse struct {
 	Choices []struct {
 		Delta struct {
 			Content string `json:"content"`
+			// Thinking, where the server streams it (vLLM, DeepSeek and
+			// Ollama use one name or the other); never shown, but counted
+			// when the stream stops before its usage report.
+			ReasoningContent string `json:"reasoning_content"`
+			Reasoning        string `json:"reasoning"`
 		} `json:"delta"`
 		FinishReason *string `json:"finish_reason"`
 	} `json:"choices"`
@@ -692,8 +806,24 @@ func chatCompletionStreamWithDeployment(ctx context.Context, messages []Message,
 			extra:               extraBodyFor(deployment),
 		}
 		timer := newStreamTimer(time.Now)
-		resp, err := sendChat(ctx, url, streamReq)
+		bound := outputBound(streamReq.MaxTokens, streamReq.MaxCompletionTokens)
+		// lostBeforeHeaders charges a request the provider received whose
+		// response never started: the reader stopped while the model was
+		// still reading the prompt or thinking, which a provider that sends
+		// its headers with the first token bills all the same.
+		lostBeforeHeaders := func() {
+			aiusage.Record(ctx, aiusage.Event{
+				Provider: chat.Name, Model: deployment,
+				InputTokens:  promptTokenEstimate(&baseReq),
+				OutputTokens: reasoningEstimate(streamReq.ReasoningEffort, time.Since(timer.start), 0, 0, bound),
+				Estimated:    true,
+			})
+		}
+		resp, sent, err := sendChatTraced(ctx, url, streamReq)
 		if err != nil {
+			if sent {
+				lostBeforeHeaders()
+			}
 			deltaCh <- StreamDelta{Err: err}
 			return
 		}
@@ -712,8 +842,11 @@ func chatCompletionStreamWithDeployment(ctx context.Context, messages []Message,
 				return
 			}
 			timer.restart()
-			resp, err = sendChat(ctx, url, streamReq)
+			resp, sent, err = sendChatTraced(ctx, url, streamReq)
 			if err != nil {
+				if sent {
+					lostBeforeHeaders()
+				}
 				deltaCh <- StreamDelta{Err: err}
 				return
 			}
@@ -730,18 +863,29 @@ func chatCompletionStreamWithDeployment(ctx context.Context, messages []Message,
 		// that ends before it (the reader pressed stop, the connection
 		// dropped) is still billed for what was generated, so it is charged
 		// an estimate: the prompt from its size, the output from what
-		// arrived. Thinking that never surfaced as text is not counted.
-		// Registered after the hold's release, so it runs before it: the
-		// charge is in the ledger before the hold stops counting.
-		usageSeen, streamedBytes := false, 0
+		// arrived, and the thinking before it (see reasoningEstimate), all
+		// within the output bound the hold assumed. Registered after the
+		// hold's release, so it runs before it: the charge is in the ledger
+		// before the hold stops counting.
+		usageSeen, streamedBytes, reasoningBytes, emptyChunks := false, 0, 0, 0
+		var firstContent time.Time
 		defer func() {
 			if usageSeen {
 				return
 			}
+			visible := int64(0)
+			if streamedBytes > 0 {
+				visible = aiusage.EstimateTokens(streamedBytes)
+			}
+			thinking := time.Since(timer.start)
+			if !firstContent.IsZero() {
+				thinking = firstContent.Sub(timer.start)
+			}
+			out := visible + reasoningEstimate(streamReq.ReasoningEffort, thinking, reasoningBytes, emptyChunks, max(bound-visible, 0))
 			aiusage.Record(ctx, aiusage.Event{
 				Provider: chat.Name, Model: deployment,
 				InputTokens:  promptTokenEstimate(&baseReq),
-				OutputTokens: aiusage.EstimateTokens(streamedBytes),
+				OutputTokens: max(out, 1),
 				Estimated:    true,
 			})
 		}()
@@ -767,8 +911,16 @@ func chatCompletionStreamWithDeployment(ctx context.Context, messages []Message,
 				// A reasoning model's thinking arrives in chunks without
 				// content; its tokens count towards the speed all the same.
 				timer.chunk()
+				d := chunk.Choices[0].Delta
+				reasoningBytes += len(d.ReasoningContent) + len(d.Reasoning)
+				if d.Content == "" && firstContent.IsZero() {
+					emptyChunks++
+				}
 			}
 			if len(chunk.Choices) > 0 && chunk.Choices[0].Delta.Content != "" {
+				if firstContent.IsZero() {
+					firstContent = time.Now()
+				}
 				streamedBytes += len(chunk.Choices[0].Delta.Content)
 				deltaCh <- StreamDelta{Content: chunk.Choices[0].Delta.Content}
 			}
@@ -787,4 +939,43 @@ func chatCompletionStreamWithDeployment(ctx context.Context, messages []Message,
 	}()
 
 	return deltaCh, usageCh
+}
+
+// sendChatTraced is sendChat reporting, for a call that failed, whether the
+// request had been written out in full first (see postChatHeader).
+func sendChatTraced(ctx context.Context, url string, payload any) (*http.Response, bool, error) {
+	var wrote atomic.Bool
+	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
+		WroteRequest: func(info httptrace.WroteRequestInfo) {
+			if info.Err == nil {
+				wrote.Store(true)
+			}
+		},
+	})
+	resp, err := sendChat(ctx, url, payload)
+	return resp, wrote.Load(), err
+}
+
+// reasoningTokensPerSecond bounds how fast a model can think, generously:
+// hosted models decode at tens to a little over a hundred tokens a second.
+// It turns the time a stream spent before its first visible token into the
+// most thinking it can have billed.
+const reasoningTokensPerSecond = 200
+
+// reasoningEstimate bounds the thinking tokens of a stream that stopped
+// before its usage report: the most of the time-based bound (the wait for
+// the first visible token at reasoningTokensPerSecond, which also covers the
+// prompt being read, so it errs high), the thinking text the server streamed,
+// and the content-less chunks before the answer (a token each), never more
+// than bound. A request sent with reasoning_effort "none" does not think.
+func reasoningEstimate(effort string, thinking time.Duration, reasoningBytes, emptyChunks int, bound int64) int64 {
+	if effort == "none" || bound <= 0 {
+		return 0
+	}
+	n := int64(thinking.Seconds() * reasoningTokensPerSecond)
+	if reasoningBytes > 0 {
+		n = max(n, aiusage.EstimateTokens(reasoningBytes))
+	}
+	n = max(n, int64(emptyChunks))
+	return min(n, bound)
 }
