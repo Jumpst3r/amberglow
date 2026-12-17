@@ -16,7 +16,7 @@ const DocPaneNotes = lazy(() => import("../library/DocPaneNotes"));
 const PaperChatPane = lazyWithPreload(() => import("./PaperChatPane"));
 import { authFetch } from "../../lib/authFetch";
 import { lazyWithPreload } from "../../lib/lazyWithPreload";
-import { pdfDocumentOptions } from "../../lib/pdfWorker";
+import { pdfDocumentOptions, PDF_EXTERNAL_LINKS } from "../../lib/pdfWorker";
 import { whenIdle } from "../../lib/idle";
 import { onPdfReadingThemeChange, readPdfReadingTheme, writePdfReadingTheme, type PdfReadingTheme } from "../../lib/pdfViewingPrefs";
 
@@ -753,6 +753,7 @@ export default function ReadingModeOverlay({
                 <Document
                   file={blobUrl}
                   options={pdfDocumentOptions()}
+                  {...PDF_EXTERNAL_LINKS}
                   suspense={false}
                   onLoadSuccess={(pdf) => { onDocumentLoad?.(pdf); onSetNumPages(pdf.numPages); }}
                   onItemClick={onInternalPdfLink}
