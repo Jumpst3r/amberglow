@@ -97,19 +97,23 @@ func TestGetUserStorage(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetUserStorage: %v", err)
 	}
-	if usage.LibraryBytes != live {
-		t.Errorf("LibraryBytes = %d, want %d", usage.LibraryBytes, live)
+	// Every paper costs its record allowance on top of its PDF.
+	if usage.LibraryBytes != live+DocumentRecordBytes {
+		t.Errorf("LibraryBytes = %d, want %d", usage.LibraryBytes, live+DocumentRecordBytes)
 	}
 	// A paper in the trash is restorable precisely because its PDF is still
 	// there, so it still costs its bytes.
-	if usage.TrashBytes != trashed {
-		t.Errorf("TrashBytes = %d, want %d", usage.TrashBytes, trashed)
+	if usage.TrashBytes != trashed+DocumentRecordBytes {
+		t.Errorf("TrashBytes = %d, want %d", usage.TrashBytes, trashed+DocumentRecordBytes)
+	}
+	if usage.RecordsBytes != 2*DocumentRecordBytes {
+		t.Errorf("RecordsBytes = %d, want %d", usage.RecordsBytes, 2*DocumentRecordBytes)
 	}
 	// So does an upload staged but not yet confirmed.
 	if usage.PendingBytes != pending {
 		t.Errorf("PendingBytes = %d, want %d", usage.PendingBytes, pending)
 	}
-	if want := int64(live + trashed + pending); usage.UsedBytes != want {
+	if want := int64(live+trashed+pending) + 2*DocumentRecordBytes; usage.UsedBytes != want {
 		t.Errorf("UsedBytes = %d, want %d", usage.UsedBytes, want)
 	}
 	if want := usage.LimitBytes - usage.UsedBytes; usage.RemainingBytes != want {
@@ -124,7 +128,7 @@ func TestGetUserStorage(t *testing.T) {
 func TestCheckStorageHeadroom(t *testing.T) {
 	requireTestDB(t)
 	const userID = "storage-headroom@example.com"
-	// 900 MB of a 1 GB limit, leaving 124 MB.
+	// 900 MB of a 1 GB limit (and two papers' records), leaving about 124 MB.
 	defer seedStorageFixture(t, userID, 600<<20, 200<<20, 100<<20)()
 
 	if err := CheckStorageHeadroom(userID, 100<<20); err != nil {
@@ -141,8 +145,8 @@ func TestCheckStorageHeadroom(t *testing.T) {
 	}
 	// The refusal carries the numbers, so the caller can say how much room is
 	// left without reading the usage a second time.
-	if limitErr.Usage.RemainingBytes != 124<<20 {
-		t.Errorf("RemainingBytes = %d, want %d", limitErr.Usage.RemainingBytes, int64(124<<20))
+	if want := int64(124<<20) - 2*DocumentRecordBytes; limitErr.Usage.RemainingBytes != want {
+		t.Errorf("RemainingBytes = %d, want %d", limitErr.Usage.RemainingBytes, want)
 	}
 }
 

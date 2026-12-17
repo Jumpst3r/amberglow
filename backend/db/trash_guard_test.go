@@ -88,6 +88,7 @@ func TestEveryDocumentsReadIsGuardedAgainstTrash(t *testing.T) {
 		// backfill that fills it in have to see trashed rows.
 		"SetDocumentFileSize":      "write by id; the trash is charged for too",
 		"DocumentsMissingFileSize": "the size backfill measures the trash as well",
+		"countStoredDocuments":     "the document cap counts the trash, which still holds its rows",
 		// Rewrites the denormalized collection path after a rename or a move.
 		// A paper in the trash has to be rewritten too, or restoring it would
 		// bring back a path that no longer names any collection.

@@ -2,6 +2,7 @@ package db
 
 import (
 	"database/sql"
+	"errors"
 	"time"
 )
 
@@ -162,6 +163,17 @@ func UpdateHighlight(id, userID string, patch HighlightPatch) (*Highlight, error
 }
 
 // DeleteHighlight removes a highlight by ID for the given user.
+// HighlightNoteBytes is the length of userID's highlight id's note, for
+// judging how much an edit grows it; 0 when there is no such highlight.
+func HighlightNoteBytes(id, userID string) (int64, error) {
+	var n int64
+	err := DB.QueryRow(`SELECT octet_length(note) FROM highlights WHERE id::text = $1 AND user_id = $2`, id, userID).Scan(&n)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	return n, err
+}
+
 func DeleteHighlight(id, userID string) error {
 	_, err := DB.Exec(`DELETE FROM highlights WHERE id = $1 AND user_id = $2`, id, userID)
 	return err

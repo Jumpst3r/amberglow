@@ -259,6 +259,7 @@ func DeleteUserAccount(userID string) error {
 		`DELETE FROM jobs WHERE user_id = $1`,
 		// Work queued on the user's behalf, keyed by user id with no FK.
 		`DELETE FROM pending_uploads WHERE user_id = $1`,
+		`DELETE FROM storage_reservations WHERE user_id = $1`,
 		`DELETE FROM enrichment_queue WHERE user_id = $1`,
 		`DELETE FROM discovery_ranking_queue WHERE user_id = $1`,
 		// Discovery state: the cached insight and the user's accept/reject
