@@ -2,7 +2,7 @@ import { isSingleUser } from "../lib/currentUser";
 import { Suspense, lazy, useEffect, useLayoutEffect, useState, useRef, useMemo, useCallback, startTransition } from "react";
 import BrandMark from "./BrandMark";
 import { useBackDismiss } from "../hooks/useBackDismiss";
-import { useIsPhone } from "../hooks/useMediaQuery";
+import { useIsPhone, useMediaQuery } from "../hooks/useMediaQuery";
 import { useResizablePane } from "../hooks/useResizablePane";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import ReactMarkdown from "react-markdown";
@@ -25,6 +25,9 @@ import ReferenceList from "./conversation/ReferenceList";
 import CopyAnswerButton from "./conversation/CopyAnswerButton";
 import { PublicShareBar, PublicShareCta, PublicShareUnavailable } from "./conversation/PublicShareChrome";
 import CitationHoverCard from "./conversation/CitationHoverCard";
+import AnswerOutline from "./conversation/AnswerOutline";
+import SourcesRail, { type RailTurn } from "./conversation/SourcesRail";
+import { useQuestionInView } from "./conversation/useQuestionInView";
 import SharePopover from "./conversation/SharePopover";
 import ReadingControls from "./conversation/ReadingControls";
 import SourcePane from "./conversation/SourcePane";
@@ -66,6 +69,7 @@ import {
   parseCitationsFromMarkdown,
   buildMarkdownExport,
   downloadMarkdown,
+  followUpCitations,
 } from "../utils/citationHelpers";
 
 import type {
@@ -640,6 +644,21 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
     openSource({ docId, page, highlightText });
   };
 
+  // The sticky bar over the column: its rule once scrolled, and the question
+  // of the answer being read once that question has scrolled away.
+  const barRef = useRef<HTMLDivElement | null>(null);
+  const bar = useQuestionInView(contentRef, barRef, !loading);
+
+  // The rail's list of cited papers: the first answer's, then each
+  // finished follow-up's under its question.
+  const railTurns = useMemo<RailTurn[]>(() => [
+    { question: null, sources: activeSources, citedItems: shareSourceItems },
+    ...(readOnly ? [] : completedFollowUps.map((fu) => ({ question: polishQuery(fu.query), ...followUpCitations(fu) }))),
+  ], [activeSources, shareSourceItems, completedFollowUps, readOnly]);
+  // Stacked (a narrow window) there is no rail standing open to list them.
+  const railVisible = useMediaQuery("(min-width: 901px)");
+  const railListsSources = !hasError && railTurns.some((t) => t.citedItems.length > 0);
+
   // ── Early returns ─────────────────────────────────────────
   if (loading) return <ConversationSkeleton stillWriting={stillWriting} />;
 
@@ -667,43 +686,120 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
   return (
     <div
       ref={sourcePane.containerRef}
-      className={`conversation-page${cameFromStream ? "" : " page-enter"}${showTwoColumn ? " conversation-page--with-viewer" : ""}${showTwoColumn && sourcePane.width !== null ? " conversation-page--sized" : ""}${readOnly ? " conversation-page--read-only" : ""}`}
+      className={`conversation-page${cameFromStream ? "" : " page-enter"}${showTwoColumn ? " conversation-page--with-viewer" : ""}${showTwoColumn && sourcePane.width !== null ? " conversation-page--sized" : ""}${showTwoColumn && activePdf ? " conversation-page--reading" : ""}${readOnly ? " conversation-page--read-only" : ""}`}
       style={sourcePane.width !== null ? { ["--source-pane-w" as string]: `${sourcePane.width}px` } : undefined}
     >
       <div className="conversation-content" ref={contentRef}>
         {readOnly && <PublicShareBar signedIn={signedIn} createdAt={data?.created_at} />}
-        {!readOnly && (<div className="conversation-topbar">
-        {canGoBack ? (
-          <button
-            type="button"
-            className="conversation-back"
-            onClick={() => navigate(-1)}
-            title={answerInProgress ? "This answer keeps going and is saved to your chats." : undefined}
-          >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <polyline points="15 18 9 12 15 6" />
-            </svg>
-            Back
-          </button>
-        ) : (
-          <Link to="/library" className="conversation-back">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <polyline points="15 18 9 12 15 6" />
-            </svg>
-            Library
-          </Link>
+        {/* One slim bar that stays at the top of the column: the way back,
+            what the answer was drawn from (the question, once it has
+            scrolled away), the answer's tools, and a new chat. */}
+        {!readOnly && (
+          <div ref={barRef} className={`conv-bar${bar.stuck ? " is-stuck" : ""}`}>
+            {canGoBack ? (
+              <button
+                type="button"
+                className="conv-bar__icon"
+                onClick={() => navigate(-1)}
+                aria-label="Back"
+                title={answerInProgress ? "Back. This answer keeps going and is saved to your chats." : "Back"}
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <polyline points="15 18 9 12 15 6" />
+                </svg>
+              </button>
+            ) : (
+              <Link to="/library" className="conv-bar__icon" aria-label="Library" title="Library">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <polyline points="15 18 9 12 15 6" />
+                </svg>
+              </Link>
+            )}
+            <div className="conv-bar__mid">
+              {(conversationDocId || conversationScopeLabel) && (
+                <span
+                  className={`conv-bar__context${bar.question ? " is-hidden" : ""}`}
+                  title={conversationDocId ? conversationDocTitle || "Paper" : `Answered from ${conversationScopeLabel}`}
+                >
+                  {conversationDocId ? (
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                      <polyline points="14 2 14 8 20 8" />
+                    </svg>
+                  ) : (
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+                    </svg>
+                  )}
+                  <span>{conversationDocId ? conversationDocTitle || "Paper" : conversationScopeLabel}</span>
+                </span>
+              )}
+              <span className={`conv-bar__question${bar.question ? "" : " is-hidden"}`} aria-hidden="true" title={bar.last ?? undefined}>
+                {bar.last}
+              </span>
+            </div>
+            {(streamingAnswer || (isFinalized && hasAnswer)) && (
+              <div className="answer-toolbar">
+                <ReadingControls />
+                {isFinalized && hasAnswer && (
+                  <>
+                    <CopyAnswerButton getText={exportText} label="Copy conversation" iconOnly />
+                    <button type="button" className="answer-tool-btn answer-tool-btn--icon" onClick={handleExportMarkdown} title="Download as Markdown" aria-label="Download as Markdown">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                        <polyline points="7 10 12 15 17 10" />
+                        <line x1="12" y1="15" x2="12" y2="3" />
+                      </svg>
+                    </button>
+                    {/* A single-user install publishes nothing. */}
+                    {!isSingleUser() && (
+                      <div className="share-anchor">
+                        <button
+                          type="button"
+                          className={`answer-tool-btn${shareOpen ? " answer-tool-btn--on" : ""}`}
+                          onClick={handleShare}
+                          title="Create a read-only share link"
+                          aria-label="Share"
+                          aria-expanded={shareOpen}
+                        >
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
+                            <polyline points="16 6 12 2 8 6" />
+                            <line x1="12" y1="2" x2="12" y2="15" />
+                          </svg>
+                          <span className="conv-bar__label">Share</span>
+                        </button>
+                        {shareOpen && (
+                          <SharePopover
+                            link={shareLink}
+                            error={shareError}
+                            restricted={shareRestricted}
+                            busy={shareBusy}
+                            revoked={shareRevoked}
+                            onClose={() => setShareOpen(false)}
+                            onSetPermanent={handleSharePermanent}
+                            onRevoke={handleShareRevoke}
+                          />
+                        )}
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+            <Link to="/search" className="conv-bar__new" aria-label="New chat">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <line x1="12" y1="5" x2="12" y2="19" />
+                <line x1="5" y1="12" x2="19" y2="12" />
+              </svg>
+              <span className="conv-bar__label">New chat</span>
+            </Link>
+          </div>
         )}
-          <Link to="/search" className="conversation-new">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <line x1="12" y1="5" x2="12" y2="19" />
-              <line x1="5" y1="12" x2="19" y2="12" />
-            </svg>
-            New chat
-          </Link>
-        </div>)}
 
-        {conversationDocId && (
-          <div className="conversation-meta" role="status" aria-live="polite">
+        {/* A shared answer has no bar: what it was drawn from sits above it. */}
+        {readOnly && conversationDocId && (
+          <div className="conversation-meta">
             <span className="conversation-meta__paper">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
@@ -714,7 +810,7 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
           </div>
         )}
 
-        {!conversationDocId && conversationScopeLabel && (
+        {readOnly && !conversationDocId && conversationScopeLabel && (
           <div className="conversation-meta">
             <span className="conversation-meta__scope" title={`Answered from ${conversationScopeLabel}`}>
               {/* A scope is a collection of papers, not one file. */}
@@ -726,7 +822,9 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
           </div>
         )}
 
-        <div className="conversation-query">
+        <AnswerOutline rootRef={contentRef} />
+
+        <div className="conversation-query" data-question={displayQuery}>
           {/* The heading is plainly the question; the label is for screen readers. */}
           <span className="sr-only">Question: </span>
           <h1>{displayQuery}</h1>
@@ -746,57 +844,6 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
           />
         ) : (
           <div className="conversation-answer">
-            <div className="conversation-answer__head">
-              <span className="conversation-label">Answer</span>
-              {!readOnly && (streamingAnswer || (isFinalized && hasAnswer)) && (
-                <div className="answer-toolbar">
-                  <ReadingControls />
-                  {isFinalized && hasAnswer && (
-                    <>
-                      <CopyAnswerButton getText={exportText} />
-                      <button type="button" className="answer-tool-btn" onClick={handleExportMarkdown} title="Download the conversation as a Markdown file">
-                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                          <polyline points="7 10 12 15 17 10" />
-                          <line x1="12" y1="15" x2="12" y2="3" />
-                        </svg>
-                        Download
-                      </button>
-                      {/* A single-user install publishes nothing. */}
-                      {!isSingleUser() && (
-                      <div className="share-anchor">
-                        <button
-                          type="button"
-                          className={`answer-tool-btn${shareOpen ? " answer-tool-btn--on" : ""}`}
-                          onClick={handleShare}
-                          title="Create a read-only share link"
-                          aria-expanded={shareOpen}
-                        >
-                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                            <circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" />
-                            <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" /><line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
-                          </svg>
-                          Share
-                        </button>
-                        {shareOpen && (
-                          <SharePopover
-                            link={shareLink}
-                            error={shareError}
-                            restricted={shareRestricted}
-                            busy={shareBusy}
-                            revoked={shareRevoked}
-                            onClose={() => setShareOpen(false)}
-                            onSetPermanent={handleSharePermanent}
-                            onRevoke={handleShareRevoke}
-                          />
-                        )}
-                      </div>
-                      )}
-                    </>
-                  )}
-                </div>
-              )}
-            </div>
             {isFinalized && hasCitations && refsHintVisible && (
               <div className="refs-hint" role="status" aria-live="polite">
                 <span>
@@ -863,6 +910,7 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
                 activePdf={activePdf}
                 onOpenPdf={handleOpenPdf}
                 readOnly={readOnly}
+                startClosed={railListsSources && railVisible}
               />
             )}
 
@@ -891,6 +939,7 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
             warning={fuWarnings[fu.id]}
             activePdf={activePdf}
             onCiteClick={(docId, page, highlightText) => openSource({ docId, page, highlightText })}
+            referencesInRail={railListsSources && railVisible}
           />
         ))}
 
@@ -1009,6 +1058,8 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
                 critiqueIteration={liveStream.critiqueIteration}
                 onOpen={(t) => openSource({ docId: t.docId, page: t.page, highlightText: "", url: t.url })}
               />
+            ) : railListsSources ? (
+              <SourcesRail turns={railTurns} activePdf={activePdf} onOpen={handleOpenPdf} rootRef={contentRef} />
             ) : (
               <div className="pdf-placeholder">
                 <BrandMark className="pdf-placeholder__mark" />
