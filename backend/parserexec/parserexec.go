@@ -97,9 +97,9 @@ type Limits struct {
 	// against every task of the real UID, the worker's own threads and its
 	// other parsers included (and, outside a user namespace, other
 	// containers running as the same UID), so any higher value would fail a
-	// legitimate thread at random under load. At 1, every fork and every
-	// thread fails, always; nothing else does, the limit binding only the
-	// tool. (It is not enforced for root.)
+	// legitimate thread at random under load. At 1, every fork and thread
+	// of the tool fails, always, and the limit binds nothing but the tool.
+	// (It is not enforced for root.)
 	SpawnsTasks bool
 }
 
@@ -207,8 +207,8 @@ func sandboxSetting() string {
 // RequireLandlock makes parsing refuse to run, rather than run with the
 // system-call filter alone, when the kernel has no Landlock. Without
 // Landlock a parser that has been taken over can read anything its UID can:
-// /proc of its sibling parsers, and the staged uploads whose names it can
-// learn there. A deployment sets it from an init function (the hosted
+// the memory and open files of its sibling parsers through /proc, and with
+// them other accounts' uploads. A deployment sets it from an init function (the hosted
 // service does); PARSER_SANDBOX=strict sets it too. By default the sandbox
 // degrades, with a warning at startup.
 //
@@ -223,7 +223,8 @@ var ErrSandboxUnavailable = errors.New("parserexec: the parser sandbox requires 
 // landlockAvailable is FilesystemSandboxSupported, swappable in tests.
 var landlockAvailable = FilesystemSandboxSupported
 
-func landlockRequired() bool {
+// LandlockRequired reports whether parsing refuses to run without Landlock.
+func LandlockRequired() bool {
 	return currentSandboxMode() == sandboxFull && (RequireLandlock || sandboxSetting() == "strict")
 }
 
@@ -242,14 +243,11 @@ func SandboxStatus() string {
 // the sandbox would run without it, so a process can refuse to start rather
 // than fail every parse. It returns nil whenever parsers can run.
 func CheckSandbox() error {
-	if landlockRequired() && SandboxStatus() != "seccomp+landlock" {
+	if LandlockRequired() && SandboxStatus() != "seccomp+landlock" {
 		return ErrSandboxUnavailable
 	}
 	return nil
 }
-
-// LandlockRequired reports whether parsing refuses to run without Landlock.
-func LandlockRequired() bool { return landlockRequired() }
 
 // Command builds the *exec.Cmd for one parser invocation: scrubbed
 // environment, resolved absolute binary path, the sandbox, rlimits via
@@ -318,7 +316,7 @@ func Command(ctx context.Context, limits Limits, bin string, args ...string) (*e
 	// The sandbox launcher goes outermost, so prlimit and the parser both run
 	// inside it.
 	if sName, sArgs, ok := sandboxWrap(mode, append(readOnly, limits.ReadOnlyPaths...), passedFDs, limits.WritableDirs,
-		landlockRequired(), append([]string{name}, full...)); ok {
+		LandlockRequired(), append([]string{name}, full...)); ok {
 		name, full = sName, sArgs
 	}
 
