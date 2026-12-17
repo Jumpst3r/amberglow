@@ -57,24 +57,6 @@ describe("ReferenceList with a paper from outside the library", () => {
   });
 });
 
-describe("ReferenceList beside a source rail that lists the papers", () => {
-  const toggle = (el: HTMLElement) => el.querySelector<HTMLButtonElement>(".reference-toggle")!;
-
-  it("starts closed, and follows the default until the reader chooses", () => {
-    const el = mount(<ReferenceList citedItems={cited} sources={sources} activePdf={null} onOpenPdf={vi.fn()} />);
-    expect(toggle(el).getAttribute("aria-expanded")).toBe("true");
-    // The rail starts listing the papers once the answer has its citations.
-    act(() => root!.render(<ReferenceList citedItems={cited} sources={sources} activePdf={null} onOpenPdf={vi.fn()} startClosed />));
-    expect(toggle(el).getAttribute("aria-expanded")).toBe("false");
-    act(() => toggle(el).click());
-    expect(toggle(el).getAttribute("aria-expanded")).toBe("true");
-    // The reader's choice outlasts a later change of default.
-    act(() => root!.render(<ReferenceList citedItems={cited} sources={sources} activePdf={null} onOpenPdf={vi.fn()} />));
-    act(() => root!.render(<ReferenceList citedItems={cited} sources={sources} activePdf={null} onOpenPdf={vi.fn()} startClosed />));
-    expect(toggle(el).getAttribute("aria-expanded")).toBe("true");
-  });
-});
-
 describe("LivePipelineStatus while the server researches", () => {
   const stages = {
     warming: "pending", contextualize: "pending", rewrite: "done", search: "done", rerank: "pending",

@@ -2,7 +2,7 @@ import { isSingleUser } from "../lib/currentUser";
 import { Suspense, lazy, useEffect, useLayoutEffect, useState, useRef, useMemo, useCallback, startTransition } from "react";
 import BrandMark from "./BrandMark";
 import { useBackDismiss } from "../hooks/useBackDismiss";
-import { useIsPhone, useMediaQuery } from "../hooks/useMediaQuery";
+import { useIsPhone } from "../hooks/useMediaQuery";
 import { useResizablePane } from "../hooks/useResizablePane";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import ReactMarkdown from "react-markdown";
@@ -26,7 +26,6 @@ import CopyAnswerButton from "./conversation/CopyAnswerButton";
 import { PublicShareBar, PublicShareCta, PublicShareUnavailable } from "./conversation/PublicShareChrome";
 import CitationHoverCard from "./conversation/CitationHoverCard";
 import AnswerOutline from "./conversation/AnswerOutline";
-import SourcesRail, { type RailTurn } from "./conversation/SourcesRail";
 import { useQuestionInView } from "./conversation/useQuestionInView";
 import SharePopover from "./conversation/SharePopover";
 import ReadingControls from "./conversation/ReadingControls";
@@ -69,7 +68,6 @@ import {
   parseCitationsFromMarkdown,
   buildMarkdownExport,
   downloadMarkdown,
-  followUpCitations,
 } from "../utils/citationHelpers";
 
 import type {
@@ -649,16 +647,6 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
   const barRef = useRef<HTMLDivElement | null>(null);
   const bar = useQuestionInView(contentRef, barRef, !loading);
 
-  // The rail's list of cited papers: the first answer's, then each
-  // finished follow-up's under its question.
-  const railTurns = useMemo<RailTurn[]>(() => [
-    { question: null, sources: activeSources, citedItems: shareSourceItems },
-    ...(readOnly ? [] : completedFollowUps.map((fu) => ({ question: polishQuery(fu.query), ...followUpCitations(fu) }))),
-  ], [activeSources, shareSourceItems, completedFollowUps, readOnly]);
-  // Stacked (a narrow window) there is no rail standing open to list them.
-  const railVisible = useMediaQuery("(min-width: 901px)");
-  const railListsSources = !hasError && railTurns.some((t) => t.citedItems.length > 0);
-
   // ── Early returns ─────────────────────────────────────────
   if (loading) return <ConversationSkeleton stillWriting={stillWriting} />;
 
@@ -910,7 +898,6 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
                 activePdf={activePdf}
                 onOpenPdf={handleOpenPdf}
                 readOnly={readOnly}
-                startClosed={railListsSources && railVisible}
               />
             )}
 
@@ -939,7 +926,6 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
             warning={fuWarnings[fu.id]}
             activePdf={activePdf}
             onCiteClick={(docId, page, highlightText) => openSource({ docId, page, highlightText })}
-            referencesInRail={railListsSources && railVisible}
           />
         ))}
 
@@ -1058,8 +1044,6 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
                 critiqueIteration={liveStream.critiqueIteration}
                 onOpen={(t) => openSource({ docId: t.docId, page: t.page, highlightText: "", url: t.url })}
               />
-            ) : railListsSources ? (
-              <SourcesRail turns={railTurns} activePdf={activePdf} onOpen={handleOpenPdf} rootRef={contentRef} />
             ) : (
               <div className="pdf-placeholder">
                 <BrandMark className="pdf-placeholder__mark" />

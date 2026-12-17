@@ -8,8 +8,6 @@ interface ReferenceListProps {
   activePdf: ActivePdf | null;
   onOpenPdf: (docId: string, page: number, highlightText: string) => void;
   readOnly?: boolean;
-  /** Start closed: the source rail beside the answer already lists the papers. */
-  startClosed?: boolean;
 }
 
 function CopyIcon() {
@@ -41,10 +39,6 @@ function CheckIcon() {
  * A shared conversation (`readOnly`) starts with the list closed. Its quotes
  * are shown in full, so open it is a wall of text after the answer, and a
  * reader there checks a claim through its citation number, not the list.
- *
- * It also starts closed while the source rail lists the same papers beside
- * the answer (`startClosed`); stacked on a narrow window there is no rail,
- * and the list is open again.
  */
 export default function ReferenceList({
   citedItems,
@@ -52,12 +46,9 @@ export default function ReferenceList({
   activePdf,
   onOpenPdf,
   readOnly = false,
-  startClosed = false,
 }: ReferenceListProps) {
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
-  // The reader's own choice, once made, outlasts a change of default.
-  const [chosen, setChosen] = useState<boolean | null>(null);
-  const open = chosen ?? !(readOnly || startClosed);
+  const [open, setOpen] = useState(!readOnly);
   const [copiedNum, setCopiedNum] = useState<number | null>(null);
   const listId = useId();
 
@@ -83,7 +74,7 @@ export default function ReferenceList({
         <button
           type="button"
           className={`reference-toggle${open ? " reference-toggle--open" : ""}`}
-          onClick={() => setChosen(!open)}
+          onClick={() => setOpen((v) => !v)}
           aria-expanded={open}
           aria-controls={listId}
         >
