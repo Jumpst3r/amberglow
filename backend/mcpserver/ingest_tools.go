@@ -211,7 +211,7 @@ func ingestStaged(ctx context.Context, userEmail, userName string, pdf *stagedPD
 	// Page count and first page come from the ingestion worker, which runs
 	// the parsers. Without it the upload still goes ahead: the worker counts
 	// the pages, and the metadata stays as the agent supplied it.
-	inspected, inspectErr := pdfinspect.Inspect(ctx, pdf.path, rag.InferencePages, pdfinspect.WithLastPage())
+	inspected, inspectErr := pdfinspect.Inspect(ctx, pdf.path, rag.InferencePages, pdfinspect.WithLastPage(), pdfinspect.ForAccount(userEmail))
 	if inspectErr != nil {
 		logging.Ctx(ctx).Errorf("[mcp ingest] inspect PDF: %v", inspectErr)
 	}

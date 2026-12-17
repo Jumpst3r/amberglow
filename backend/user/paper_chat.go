@@ -136,8 +136,9 @@ func storePaperText(key string, p paperText) {
 }
 
 // loadPaperText returns the text of a document's PDF, capped at
-// paperChatMaxPages pages.
-func loadPaperText(ctx context.Context, docID string) (paperText, error) {
+// paperChatMaxPages pages. readerID is the account asking, whose turn the
+// inspection takes on the worker.
+func loadPaperText(ctx context.Context, docID, readerID string) (paperText, error) {
 	blobName, err := db.GetDocumentBlobName(docID)
 	if err != nil || blobName == "" {
 		return paperText{}, errors.New("PDF not available")
@@ -167,7 +168,7 @@ func loadPaperText(ctx context.Context, docID string) (paperText, error) {
 	}
 
 	// The ingestion worker parses the PDF; this process never runs a parser.
-	inspected, err := pdfinspect.Inspect(ctx, tmp.Name(), paperChatMaxPages)
+	inspected, err := pdfinspect.Inspect(ctx, tmp.Name(), paperChatMaxPages, pdfinspect.ForAccount(readerID))
 	if err != nil {
 		return paperText{}, err
 	}
@@ -307,7 +308,7 @@ func paperChatHandler(c *gin.Context) {
 	// both accounts must have agreed before any of it is traced.
 	ctx = tracing.WithContentConsent(ctx, db.TraceContentConsent(u.Email, doc.UserID), u.Email, doc.UserID)
 
-	paper, err := loadPaperText(ctx, docID)
+	paper, err := loadPaperText(ctx, docID, u.Email)
 	if err != nil {
 		logging.Ctx(ctx).Errorf("paper chat: load text for %s: %v", docID, err)
 		msg := "Could not read the text of this paper."

@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // testPDF builds a minimal valid PDF with one line of text per page.
@@ -214,5 +215,63 @@ func TestInspectLastPage(t *testing.T) {
 	}
 	if res.LastPage != "" {
 		t.Errorf("a last page nobody asked for: %q", res.LastPage)
+	}
+}
+
+// The API names the account an inspection is for, as an opaque key the worker
+// shares its slots by, never as the account id itself.
+func TestInspectSendsAccountKey(t *testing.T) {
+	var got []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = append(got, r.Header.Get(AccountHeader))
+		_ = json.NewEncoder(w).Encode(Result{PageCount: 1})
+	}))
+	defer srv.Close()
+	t.Setenv("INGESTION_WORKER_URL", srv.URL)
+	path := writePDF(t, testPDF("x"))
+	for _, user := range []string{"alice@example.com", "alice@example.com", "bob@example.com", ""} {
+		opts := []Option{}
+		if user != "" {
+			opts = append(opts, ForAccount(user))
+		}
+		if _, err := Inspect(context.Background(), path, 1, opts...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got[0] == "" || got[0] != got[1] || got[0] == got[2] || got[3] != "" {
+		t.Fatalf("account keys %q: want one stable key per account and none without one", got)
+	}
+	if strings.Contains(got[0], "alice") {
+		t.Errorf("the key %q gives the account id away", got[0])
+	}
+}
+
+// A request that cannot get a slot in time is told to come back, rather than
+// waiting behind the backlog for as long as its connection lasts.
+func TestHandlerAnswersBusyWhenNoSlotFrees(t *testing.T) {
+	old := maxSlotWait
+	maxSlotWait = 50 * time.Millisecond
+	t.Cleanup(func() { maxSlotWait = old })
+
+	h := Handler().(*handler)
+	var releases []func()
+	for range defaultConcurrency {
+		r, err := h.gate.Acquire(context.Background(), "busy-account")
+		if err != nil {
+			t.Fatal(err)
+		}
+		releases = append(releases, r)
+	}
+	defer func() {
+		for _, r := range releases {
+			r()
+		}
+	}()
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, Path+"?pages=1", bytes.NewReader(testPDF("x")))
+	req.Header.Set(AccountHeader, "other-account")
+	h.ServeHTTP(w, req)
+	if w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want 503", w.Code)
 	}
 }

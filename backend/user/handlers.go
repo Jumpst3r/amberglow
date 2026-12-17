@@ -408,7 +408,7 @@ func extractMetadataHandler(c *gin.Context) {
 	// runs the parsers; this internet-facing process never does.
 	// Its text covers the pages the metadata extractor reads: the number,
 	// issuer and date of a report are often on the page after its cover.
-	inspected, err := pdfinspect.Inspect(c.Request.Context(), tmpPath, max(2, rag.InferencePages), pdfinspect.WithLastPage())
+	inspected, err := pdfinspect.Inspect(c.Request.Context(), tmpPath, max(2, rag.InferencePages), pdfinspect.WithLastPage(), pdfinspect.ForAccount(user.Email))
 	if err != nil {
 		cleanupTmp()
 		logging.Ctx(c.Request.Context()).Errorf("user extractMetadata: inspect %q: %v", file.Filename, err)
@@ -3643,7 +3643,7 @@ func importFromURLHandler(c *gin.Context) {
 	// Page count and first page come from the ingestion worker, which runs
 	// the parsers. When it cannot be reached the import still goes ahead:
 	// the worker counts the pages, and the metadata stays as supplied.
-	inspected, inspectErr := pdfinspect.Inspect(c.Request.Context(), tmpPath, rag.InferencePages, pdfinspect.WithLastPage())
+	inspected, inspectErr := pdfinspect.Inspect(c.Request.Context(), tmpPath, rag.InferencePages, pdfinspect.WithLastPage(), pdfinspect.ForAccount(user.Email))
 	if inspectErr != nil {
 		logging.Ctx(dlCtx).Warnf("[import-from-url] inspect PDF: %v", inspectErr)
 	}

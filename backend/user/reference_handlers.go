@@ -236,7 +236,7 @@ func attachPDFHandler(c *gin.Context) {
 	}()
 
 	// The ingestion worker runs the parsers; this process never does.
-	inspected, err := pdfinspect.Inspect(c.Request.Context(), tmpPath, 2)
+	inspected, err := pdfinspect.Inspect(c.Request.Context(), tmpPath, 2, pdfinspect.ForAccount(u.Email))
 	if err != nil {
 		logging.Ctx(c.Request.Context()).Errorf("[attach-pdf] inspect upload for %s: %v", docID, err)
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "the PDF could not be checked right now; please try again shortly"})
