@@ -5,6 +5,8 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -120,5 +122,62 @@ func TestRetryWait(t *testing.T) {
 	future := time.Now().Add(30 * time.Second).UTC().Format(http.TimeFormat)
 	if got := retryWait(future, 0); got < 25*time.Second || got > 31*time.Second {
 		t.Errorf("date: %v", got)
+	}
+}
+
+// One account's long import must not take a host's whole budget: with a
+// download of another account waiting, the next turn is that account's.
+func TestGetSharesAHostBetweenAccounts(t *testing.T) {
+	unpaced(t)
+	var mu sync.Mutex
+	var order []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		order = append(order, r.URL.Query().Get("who"))
+		mu.Unlock()
+		w.Write([]byte("%PDF-1.7"))
+	}))
+	defer srv.Close()
+
+	// Paced, so the requests reach the server in the order they got their
+	// turns.
+	u, _ := url.Parse(srv.URL)
+	limitersMu.Lock()
+	limiters[hostKey(u.Hostname())] = rate.NewLimiter(rate.Every(40*time.Millisecond), 1)
+	limitersMu.Unlock()
+	// Hold the host's only turn while the waiters line up behind it.
+	hold, err := turnFor(u.Hostname()).Acquire(context.Background(), "holder")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	get := func(who, account string) {
+		before := turnFor(u.Hostname()).Waiting()
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			resp, err := Get(ForRequester(context.Background(), account), srv.Client(), srv.URL+"?who="+who, nil)
+			if err != nil {
+				t.Errorf("%s: %v", who, err)
+				return
+			}
+			resp.Body.Close()
+		}()
+		for turnFor(u.Hostname()).Waiting() == before {
+			time.Sleep(time.Millisecond)
+		}
+	}
+	get("bulk1", "bulk@example.com")
+	get("bulk2", "bulk@example.com")
+	get("bulk3", "bulk@example.com")
+	get("click", "reader@example.com")
+	hold()
+	wg.Wait()
+
+	want := []string{"bulk1", "click", "bulk2", "bulk3"}
+	for i := range want {
+		if i >= len(order) || order[i] != want[i] {
+			t.Fatalf("requests reached the host in order %v, want %v", order, want)
+		}
 	}
 }

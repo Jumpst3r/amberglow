@@ -396,7 +396,7 @@ func importEntry(e RefEntry, pdfsRoot string, autoFetch bool, userID, userName, 
 		pdfPath = resolveAttachment(pdfsRoot, e.AttachmentPath)
 	}
 	if pdfPath == "" && autoFetch {
-		if p := tryFetchPDF(e); p != "" {
+		if p := tryFetchPDF(e, userID); p != "" {
 			pdfPath = p
 			defer os.Remove(pdfPath)
 		}
@@ -676,13 +676,14 @@ func deleteMatchedDocs(matchesRaw json.RawMessage, userID string) {
 // tryFetchPDF downloads an open-access PDF for the entry through the shared
 // fetcher the Discover page uses: arXiv when the entry names an arXiv id or
 // URL, otherwise Unpaywall by DOI. Returns the path to a temp file on success,
-// or "" when there is none to be had.
-func tryFetchPDF(e RefEntry) string {
+// or "" when there is none to be had. The hosts' budgets are shared between
+// accounts, so a long list takes turns with everyone else's downloads.
+func tryFetchPDF(e RefEntry, userID string) string {
 	id := e.ArxivID
 	if id == "" && strings.Contains(e.URL, "arxiv.org") {
 		id = arxivIDFromURL(e.URL)
 	}
-	path, _ := oafetch.Fetch(context.Background(), e.DOI, id, true)
+	path, _ := oafetch.Fetch(oafetch.ForRequester(context.Background(), userID), e.DOI, id, true)
 	return path
 }
 

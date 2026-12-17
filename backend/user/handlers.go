@@ -3473,7 +3473,12 @@ func resolveUnpaywallHandler(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "doi is required"})
 		return
 	}
-	loc, err := oafetch.Resolve(c.Request.Context(), doi)
+	requester := ""
+	if u := middleware.GetUser(c); u != nil {
+		requester = u.Email
+	}
+	fetchCtx := oafetch.ForRequester(c.Request.Context(), requester)
+	loc, err := oafetch.Resolve(fetchCtx, doi)
 	if err != nil {
 		_ = c.Error(err)
 		c.JSON(http.StatusBadGateway, gin.H{"error": err.Error()})
@@ -3491,7 +3496,7 @@ func resolveUnpaywallHandler(c *gin.Context) {
 		"license":       oafetch.NormalizeLicense(loc.License),
 	}
 	if loc.PDFURL != nil {
-		lic, err := oafetch.CheckImportable(c.Request.Context(), *loc.PDFURL)
+		lic, err := oafetch.CheckImportable(fetchCtx, *loc.PDFURL)
 		if lic.Source != "" {
 			resp["license"] = lic.ID
 		}
@@ -3546,7 +3551,9 @@ func importFromURLHandler(c *gin.Context) {
 	// The server only fetches a copy whose licence lets anyone redistribute
 	// it. Anything else is the reader's to bring in: saved with the browser
 	// extension from the paper's page, or as a file they downloaded.
-	if _, err := oafetch.CheckImportable(c.Request.Context(), body.URL); err != nil {
+	// The hosts' budgets are shared between accounts (oafetch.ForRequester).
+	fetchCtx := oafetch.ForRequester(c.Request.Context(), user.Email)
+	if _, err := oafetch.CheckImportable(fetchCtx, body.URL); err != nil {
 		respondNotImportable(c, err)
 		return
 	}
@@ -3559,7 +3566,7 @@ func importFromURLHandler(c *gin.Context) {
 	}
 
 	// Download the PDF (up to 200 MB, 60 s).
-	dlCtx, dlCancel := context.WithTimeout(c.Request.Context(), 60*time.Second)
+	dlCtx, dlCancel := context.WithTimeout(fetchCtx, 60*time.Second)
 	defer dlCancel()
 
 	// Paced per host and retried on 429/503, in step with the batch

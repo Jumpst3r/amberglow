@@ -647,7 +647,9 @@ func (r *importRun) importItem(ctx context.Context, it Item) itemResult {
 		missing = missingFiles(r.rootDir, it)
 	}
 	if pdfPath == "" && r.autoFetch {
-		if p, u := oafetch.Fetch(ctx, it.DOI, it.ArxivID, true); p != "" {
+		// The hosts' budgets are shared between accounts, so this import
+		// takes turns with everyone else's rather than the whole budget.
+		if p, u := oafetch.Fetch(oafetch.ForRequester(ctx, r.userID), it.DOI, it.ArxivID, true); p != "" {
 			defer os.Remove(p)
 			pdfPath, sourceURL, fetched = p, u, true
 		}
