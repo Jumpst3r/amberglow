@@ -28,6 +28,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Jumpst3r/amberglow/backend/aiusage"
+	"github.com/Jumpst3r/amberglow/backend/authz"
 	"github.com/Jumpst3r/amberglow/backend/autofile"
 	"github.com/Jumpst3r/amberglow/backend/bibgen"
 	"github.com/Jumpst3r/amberglow/backend/blob"
@@ -1255,11 +1256,23 @@ func etagMatches(header, etag string) bool {
 	return false
 }
 
+// generateDocumentSummary is rag.GenerateDocumentSummary, a variable so tests
+// can run the handler without a model.
+var generateDocumentSummary = rag.GenerateDocumentSummary
+
+// canWriteDocument reports whether an access level from checkDocAccess lets
+// the caller change the document itself: its owner (or the owner of a
+// collection it is filed in) or a collaborator with write access.
+func canWriteDocument(access string) bool {
+	return access == string(authz.Owner) || access == string(authz.Write)
+}
+
 func documentSummaryHandler(c *gin.Context) {
 	user := middleware.GetUser(c)
 	id := c.Param("id")
 
-	if access := checkDocAccess(user.Email, id); access == "" {
+	access := checkDocAccess(user.Email, id)
+	if access == "" {
 		c.JSON(http.StatusNotFound, gin.H{"error": "document not found"})
 		return
 	}
@@ -1278,10 +1291,13 @@ func documentSummaryHandler(c *gin.Context) {
 		return
 	}
 
+	// The caller pays for the summary they asked for, whoever owns the
+	// paper; the chunks it is written from are read from the owner's index
+	// (rag.GenerateDocumentSummary).
 	usageCtx := aiusage.WithAttribution(c.Request.Context(), user.Email, "document_summary", id)
 	ctx, cancel := context.WithTimeout(usageCtx, 120*time.Second)
 	defer cancel()
-	summary, err = rag.GenerateDocumentSummary(ctx, id, user.Email)
+	summary, err = generateDocumentSummary(ctx, id, user.Email)
 	if errors.Is(err, aiusage.ErrAICreditsExhausted) {
 		// Not an error to show as one: the page says why there is no
 		// summary, and asks again once the credits renew.
@@ -1295,8 +1311,13 @@ func documentSummaryHandler(c *gin.Context) {
 		return
 	}
 
-	if err := db.SetDocumentSummary(id, summary); err != nil {
-		logging.Ctx(ctx).Errorf("user documentSummary: SetDocumentSummary error: %v", err)
+	// Only someone who may edit the paper stores the summary on it: a
+	// read-only collaborator gets theirs, but does not write to the owner's
+	// paper.
+	if canWriteDocument(access) {
+		if err := db.SetDocumentSummary(id, summary); err != nil {
+			logging.Ctx(ctx).Errorf("user documentSummary: SetDocumentSummary error: %v", err)
+		}
 	}
 
 	c.JSON(http.StatusOK, gin.H{"summary": summary})
