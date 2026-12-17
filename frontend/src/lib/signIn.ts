@@ -28,9 +28,26 @@ export function isSignInProvider(p: unknown): p is SignInProvider {
   return p === "google" || p === "github" || p === "oidc";
 }
 
+// Tabs and line breaks are dropped by the URL parser ("/\t/host" reads as
+// "//host"), and a backslash reads as a slash; neither belongs in a path.
+// eslint-disable-next-line no-control-regex
+const UNSAFE_REDIRECT_CHARS = /[\u0000-\u001f\u007f\\]/;
+
 /** Only same-site paths are carried through sign-in, as the server enforces. */
 export function safeRedirect(path: string | null | undefined): string | undefined {
-  if (!path || !path.startsWith("/") || path.startsWith("//") || path.includes("://") || path.includes("\\")) {
+  if (!path || UNSAFE_REDIRECT_CHARS.test(path) || !path.startsWith("/") || path.startsWith("//")) {
+    return undefined;
+  }
+  const origin = typeof window !== "undefined" && window.location?.origin && window.location.origin !== "null"
+    ? window.location.origin
+    : "http://localhost";
+  let url: URL;
+  try {
+    url = new URL(path, origin);
+  } catch {
+    return undefined;
+  }
+  if (url.origin !== origin || !url.pathname.startsWith("/") || url.pathname.startsWith("//")) {
     return undefined;
   }
   return path;
