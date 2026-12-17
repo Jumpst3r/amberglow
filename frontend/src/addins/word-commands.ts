@@ -1,5 +1,6 @@
 /// <reference types="office-js" />
 import { AuthError, createApi } from "./api";
+import { dialogNoticeCodeFor, type DialogNoticeCode } from "./dialogNotices";
 import { CONNECT_PATH, parseDialogMessage, wordHost } from "./hosts/word";
 import { syncDocument, unlinkDocument } from "./sync";
 
@@ -7,9 +8,10 @@ import { syncDocument, unlinkDocument } from "./sync";
 // calls the functions by the names the manifest gives them. Each must call
 // event.completed(), or Word shows the command as running for ever.
 
-/** Tells the person something went wrong: function commands have no pane. */
-function notify(text: string) {
-  const url = `${window.location.origin}${CONNECT_PATH}?message=${encodeURIComponent(text)}`;
+/** Tells the person something went wrong: function commands have no pane.
+ *  The dialog takes a code, not text, and shows the message it stands for. */
+function notify(code: DialogNoticeCode) {
+  const url = `${window.location.origin}${CONNECT_PATH}?message=${encodeURIComponent(code)}`;
   Office.context.ui.displayDialogAsync(url, { height: 30, width: 30, promptBeforeOpen: false }, (r) => {
     if (r.status !== Office.AsyncResultStatus.Succeeded) return;
     const dialog = r.value;
@@ -42,14 +44,14 @@ async function unlink() {
   try {
     await unlinkDocument(wordHost);
   } catch (err) {
-    notify(err instanceof Error && err.message ? err.message : "Something went wrong.");
+    notify(dialogNoticeCodeFor(err));
   }
 }
 
 async function withApi(action: (api: ReturnType<typeof createApi>) => Promise<unknown>) {
   const token = await wordHost.getToken();
   if (!token) {
-    notify("Open Amberglow from the ribbon and sign in first.");
+    notify("sign-in-first");
     return;
   }
   try {
@@ -57,9 +59,9 @@ async function withApi(action: (api: ReturnType<typeof createApi>) => Promise<un
   } catch (err) {
     if (err instanceof AuthError) {
       await wordHost.setToken(null);
-      notify("Your connection to Amberglow expired or was revoked. Open Amberglow from the ribbon and sign in again.");
+      notify("expired");
     } else {
-      notify(err instanceof Error && err.message ? err.message : "Something went wrong.");
+      notify(dialogNoticeCodeFor(err));
     }
   }
 }

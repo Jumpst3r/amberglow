@@ -1,6 +1,7 @@
 /// <reference types="office-js" />
 import { useEffect, useState } from "react";
 import { loginUrl } from "../lib/signIn";
+import { DIALOG_NOTICES, isDialogNoticeCode } from "./dialogNotices";
 import { CONNECT_PATH, type DialogMessage } from "./hosts/word";
 
 // The page Word opens in a dialog when someone clicks "Sign in" in the pane.
@@ -36,10 +37,13 @@ function send(message: DialogMessage) {
 
 export default function ConnectDialog() {
   const params = new URLSearchParams(window.location.search);
-  const notice = params.get("message");
+  // Only a known code is shown, as the text it stands for: anyone can link
+  // to this page, so the URL must not choose the words.
+  const code = params.get("message");
+  const notice = code === null ? null : isDialogNoticeCode(code) ? DIALOG_NOTICES[code] : DIALOG_NOTICES.failed;
   const confirm = params.get("confirm") === "unlink";
   const [state, setState] = useState<State>(
-    confirm ? { kind: "confirm-unlink" } : notice ? { kind: "notice", text: notice.slice(0, 300) } : { kind: "checking" },
+    confirm ? { kind: "confirm-unlink" } : notice ? { kind: "notice", text: notice } : { kind: "checking" },
   );
 
   useEffect(() => {

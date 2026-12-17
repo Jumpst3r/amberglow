@@ -10,6 +10,7 @@ import {
   styleKind,
 } from "../lib/csl";
 import type { CitationApi } from "./api";
+import { DIALOG_NOTICES } from "./dialogNotices";
 import {
   type CitationMark,
   type ClusterOptions,
@@ -300,7 +301,7 @@ export async function insertCitation(
     have ? { items: prefetched! } : api.fetchCsl(cite.docIds),
   ]);
   const known = cite.docIds.filter((id) => items[id]);
-  if (known.length === 0) throw new Error("None of those papers could be loaded.");
+  if (known.length === 0) throw new Error(DIALOG_NOTICES["papers-unavailable"]);
   for (const id of known) data.items[id] = slimItem(items[id]);
 
   const clusterId = newClusterId();
@@ -406,7 +407,7 @@ export async function citedPapers(host: DocHost): Promise<CitedPaper[]> {
  * citations brought back by Undo work again.
  */
 export async function unlinkDocument(host: DocHost): Promise<void> {
-  if (!host.unlinkCitations) throw new Error("This editor cannot unlink citations.");
+  if (!host.unlinkCitations) throw new Error(DIALOG_NOTICES["unlink-unsupported"]);
   const data = await load(host);
   writeUnlinkBackup(data);
   await host.unlinkCitations();
