@@ -21,9 +21,15 @@
 //
 //   - A sandbox (Linux). Each child is started through a launcher that sets
 //     no_new_privs, installs a seccomp filter (no sockets, no access to other
-//     processes) and, where the kernel has Landlock, shrinks the filesystem to
-//     the system libraries, the input files named on the command line and the
-//     directories the caller declared writable. See sandbox_linux.go.
+//     processes, no new namespaces) and, where the kernel has Landlock,
+//     shrinks the filesystem to the system libraries, the input files named
+//     on the command line and the directories the caller declared writable.
+//     Input files reach the child as open descriptors, so their names are not
+//     on its command line for other processes to read. A deployment can
+//     require Landlock (RequireLandlock). See sandbox_linux.go.
+//
+//   - No new tasks. Unless a tool declares it starts threads, it runs with
+//     RLIMIT_NPROC at 1 (Limits.SpawnsTasks).
 //
 // HardenProcess, called by the server at startup, covers the other direction:
 // it stops a child reading the server's own environment and memory through
@@ -36,6 +42,7 @@ package parserexec
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -79,17 +86,26 @@ type Limits struct {
 	// directory of inputs the tool finds by itself, or the tool's own binary
 	// when it lives outside the system directories.
 	ReadOnlyPaths []string
+	// SpawnsTasks lets the tool start threads and processes of its own, as
+	// a Go program does. Without it the tool runs with RLIMIT_NPROC at 1: it
+	// can create no thread and no process, so a parser that has been taken
+	// over cannot fork-bomb the container's process table (and with it the
+	// worker, which then cannot start a thread). poppler and qpdf need
+	// neither.
+	//
+	// 1 is the only value with a fixed meaning: RLIMIT_NPROC is measured
+	// against every task of the real UID, the worker's own threads and its
+	// other parsers included (and, outside a user namespace, other
+	// containers running as the same UID), so any higher value would fail a
+	// legitimate thread at random under load. At 1, every fork and every
+	// thread fails, always; nothing else does, the limit binding only the
+	// tool. (It is not enforced for root.)
+	SpawnsTasks bool
 }
 
 // DefaultLimits suit every current caller: 2 GiB of address space is far more
 // than qpdf --json needs on a large PDF but small enough to stop a bomb, and
 // 512 MiB of output comfortably exceeds the 200 MB upload ceiling.
-//
-// Deliberately absent: RLIMIT_NPROC. It counts processes per real UID, not
-// per process tree, so a low value would be measured against every thread the
-// Go worker already has running under UID 10001 and would fail the exec
-// nondeterministically under load. Process count is bounded at the container
-// level by pids_limit instead.
 var DefaultLimits = Limits{
 	AddressSpaceBytes: 2 << 30,   // 2 GiB
 	CPUSeconds:        90,        // > any per-call timeout, so wall clock fires first
@@ -172,9 +188,10 @@ const (
 // deployment turns it down: "nofs" keeps the system-call filter and drops the
 // filesystem confinement, "off" drops both. These exist so an operator can
 // get parsing back if a kernel or base-image change makes a layer misbehave;
-// neither is a setting to run with.
+// neither is a setting to run with. "strict" is the full sandbox, required
+// (see RequireLandlock).
 func currentSandboxMode() sandboxMode {
-	switch strings.ToLower(strings.TrimSpace(os.Getenv("PARSER_SANDBOX"))) {
+	switch sandboxSetting() {
 	case "off":
 		return sandboxOff
 	case "nofs":
@@ -183,16 +200,56 @@ func currentSandboxMode() sandboxMode {
 	return sandboxFull
 }
 
+func sandboxSetting() string {
+	return strings.ToLower(strings.TrimSpace(os.Getenv("PARSER_SANDBOX")))
+}
+
+// RequireLandlock makes parsing refuse to run, rather than run with the
+// system-call filter alone, when the kernel has no Landlock. Without
+// Landlock a parser that has been taken over can read anything its UID can:
+// /proc of its sibling parsers, and the staged uploads whose names it can
+// learn there. A deployment sets it from an init function (the hosted
+// service does); PARSER_SANDBOX=strict sets it too. By default the sandbox
+// degrades, with a warning at startup.
+//
+// PARSER_SANDBOX=nofs or off still wins: those are an operator's explicit
+// recovery switches, not a degradation nobody chose.
+var RequireLandlock bool
+
+// ErrSandboxUnavailable is returned instead of running a parser when Landlock
+// is required (RequireLandlock) and this system cannot provide it.
+var ErrSandboxUnavailable = errors.New("parserexec: the parser sandbox requires Landlock, which this kernel does not provide; refusing to parse (PARSER_SANDBOX=nofs runs parsers without it)")
+
+// landlockAvailable is FilesystemSandboxSupported, swappable in tests.
+var landlockAvailable = FilesystemSandboxSupported
+
+func landlockRequired() bool {
+	return currentSandboxMode() == sandboxFull && (RequireLandlock || sandboxSetting() == "strict")
+}
+
 // SandboxStatus describes, for a startup log line, which layers are active.
 func SandboxStatus() string {
-	if _, _, ok := sandboxWrap(currentSandboxMode(), nil, nil, []string{"true"}); !ok {
+	if _, _, ok := sandboxWrap(currentSandboxMode(), nil, nil, nil, false, []string{"true"}); !ok {
 		return "off"
 	}
-	if currentSandboxMode() == sandboxNoFS || !FilesystemSandboxSupported() {
+	if currentSandboxMode() == sandboxNoFS || !landlockAvailable() {
 		return "seccomp"
 	}
 	return "seccomp+landlock"
 }
+
+// CheckSandbox returns ErrSandboxUnavailable when Landlock is required and
+// the sandbox would run without it, so a process can refuse to start rather
+// than fail every parse. It returns nil whenever parsers can run.
+func CheckSandbox() error {
+	if landlockRequired() && SandboxStatus() != "seccomp+landlock" {
+		return ErrSandboxUnavailable
+	}
+	return nil
+}
+
+// LandlockRequired reports whether parsing refuses to run without Landlock.
+func LandlockRequired() bool { return landlockRequired() }
 
 // Command builds the *exec.Cmd for one parser invocation: scrubbed
 // environment, resolved absolute binary path, the sandbox, rlimits via
@@ -206,10 +263,33 @@ func SandboxStatus() string {
 // prlimit execs the target in its own process rather than forking, so the
 // context's kill still lands on the parser itself and the exit status is the
 // parser's own.
+//
+// The returned CancelFunc also closes the input files passed to the child
+// as descriptors, so call it once the command has finished.
 func Command(ctx context.Context, limits Limits, bin string, args ...string) (*exec.Cmd, context.CancelFunc, error) {
+	if err := CheckSandbox(); err != nil {
+		return nil, nil, err
+	}
 	binPath, err := exec.LookPath(bin)
 	if err != nil {
 		return nil, nil, fmt.Errorf("parserexec: %q not found: %w", bin, err)
+	}
+
+	mode := currentSandboxMode()
+	readOnly := absPathArgs(args)
+	var passed []*os.File
+	var passedFDs []int
+	if mode != sandboxOff {
+		// Inputs go to the parser as open descriptors, not as names other
+		// parsers could read off its command line.
+		if args, passed, passedFDs, readOnly, err = inputsByDescriptor(args, limits.WritableDirs); err != nil {
+			return nil, nil, fmt.Errorf("parserexec: open input: %w", err)
+		}
+	}
+	closePassed := func() {
+		for _, f := range passed {
+			f.Close()
+		}
 	}
 
 	cancel := context.CancelFunc(func() {})
@@ -222,21 +302,23 @@ func Command(ctx context.Context, limits Limits, bin string, args ...string) (*e
 	full := args
 	if p := lookupPrlimit(); p != "" {
 		name = p
-		full = append([]string{
+		rl := []string{
 			"--as=" + strconv.FormatInt(limits.AddressSpaceBytes, 10),
 			"--cpu=" + strconv.Itoa(limits.CPUSeconds),
 			"--fsize=" + strconv.FormatInt(limits.OutputBytes, 10),
 			"--nofile=" + strconv.Itoa(limits.OpenFiles),
 			"--core=0", // no core dump of a process holding untrusted bytes
-			"--",
-			binPath,
-		}, args...)
+		}
+		if !limits.SpawnsTasks {
+			rl = append(rl, "--nproc=1") // no new thread or process (see Limits)
+		}
+		full = append(append(rl, "--", binPath), args...)
 	}
 
 	// The sandbox launcher goes outermost, so prlimit and the parser both run
 	// inside it.
-	if sName, sArgs, ok := sandboxWrap(currentSandboxMode(), append(absPathArgs(args), limits.ReadOnlyPaths...), limits.WritableDirs,
-		append([]string{name}, full...)); ok {
+	if sName, sArgs, ok := sandboxWrap(mode, append(readOnly, limits.ReadOnlyPaths...), passedFDs, limits.WritableDirs,
+		landlockRequired(), append([]string{name}, full...)); ok {
 		name, full = sName, sArgs
 	}
 
@@ -244,10 +326,11 @@ func Command(ctx context.Context, limits Limits, bin string, args ...string) (*e
 	cmd.Env = childEnv()
 	cmd.Stdin = nil // /dev/null; no parser here reads stdin
 	cmd.Dir = os.TempDir()
+	cmd.ExtraFiles = passed
 	// Without this, a child that leaks a copy of its stdout pipe to a
 	// grandchild can keep Wait blocked long after the kill.
 	cmd.WaitDelay = 5 * time.Second
-	return cmd, cancel, nil
+	return cmd, func() { cancel(); closePassed() }, nil
 }
 
 // Output runs the tool and returns its stdout. Any stderr is folded into the

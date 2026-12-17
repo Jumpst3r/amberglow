@@ -43,6 +43,16 @@ func main() {
 		slog.Error("could not mark the process non-dumpable; a parser child could read this process's environment", "error", err)
 	}
 
+	// A deployment that requires Landlock (parserexec.RequireLandlock, or
+	// PARSER_SANDBOX=strict) does not start without it: every parse would be
+	// refused, and queued work is better left in the queue for a worker that
+	// can do it than failed one job at a time.
+	if err := parserexec.CheckSandbox(); err != nil {
+		slog.Error("PDF parser sandbox: Landlock is required but unavailable; not starting",
+			"status", parserexec.SandboxStatus(), "error", err)
+		os.Exit(1)
+	}
+
 	shutdown := bootstrap.InitInfra(bootstrap.Options{})
 	defer shutdown()
 
@@ -50,9 +60,14 @@ func main() {
 	// prlimit is missing the parsers still run with a scrubbed environment and
 	// a timeout, but an allocation bomb becomes a container-wide OOM instead of
 	// one failed job — worth a loud line rather than a silent downgrade.
-	if status := parserexec.SandboxStatus(); status != "seccomp+landlock" {
-		slog.Warn("PDF parser sandbox is degraded", "status", status)
-	} else {
+	status := parserexec.SandboxStatus()
+	switch {
+	case status != "seccomp+landlock":
+		slog.Error("PDF parser sandbox is degraded: without Landlock a compromised parser can read other parsers' /proc entries and any file this UID can; set PARSER_SANDBOX=strict to refuse to parse instead",
+			"status", status)
+	case parserexec.LandlockRequired():
+		slog.Info("PDF parser sandbox active (required)", "status", status)
+	default:
 		slog.Info("PDF parser sandbox active", "status", status)
 	}
 	if !parserexec.LimitsEnforced() {

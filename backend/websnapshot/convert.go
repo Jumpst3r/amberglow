@@ -104,6 +104,8 @@ func convert(ctx context.Context, htmlPath string, hdr Header, lim Limits) (stri
 		OpenFiles:         64,
 		WritableDirs:      []string{work},
 		ReadOnlyPaths:     []string{self},
+		// The converter is this Go binary, whose runtime starts threads.
+		SpawnsTasks: true,
 	}, self, childArg, filepath.Dir(abs), abs, work)
 	if err != nil {
 		var exitErr *exec.ExitError
