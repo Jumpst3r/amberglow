@@ -374,7 +374,7 @@ func callback(c *gin.Context, p Provider) {
 		return
 	}
 
-	grantIfAdminEmail(userID, ident)
+	grantIfAdmin(userID, ident)
 	if err := db.RecordIdentitySignIn(userID, toDBIdentity(ident), accountUsername(ident)); err != nil {
 		logging.Ctx(c.Request.Context()).Errorf("auth: recording identity sign-in for %q: %v", logsafe.User(userID), err)
 	}
@@ -526,11 +526,15 @@ func loginQueryFromState(st db.OAuthState) url.Values {
 
 // createAccount registers a new account for the identity. It gets the key
 // its provider asks for (see AccountKeys) unless that key is already taken,
-// e.g. by a renamed account, and an opaque key otherwise.
+// e.g. by a renamed account, or must never be handed out (newKeyAllowed),
+// and an opaque key otherwise.
 func createAccount(ident *ProviderIdentity, inviteToken string) (string, error) {
 	var wanted string
 	if k := accountKeys(ident); k != nil {
 		wanted = k.NewAccountID(ident)
+	}
+	if !newKeyAllowed(wanted) {
+		wanted = ""
 	}
 	for attempt := 0; attempt < 4; attempt++ {
 		var userID string
@@ -550,9 +554,9 @@ func createAccount(ident *ProviderIdentity, inviteToken string) (string, error) 
 			}
 			userID = id
 		}
-		// Before the approval decision: an ADMIN_EMAILS account skips the
-		// queue like any admin.
-		grantIfAdminEmail(userID, ident)
+		// Before the approval decision: an ADMIN_EMAILS or ADMIN_USERS
+		// identity skips the queue like any admin.
+		grantIfAdmin(userID, ident)
 		ok, err := db.CreateUserWithIdentity(userID, accountUsername(ident), ident.AvatarURL,
 			autoApprove(userID, inviteToken), toDBIdentity(ident))
 		if err != nil {
@@ -570,6 +574,17 @@ func createAccount(ident *ProviderIdentity, inviteToken string) (string, error) 
 		}
 	}
 	return "", errors.New("could not allocate a user id")
+}
+
+// newKeyAllowed reports whether a new account may take key as its user_id. A
+// reserved key (db.IsReservedUserID: "owner" is exempt from the storage
+// limit, "system" is the usage ledger's own row) never, and neither may a key
+// ADMIN_USERS lists: that entry names the account that holds the key, and a
+// login registered later must not become an admin by matching it. Opaque
+// keys (u_…) are minted by NewOpaqueUserID only.
+func newKeyAllowed(key string) bool {
+	return key != "" && !db.IsReservedUserID(key) && !middleware.NamedInAdminUsers(key) &&
+		!strings.HasPrefix(strings.ToLower(key), "u_")
 }
 
 // autoApprove reports whether an account this sign-in creates starts out

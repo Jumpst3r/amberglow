@@ -114,6 +114,34 @@ func NewOpaqueUserID() (string, error) {
 // sign in to it or address it.
 var ErrEmptyUserID = errors.New("user id is empty")
 
+// ErrReservedUserID refuses to create an account under a key the code treats
+// specially (see IsReservedUserID).
+var ErrReservedUserID = errors.New("user id is reserved")
+
+// reservedUserIDs are account keys with a meaning of their own: the
+// single-user install's account (SingleUserID, exempt from the storage
+// limit), the AI usage ledger's "system" row, and names that read as the
+// service itself in lists and notifications. Compared case-insensitively.
+var reservedUserIDs = map[string]bool{
+	SingleUserID:    true, // "owner"
+	"system":        true,
+	"unattributed":  true,
+	"admin":         true,
+	"administrator": true,
+	"root":          true,
+	"amberglow":     true,
+	"anonymous":     true,
+	"support":       true,
+	"security":      true,
+}
+
+// IsReservedUserID reports whether a new account may never get userID as its
+// key. Accounts that already hold such a key keep it; the single-user account
+// is created by its own path (UpsertUser), never by a sign-in provider.
+func IsReservedUserID(userID string) bool {
+	return reservedUserIDs[strings.ToLower(strings.TrimSpace(userID))]
+}
+
 // UserIDTaken reports whether an account row already uses userID.
 func UserIDTaken(userID string) (bool, error) {
 	var exists bool
@@ -137,6 +165,9 @@ func randomTokenVersion() (int, error) {
 func CreateUserWithIdentity(userID, username, avatarURL string, approved bool, ident Identity) (ok bool, err error) {
 	if userID == "" {
 		return false, ErrEmptyUserID
+	}
+	if IsReservedUserID(userID) {
+		return false, ErrReservedUserID
 	}
 	status := UserStatusPending
 	if approved {

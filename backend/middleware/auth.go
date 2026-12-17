@@ -250,47 +250,10 @@ func isGranted(userID string) bool {
 	return granted[userID]
 }
 
-// ResolveRole returns "admin" if the username matches a known admin, otherwise "user".
-// Admins are the accounts listed in ADMIN_USERS (comma-separated account keys)
-// and those granted with GrantAdmin. With neither, no one is an admin.
-func ResolveRole(username string) string {
-	if strings.TrimSpace(username) == "" {
-		return "user"
-	}
-	if isGranted(username) {
-		return "admin"
-	}
-	adminList := os.Getenv("ADMIN_USERS")
-	for _, admin := range strings.Split(adminList, ",") {
-		if strings.TrimSpace(admin) == username {
-			return "admin"
-		}
-	}
-	return "user"
-}
-
 func init() {
 	// Administrators are never limited by AI credits, wherever this process
 	// knows them as such.
 	aiusage.Exempt = func(userID string) bool { return ResolveRole(userID) == "admin" }
-}
-
-// AdminUsernames lists the admins (ADMIN_USERS and GrantAdmin), for
-// addressing admin notifications.
-func AdminUsernames() []string {
-	adminList := os.Getenv("ADMIN_USERS")
-	var out []string
-	grantedMu.RLock()
-	for id := range granted {
-		out = append(out, id)
-	}
-	grantedMu.RUnlock()
-	for _, a := range strings.Split(adminList, ",") {
-		if a = strings.TrimSpace(a); a != "" {
-			out = append(out, a)
-		}
-	}
-	return out
 }
 
 // AuthRequired aborts with 401 if the user is not authenticated.
