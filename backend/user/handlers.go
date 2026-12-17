@@ -39,7 +39,6 @@ import (
 	"github.com/Jumpst3r/amberglow/backend/logging"
 	"github.com/Jumpst3r/amberglow/backend/logsafe"
 	"github.com/Jumpst3r/amberglow/backend/middleware"
-	"github.com/Jumpst3r/amberglow/backend/netegress"
 	"github.com/Jumpst3r/amberglow/backend/oafetch"
 	"github.com/Jumpst3r/amberglow/backend/openalex"
 	"github.com/Jumpst3r/amberglow/backend/opencitations"
@@ -3481,10 +3480,10 @@ func resolveUnpaywallHandler(c *gin.Context) {
 
 // openAccessHTTPClient is a dedicated HTTP client for open-access imports.
 // oafetch.ImportHostAllowed is the narrower policy for what a user may ask
-// this endpoint to fetch; netegress is the broader process-wide egress allowlist,
-// and it additionally rejects redirect targets that resolve to private or
-// link-local addresses.
-var openAccessHTTPClient = netegress.Client(60 * time.Second)
+// this endpoint to fetch, and redirects are held to it too; netegress, the
+// broader process-wide egress allowlist, checks every hop as well and rejects
+// targets that resolve to private or link-local addresses.
+var openAccessHTTPClient = oafetch.ImportClient(60 * time.Second)
 
 // importFromURLHandler downloads an open-access PDF and enqueues it for processing.
 func importFromURLHandler(c *gin.Context) {
