@@ -150,7 +150,6 @@ services:
       # The address(es) the browser opens the app at: requests from any other
       # origin are refused, sign-in included.
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:${AMBERGLOW_PORT:-80},http://127.0.0.1:${AMBERGLOW_PORT:-80}}
-      DEV_MODE: "true"
       # Infra (Docker hostnames). secrets.sh makes POSTGRES_URL of these.
       POSTGRES_USER: ${POSTGRES_USER:-technorag}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
@@ -265,7 +264,6 @@ services:
       # ignores consent; SAMPLE_EVERY only ever thins capture, never enables it.
       TRACE_LLM_CONTENT: ${TRACE_LLM_CONTENT:-0}
       TRACE_LLM_CONTENT_SAMPLE_EVERY: ${TRACE_LLM_CONTENT_SAMPLE_EVERY:-100}
-      DEV_MODE: "true"
       WORKER_PIPELINES: ${WORKER_PIPELINES:-8}
       EMBEDDING_CONCURRENCY: ${EMBEDDING_CONCURRENCY:-8}
       # AI credits: imports and background work draw on them too (see the
