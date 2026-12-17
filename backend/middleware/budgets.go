@@ -149,6 +149,13 @@ func ClientErrorLimit() Limit {
 	return Limit{Name: "client.errors", RPS: 0.2, Burst: 20, Cost: 1}
 }
 
+// SignInLimit bounds starting a provider sign-in and returning from it, per
+// client: a start stores a state row and a return exchanges a code with the
+// provider. Generous enough for a shared address (a campus, a carrier NAT).
+func SignInLimit() Limit {
+	return Limit{Name: "auth.signin", RPS: 1, Burst: 30, Cost: 1}
+}
+
 // PasswordLoginLimit bounds password guesses at the single-user sign-in, per
 // client address: five at once, then one every twelve seconds.
 func PasswordLoginLimit() Limit {
