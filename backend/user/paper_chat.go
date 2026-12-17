@@ -340,6 +340,10 @@ func paperChatHandler(c *gin.Context) {
 			emit("error", middleware.AICreditsRefusalBody(d.Err))
 			return
 		}
+		if errors.Is(d.Err, aiusage.ErrAICreditsUnavailable) {
+			emit("error", middleware.AICreditsUnavailableBody())
+			return
+		}
 		if d.Err != nil {
 			logging.Ctx(ctx).Errorf("paper chat: stream for %s: %v", docID, d.Err)
 			emit("error", gin.H{"message": "The model failed to answer. Please try again."})

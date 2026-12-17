@@ -474,6 +474,9 @@ func streamHandler(c *gin.Context) {
 			body["error"], body["message"] = middleware.AICreditsExhaustedCode, db.AICreditsRefusalMessage(err)
 			body["resets_at"] = db.AICreditsResetAt()
 		}
+		if errors.Is(err, aiusage.ErrAICreditsUnavailable) {
+			body["error"], body["message"] = middleware.AICreditsUnavailableCode, db.AICreditsUnavailableMessage
+		}
 		errData, _ := json.Marshal(body)
 		emit(SSEEvent{Event: "error", Data: string(errData)})
 		return
@@ -573,6 +576,10 @@ func createHandler(c *gin.Context) {
 	if errors.Is(err, aiusage.ErrAICreditsExhausted) {
 		// Let in with credits left, then run out partway through.
 		c.JSON(http.StatusTooManyRequests, middleware.AICreditsRefusalBody(err))
+		return
+	}
+	if errors.Is(err, aiusage.ErrAICreditsUnavailable) {
+		c.JSON(http.StatusServiceUnavailable, middleware.AICreditsUnavailableBody())
 		return
 	}
 	if err != nil {

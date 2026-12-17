@@ -31,9 +31,9 @@ const (
 )
 
 // EmbeddingsFit reports whether the account userID can be charged for
-// embedding about textBytes of text now. A call that is not limited, an
-// unpriced model and an allowance that cannot be read all fit; the hold before
-// each batch still has the last word.
+// embedding about textBytes of text now. A call that is not limited and an
+// unpriced model fit; an allowance that cannot be read does not. The hold
+// before each batch still has the last word.
 func EmbeddingsFit(ctx context.Context, userID string, textBytes int) bool {
 	cfg, err := aiprovider.Load()
 	if err != nil || cfg == nil {
@@ -43,7 +43,9 @@ func EmbeddingsFit(ctx context.Context, userID string, textBytes int) bool {
 	if !ok {
 		return true
 	}
-	fits, _ := aiusage.Fits(ctx, userID, cost)
+	// A failed read does not fit: the document is stored to index later,
+	// and the credits sweep picks it up once the allowance can be read.
+	fits, _, _ := aiusage.Fits(ctx, userID, cost)
 	return fits
 }
 
@@ -96,7 +98,11 @@ var ErrReindexNeedsCredits = aiusage.ErrAICreditsExhausted
 // call now, and returns how many it queued. A job that finds the credits
 // short again leaves its document waiting, as it was.
 func QueueCreditsReindex(ctx context.Context, userID, docID string) (int, error) {
-	if fits, _ := aiusage.Fits(ctx, userID, aiusage.LightReserveMicros()); !fits {
+	fits, _, err := aiusage.Fits(ctx, userID, aiusage.LightReserveMicros())
+	if err != nil {
+		return 0, err
+	}
+	if !fits {
 		if docID != "" {
 			return 0, ErrReindexNeedsCredits
 		}

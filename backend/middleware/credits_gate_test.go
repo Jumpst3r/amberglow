@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"database/sql"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -97,5 +98,36 @@ func TestCreditsGate(t *testing.T) {
 	}
 	if w := call(ask); w.Code != http.StatusOK {
 		t.Fatalf("after the hold was released: %d", w.Code)
+	}
+}
+
+// An allowance that cannot be read turns the request away with 503 and a
+// retryable code, not with 429 "used up", and never lets it in.
+func TestCreditsGateFailsClosed(t *testing.T) {
+	broken, err := sql.Open("postgres", "postgres://nobody@127.0.0.1:1/none?sslmode=disable&connect_timeout=1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	prev := db.DB
+	db.DB = broken
+	t.Cleanup(func() {
+		db.DB = prev
+		_ = broken.Close()
+	})
+	gin.SetMode(gin.TestMode)
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodGet, "/t", nil)
+	c.Set(userClaimsKey, &UserClaims{Email: "gate-down-" + uuid.NewString() + "@example.test", Status: "approved", Role: "user"})
+	if allowedByAICredits(c, CreditsAnswer) {
+		t.Fatal("a request whose allowance cannot be read was let in")
+	}
+	if w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want 503", w.Code)
+	}
+	var body map[string]any
+	_ = json.Unmarshal(w.Body.Bytes(), &body)
+	if body["code"] != AICreditsUnavailableCode {
+		t.Fatalf("refusal body = %v", body)
 	}
 }

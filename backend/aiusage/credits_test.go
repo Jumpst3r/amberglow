@@ -2,6 +2,7 @@ package aiusage
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"os"
 	"testing"
@@ -109,14 +110,14 @@ func TestHoldEnforcesTheAllowance(t *testing.T) {
 
 	// Fits judges what is left, holds counted, against a reserve: the door
 	// check for a request whose main call needs that much.
-	if ok, left := Fits(ctx, user, 50_000); !ok || left != 100_000 {
-		t.Fatalf("Fits(50k) = %v, %d; want true with 100000 left", ok, left)
+	if ok, left, err := Fits(ctx, user, 50_000); !ok || left != 100_000 || err != nil {
+		t.Fatalf("Fits(50k) = %v, %d, %v; want true with 100000 left", ok, left, err)
 	}
 	release, err = Hold(ctx, "llm-light", PricedUsage{InputTokens: 1_000, OutputTokens: 1_000})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ok, left := Fits(ctx, user, 100_000); ok || left >= 100_000 {
+	if ok, left, _ := Fits(ctx, user, 100_000); ok || left >= 100_000 {
 		t.Fatalf("Fits(100k) with a hold in force = %v, %d; want false", ok, left)
 	}
 	release()
@@ -133,7 +134,58 @@ func TestHoldEnforcesTheAllowance(t *testing.T) {
 	if Limited(ctx) {
 		t.Fatal("an exempt account should not be limited")
 	}
-	if ok, _ := Fits(ctx, user, 1<<40); !ok {
+	if ok, _, _ := Fits(ctx, user, 1<<40); !ok {
 		t.Fatal("an exempt account should always fit")
+	}
+}
+
+// withBrokenDatabase points package db at a server that refuses every
+// connection, as during an outage.
+func withBrokenDatabase(t *testing.T) {
+	t.Helper()
+	broken, err := sql.Open("postgres", "postgres://nobody@127.0.0.1:1/none?sslmode=disable&connect_timeout=1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	prev := db.DB
+	db.DB = broken
+	t.Cleanup(func() {
+		db.DB = prev
+		_ = broken.Close()
+	})
+}
+
+// A credit check whose allowance cannot be read refuses the call with the
+// retryable ErrAICreditsUnavailable, never lets it through unlimited and
+// never reports the allowance as used up. System calls need no read and go
+// ahead.
+func TestCreditChecksFailClosed(t *testing.T) {
+	withTestRates(t)
+	withPricingEnv(t, map[string]string{PricingDeploymentsEnv: testDeployments})
+	withBrokenDatabase(t)
+	Exempt = nil
+
+	ctx := WithAttribution(context.Background(), "fail-closed-"+t.Name()+"@example.test", "test", "")
+	if !Limited(ctx) {
+		t.Fatal("an unreadable allowance should bound the call")
+	}
+	release, err := Hold(ctx, "llm-light", PricedUsage{InputTokens: 10, OutputTokens: 10})
+	if !errors.Is(err, ErrAICreditsUnavailable) || errors.Is(err, ErrAICreditsExhausted) {
+		t.Fatalf("Hold = %v; want ErrAICreditsUnavailable", err)
+	}
+	if release == nil {
+		t.Fatal("release must never be nil")
+	}
+	ok, _, err := Fits(ctx, "fail-closed-fits@example.test", 1)
+	if ok || !errors.Is(err, ErrAICreditsUnavailable) {
+		t.Fatalf("Fits = %v, %v; want false with ErrAICreditsUnavailable", ok, err)
+	}
+
+	sys := WithAttribution(context.Background(), "system", "test", "")
+	if _, err := Hold(sys, "llm-light", PricedUsage{InputTokens: 10}); err != nil {
+		t.Fatalf("a system call needs no allowance: %v", err)
+	}
+	if ok, _, err := Fits(sys, "system", 1); !ok || err != nil {
+		t.Fatalf("Fits(system) = %v, %v", ok, err)
 	}
 }

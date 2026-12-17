@@ -926,7 +926,9 @@ func countHandled(userID, collection string) int {
 // when userID's AI credits cannot cover a ranking pass, and reports whether
 // it did.
 func pauseRankingForCredits(ctx context.Context, userID string, resp *discoveryResponse) bool {
-	if fits, _ := aiusage.Fits(ctx, userID, aiusage.LightReserveMicros()); fits {
+	// An allowance that cannot be read leaves the page as it is: the pass
+	// itself retries, and "used up" would be untrue.
+	if fits, _, err := aiusage.Fits(ctx, userID, aiusage.LightReserveMicros()); fits || err != nil {
 		return false
 	}
 	resp.RankingPending = false

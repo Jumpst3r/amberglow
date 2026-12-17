@@ -415,7 +415,10 @@ func processIndexing(job *jobs.Job, docItems []DocItem, artifactCandidates []Art
 		return nil
 	})
 	if err := eg.Wait(); err != nil {
-		if !errors.Is(err, aiusage.ErrAICreditsExhausted) {
+		// A refusal for an allowance that could not be read is treated
+		// the same way: the document waits, and the credits sweep indexes
+		// it once the allowance can be read again.
+		if !errors.Is(err, aiusage.ErrAICreditsExhausted) && !errors.Is(err, aiusage.ErrAICreditsUnavailable) {
 			return err
 		}
 		// The credits ran out partway (another job spent them meanwhile):

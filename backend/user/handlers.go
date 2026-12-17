@@ -1305,6 +1305,10 @@ func documentSummaryHandler(c *gin.Context) {
 			"message": db.AICreditsRefusalMessage(err), "resets_at": db.AICreditsResetAt()})
 		return
 	}
+	if errors.Is(err, aiusage.ErrAICreditsUnavailable) {
+		c.JSON(http.StatusServiceUnavailable, middleware.AICreditsUnavailableBody())
+		return
+	}
 	if err != nil {
 		logging.Ctx(ctx).Errorf("user documentSummary: GenerateDocumentSummary error: %v", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to generate summary"})
@@ -4918,6 +4922,10 @@ func reindexDocumentHandler(c *gin.Context) {
 	n, err := rag.QueueCreditsReindex(c.Request.Context(), user.Email, c.Param("id"))
 	if errors.Is(err, rag.ErrReindexNeedsCredits) {
 		c.JSON(http.StatusTooManyRequests, middleware.AICreditsRefusalBody(err))
+		return
+	}
+	if errors.Is(err, aiusage.ErrAICreditsUnavailable) {
+		c.JSON(http.StatusServiceUnavailable, middleware.AICreditsUnavailableBody())
 		return
 	}
 	if err != nil {

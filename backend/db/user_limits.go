@@ -50,6 +50,17 @@ const AICreditWarnFraction = 0.8
 // credits cannot cover.
 var ErrAICreditsExhausted = errors.New("monthly AI credits used up")
 
+// ErrAICreditsUnavailable is returned for a model call charged to an account
+// whose allowance could not be read (the database did not answer). The call
+// is refused rather than let through unlimited: a check that fails open is
+// one an outage, or anyone who can provoke one, spends past. It is
+// temporary, so routes answer 503 and the reader is asked to try again.
+var ErrAICreditsUnavailable = errors.New("AI credits could not be checked")
+
+// AICreditsUnavailableMessage is the reader's sentence for a call refused
+// with ErrAICreditsUnavailable.
+const AICreditsUnavailableMessage = "Your AI credits could not be checked just now. Please try again in a minute."
+
 // CreditsShortError is a refusal for want of AI credits that says how much
 // of the allowance was left, so the reader can be told "too few left for
 // this" rather than "used up" when a large call does not fit. It matches

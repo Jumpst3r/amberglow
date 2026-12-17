@@ -247,9 +247,10 @@ func ConcurrencyLimiter(name string, max int) gin.HandlerFunc {
 // when the account's allowance, read fresh with the holds of calls in flight,
 // cannot cover the route's main model call, with 429 ai_credits_exhausted.
 // This is the same test the hold before that call makes, so a request let in
-// here gets its answer and one turned away would not have. Admins are exempt,
-// and so is any request whose allowance cannot be read: a database blip must
-// not read as a used-up allowance. Crossing the warning threshold puts one
+// here gets its answer and one turned away would not have. Admins are exempt.
+// An allowance that cannot be read is refused with 503
+// ai_credits_unavailable, not let through (the hold would refuse the call
+// anyway) and not reported as used up. Crossing the warning threshold puts one
 // notification a month in the person's inbox.
 func allowedByAICredits(c *gin.Context, gate CreditsGate) bool {
 	user := GetUser(c)
@@ -260,7 +261,12 @@ func allowedByAICredits(c *gin.Context, gate CreditsGate) bool {
 	if gate == CreditsLight {
 		reserve = aiusage.LightReserveMicros()
 	}
-	if ok, left := aiusage.Fits(c.Request.Context(), user.Email, reserve); !ok {
+	ok, left, err := aiusage.Fits(c.Request.Context(), user.Email, reserve)
+	if err != nil {
+		c.AbortWithStatusJSON(http.StatusServiceUnavailable, AICreditsUnavailableBody())
+		return false
+	}
+	if !ok {
 		writeAICreditsRefusal(c, left)
 		return false
 	}
@@ -278,6 +284,21 @@ func allowedByAICredits(c *gin.Context, gate CreditsGate) bool {
 // AICreditsExhaustedCode is the error code of a request refused because the
 // account's monthly AI credits cannot cover it.
 const AICreditsExhaustedCode = "ai_credits_exhausted"
+
+// AICreditsUnavailableCode is the error code of a request refused because
+// the account's AI credits could not be read (aiusage.ErrAICreditsUnavailable).
+// Temporary: the route answers 503 and the reader may try again.
+const AICreditsUnavailableCode = "ai_credits_unavailable"
+
+// AICreditsUnavailableBody is the JSON of a refusal for want of a readable
+// allowance. Streams send it as their error event.
+func AICreditsUnavailableBody() gin.H {
+	return gin.H{
+		"error":   db.AICreditsUnavailableMessage,
+		"message": db.AICreditsUnavailableMessage,
+		"code":    AICreditsUnavailableCode,
+	}
+}
 
 // writeAICreditsRefusal aborts with the refusal the UI recognises, saying
 // "used up" or "too few left" by what leftMicros the allowance had.
