@@ -1,5 +1,5 @@
 import { isSingleUser } from "../lib/currentUser";
-import { Suspense, lazy, useEffect, useState, useRef, useMemo, useCallback, startTransition } from "react";
+import { Suspense, lazy, useEffect, useLayoutEffect, useState, useRef, useMemo, useCallback, startTransition } from "react";
 import BrandMark from "./BrandMark";
 import { useBackDismiss } from "../hooks/useBackDismiss";
 import { useIsPhone } from "../hooks/useMediaQuery";
@@ -297,14 +297,18 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
   // ── Finalization effects ──────────────────────────────────
   const navigatedRef = useRef(false);
   const streamKeyRef = useRef(location.key);
+  // The saved answer takes over from the streamed one before the browser
+  // paints. Set later (it once went through startTransition), it left a frame
+  // or two with neither, which drew "Conversation not found." between them.
+  useLayoutEffect(() => {
+    if (!stream.finalData || navigatedRef.current) return;
+    setCameFromStream(true);
+    setData(stream.finalData as unknown as ConversationData);
+  }, [stream.finalData]);
   useEffect(() => {
     if (!stream.finalData || navigatedRef.current) return;
     navigatedRef.current = true;
     const d = stream.finalData;
-    startTransition(() => {
-      setCameFromStream(true);
-      setData(d as unknown as ConversationData);
-    });
     onNewConversationRef.current?.();
     // streamKey tells the route this is the same page settling on its saved
     // URL, so it is not remounted (see conversationRouteKey).
@@ -639,7 +643,7 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
   // ── Early returns ─────────────────────────────────────────
   if (loading) return <ConversationSkeleton stillWriting={stillWriting} />;
 
-  if (fetchError || (!data && !streamingAnswer && !showOverlay && !stream.error && !stopped)) {
+  if (fetchError || (!data && !streamingAnswer && !showOverlay && !stream.finalData && !stream.error && !stopped)) {
     if (readOnly) return <PublicShareUnavailable message={shareRefusal} signedIn={signedIn} />;
     return (
       <div className="conversation-page">

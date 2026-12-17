@@ -513,7 +513,11 @@ export default function ChatComposer({ sources, scope, onScopeChange, hasDocumen
       </form>
       {outOfCredits && !disabled && <AICreditsBlockedNote credits={credits} />}
 
-      {suggestions.length > 0 && (
+      {/* The row's place is kept while it is empty: the page centres the
+          composer, which would otherwise jump up when the chips appear. */}
+      {!disabled && (
+        <div className="scope-suggest-slot">
+        {suggestions.length > 0 && (
         <div className="scope-suggest" role="group" aria-label="Suggested sources">
           <span className="scope-suggest__label">
             Focus on
@@ -531,6 +535,8 @@ export default function ChatComposer({ sources, scope, onScopeChange, hasDocumen
               <IconPlus />
             </button>
           ))}
+        </div>
+        )}
         </div>
       )}
 
