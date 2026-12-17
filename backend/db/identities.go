@@ -1,11 +1,15 @@
 package db
 
 import (
+	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/base32"
 	"encoding/binary"
+	"encoding/hex"
 	"errors"
+	"os"
 	"strings"
 	"time"
 
@@ -163,6 +167,64 @@ func randomTokenVersion() (int, error) {
 // transaction. ok is false when userID was taken in the meantime, so the
 // caller can retry under another key.
 func CreateUserWithIdentity(userID, username, avatarURL string, approved bool, ident Identity) (ok bool, err error) {
+	return CreateUserWithIdentityFrom(userID, username, avatarURL, approved, ident, SignupAddress{})
+}
+
+// SignupAddress is the client address a new account is created from, for a
+// cap on how many accounts one address creates in SignupAddressWindow.
+type SignupAddress struct {
+	// Key is the address as rate limits key it (middleware.ClientIP: an
+	// IPv6 address reduced to its /64). Stored only as a keyed hash.
+	Key string
+	// Max is how many accounts Key may create in the window; 0 is no cap.
+	Max int
+}
+
+// SignupAddressWindow is the window SignupAddress.Max counts over.
+const SignupAddressWindow = 24 * time.Hour
+
+// ErrSignupAddressLimit refuses an account past its address's cap.
+var ErrSignupAddressLimit = errors.New("too many new accounts from this address today")
+
+// signupAddressHash is the stored form of an address key: keyed, so the
+// table does not hold addresses that could be read back.
+func signupAddressHash(key string) string {
+	m := hmac.New(sha256.New, []byte(os.Getenv("JWT_SECRET")))
+	m.Write([]byte("signup-address-v1\x00" + key))
+	return hex.EncodeToString(m.Sum(nil))
+}
+
+// claimSignupAddress counts one new account against addr inside tx, or
+// returns ErrSignupAddressLimit when its window is full. Counting takes a
+// lock per address, so concurrent sign-ups from it (on any replica) cannot
+// pass the cap together; the row goes with the account's transaction.
+func claimSignupAddress(tx *sql.Tx, addr SignupAddress) error {
+	if addr.Max <= 0 || addr.Key == "" {
+		return nil
+	}
+	h := signupAddressHash(addr.Key)
+	if _, err := tx.Exec(`SELECT pg_advisory_xact_lock(hashtext($1))`, "signup_address:"+h); err != nil {
+		return err
+	}
+	window := SignupAddressWindow.Seconds()
+	if _, err := tx.Exec(`DELETE FROM signup_addresses WHERE created_at <= NOW() - make_interval(secs => $1)`, window); err != nil {
+		return err
+	}
+	var n int
+	if err := tx.QueryRow(`SELECT COUNT(*) FROM signup_addresses WHERE address_hash = $1
+		AND created_at > NOW() - make_interval(secs => $2)`, h, window).Scan(&n); err != nil {
+		return err
+	}
+	if n >= addr.Max {
+		return ErrSignupAddressLimit
+	}
+	_, err := tx.Exec(`INSERT INTO signup_addresses (address_hash) VALUES ($1)`, h)
+	return err
+}
+
+// CreateUserWithIdentityFrom is CreateUserWithIdentity for a sign-up from
+// addr: past addr's cap it creates nothing and returns ErrSignupAddressLimit.
+func CreateUserWithIdentityFrom(userID, username, avatarURL string, approved bool, ident Identity, addr SignupAddress) (ok bool, err error) {
 	if userID == "" {
 		return false, ErrEmptyUserID
 	}
@@ -200,6 +262,9 @@ func CreateUserWithIdentity(userID, username, avatarURL string, approved bool, i
 	}
 	ident.UserID = userID
 	if err := insertIdentity(tx, ident); err != nil {
+		return false, err
+	}
+	if err := claimSignupAddress(tx, addr); err != nil {
 		return false, err
 	}
 	key := markKey()

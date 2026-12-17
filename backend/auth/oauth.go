@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -368,6 +369,12 @@ func callback(c *gin.Context, p Provider) {
 		authFailed(c, "account_unverified")
 		return
 	}
+	if errors.Is(err, db.ErrSignupAddressLimit) {
+		logging.Ctx(c.Request.Context()).Warnf("auth: new %s account refused: its address created %s accounts today", p.Name(), os.Getenv(SignupPerIPEnv))
+		secevent.Record(c, secevent.Event{Type: secevent.SignIn, Outcome: secevent.Failure, Provider: p.Name(), Reason: "signup_address_limit"})
+		authFailed(c, "signup_limited")
+		return
+	}
 	if err != nil {
 		logging.Ctx(c.Request.Context()).Errorf("auth: resolving %s identity failed: %v (denying login)", p.Name(), err)
 		secevent.Record(c, secevent.Event{Type: secevent.SignIn, Outcome: secevent.Failure, Provider: p.Name(), Reason: "account_resolution"})
@@ -516,8 +523,36 @@ func resolveAccount(c *gin.Context, ident *ProviderIdentity, st db.OAuthState) (
 		}
 	}
 
-	userID, err = createAccount(ident, st.InviteToken)
+	userID, err = createAccount(ident, st.InviteToken, signupAddress(c, ident))
 	return userID, err == nil, err
+}
+
+// SignupPerIPEnv caps the new accounts one client address may create in a
+// day (db.SignupAddressWindow); unset or 0 is no cap. Signing in to an
+// existing account is never limited by it.
+const SignupPerIPEnv = "SIGNUP_DAILY_LIMIT_PER_IP"
+
+// signupPerIP reads SignupPerIPEnv.
+func signupPerIP() int {
+	raw := strings.TrimSpace(os.Getenv(SignupPerIPEnv))
+	if raw == "" {
+		return 0
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < 0 {
+		logging.Warnf("auth: %s=%q is not a whole number of accounts; no cap", SignupPerIPEnv, raw)
+		return 0
+	}
+	return n
+}
+
+// signupAddress is the per-address cap a new account for ident counts
+// against: none for an admin's own sign-in.
+func signupAddress(c *gin.Context, ident *ProviderIdentity) db.SignupAddress {
+	if isAdminEmail(ident) || middleware.IsAdminIdentity(ident.Provider, ident.Subject) {
+		return db.SignupAddress{}
+	}
+	return db.SignupAddress{Key: middleware.ClientIP(c), Max: signupPerIP()}
 }
 
 func loginQueryFromState(st db.OAuthState) url.Values {
@@ -535,7 +570,7 @@ func loginQueryFromState(st db.OAuthState) url.Values {
 // its provider asks for (see AccountKeys) unless that key is already taken,
 // e.g. by a renamed account, or must never be handed out (newKeyAllowed),
 // and an opaque key otherwise.
-func createAccount(ident *ProviderIdentity, inviteToken string) (string, error) {
+func createAccount(ident *ProviderIdentity, inviteToken string, addr db.SignupAddress) (string, error) {
 	var wanted string
 	if k := accountKeys(ident); k != nil {
 		wanted = k.NewAccountID(ident)
@@ -564,8 +599,8 @@ func createAccount(ident *ProviderIdentity, inviteToken string) (string, error) 
 		// Before the approval decision: an ADMIN_EMAILS or ADMIN_USERS
 		// identity skips the queue like any admin.
 		grantIfAdmin(userID, ident)
-		ok, err := db.CreateUserWithIdentity(userID, accountUsername(ident), ident.AvatarURL,
-			autoApprove(userID, inviteToken), toDBIdentity(ident))
+		ok, err := db.CreateUserWithIdentityFrom(userID, accountUsername(ident), ident.AvatarURL,
+			autoApprove(userID, inviteToken), toDBIdentity(ident), addr)
 		if err != nil {
 			if errors.Is(err, db.ErrIdentityInUse) {
 				// The same identity signed in twice at once and the other

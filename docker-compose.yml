@@ -115,9 +115,12 @@ services:
       OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
       OIDC_REDIRECT_URL: ${OIDC_REDIRECT_URL:-}
       OIDC_NAME: ${OIDC_NAME:-}
-      # Multi-user only: who may create an account (approval, invite, open)
-      # and who administers the install.
+      # Multi-user only: who may create an account (approval, invite, open),
+      # how many new accounts one client address may create a day (unset: no
+      # cap), and who administers the install (ADMIN_USERS entries are
+      # provider:id, e.g. oidc:<sub>, or an existing account's id).
       SIGNUP_MODE: ${SIGNUP_MODE:-approval}
+      SIGNUP_DAILY_LIMIT_PER_IP: ${SIGNUP_DAILY_LIMIT_PER_IP:-}
       ADMIN_EMAILS: ${ADMIN_EMAILS:-}
       ADMIN_USERS: ${ADMIN_USERS:-}
       # Optional monthly AI credits per account (one credit is a thousandth

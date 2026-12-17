@@ -103,3 +103,53 @@ func TestNewAccountForAdminIdentity(t *testing.T) {
 		t.Errorf("admin identity's new account %q has role %q; want admin", got, middleware.ResolveRole(got))
 	}
 }
+
+// One address creates at most SIGNUP_DAILY_LIMIT_PER_IP new accounts a day;
+// past that new accounts are refused, while existing ones still sign in.
+func TestSignupsPerAddressAreCapped(t *testing.T) {
+	e := newFlowEnv(t)
+	if _, err := db.DB.Exec(`DELETE FROM signup_addresses`); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(SignupPerIPEnv, "2")
+	var made []string
+	for i := 0; i < 2; i++ {
+		code := "cap" + string(rune('a'+i))
+		e.github.identities[code] = &ProviderIdentity{Provider: "github", Subject: unique("cap"), Login: unique("cap")}
+		b := newBrowser()
+		e.signIn(b, "github", code, "")
+		got := e.me(b)
+		if got == "" {
+			t.Fatalf("sign-up %d refused", i+1)
+		}
+		e.track(got)
+		made = append(made, got)
+	}
+	e.github.identities["capc"] = &ProviderIdentity{Provider: "github", Subject: unique("cap"), Login: unique("cap")}
+	b := newBrowser()
+	dest := e.signIn(b, "github", "capc", "")
+	if got := e.me(b); got != "" {
+		e.track(got)
+		t.Fatalf("third sign-up from the address got account %q", got)
+	}
+	if dest.Path != "/login" || dest.Query().Get("error") != "signup_limited" {
+		t.Errorf("refused sign-up redirected to %s; want /login?error=signup_limited", dest)
+	}
+	// The first account still signs in.
+	b2 := newBrowser()
+	e.signIn(b2, "github", "capa", "")
+	if got := e.me(b2); got != made[0] {
+		t.Errorf("existing account signed in as %q; want %q", got, made[0])
+	}
+	// An admin's own sign-in is not held back.
+	sub := unique("capadmin")
+	t.Setenv("ADMIN_USERS", "github:"+sub)
+	e.github.identities["capadmin"] = &ProviderIdentity{Provider: "github", Subject: sub, Login: unique("cap")}
+	b3 := newBrowser()
+	e.signIn(b3, "github", "capadmin", "")
+	got := e.me(b3)
+	if got == "" {
+		t.Fatal("admin's sign-up refused by the address cap")
+	}
+	e.track(got)
+}
