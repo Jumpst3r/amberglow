@@ -337,11 +337,19 @@ func DeleteUserAccount(userID string) error {
 // reverses an earlier rejection or suspension.
 func ApproveUser(userID string) error {
 	defer forgetSessionState(userID)
+	// A waiting account whose arrival is already recorded but has no
+	// allowance (it queued before allowances were set) gets its source's
+	// allowance on approval, so approving it never makes it unlimited. One
+	// whose arrival is not recorded yet gets it from SetSignupSource.
 	res, err := DB.Exec(`
 		UPDATE users SET status = $1, approved_at = COALESCE(approved_at, NOW()),
-			rejected_at = NULL, suspended_at = NULL, deny_reason = ''
+			rejected_at = NULL, suspended_at = NULL, deny_reason = '',
+			monthly_ai_credits = CASE
+				WHEN status = 'pending' AND monthly_ai_credits IS NULL AND signup_source IN ('invite', 'share') THEN $4
+				WHEN status = 'pending' AND monthly_ai_credits IS NULL AND signup_source NOT IN ('', 'admin') THEN $3
+				ELSE monthly_ai_credits END
 		WHERE user_id = $2
-	`, UserStatusApproved, userID)
+	`, UserStatusApproved, userID, SignupAICredits("queue"), SignupAICredits("invite"))
 	if err != nil {
 		return err
 	}
