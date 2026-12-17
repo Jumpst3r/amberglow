@@ -123,6 +123,24 @@ docker compose up -d --wait
 docker compose logs setup   # the password
 ```
 
+### Verify the images
+
+The images of every release after v0.2.0 are signed with
+[Sigstore](https://www.sigstore.dev/)
+by the release workflow of this repository, with no long-lived key. Check one
+with [cosign](https://docs.sigstore.dev/cosign/system_config/installation/)
+before you run it:
+
+```sh
+cosign verify ghcr.io/jumpst3r/amberglow-api:<version> \
+  --certificate-identity-regexp '^https://github\.com/Jumpst3r/amberglow/\.github/workflows/release\.yml@refs/heads/main$' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+The same works for `amberglow-worker`, `amberglow-gateway`,
+`amberglow-dblp-index` and `amberglow-frontend`. Verification fails for an image
+that this workflow did not sign, including any older release.
+
 ## Configure
 
 See [`.example.env`](.example.env).

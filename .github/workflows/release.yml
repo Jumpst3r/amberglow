@@ -199,3 +199,58 @@ jobs:
           docker buildx imagetools create "$@" "$IMAGE:$version-amd64" "$IMAGE:$version-arm64"
           docker buildx imagetools inspect "$IMAGE:$version"
 
+  # Signs each joined multi-platform image, by digest, with Sigstore's keyless
+  # signing: the certificate names this workflow, on this repository, as
+  # signer, from the job's GitHub OIDC token; no key is kept anywhere. The
+  # signature goes to ghcr.io beside the image, and the signing event to
+  # Sigstore's public transparency log. Users verify with
+  #   cosign verify ghcr.io/jumpst3r/amberglow-api:<version> \
+  #     --certificate-identity-regexp '^https://github\.com/Jumpst3r/amberglow/\.github/workflows/release\.yml@refs/heads/main$' \
+  #     --certificate-oidc-issuer https://token.actions.githubusercontent.com
+  # (README.md, "Verify the images"). Signing the index covers every
+  # platform: verification resolves a tag to the same digest.
+  sign-images:
+    needs: [release-please, publish-images]
+    if: >-
+      !cancelled() && needs.publish-images.result == 'success'
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [api, worker, gateway, dblp-index, frontend]
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write  # pushes the signature to ghcr.io
+      id-token: write  # the OIDC token Sigstore issues the signing certificate for
+    env:
+      TAG: ${{ needs.release-please.outputs.tag || inputs.tag }}
+      IMAGE: ghcr.io/jumpst3r/amberglow-${{ matrix.image }}
+    steps:
+      - name: Check the tag
+        run: |
+          if ! printf '%s\n' "$TAG" | grep -Eqx 'v[0-9]+\.[0-9]+\.[0-9]+'; then
+            echo "::error::not a release tag: $TAG"
+            exit 1
+          fi
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      # By digest, never by tag: a tag can be moved between resolving it and
+      # signing it.
+      - name: Sign the multi-platform image
+        run: |
+          version=${TAG#v}
+          digest=$(docker buildx imagetools inspect "$IMAGE:$version" --format '{{json .Manifest}}' | jq -r .digest)
+          if ! printf '%s\n' "$digest" | grep -Eqx 'sha256:[0-9a-f]{64}'; then
+            echo "::error::no digest for $IMAGE:$version: $digest"
+            exit 1
+          fi
+          cosign sign --yes "$IMAGE@$digest"
+          echo "Signed $IMAGE:$version ($digest)" >> "$GITHUB_STEP_SUMMARY"
