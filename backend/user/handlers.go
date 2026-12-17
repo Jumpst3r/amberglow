@@ -72,7 +72,7 @@ func RegisterRoutes(r *gin.RouterGroup) {
 	r.GET("/jobs/stream", legacyJobsStreamHandler)
 	r.POST("/warm-search", warmSearchHandler)
 	r.DELETE("/jobs/:jobId", cancelJobHandler)
-	r.POST("/jobs/:jobId/retry", retryJobHandler)
+	r.POST("/jobs/:jobId/retry", middleware.RateLimiter(middleware.JobRetryLimit()), retryJobHandler)
 	r.GET("/documents", documentsHandler)
 	r.GET("/documents/by-source-url", documentBySourceURLHandler)
 	r.GET("/documents/version", documentsVersionHandler)
@@ -207,9 +207,11 @@ func RegisterRoutes(r *gin.RouterGroup) {
 		zoteroUploadStartHandler)
 	r.PUT("/import-zotero/uploads/:uploadId/chunks/:index",
 		middleware.MaxBody(zoteroChunkBytes),
+		middleware.RateLimiter(middleware.ZoteroChunkLimit()),
 		middleware.ConcurrencyLimiter("ingest.zotero-chunk", 4),
 		zoteroUploadChunkHandler)
 	r.POST("/import-zotero/uploads/:uploadId/complete",
+		middleware.RateLimiter(middleware.ZoteroCompleteLimit()),
 		middleware.ConcurrencyLimiter("ingest.bulk-import", 1),
 		zoteroUploadCompleteHandler)
 	r.GET("/zotero-import/:jobId", zoteroImportStatusHandler)
@@ -234,7 +236,7 @@ func RegisterRoutes(r *gin.RouterGroup) {
 	r.POST("/documents/:id/opened", markDocumentOpenedHandler)
 	// Index now a document stored without embedding for want of AI credits,
 	// rather than wait for the sweep (rag.QueueCreditsReindex).
-	r.POST("/documents/:id/reindex", middleware.RateLimiter(middleware.WriteLimit()), reindexDocumentHandler)
+	r.POST("/documents/:id/reindex", middleware.RateLimiter(middleware.ReindexLimit()), reindexDocumentHandler)
 	r.PUT("/documents/:id/read-later", setReadLaterHandler)
 	r.DELETE("/documents/:id/duplicate-flag", dismissDuplicateFlagHandler)
 	r.GET("/tags", listTagsHandler)

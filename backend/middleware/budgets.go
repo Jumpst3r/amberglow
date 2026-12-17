@@ -56,6 +56,32 @@ func BulkImportLimit() Limit {
 	return Limit{Name: "ingest.bulk-import", RPS: 1.0 / 900.0, Burst: 4, Cost: 1}
 }
 
+// ZoteroChunkLimit covers one piece of a chunked Zotero export upload: up to
+// 32 MB written to staging storage. A full-size export is two dozen pieces, so
+// the burst carries a couple of them with retries; past that, a few a minute.
+func ZoteroChunkLimit() Limit {
+	return Limit{Name: "ingest.zotero-chunk", RPS: 1.0 / 30.0, Burst: 60, Cost: 1}
+}
+
+// ZoteroCompleteLimit covers assembling a chunked Zotero export and starting
+// its import. Each upload is started under BulkImportLimit; this bounds how
+// often an assembled upload can be turned into an import.
+func ZoteroCompleteLimit() Limit {
+	return Limit{Name: "ingest.zotero-complete", RPS: 1.0 / 300.0, Burst: 6, Cost: 1}
+}
+
+// JobRetryLimit covers re-running a failed upload: another parse and
+// embedding pass over a stored file.
+func JobRetryLimit() Limit {
+	return Limit{Name: "ingest.retry", RPS: 1.0 / 30.0, Burst: 10, Cost: 1}
+}
+
+// ReindexLimit covers a reader asking for a document held back for AI
+// credits to be indexed now: a parse and an embedding pass.
+func ReindexLimit() Limit {
+	return Limit{Name: "ingest.reindex", RPS: 1.0 / 60.0, Burst: 10, Cost: 1}
+}
+
 // ExtensionImportLimit is the browser extension's import budget: one per
 // minute in steady state, with room for a reading session's worth of saves.
 func ExtensionImportLimit() Limit {

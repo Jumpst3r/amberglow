@@ -653,7 +653,9 @@ func CreditsReindexOwners(limit int) ([]string, error) {
 // one UPDATE, so sweeps running at once in several processes queue each
 // document once. docID, when set, claims that document only, unless it was
 // queued in the last ten minutes (the reader asked for it; the job queued
-// then is likely still running).
+// then is likely still running). Either way a document is claimed at most
+// creditsReindexMaxAttempts times, so one whose re-index keeps failing is not
+// parsed again and again at the reader's request.
 func ClaimCreditsReindexTargets(userID, docID string, limit int) ([]ReembedTarget, error) {
 	rows, err := DB.Query(`
 		UPDATE documents SET reindex_requested_at = NOW(), reindex_attempts = reindex_attempts + 1
@@ -661,9 +663,10 @@ func ClaimCreditsReindexTargets(userID, docID string, limit int) ([]ReembedTarge
 			SELECT id FROM documents
 			WHERE user_id = $1 AND embedding_skipped = $2 AND deleted_at IS NULL
 			  AND COALESCE(pdf_blob_name, '') <> ''
+			  AND reindex_attempts < $4
 			  AND ($3 <> '' AND id::text = $3
 			       AND (reindex_requested_at IS NULL OR reindex_requested_at < NOW() - INTERVAL '10 minutes')
-			       OR $3 = '' AND reindex_attempts < $4
+			       OR $3 = ''
 			          AND (reindex_requested_at IS NULL OR reindex_requested_at < NOW() - INTERVAL '`+creditsReindexRetry+`'))
 			ORDER BY created_at ASC
 			LIMIT $5
