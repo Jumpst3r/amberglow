@@ -106,22 +106,36 @@ newer, on Linux or macOS (on Windows, in
 <summary>Quick Install</summary>
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Jumpst3r/amberglow/main/scripts/install.sh | sh
+curl -fsSL https://github.com/Jumpst3r/amberglow/releases/latest/download/install.sh | sh
 ```
 
-The installer can also download [dblp](https://dblp.org/)'s metadata for
+This runs the installer of the newest release. To check it before running it:
+
+```sh
+curl -fsSLO https://github.com/Jumpst3r/amberglow/releases/latest/download/install.sh
+curl -fsSLO https://github.com/Jumpst3r/amberglow/releases/latest/download/SHA256SUMS
+sha256sum --check --ignore-missing SHA256SUMS && sh install.sh
+```
+
+(On macOS, `shasum -a 256 --check --ignore-missing SHA256SUMS`.)
+
+The installer checks the files it downloads against the release's
+`SHA256SUMS`. It can also download [dblp](https://dblp.org/)'s metadata for
 offline lookups (see [`.example.env`](.example.env)).
 
 </details>
 
-Put [`docker-compose.yml`](docker-compose.yml) in a folder with a `.env` that
-names your models, start it, and open <http://localhost>:
+Put a release's `docker-compose.yml` in a folder with a `.env` that names your
+models, start it, and open <http://localhost>:
 
 ```sh
+curl -fsSLO https://github.com/Jumpst3r/amberglow/releases/latest/download/docker-compose.yml
 echo "OPENAI_API_KEY=sk-..." > .env
 docker compose up -d --wait
 docker compose logs setup   # the password
 ```
+
+It runs that release's images (`AMBERGLOW_VERSION` picks another).
 
 ### Verify the images
 
