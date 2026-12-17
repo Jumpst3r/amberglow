@@ -46,6 +46,18 @@ feat(extension): save the open tab with a shortcut
 
 A check enforces the format and reruns when you edit the title.
 
+People who use Amberglow read the changelog, not only people who work on it,
+so write a `feat` or `fix` title as what changes for them ("cited papers stay
+in the rail after a reload"), not how the code changed ("move rail state into
+the store"). Give a change that only someone running their own instance
+notices (the installer, Docker images, Compose, nginx, configuration) the
+`self-host` scope, so a changelog page for an instance's users can leave it
+out:
+
+```text
+fix(self-host): keep the installer's .env readable by its owner only
+```
+
 ## Contributor License Agreement
 
 Before your first pull request can be merged, you sign the

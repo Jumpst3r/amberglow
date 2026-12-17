@@ -1,7 +1,9 @@
 <!--
 The title becomes the commit on main and the changelog entry, so use
 Conventional Commits: `fix: keep citations when a paper is restored`,
-`feat(extension): save the open tab with a shortcut`. See CONTRIBUTING.md.
+`feat(extension): save the open tab with a shortcut`. Say what changes for
+the people using Amberglow, and use the `self-host` scope for what only
+someone running an instance notices. See CONTRIBUTING.md.
 -->
 
 ## What and why
