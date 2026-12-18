@@ -61,6 +61,10 @@ interface Props {
   /** Where the keyboard goes when the menu closes, so focus does not drop to
    *  <body>. */
   onReturnFocus?: () => void;
+  /** Called when an action takes the reader to the library page (Split opens
+   *  the organizer there), so a screen the menu was opened from — the phone's
+   *  More → Collections — gets out of the way. */
+  onNavigate?: () => void;
 }
 
 /**
@@ -76,7 +80,7 @@ interface Props {
  */
 export default function CollectionRowMenu({
   node, anchor, onClose, onRename, onNewInside, onShare, onDone,
-  openOnDelete = false, onReturnFocus,
+  openOnDelete = false, onReturnFocus, onNavigate,
 }: Props) {
   const {
     collections, collectionDetails, collectionFolders, documents, refreshCollections,
@@ -292,6 +296,7 @@ export default function CollectionRowMenu({
             requestOrganize(node.path);
             if (location.pathname !== "/library") navigate("/library");
             dismiss();
+            onNavigate?.();
           }}
         >
           <IconOrganize /> Split into sub-collections…

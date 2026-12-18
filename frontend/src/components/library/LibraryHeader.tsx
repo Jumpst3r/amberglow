@@ -465,7 +465,7 @@ export default function LibraryHeader({
     if (!filterCollection) return null;
     if (filterCollection === "__readlater") return { label: "Read later", color: undefined as string | undefined };
     if (filterCollection === "__archive") return { label: "Archive", color: undefined };
-    if (filterCollection === "__uncategorized") return { label: "Uncategorized", color: undefined };
+    if (filterCollection === "__uncategorized") return { label: "Unfiled", color: undefined };
     if (filterCollection.startsWith("shared:")) {
       const shared = findSharedCollection(sharedCollections, filterCollection.replace("shared:", ""));
       if (!shared) return null;

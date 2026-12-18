@@ -37,6 +37,7 @@ import LazyPaneFallback from "../LazyPaneFallback";
 import { paperShareUrl } from "../../lib/paperLink";
 import { discoveryMapUrl } from "../../lib/discovery";
 import { rememberLibraryView } from "../../lib/libraryReturn";
+import { filingsOf } from "../../lib/libraryScope";
 import { useNavigate } from "react-router-dom";
 import NotIndexedNotice from "./NotIndexedNotice";
 
@@ -97,6 +98,9 @@ interface DocumentDetailPaneProps {
    *  shelf without going back to it. Omitted when there is no list to walk. */
   navIndex?: number;
   navTotal?: number;
+  /** Steps before the first of them that are not counted (the library's
+   *  picks, which lead its papers). */
+  navExtraBefore?: number;
   onNavPrev?: () => void;
   onNavNext?: () => void;
   initialTab?: "summary" | "notes" | "highlights" | "pdf";
@@ -117,7 +121,7 @@ export default function DocumentDetailPane({
   sharedOwnerName, sharedPermission,
   canWriteNotes = true,
   onClose, onDocumentsChange, onCollectionsChange, onTagsChange, onChatWithPaper, onDelete, onOpenDoc, onOpenAuthor,
-  navIndex, navTotal, onNavPrev, onNavNext,
+  navIndex, navTotal, navExtraBefore = 0, onNavPrev, onNavNext,
   initialTab = "summary", initialPage = null, autoReadingMode = false, docked = false,
 }: DocumentDetailPaneProps) {
   const [paneClosing, setPaneClosing] = useState(false);
@@ -628,16 +632,16 @@ export default function DocumentDetailPane({
   // previous paper on the shelf — how a phone pages between messages or
   // photos. The block follows the finger; past a third of the width (or on a
   // flick) it commits, and the next paper's block slides in from that side.
-  const navRef = useRef({ onNavPrev, onNavNext, navIndex, navTotal });
-  navRef.current = { onNavPrev, onNavNext, navIndex, navTotal };
+  const navRef = useRef({ onNavPrev, onNavNext, navIndex, navTotal, navExtraBefore });
+  navRef.current = { onNavPrev, onNavNext, navIndex, navTotal, navExtraBefore };
   useEffect(() => {
     const el = headerRef.current;
     if (!sheetActive || !el) return;
     let x0 = 0, y0 = 0, t0 = 0, dx = 0, axis: "x" | "y" | null = null, tracking = false;
     const canGo = (dir: number) => {
-      const { onNavPrev: p, onNavNext: n, navIndex: i, navTotal: t } = navRef.current;
+      const { onNavPrev: p, onNavNext: n, navIndex: i, navTotal: t, navExtraBefore: before } = navRef.current;
       if (i === undefined || t === undefined) return false;
-      return dir < 0 ? !!n && i < t : !!p && i > 1;
+      return dir < 0 ? !!n && i < t : !!p && (i > 1 || before > 0);
     };
     const onStart = (e: TouchEvent) => {
       if (e.touches.length !== 1 || editingMeta) return;
@@ -1056,6 +1060,7 @@ export default function DocumentDetailPane({
           nav={navTotal !== undefined && navTotal > 0 ? {
             index: navIndex ?? 0,
             total: navTotal,
+            extraBefore: navExtraBefore,
             onPrev: navIndex !== undefined ? onNavPrev : undefined,
             onNext: navIndex !== undefined ? onNavNext : undefined,
           } : undefined}
@@ -1075,7 +1080,7 @@ export default function DocumentDetailPane({
           {(filterCollection || filterTags.length > 0 || search) && (
             <div className="doc-pane-breadcrumb">
               <span className="doc-pane-breadcrumb__root">Library</span>
-              {filterCollection && <><span className="doc-pane-breadcrumb__sep">&rsaquo;</span><span>{filterCollection === "__uncategorized" ? "Uncategorized" : filterCollection === "__archive" ? "Archive" : filterCollection}</span></>}
+              {filterCollection && <><span className="doc-pane-breadcrumb__sep">&rsaquo;</span><span>{filterCollection === "__uncategorized" ? "Unfiled" : filterCollection === "__archive" ? "Archive" : filterCollection === "__readlater" ? "Read later" : filterCollection.startsWith("shared:") ? "Shared collection" : filterCollection}</span></>}
               {filterTags.map((id) => { const t = allTags.find((x) => x.id === id); return t ? <span key={id}><span className="doc-pane-breadcrumb__sep">&rsaquo;</span><span className="doc-pane-breadcrumb__tag">{t.name}</span></span> : null; })}
               {search && <><span className="doc-pane-breadcrumb__sep">&rsaquo;</span><span className="doc-pane-breadcrumb__search">&ldquo;{search}&rdquo;</span></>}
             </div>
@@ -1464,8 +1469,7 @@ export default function DocumentDetailPane({
         <MoveToCollectionModal
           docId={docId}
           docTitle={doc.description || doc.file_name || "Document"}
-          currentCollection={doc.collection ?? ""}
-          currentCollections={doc.collections}
+          memberships={[filingsOf(doc)]}
           collections={collections}
           onClose={() => setMoveModalOpen(false)}
           onMoved={() => { onDocumentsChange(); onCollectionsChange(); }}

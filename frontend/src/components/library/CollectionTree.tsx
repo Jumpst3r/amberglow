@@ -6,6 +6,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { useLibraryScope } from "../../hooks/LibraryScopeContext";
 import {
   COLLECTION_DRAG_TYPE, SCOPE_ALL, SCOPE_ARCHIVE, SCOPE_READ_LATER, SCOPE_TRASH, SCOPE_UNCATEGORIZED,
+  isUnfiled,
 } from "../../lib/libraryScope";
 import {
   buildCollectionTree, canMoveCollection, collectionLabel,
@@ -207,7 +208,7 @@ export default function CollectionTree({ variant = "sidebar", onPick }: Props) {
   );
 
   const readLaterCount = useMemo(() => documents.filter((d) => d.read_later).length, [documents]);
-  const uncategorizedCount = useMemo(() => documents.filter((d) => !d.collection).length, [documents]);
+  const uncategorizedCount = useMemo(() => documents.filter(isUnfiled).length, [documents]);
 
   // The shelves are permanent, whatever their counts.
   const shelvesTop = useMemo<Shelf[]>(() => [
@@ -1310,6 +1311,7 @@ export default function CollectionTree({ variant = "sidebar", onPick }: Props) {
           onNewInside={() => { startCompose(menuNode.path); }}
           onShare={() => { setMenu(null); setShareFor(menuNode); }}
           onDone={(text) => setStatus({ text })}
+          onNavigate={onPick}
         />
       )}
 

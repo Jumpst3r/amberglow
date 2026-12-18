@@ -108,7 +108,7 @@ export function useCollectionOps(): CollectionOps {
     const result = await renameCollection(idFor(path) ?? path, name);
     if (!result.ok) return result.error;
     const newPath = parent ? `${parent}${COLLECTION_SEPARATOR}${name}` : name;
-    setScope(rescope(scope, path, newPath));
+    setScope(rescope(scope, path, newPath), { replace: true });
     refreshCollections();
     // The API rewrites documents.collection synchronously. Re-read the list
     // before rendering the new scope, otherwise cached rows still carry the
@@ -128,7 +128,7 @@ export function useCollectionOps(): CollectionOps {
     }
     const result = await moveCollection(id, targetPath ? (idFor(targetPath) ?? null) : null);
     if (!result.ok) return result.error;
-    setScope(rescope(scope, path, movedCollectionPath(path, targetPath || null)));
+    setScope(rescope(scope, path, movedCollectionPath(path, targetPath || null)), { replace: true });
     refreshCollections();
     // A move rewrites the paths stored on the papers in the subtree, so the
     // list is stale in the same breath as the tree.
@@ -141,7 +141,7 @@ export function useCollectionOps(): CollectionOps {
     if (!ok) return "Couldn't delete that collection.";
     // Its children survive and move up a level, so a scope pointed at the
     // collection or anything under it is no longer a path that exists.
-    if (isInCollection(scope, path)) setScope("");
+    if (isInCollection(scope, path)) setScope("", { replace: true });
     refreshCollections();
     refreshDocuments();
     return null;
@@ -157,7 +157,7 @@ export function useCollectionOps(): CollectionOps {
   const archive = useCallback(async (path: string, archived: boolean): OpResult => {
     const result = await setCollectionArchived(idFor(path) ?? path, archived);
     if (!result.ok) return result.error;
-    if (archived && isInCollection(scope, path)) setScope("");
+    if (archived && isInCollection(scope, path)) setScope("", { replace: true });
     refreshCollections();
     return null;
   }, [idFor, refreshCollections, scope, setScope]);
