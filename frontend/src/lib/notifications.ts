@@ -1,5 +1,6 @@
 import { authFetch } from "./authFetch";
 import { watchesUrl } from "./watchlist";
+import { formatWhen } from "./dates";
 
 /** One thing somebody else did in a collection you own or joined, or a
  *  notification addressed to you alone (an approval, new discovery picks). */
@@ -185,16 +186,9 @@ export function notificationLink(n: Notification): string {
   return docId ? `/library?doc=${docId}` : `/library?collection=shared:${n.collection_id}`;
 }
 
+/** When an entry arrived, as every list in the app says it. */
 export function relativeTime(dateStr: string): string {
-  const diff = Date.now() - new Date(dateStr).getTime();
-  const mins = Math.floor(diff / 60000);
-  if (mins < 1) return "just now";
-  if (mins < 60) return `${mins}m ago`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
-  const days = Math.floor(hrs / 24);
-  if (days < 7) return `${days}d ago`;
-  return new Date(dateStr).toLocaleDateString();
+  return formatWhen(dateStr);
 }
 
 /** Today / Yesterday / Earlier, in that order, skipping empty buckets. */

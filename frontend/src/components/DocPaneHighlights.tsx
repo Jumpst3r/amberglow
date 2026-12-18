@@ -29,6 +29,7 @@ import {
   TrashIcon,
 } from "./pdf/annotationIcons";
 import { avatarSrc } from "../lib/avatar";
+import { formatWhen } from "../lib/dates";
 
 /** Inline preview of an excerpt, drawn the way the annotation is drawn on the page. */
 function excerptStyle(hl: Highlight): React.CSSProperties {
@@ -51,10 +52,7 @@ type SortMode = "newest" | "page";
 const CONTEXT_BELOW_LENGTH = 48;
 
 function formatDate(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  const sameYear = d.getFullYear() === new Date().getFullYear();
-  return d.toLocaleDateString(undefined, sameYear ? { month: "short", day: "numeric" } : { month: "short", day: "numeric", year: "numeric" });
+  return formatWhen(iso);
 }
 
 const byPage = (a: Highlight, b: Highlight) => a.page_number - b.page_number || a.created_at.localeCompare(b.created_at);

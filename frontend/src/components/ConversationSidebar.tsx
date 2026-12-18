@@ -28,6 +28,7 @@ import { prefetchConversation } from "../lib/conversationCache";
 import { usePendingChats } from "../lib/pendingChats";
 import { avatarSrc } from "../lib/avatar";
 import { afterBoot } from "../lib/afterBoot";
+import { formatMoment, formatWhen } from "../lib/dates";
 
 interface ConversationSummary {
   id: string;
@@ -54,26 +55,14 @@ interface Props {
   profileIncomplete?: boolean;
 }
 
-/** The row's timestamp, as short as it can be and still mean something. The
- *  group heading above already says which stretch of time this is, so the row
- *  only has to place itself within it — and every character spent on "ago" is
- *  one taken off the title, which is the part being scanned. The full date is
+/** The row's timestamp, as every list in the app says it. The full date is
  *  on the element's tooltip. */
 function timeAgo(dateStr: string): string {
-  const seconds = Math.floor((Date.now() - new Date(dateStr).getTime()) / 1000);
-  if (seconds < 60) return "now";
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h`;
-  const days = Math.floor(hours / 24);
-  if (days < 30) return `${days}d`;
-  return new Date(dateStr).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  return formatWhen(dateStr);
 }
 
 function fullDate(dateStr: string): string {
-  const d = new Date(dateStr);
-  return Number.isNaN(d.getTime()) ? "" : d.toLocaleString();
+  return formatMoment(dateStr);
 }
 
 /** Group conversations into time buckets (only when 5+ conversations) */
