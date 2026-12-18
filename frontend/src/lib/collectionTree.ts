@@ -55,6 +55,30 @@ export function compareCollectionPaths(a: string, b: string): number {
   return left.length - right.length;
 }
 
+/** Each collection's place among its siblings, as the reader arranged them. */
+export function collectionSortOrders(details: Pick<CollectionDetail, "name" | "sort_order">[]): Map<string, number> {
+  return new Map(details.map((detail) => [detail.name, detail.sort_order ?? 0]));
+}
+
+/** Tree order with siblings in the reader's own order (`sort_order`, then
+ *  name): the order the sidebar draws collections in, so every list of them
+ *  agrees with it. Without orders this is `compareCollectionPaths`. */
+export function compareCollectionPathsBy(orderByPath?: ReadonlyMap<string, number>): (a: string, b: string) => number {
+  return (a, b) => {
+    const left = a.split(COLLECTION_SEPARATOR);
+    const right = b.split(COLLECTION_SEPARATOR);
+    for (let i = 0; i < Math.min(left.length, right.length); i++) {
+      if (left[i] !== right[i]) {
+        const leftPath = left.slice(0, i + 1).join(COLLECTION_SEPARATOR);
+        const rightPath = right.slice(0, i + 1).join(COLLECTION_SEPARATOR);
+        const order = (orderByPath?.get(leftPath) ?? 0) - (orderByPath?.get(rightPath) ?? 0);
+        return order || left[i].localeCompare(right[i]);
+      }
+    }
+    return left.length - right.length;
+  };
+}
+
 export interface CollectionNode {
   /** The full path, which is how every API addresses this collection. */
   path: string;
@@ -108,20 +132,7 @@ export function buildCollectionTree(
   }
 
   const byPath = new Map(details.map((d) => [d.name, d]));
-  const orderByPath = new Map(details.map((detail) => [detail.name, detail.sort_order ?? 0]));
-  const ordered = [...paths].sort((a, b) => {
-    const left = a.split(COLLECTION_SEPARATOR);
-    const right = b.split(COLLECTION_SEPARATOR);
-    for (let i = 0; i < Math.min(left.length, right.length); i++) {
-      if (left[i] !== right[i]) {
-        const leftPath = left.slice(0, i + 1).join(COLLECTION_SEPARATOR);
-        const rightPath = right.slice(0, i + 1).join(COLLECTION_SEPARATOR);
-        const order = (orderByPath.get(leftPath) ?? 0) - (orderByPath.get(rightPath) ?? 0);
-        return order || left[i].localeCompare(right[i]);
-      }
-    }
-    return left.length - right.length;
-  });
+  const ordered = [...paths].sort(compareCollectionPathsBy(collectionSortOrders(details)));
 
   return ordered.map((path) => {
     const count = countIn(path);

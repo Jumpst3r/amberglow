@@ -13,8 +13,9 @@
  *     is searched on its own: picking one replaces the rest of the scope,
  *     and picking anything of the reader's own drops it.
  */
-import { ancestorPaths, collectionLabel, compareCollectionPaths, isInCollection, parentCollectionPath } from "./collectionTree";
+import { ancestorPaths, collectionLabel, compareCollectionPathsBy, isInCollection, parentCollectionPath } from "./collectionTree";
 import { fuzzyScore, fuzzyScoreLoose, normalizeText, WEAK_MATCH } from "./fuzzy";
+import { shortAuthors } from "./authors";
 
 export interface ChatScope {
   /** Own collection paths, or `shared:<id>` for a collection shared with the reader. */
@@ -52,6 +53,9 @@ export interface ScopeSources {
   shared: ScopeSharedCollection[];
   /** Own papers. */
   docs: ScopeDoc[];
+  /** Each own collection's `sort_order`, so the picker lists collections in
+   *  the sidebar's order. Without it, by name. */
+  collectionOrder?: ReadonlyMap<string, number>;
 }
 
 export const isSharedKey = (key: string) => key.startsWith("shared:");
@@ -247,11 +251,9 @@ const RECENT_PAPERS = 5;
 const MAX_MATCHED_PAPERS = 25;
 const MAX_MATCHED_COLLECTIONS = 12;
 
+/** "Example & Sample · 2020": authors the way the library's rows give them. */
 function docMeta(doc: ScopeDoc): string {
-  const firstAuthor = doc.authors?.split(/[,;]| and /)[0]?.trim();
-  return [firstAuthor && doc.authors.includes(",") ? `${firstAuthor} et al.` : firstAuthor, doc.pub_year]
-    .filter(Boolean)
-    .join(" · ");
+  return [shortAuthors(doc.authors ?? ""), doc.pub_year].filter(Boolean).join(" · ");
 }
 
 /**
@@ -285,7 +287,7 @@ export function buildPickerItems(
   const counts = collectionCounts(sources);
   const items: PickerItem[] = [];
   const q = query.trim();
-  const sorted = [...sources.collections].sort(compareCollectionPaths);
+  const sorted = [...sources.collections].sort(compareCollectionPathsBy(sources.collectionOrder));
   const hasChildren = (path: string) => sorted.some((c) => parentCollectionPath(c) === path);
 
   if (!q) {
@@ -339,7 +341,7 @@ export function buildPickerItems(
 
   const matchedCollections = scoredCollections
     .filter((m) => m.score >= floor)
-    .sort((a, b) => b.score - a.score || compareCollectionPaths(a.path, b.path))
+    .sort((a, b) => b.score - a.score || compareCollectionPathsBy(sources.collectionOrder)(a.path, b.path))
     .slice(0, MAX_MATCHED_COLLECTIONS);
   if (matchedCollections.length > 0) {
     items.push({ kind: "section", key: "§collections", label: "Collections" });
@@ -450,4 +452,74 @@ export function suggestScope(question: string, sources: ScopeSources, scope: Cha
     .sort((a, b) => b.score - a.score || a.label.localeCompare(b.label))
     .slice(0, max)
     .map(({ kind, key, label }) => ({ kind, key, label }));
+}
+
+/**
+ * The name a pick made with "@" leaves in the question: a paper's short name
+ * ("ColBERT"), a collection's own name. The pick also scopes the chat, but
+ * the question is saved and titled as typed, so it has to read as a sentence
+ * without the chip beside it.
+ */
+export function mentionLabel(kind: "collection" | "shared" | "doc", key: string, sources: ScopeSources): string {
+  if (kind === "doc") {
+    const doc = sources.docs.find((d) => d.id === key);
+    return doc ? inlineDocName(doc) : "this paper";
+  }
+  if (kind === "shared") return sources.shared.find((s) => s.key === key)?.label ?? "this collection";
+  return collectionLabel(key);
+}
+
+/** Small words a cut title must not end on ("Sparse Lattice Methods for"). */
+const DANGLING = /^(?:a|an|the|of|for|in|on|to|and|or|with|by|from|at|via|as|is|are|its|towards?)$/i;
+
+/** A paper's name inside a sentence: its short name ("ColBERT"), or, for a
+ *  title with none, its first few words without a trailing "…" or "for". */
+function inlineDocName(doc: Pick<ScopeDoc, "description" | "file_name">): string {
+  const title = docTitle(doc);
+  const head = title.split(/:\s/)[0].trim();
+  if (head.length > 0 && head.length <= 40) return head;
+  const words = title.split(/\s+/).slice(0, 4);
+  while (words.length > 1 && DANGLING.test(words[words.length - 1])) words.pop();
+  return words.join(" ").replace(/[,;:.–—-]+$/, "");
+}
+
+/** "A", "A and B", "A, B and C". */
+export function joinNames(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? "";
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+/**
+ * Puts `label` into `text` in place of `text.slice(start, end)` (the "@word"
+ * being typed), spaced like a word: one space on each side where a word
+ * follows or precedes, none before punctuation, and never two in a row.
+ * Returns the new text and where the caret goes (after the label and its
+ * trailing space, ready for the next word).
+ */
+export function insertMention(text: string, start: number, end: number, label: string): { text: string; caret: number } {
+  let before = text.slice(0, start);
+  let after = text.slice(end);
+  if (!label) {
+    // Nothing to put back: close the gap the mention leaves.
+    if (/\s$/.test(before) && /^\s/.test(after)) after = after.replace(/^\s+/, "");
+    if (before.trim() === "") before = "";
+    return { text: before + after, caret: before.length };
+  }
+  if (before && !/\s$/.test(before)) before += " ";
+  // A word or the end follows: one space after the label. Punctuation
+  // follows: none. A space already follows: that one, and the caret after it.
+  if (/^\s/.test(after)) after = after.replace(/^[ \t]+/, " ");
+  const spaced = after === "" || !/^[\s.,;:!?)\]]/.test(after) ? `${label} ` : label;
+  const caret = before.length + spaced.length + (after.startsWith(" ") ? 1 : 0);
+  return { text: before + spaced + after, caret };
+}
+
+/** The text inserted by one edit of `before` into `after`, or "" for a
+ *  deletion or a replacement. */
+export function insertedText(before: string, after: string): string {
+  const grew = after.length - before.length;
+  if (grew <= 0) return "";
+  let at = 0;
+  while (at < before.length && before[at] === after[at]) at++;
+  return after.slice(at + grew) === before.slice(at) ? after.slice(at, at + grew) : "";
 }

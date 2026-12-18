@@ -158,8 +158,12 @@ export function LivePipelineStatus({
         <ol className="conv-stream__agent" aria-label="Research steps">
           {agentSteps.map((s) => (
             <li key={s.step} className={`conv-stream__agent-step conv-stream__agent-step--${s.status}`}>
-              <span className="conv-stream__agent-label">{s.label}</span>
-              {s.result && <span className="conv-stream__agent-result">{s.result}</span>}
+              {/* One box beside the dot: the result runs on after the label
+                  and both wrap under the label's first word, not the dot. */}
+              <span className="conv-stream__agent-text">
+                <span className="conv-stream__agent-label">{s.label}</span>
+                {s.result && <span className="conv-stream__agent-result">{s.result}</span>}
+              </span>
             </li>
           ))}
         </ol>

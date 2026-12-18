@@ -1243,7 +1243,8 @@ func GetSampleQuestionsByCollections(userID string, collections []string) ([]str
 		rows, err = DB.Query(`SELECT sample_questions FROM documents d
 			WHERE d.user_id = $1 AND d.deleted_at IS NULL AND d.sample_questions != ''
 			  AND NOT EXISTS (SELECT 1 FROM document_collections dc JOIN collections c ON c.id = dc.collection_id
-			                  WHERE dc.document_id = d.id AND c.archived_at IS NOT NULL)`, userID)
+			                  WHERE dc.document_id = d.id AND c.archived_at IS NOT NULL)
+			ORDER BY d.created_at DESC, d.id`, userID)
 	} else {
 		// A collection's questions include those of the collections nested
 		// inside it: the chat is scoped to the same subtree, so the prompts it
@@ -1252,7 +1253,8 @@ func GetSampleQuestionsByCollections(userID string, collections []string) ([]str
 			WHERE d.user_id = $1 AND d.deleted_at IS NULL AND d.sample_questions != ''
 			  AND NOT EXISTS (SELECT 1 FROM document_collections dc JOIN collections c ON c.id = dc.collection_id
 			                  WHERE dc.document_id = d.id AND c.archived_at IS NOT NULL)
-			  AND ` + InCollectionSubtreeByPath("collection", "$2")
+			  AND ` + InCollectionSubtreeByPath("collection", "$2") + `
+			ORDER BY d.created_at DESC, d.id`
 		rows, err = DB.Query(query, userID, pq.Array(collections))
 	}
 	if err != nil {
@@ -1260,7 +1262,7 @@ func GetSampleQuestionsByCollections(userID string, collections []string) ([]str
 	}
 	defer rows.Close()
 
-	var all []string
+	var perDoc [][]string
 	for rows.Next() {
 		var raw string
 		if err := rows.Scan(&raw); err != nil {
@@ -1271,9 +1273,29 @@ func GetSampleQuestionsByCollections(userID string, collections []string) ([]str
 		if err := json.Unmarshal([]byte(raw), &questions); err != nil {
 			continue
 		}
-		all = append(all, questions...)
+		perDoc = append(perDoc, questions)
 	}
-	return all, rows.Err()
+	return interleaveQuestions(perDoc), rows.Err()
+}
+
+// interleaveQuestions lists one question from each paper before a second
+// from any. Each paper's questions are about that paper, so taken in order
+// the first few suggestions were all one paper's (three about batch
+// normalization); taken in turn, they span the library, newest papers first.
+func interleaveQuestions(perDoc [][]string) []string {
+	var all []string
+	for round := 0; ; round++ {
+		added := false
+		for _, questions := range perDoc {
+			if round < len(questions) {
+				all = append(all, questions[round])
+				added = true
+			}
+		}
+		if !added {
+			return all
+		}
+	}
 }
 
 // SetDocumentDblpRec updates the dblp_rec for a document.

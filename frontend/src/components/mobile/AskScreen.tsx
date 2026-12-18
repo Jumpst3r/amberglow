@@ -5,8 +5,8 @@ import { getCollectionColor } from "../../lib/collectionColors";
 import { collectionLabel } from "../../lib/collectionTree";
 import { pendingConversationState } from "../../lib/askNavigation";
 import {
-  chatScopeLabel, docTitle, isScopeEmpty, isSharedKey, scopeDocCount, shortDocTitle, suggestScope,
-  toggleCollection, toggleDoc,
+  chatScopeLabel, docTitle, insertMention, insertedText, isScopeEmpty, isSharedKey, joinNames, mentionLabel, scopeDocCount,
+  shortDocTitle, suggestScope, toggleCollection, toggleDoc,
   type ChatScope, type ScopeSources, type SelectablePickerItem,
 } from "../../lib/chatScope";
 import { timeAgo } from "../../lib/timeAgo";
@@ -66,6 +66,15 @@ export default function AskScreen({
   const selfCritique = false;
   /** The sheet is open; "mention" when "@" opened it, keyboard already up. */
   const [scopeOpen, setScopeOpen] = useState<null | "button" | "mention">(null);
+  /** Where in the question the "@" that opened the sheet was typed: the
+   *  names picked go there when the sheet closes. */
+  const mentionAt = useRef(0);
+  /** What was picked since "@" opened the sheet, in order. A ref: the
+   *  sheet's Enter picks and closes in one go, before a re-render. */
+  const mentionPicks = useRef<{ kind: ChipKind; key: string }[]>([]);
+  /** The sheet's search, held here so letters typed straight after "@",
+   *  before the sheet's field has the focus, land in it. */
+  const [sheetSearch, setSheetSearch] = useState("");
   const [announce, setAnnounce] = useState("");
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const navigate = useNavigate();
@@ -128,7 +137,22 @@ export default function AskScreen({
     if (label) setAnnounce(`${removing ? "Removed" : "Added"} ${label}`);
   };
 
-  const onPick = (item: SelectablePickerItem) => apply(item.kind, item.key, item.label);
+  const onPick = (item: SelectablePickerItem) => {
+    if (scopeOpen === "mention") {
+      const removing = item.kind === "doc" ? scope.docIds.includes(item.key) : scope.collections.includes(item.key);
+      mentionPicks.current = [
+        ...mentionPicks.current.filter((p) => !(p.kind === item.kind && p.key === item.key)),
+        ...(removing ? [] : [{ kind: item.kind, key: item.key }]),
+      ];
+    }
+    apply(item.kind, item.key, item.label);
+  };
+
+  const onChosen = (item: SelectablePickerItem) => {
+    if (scopeOpen !== "mention") return;
+    if (mentionPicks.current.some((p) => p.kind === item.kind && p.key === item.key)) return;
+    mentionPicks.current = [...mentionPicks.current, { kind: item.kind, key: item.key }];
+  };
 
   const clearScope = () => {
     onScopeChange({ collections: [], docIds: [] });
@@ -153,12 +177,27 @@ export default function AskScreen({
     const el = e.target;
     const next = el.value;
     const caret = el.selectionStart;
+    // Letters typed while "@" has the sheet coming up, before its search
+    // field has taken the focus, are a search: they go there, not into the
+    // question ("@Spar" searches "Spar").
+    if (scopeOpen === "mention") {
+      const added = insertedText(query, next);
+      if (added) {
+        setSheetSearch((cur) => cur + added);
+        document.querySelector<HTMLInputElement>(".ask-scope__search-input")?.focus();
+      }
+      return;
+    }
     // "@" typed at the start of a word opens the picker, as the desktop's
-    // inline mention does. The "@" itself is not kept: the pick becomes a
-    // chip, and the question holds only what the reader wrote.
+    // inline mention does. The "@" itself is not kept: what is picked goes
+    // in its place by its short name when the sheet closes (closeSheet), and
+    // rides along as a chip.
     const typedOne = next.length === query.length + 1;
     if (typedOne && hasSources && next[caret - 1] === "@" && (caret === 1 || /\s/.test(next[caret - 2]))) {
       setQuery(next.slice(0, caret - 1) + next.slice(caret));
+      mentionAt.current = caret - 1;
+      mentionPicks.current = [];
+      setSheetSearch("");
       setScopeOpen("mention");
       return;
     }
@@ -168,7 +207,21 @@ export default function AskScreen({
   const closeSheet = () => {
     const fromMention = scopeOpen === "mention";
     setScopeOpen(null);
-    if (fromMention) requestAnimationFrame(() => inputRef.current?.focus());
+    setSheetSearch("");
+    if (!fromMention) return;
+    // The question names what was picked where "@" was typed, so it reads as
+    // a sentence when it is saved and titled ("How much does ColBERT cut…").
+    const names = mentionPicks.current.map((p) => mentionLabel(p.kind, p.key, sources));
+    const at = Math.min(mentionAt.current, query.length);
+    const next = insertMention(query, at, at, joinNames(names));
+    setQuery(next.text);
+    mentionPicks.current = [];
+    requestAnimationFrame(() => {
+      const el = inputRef.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(next.caret, next.caret);
+    });
   };
 
   const sourcesLabel = empty ? "All papers" : `${docCount.toLocaleString()} ${docCount === 1 ? "paper" : "papers"}`;
@@ -287,6 +340,8 @@ export default function AskScreen({
             onChange={onChange}
             onFocus={warmSearch}
             onKeyDown={(e) => {
+              // The sheet is coming up over the question: Enter is not a send.
+              if (scopeOpen && e.key === "Enter") { e.preventDefault(); return; }
               // A hardware keyboard's Enter sends; Shift+Enter is a newline.
               if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); ask(query); }
             }}
@@ -336,6 +391,9 @@ export default function AskScreen({
           onClear={clearScope}
           onClose={closeSheet}
           autoFocusSearch={scopeOpen === "mention"}
+          search={sheetSearch}
+          onSearchChange={setSheetSearch}
+          onChosen={onChosen}
         />
       )}
     </main>

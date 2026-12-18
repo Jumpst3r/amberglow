@@ -1515,4 +1515,12 @@ a.icon-btn {
     width: auto;
     min-width: 360px;
   }
+
+  /* Nothing to show beside the answer yet (no paper open, no answer being
+     written): the rail stays closed and the answer has the width. The text
+     keeps its measure, centred, so opening a reference later moves the
+     column but does not re-flow its lines. */
+  .conversation-page--rail-closed .pdf-viewer-pane {
+    display: none;
+  }
 }

@@ -1,10 +1,11 @@
 import { isSingleUser } from "../lib/currentUser";
 import { Suspense, lazy, useEffect, useLayoutEffect, useState, useRef, useMemo, useCallback, startTransition } from "react";
-import BrandMark from "./BrandMark";
 import { useBackDismiss } from "../hooks/useBackDismiss";
 import { useIsPhone } from "../hooks/useMediaQuery";
 import { useResizablePane } from "../hooks/useResizablePane";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { EMPTY_SCOPE } from "../lib/chatScope";
+import ExternalSourcePane from "./conversation/ExternalSourcePane";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
@@ -158,16 +159,15 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
   useEffect(() => {
     if (pendingSelfCritique !== undefined) setConversationSelfCritique(pendingSelfCritique);
   }, [pendingSelfCritique]);
-  // Opening a source shows its PDF, except for a paper research found outside
-  // the library: there is no PDF, so its own page opens instead.
-  // Its stored link (often an open-access copy) is used when known.
+  // Opening a source shows its PDF. A paper research found outside the
+  // library has none: the same place shows the quoted passage, a link to the
+  // paper's own page and a way to add it (ExternalSourcePane), rather than
+  // sending the reader off to another site. Its stored link (often an
+  // open-access copy) is used when known.
   const externalLinks = useRef(new Map<string, string>());
   const openSource = useCallback((pdf: ActivePdf & { url?: string }) => {
-    if (isExternalDocId(pdf.docId)) {
-      openExternalSource({ doc_id: pdf.docId, url: pdf.url ?? externalLinks.current.get(pdf.docId) });
-      return;
-    }
-    setActivePdf(pdf);
+    if (pdf.url && isExternalDocId(pdf.docId)) externalLinks.current.set(pdf.docId, pdf.url);
+    setActivePdf({ docId: pdf.docId, page: pdf.page, highlightText: pdf.highlightText });
   }, []);
   const [refsHintVisible, setRefsHintVisible] = useState(
     () => localStorage.getItem("refs-hint-seen") !== "1",
@@ -469,14 +469,13 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
   const hasReferences = hasCitations || hasPublicSources;
   const hasAnswer = answerFormat !== null || !!data?.answer;
   const isFinalized = !!data;
-  // The source rail is part of the conversation workspace rather than
-  // something that appears when a citation is clicked. It renders from the
-  // start, holding a placeholder that says what will land in it: the answer
-  // keeps one measure from the first token to the last, clicking a reference
-  // fills the rail in place instead of halving the column mid-sentence, and a
-  // conversation that picks up its first citation on a follow-up does not
-  // re-flow the paragraph being read. An error has no sources to open, so it
-  // keeps the single column.
+  // The source rail is part of the conversation workspace: it shows the
+  // answer's progress while it is written and the cited paper once a
+  // reference is opened. Between the two it closes (on a desktop, see
+  // `conversation-page--rail-closed`) rather than hold an empty placeholder
+  // beside a narrowed answer; the answer keeps its measure, centred, so
+  // opening a reference moves the column without re-flowing its lines. An
+  // error has no sources to open, so it keeps the single column.
   const showTwoColumn = !hasError && (isPending || hasAnswer || hasReferences || fuActive);
 
   // While an answer is written (the first one or a follow-up), the rail shows
@@ -675,7 +674,7 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
   return (
     <div
       ref={sourcePane.containerRef}
-      className={`conversation-page${cameFromStream ? "" : " page-enter"}${showTwoColumn ? " conversation-page--with-viewer" : ""}${showTwoColumn && sourcePane.width !== null ? " conversation-page--sized" : ""}${showTwoColumn && activePdf ? " conversation-page--reading" : ""}${readOnly ? " conversation-page--read-only" : ""}`}
+      className={`conversation-page${cameFromStream ? "" : " page-enter"}${showTwoColumn ? " conversation-page--with-viewer" : ""}${showTwoColumn && sourcePane.width !== null ? " conversation-page--sized" : ""}${showTwoColumn && activePdf ? " conversation-page--reading" : ""}${showTwoColumn && !activePdf && !railShowsTimeline ? " conversation-page--rail-closed" : ""}${readOnly ? " conversation-page--read-only" : ""}`}
       style={sourcePane.width !== null ? { ["--source-pane-w" as string]: `${sourcePane.width}px` } : undefined}
     >
       <div className="conversation-content" ref={contentRef}>
@@ -776,7 +775,9 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
                 )}
               </div>
             )}
-            <Link to="/search" className="conv-bar__new" aria-label="New chat">
+            {/* A new chat starts from the whole library, not from whatever
+                this one was scoped to (App adopts a scope handed over). */}
+            <Link to="/search" state={{ scope: EMPTY_SCOPE }} className="conv-bar__new" aria-label="New chat">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <line x1="12" y1="5" x2="12" y2="19" />
                 <line x1="5" y1="12" x2="19" y2="12" />
@@ -1015,7 +1016,17 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
             </button>
           </div>
           <div className="pdf-viewer-pane-main">
-            {activePdf ? (
+            {activePdf && isExternalDocId(activePdf.docId) ? (
+              <ExternalSourcePane
+                key={`${activePdf.docId}-${activePdf.highlightText}`}
+                docId={activePdf.docId}
+                source={activeSourceInfo}
+                quote={activePdf.highlightText}
+                url={externalLinks.current.get(activePdf.docId)}
+                readOnly={readOnly}
+                onClose={() => setActivePdf(null)}
+              />
+            ) : activePdf ? (
               <Suspense fallback={<LazyPaneFallback />}>
               {readOnly && shareToken ? (
                 <PublicPdfViewer
@@ -1043,16 +1054,14 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
                 researchReason={liveStream.researchReason}
                 shortlist={shortlist}
                 critiqueIteration={liveStream.critiqueIteration}
-                onOpen={(t) => openSource({ docId: t.docId, page: t.page, highlightText: "", url: t.url })}
+                onOpen={(t) => {
+                  // A research step's outside paper is labelled as opening
+                  // its page, and the timeline knows little else about it.
+                  if (isExternalDocId(t.docId)) openExternalSource({ doc_id: t.docId, url: t.url ?? externalLinks.current.get(t.docId) });
+                  else openSource({ docId: t.docId, page: t.page, highlightText: "" });
+                }}
               />
-            ) : (
-              <div className="pdf-placeholder">
-                <BrandMark className="pdf-placeholder__mark" />
-                <p className="pdf-placeholder__hint">
-                  Click a reference number to read the passage in the paper.
-                </p>
-              </div>
-            )}
+            ) : null /* The rail is closed (conversation-page--rail-closed). */}
           </div>
         </div>
       )}

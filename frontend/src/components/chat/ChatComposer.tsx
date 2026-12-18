@@ -5,7 +5,9 @@ import ScopePicker, { type ScopePickerHandle } from "./ScopePicker";
 import {
   docTitle,
   shortDocTitle,
+  insertMention,
   isScopeEmpty,
+  mentionLabel,
   chatScopeLabel,
   isSharedKey,
   scopeDocCount,
@@ -227,23 +229,19 @@ export default function ChatComposer({ sources, scope, onScopeChange, hasDocumen
       return;
     }
     if (picker === "mention" && mention) {
-      // The pick becomes a chip; the "@text" that summoned it is simply
-      // removed, so the question holds only what the reader typed.
+      // The pick becomes a chip, and the "@text" that summoned it becomes the
+      // paper's or collection's short name: the question is saved and titled
+      // as written, so it must still read as a sentence ("How does ColBERT
+      // score passages?"), not with a hole where the subject was.
       const end = mention.start + 1 + mention.query.length;
-      let before = query.slice(0, mention.start);
-      let after = query.slice(end);
-      // Don't leave a double space where the mention was.
-      if (before.endsWith(" ") && after.startsWith(" ")) after = after.slice(1);
-      if (before.length === 0) after = after.replace(/^\s+/, "");
-      if (after.length === 0) before = before.replace(/\s+$/, before.trim() ? " " : "");
-      setQuery(before + after);
+      const next = insertMention(query, mention.start, end, mentionLabel(item.kind, item.key, sources));
+      setQuery(next.text);
       closePicker();
-      const caret = before.length;
       requestAnimationFrame(() => {
         const el = textareaRef.current;
         if (!el) return;
         el.focus();
-        el.setSelectionRange(caret, caret);
+        el.setSelectionRange(next.caret, next.caret);
       });
     }
   };

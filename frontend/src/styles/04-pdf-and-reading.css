@@ -708,13 +708,6 @@
   animation: convStreamPhaseIn 0.45s var(--ease-out);
 }
 
-/* On a desktop the rail beside the answer lists the same papers, in full and
-   clickable, so this copy is hidden there. */
-@media (min-width: 901px) {
-  .conv-stream--found-in-rail .conv-stream__found,
-  .conv-stream--found-in-rail .conv-stream__agent { display: none; }
-}
-
 .answer-text .conv-stream__found-title,
 .conv-stream__found-title {
   margin: 0 0 0.5rem;
@@ -773,12 +766,14 @@
   animation: convStreamPhaseIn 0.45s var(--ease-out);
 }
 
+/* The dot has a column of its own and the words wrap in the other, so a long
+   label stays beside its dot instead of dropping onto a line of its own. */
 .answer-text .conv-stream__agent-step,
 .conv-stream__agent-step {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.25rem 0.625rem;
+  display: grid;
+  grid-template-columns: 6px minmax(0, 1fr);
+  column-gap: 0.75rem;
+  align-items: start;
   margin: 0;
   font-size: var(--fs-sm);
   line-height: var(--lh-snug);
@@ -787,13 +782,16 @@
 
 .conv-stream__agent-step::before {
   content: "";
-  flex: 0 0 auto;
   width: 6px;
   height: 6px;
-  margin-right: 0.125rem;
   border-radius: 50%;
   background: var(--text-tertiary);
-  align-self: center;
+  /* On the first line's middle, however many lines the label takes. */
+  margin-top: calc((1em * var(--lh-snug) - 6px) / 2);
+}
+
+.conv-stream__agent-text {
+  min-width: 0;
 }
 
 .conv-stream__agent-step--running { color: var(--text); }
@@ -805,18 +803,28 @@
 .conv-stream__agent-step--skipped { color: var(--text-tertiary); }
 
 .conv-stream__agent-label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 .conv-stream__agent-result {
+  margin-left: 0.625rem;
   font-size: var(--fs-xs);
   color: var(--text-tertiary);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .conv-stream__agent-step--running::before { animation: none; }
+}
+
+/* On a desktop the rail beside the answer lists the same steps and papers,
+   in full and clickable, so this copy is hidden there. After the rules above,
+   and as specific as `.answer-text .conv-stream__agent`, or that one wins
+   and the log shows twice. */
+@media (min-width: 901px) {
+  .conv-stream--found-in-rail .conv-stream__found,
+  .answer-text .conv-stream--found-in-rail .conv-stream__found,
+  .conv-stream--found-in-rail .conv-stream__agent,
+  .answer-text .conv-stream--found-in-rail .conv-stream__agent { display: none; }
 }
 
 /* The draft's summary while self-review checks it. */

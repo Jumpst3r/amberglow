@@ -38,6 +38,7 @@ import { setCachedUserEmail, setSingleUser } from "./lib/currentUser";
 import { endUserEvents } from "./lib/userEvents";
 import { fetchSharedCollections, flattenSharedCollections, sharedCollectionPath, type SharedCollection, type CollectionDetail, type CollectionFolder } from "./lib/sharing";
 import { chatScopeLabel, type ChatScope, type ScopeSources } from "./lib/chatScope";
+import { collectionSortOrders } from "./lib/collectionTree";
 import { useUserProfile } from "./hooks/useUserProfile";
 import { addOverlayPaths, overlayBackgroundOf, overlayLinkState, overlayRootOf } from "./lib/overlayRoutes";
 import { pendingConversationState } from "./lib/askNavigation";
@@ -605,7 +606,8 @@ function App() {
       count: shared.document_count,
     })),
     docs: userDocs,
-  }), [activeCollectionPaths, sharedCollections, userDocs]);
+    collectionOrder: collectionSortOrders(collectionDetails),
+  }), [activeCollectionPaths, sharedCollections, userDocs, collectionDetails]);
   const chatScope = useMemo<ChatScope>(
     () => ({ collections: activeCollections, docIds: activeDocIds }),
     [activeCollections, activeDocIds],
@@ -757,7 +759,7 @@ function App() {
                   </Link>
                   <div className="new-conversation">
                     <SpinningMark className="new-conversation__mark" />
-                    <h1 className="new-conversation__title">What do you want to know?</h1>
+                    <h1 className="new-conversation__title">Ask your library</h1>
                     <p className="new-conversation__sub">Every answer cites the paper and page it came from.</p>
                     <ChatComposer
                       sources={scopeSources}

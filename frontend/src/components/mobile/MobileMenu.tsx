@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { EMPTY_SCOPE } from "../../lib/chatScope";
 import MobileScreen from "./MobileScreen";
 import ErrorBoundary from "../ErrorBoundary";
 import ThemeToggle from "../ThemeToggle";
@@ -168,7 +169,9 @@ export default function MobileMenu({ user, isAdmin, conversations, onDeleteConve
           above the list. Upload (the library header's "+") and the inbox (a
           tab of its own) are deliberately not repeated here. */}
       <div className="mquick">
-        <button type="button" className="mquick__btn mquick__btn--primary" onClick={() => go("/search")}>
+        {/* A new chat starts from the whole library, not from the last
+            chat's scope (App adopts a scope handed over). */}
+        <button type="button" className="mquick__btn mquick__btn--primary" onClick={() => { close(); navigate("/search", { state: { scope: EMPTY_SCOPE } }); }}>
           <Stroke><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></Stroke>
           New chat
         </button>
