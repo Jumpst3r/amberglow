@@ -1,6 +1,7 @@
 package db
 
 import (
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -28,6 +29,54 @@ type SearchHit struct {
 	// default <b> markup would carry whatever a note happens to contain. The
 	// client renders the markers as elements and escapes everything else.
 	Snippet string `json:"snippet,omitempty"`
+	// AbstractSnippet is the passage of the abstract the query landed in,
+	// marked up the same way, with "…" where it starts or stops mid-abstract.
+	// Kept apart from Snippet so the library can show it as the abstract it is.
+	AbstractSnippet string `json:"abstract_snippet,omitempty"`
+}
+
+// abstractHeadline is how much of an abstract an excerpt shows: about two
+// lines, around the words the query landed on.
+const abstractHeadline = `'MaxWords=34, MinWords=14, ShortWord=2, MaxFragments=1, StartSel=[[hl]], StopSel=[[/hl]]'`
+
+// abstractEdge is how much of each end of an abstract is read back to tell
+// whether an excerpt starts at its beginning or stops at its end.
+const abstractEdge = 120
+
+// elideExcerpt puts "…" on the side of an excerpt where the abstract goes on,
+// so a passage cut from the middle does not read as the whole abstract. head
+// and tail are the abstract's first and last abstractEdge characters.
+func elideExcerpt(excerpt, head, tail string) string {
+	excerpt = strings.TrimSpace(excerpt)
+	if excerpt == "" {
+		return ""
+	}
+	flat := func(s string) string {
+		s = strings.NewReplacer("[[hl]]", "", "[[/hl]]", "").Replace(s)
+		return strings.Join(strings.Fields(s), " ")
+	}
+	text, head, tail := flat(excerpt), flat(head), flat(tail)
+	// Compare on a stretch short enough to lie inside the ends that were read.
+	probe := func(s string, fromEnd bool) string {
+		r := []rune(s)
+		if len(r) > 24 {
+			if fromEnd {
+				return string(r[len(r)-24:])
+			}
+			return string(r[:24])
+		}
+		return s
+	}
+	if !strings.HasPrefix(head, probe(text, false)) {
+		excerpt = "…" + excerpt
+	}
+	// A passage that stops at the end of a sentence reads as finished; only
+	// one cut mid-sentence needs the mark.
+	if !strings.HasSuffix(tail, probe(text, true)) && !strings.HasSuffix(text, ".") &&
+		!strings.HasSuffix(text, "?") && !strings.HasSuffix(text, "!") {
+		excerpt += "…"
+	}
+	return excerpt
 }
 
 // SearchLibrary runs a full-text search across a user's documents, their
@@ -50,7 +99,8 @@ func SearchLibrary(userID, query string, limit int) ([]SearchHit, error) {
 
 	rows, err := DB.Query(`
 		WITH q AS (SELECT websearch_to_tsquery('english', $2) AS tsq,
-		                  websearch_to_tsquery('simple',  $2) AS tsq_simple),
+		                  websearch_to_tsquery('simple',  $2) AS tsq_simple,
+		                  CASE WHEN $4 = '' THEN NULL ELSE to_tsquery('simple', $4) END AS tsq_prefix),
 		doc_match AS (
 			SELECT d.id,
 			       ts_rank_cd(d.search_vector, q.tsq) +
@@ -60,6 +110,24 @@ func SearchLibrary(userID, query string, limit int) ([]SearchHit, error) {
 			FROM documents d, q
 			WHERE d.user_id = $1 AND d.deleted_at IS NULL
 			  AND (d.search_vector @@ q.tsq OR d.search_vector @@ q.tsq_simple)
+		),
+		-- The abstract is in search_vector too, but a hit there is reported as
+		-- metadata, which does not say the abstract is why the paper is here.
+		-- This names it, with the passage, and also matches its words as
+		-- prefixes so the excerpt keeps up with a word still being typed. Its
+		-- rank is small: doc_match has already counted a whole-word match.
+		abstract_match AS (
+			SELECT d.id,
+			       0.05 AS rank,
+			       'abstract' AS source,
+			       CASE WHEN to_tsvector('english', d.abstract) @@ q.tsq
+			            THEN ts_headline('english', d.abstract, q.tsq, `+abstractHeadline+`)
+			            ELSE ts_headline('simple', d.abstract, q.tsq_prefix, `+abstractHeadline+`) END AS snippet
+			FROM documents d, q
+			WHERE d.user_id = $1 AND d.deleted_at IS NULL
+			  AND d.abstract <> ''
+			  AND (to_tsvector('english', d.abstract) @@ q.tsq
+			       OR to_tsvector('simple', d.abstract) @@ q.tsq_prefix)
 		),
 		note_match AS (
 			SELECT d.id,
@@ -94,6 +162,7 @@ func SearchLibrary(userID, query string, limit int) ([]SearchHit, error) {
 		),
 		all_matches AS (
 			SELECT * FROM doc_match
+			UNION ALL SELECT * FROM abstract_match
 			UNION ALL SELECT * FROM note_match
 			UNION ALL SELECT * FROM highlight_match
 			UNION ALL SELECT * FROM tag_match
@@ -102,17 +171,21 @@ func SearchLibrary(userID, query string, limit int) ([]SearchHit, error) {
 			SELECT id,
 			       SUM(rank) AS rank,
 			       ARRAY_AGG(DISTINCT source) AS sources,
-			       COALESCE(MAX(NULLIF(snippet, '')), '') AS snippet
+			       COALESCE(MAX(NULLIF(snippet, '')) FILTER (WHERE source <> 'abstract'), '') AS snippet,
+			       COALESCE(MAX(NULLIF(snippet, '')) FILTER (WHERE source = 'abstract'), '') AS abstract_snippet
 			FROM all_matches
 			GROUP BY id
 		)
 		SELECT d.id, d.file_name, d.description, d.authors, d.venue,
-		       d.pub_year, d.doi, d.collection, g.rank, g.sources, g.snippet
+		       d.pub_year, d.doi, d.collection, g.rank, g.sources, g.snippet,
+		       g.abstract_snippet,
+		       CASE WHEN g.abstract_snippet = '' THEN '' ELSE COALESCE(left(d.abstract, `+strconv.Itoa(abstractEdge)+`), '') END,
+		       CASE WHEN g.abstract_snippet = '' THEN '' ELSE COALESCE(right(d.abstract, `+strconv.Itoa(abstractEdge)+`), '') END
 		FROM grouped g
 		JOIN documents d ON d.id = g.id
 		ORDER BY g.rank DESC, d.created_at DESC
 		LIMIT $3
-	`, userID, query, limit)
+	`, userID, query, limit, prefixTSQuery(query))
 	if err != nil {
 		return nil, err
 	}
@@ -122,11 +195,14 @@ func SearchLibrary(userID, query string, limit int) ([]SearchHit, error) {
 	for rows.Next() {
 		var h SearchHit
 		var sources pq.StringArray
+		var head, tail string
 		if err := rows.Scan(&h.ID, &h.FileName, &h.Description, &h.Authors,
-			&h.Venue, &h.PubYear, &h.DOI, &h.Collection, &h.Rank, &sources, &h.Snippet); err != nil {
+			&h.Venue, &h.PubYear, &h.DOI, &h.Collection, &h.Rank, &sources, &h.Snippet,
+			&h.AbstractSnippet, &head, &tail); err != nil {
 			return nil, err
 		}
 		h.MatchedIn = []string(sources)
+		h.AbstractSnippet = elideExcerpt(h.AbstractSnippet, head, tail)
 		hits = append(hits, h)
 	}
 	return hits, rows.Err()

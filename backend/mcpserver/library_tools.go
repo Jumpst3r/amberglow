@@ -118,6 +118,11 @@ func registerSearchLibrary(server *mcp.Server) {
 				snippet := strings.NewReplacer("[[hl]]", "", "[[/hl]]", "").Replace(h.Snippet)
 				fmt.Fprintf(&b, "   …%s…\n", strings.TrimSpace(snippet))
 			}
+			if h.AbstractSnippet != "" {
+				// Already carries its own "…" where it is cut.
+				snippet := strings.NewReplacer("[[hl]]", "", "[[/hl]]", "").Replace(h.AbstractSnippet)
+				fmt.Fprintf(&b, "   abstract: %s\n", snippet)
+			}
 			fmt.Fprintf(&b, "   document_id: %s\n", h.ID)
 		}
 		return textResult(b.String()), nil, nil
