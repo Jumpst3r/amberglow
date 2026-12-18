@@ -3,9 +3,9 @@ package middleware
 import "testing"
 
 func TestAdminEntries(t *testing.T) {
-	t.Setenv(AdminUsersEnv, " Jumpst3r , GitHub:19805599,u_abc,,bad:, :x")
+	t.Setenv(AdminUsersEnv, " OctoCat , GitHub:583231,u_abc,,bad:, :x")
 	got := AdminEntries()
-	want := []AdminEntry{{UserID: "Jumpst3r"}, {Provider: "github", Subject: "19805599"}, {UserID: "u_abc"}}
+	want := []AdminEntry{{UserID: "OctoCat"}, {Provider: "github", Subject: "583231"}, {UserID: "u_abc"}}
 	if len(got) != len(want) {
 		t.Fatalf("AdminEntries() = %+v; want %+v", got, want)
 	}
@@ -14,10 +14,10 @@ func TestAdminEntries(t *testing.T) {
 			t.Errorf("entry %d = %+v; want %+v", i, got[i], want[i])
 		}
 	}
-	if !NamedInAdminUsers("jumpst3r") || !NamedInAdminUsers("u_abc") || NamedInAdminUsers("19805599") || NamedInAdminUsers("") {
+	if !NamedInAdminUsers("octocat") || !NamedInAdminUsers("u_abc") || NamedInAdminUsers("583231") || NamedInAdminUsers("") {
 		t.Error("NamedInAdminUsers matches the wrong keys")
 	}
-	if !IsAdminIdentity("github", "19805599") || IsAdminIdentity("google", "19805599") || IsAdminIdentity("github", "1") {
+	if !IsAdminIdentity("github", "583231") || IsAdminIdentity("google", "583231") || IsAdminIdentity("github", "1") {
 		t.Error("IsAdminIdentity matches the wrong identities")
 	}
 }

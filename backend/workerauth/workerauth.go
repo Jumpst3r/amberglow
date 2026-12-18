@@ -2,8 +2,8 @@
 // (the wake-up kick and PDF inspection) with a shared bearer token.
 //
 // The worker listens on an internal address, but "internal" is only as narrow
-// as the network around it: anything else on that network (another app in a
-// shared Container Apps environment, a compromised neighbour container) could
+// as the network around it: anything else on that network (another app on a
+// shared container network, a compromised neighbour container) could
 // otherwise make the worker parse PDFs for it, on its CPU and its slots. The
 // API and the worker are given the same WORKER_INTERNAL_TOKEN; callers send
 // it with SetHeader and the worker checks it with Require.

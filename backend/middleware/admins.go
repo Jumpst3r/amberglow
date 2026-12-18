@@ -12,7 +12,7 @@ import (
 // AdminUsersEnv lists the admins, comma-separated. An entry is either
 //
 //   - provider:subject, a sign-in identity by the provider's immutable
-//     account id (github:19805599, google:<sub>, oidc:<sub>): whichever
+//     account id (github:<id>, google:<sub>, oidc:<sub>): whichever
 //     account that identity signs in to is an admin. The safe form.
 //   - an account key (user_id), such as u_… or the login a GitHub account
 //     was keyed by. It names an account that already exists: a new account
