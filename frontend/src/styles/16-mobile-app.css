@@ -640,30 +640,32 @@
   .mempty .mquick__btn { padding: 0 1.5rem; }
 
   /* The inbox feed and the collection tree were built for a 272px panel; in a
-     screen they get the width, and rows get a thumb's worth of height. */
+     screen they get the width, and rows get a thumb's worth of height. The
+     feed sits straight on the sheet: a framed card inside it was a second
+     border for nothing, and took width from the text. */
   .minbox {
-    margin-top: 0.25rem;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    overflow: hidden;
+    margin: 0.25rem -0.375rem 0;
   }
   .minbox .inbox-item { min-height: 3.25rem; }
-  .minbox .inbox-filters { position: static; background: var(--surface); padding: 0.5rem 0.5rem 0.25rem; }
-  .minbox__actions {
-    display: flex;
-    justify-content: flex-end;
-    padding: 0.375rem 0.5rem 0;
+  .minbox .inbox-filters { position: static; background: var(--surface); padding: 0.25rem 0.375rem; }
+  /* Unread says so on a phone too, account news included, whose neutral
+     dot was too faint to see at this size. */
+  .minbox .inbox-item__unread {
+    width: 8px;
+    height: 8px;
+    margin-top: -4px;
   }
-  .minbox__actions:empty { display: none; }
-  .minbox__actions .inbox-panel__clear {
-    min-height: 2.25rem;
+  .minbox .inbox-item--account .inbox-item__unread { background: var(--text-secondary); }
+  .mscreen__action.inbox-panel__clear {
+    min-height: var(--tap-min);
+    margin-left: 0;
     padding: 0 0.75rem;
-    font-size: var(--fs-xs);
+    font-size: var(--fs-sm);
+    color: var(--text-secondary);
   }
   .minbox .inbox-group__label {
     position: static;
-    padding: 0.5rem 0.875rem 0.25rem;
+    padding: 0.5rem 0.375rem 0.25rem;
   }
 
   .mcollections {

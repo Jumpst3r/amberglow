@@ -20,10 +20,13 @@ interface Props {
   onClose: () => void;
   children: ReactNode;
   className?: string;
+  /** Controls for the whole screen ("Clear all"), in the bar beside the
+   *  way out rather than on a row of their own. */
+  actions?: ReactNode;
 }
 
 export default function MobileScreen({
-  open, title, onBack, onClose, children, className = "",
+  open, title, onBack, onClose, children, className = "", actions,
 }: Props) {
   const trapRef = useFocusTrap<HTMLDivElement>(open);
   const backdropRef = useRef<HTMLDivElement>(null);
@@ -78,6 +81,7 @@ export default function MobileScreen({
           )}
           <h2 className="mscreen__title">{title}</h2>
           <div className="mscreen__bar-end">
+            {actions}
             <button type="button" className="mscreen__close" onClick={onClose} aria-label="Close">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <line x1="18" y1="6" x2="6" y2="18" />
