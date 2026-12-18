@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { authFetch } from "../../lib/authFetch";
 import { getPrefetchable } from "../../lib/prefetch";
 
@@ -29,6 +29,10 @@ function prettyPath(path: string): string {
  * says so where the paper is shown, with the one action that undoes or
  * completes it. Only the destination is shown — never a reason.
  *
+ * "Filed automatically" is news once: when the reader leaves the paper after
+ * seeing it, it is acknowledged on the server and not shown again. A
+ * suggestion stays until it is answered.
+ *
  * A suggestion pointing at a shared collection gets a second step: the
  * reader is told that its members will be able to open the PDF and has to
  * confirm before it goes there.
@@ -38,6 +42,26 @@ export default function AutofileNotice({ docId, collectionKey, onChanged }: Auto
   const [confirmShared, setConfirmShared] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // The paper whose "Filed automatically" notice is on screen, acknowledged
+  // when the reader moves on.
+  const shownFiledRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    shownFiledRef.current = state?.status === "filed" ? docId : null;
+  }, [state, docId]);
+
+  useEffect(() => () => {
+    const shown = shownFiledRef.current;
+    if (shown !== docId) return;
+    shownFiledRef.current = null;
+    void authFetch(`/api/user/documents/${docId}/autofile/dismiss`, {
+      method: "POST",
+      credentials: "include",
+      keepalive: true,
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    }).catch(() => { /* shown again next time; harmless */ });
+  }, [docId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -112,9 +136,21 @@ export default function AutofileNotice({ docId, collectionKey, onChanged }: Auto
 
       <div className="autofile-notice__actions">
         {state.status === "filed" ? (
-          <button type="button" className="dup-notice__dismiss" onClick={() => act("undo")} disabled={busy}>
-            {busy ? "Undoing…" : "Undo"}
-          </button>
+          <>
+            <button type="button" className="dup-notice__dismiss" onClick={() => act("undo")} disabled={busy}>
+              {busy ? "Undoing…" : "Undo"}
+            </button>
+            <button
+              type="button"
+              className="autofile-notice__close"
+              onClick={() => { shownFiledRef.current = null; void act("dismiss"); }}
+              disabled={busy}
+              aria-label="Dismiss"
+              title="Dismiss"
+            >
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
+            </button>
+          </>
         ) : confirmShared ? (
           <>
             <button type="button" className="dup-notice__dismiss" onClick={() => act("accept", { acknowledge_shared: true })} disabled={busy}>

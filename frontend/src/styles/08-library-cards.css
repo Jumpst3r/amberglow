@@ -571,7 +571,8 @@ input.doc-pane-meta-badge--edit.doc-pane-venue {
    the arrow keys walk the open paper down the list, real focus follows it, and
    a ring on top would draw a second box around the row a click never draws. */
 .lib-card--selected:focus-visible,
-.lib-card.lib-pick.lib-card--selected:focus-visible {
+.lib-card.lib-pick.lib-card--selected:focus-visible,
+.lib-card[data-quiet-focus]:focus-visible {
   outline: none;
 }
 

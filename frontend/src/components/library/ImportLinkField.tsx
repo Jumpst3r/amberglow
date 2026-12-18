@@ -16,8 +16,7 @@ import { NO_PDF_HINT, licenseReason } from "../../lib/discoveredImport";
  * as a reference without a PDF: it cites and exports straight away, and the
  * file can be attached from the paper's PDF tab once the reader has it.
  *
- * Any other web address is kept as a web page: cited by its URL and the day
- * it was added, never fetched. The reader names it from its detail pane.
+ * Any other web address is refused: this field adds papers, not web pages.
  *
  * The server downloads a PDF only when its licence lets anyone redistribute it
  * (CC BY, CC BY-SA, CC0, public domain). For any other copy a DOI is added
@@ -65,28 +64,11 @@ export default function ImportLinkField({ collection, autoCollection = false, in
     if (initialValue) setValue(initialValue);
   }, [initialValue]);
 
-  const parsed = parsePaperLink(value);
-  // An address on none of the paper hosts is a web page to keep as one.
-  const webPage = parsed?.kind === "url" && !isPaperHostUrl(parsed.url) ? parsed.url : null;
-
-  const addWebPage = async (url: string) => {
-    const res = await authFetch("/api/user/add-web-page", {
-      method: "POST",
-      credentials: "include",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ url, collection, ...(autoCollection && !collection ? { collection_mode: "auto" } : {}) }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (data.is_duplicate) {
-      setState({ status: "done", message: "That page is already in your library." });
-    } else if (res.ok && data.doc_id) {
-      setState({ status: "done", message: "Added as a web page, accessed today. Open it to give it a title, site and date." });
-      setValue("");
-      onImported();
-    } else {
-      setState({ status: "error", message: data.error ?? "Couldn't add that page." });
-    }
-  };
+  const link = parsePaperLink(value);
+  // An address on none of the paper hosts is a web page, which this field
+  // does not add.
+  const webPage = link?.kind === "url" && !isPaperHostUrl(link.url);
+  const parsed = webPage ? null : link;
 
   const addReference = async (doi: string, manual?: { reason: string; link: ManualLink }) => {
     const res = await authFetch("/api/user/add-reference", {
@@ -113,10 +95,6 @@ export default function ImportLinkField({ collection, autoCollection = false, in
     if (!parsed || state.status === "working") return;
     setState({ status: "working" });
     try {
-      if (webPage) {
-        await addWebPage(webPage);
-        return;
-      }
       let pdfUrl: string | null = null;
       if (parsed.kind === "doi") {
         const res = await authFetch(`/api/user/resolve-unpaywall?doi=${encodeURIComponent(parsed.doi)}`, { credentials: "include" });
@@ -207,16 +185,20 @@ export default function ImportLinkField({ collection, autoCollection = false, in
           autoCapitalize="off"
           spellCheck={false}
           enterKeyHint="go"
-          placeholder="arxiv.org/abs/…, 10.xxxx/…, or a web page's address"
+          placeholder="arxiv.org/abs/…, 10.xxxx/… or an arXiv id"
           value={value}
           onChange={(e) => { setValue(e.target.value); if (state.status !== "working") setState({ status: "idle" }); }}
         />
         <button type="submit" className="import-link__btn" disabled={!parsed || state.status === "working"}>
-          {state.status === "working" ? "Adding…" : webPage ? "Add page" : "Add"}
+          {state.status === "working" ? "Adding…" : "Add"}
         </button>
       </div>
       {value.trim() && !parsed && state.status === "idle" && (
-        <p className="import-link__msg">Paste an arXiv, bioRxiv or medRxiv link, a DOI, or a web page's address (https://…).</p>
+        <p className="import-link__msg">
+          {webPage
+            ? "Web pages can't be added here. Paste an arXiv, bioRxiv or medRxiv link, or the paper's DOI."
+            : "Paste an arXiv, bioRxiv or medRxiv link, or a DOI."}
+        </p>
       )}
       {(state.status === "done" || state.status === "error") && (
         <p className={`import-link__msg import-link__msg--${state.status}`} role="status">

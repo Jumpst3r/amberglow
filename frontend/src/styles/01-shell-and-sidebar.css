@@ -13,7 +13,6 @@
    custom focus indicators (accent borders, ring shadows, etc.) */
 input:focus-visible,
 textarea:focus-visible,
-.sidebar-search-input:focus-visible,
 .sidebar-rename-input:focus-visible {
   outline: none;
 }
@@ -1070,68 +1069,12 @@ textarea:focus-visible,
   padding: 0 0.5rem 0.5rem;
 }
 
-.sidebar-search-input-wrap {
-  position: relative;
-  display: flex;
-  align-items: center;
-}
-
-.sidebar-search-icon {
-  position: absolute;
-  left: 0.5rem;
-  width: 13px;
-  height: 13px;
-  color: var(--text-tertiary);
-  pointer-events: none;
-  flex-shrink: 0;
-}
-
-.sidebar-search-input {
-  width: 100%;
-  padding: 0.3125rem 1.75rem 0.3125rem 1.875rem;
-  font-size: var(--fs-sm);
-  font-family: inherit;
-  color: var(--text);
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  outline: none;
-  transition: border-color var(--dur-1), background var(--dur-1);
-}
-
-.sidebar-search-input::placeholder {
-  color: var(--text-tertiary);
-}
-
-.sidebar-search-input:focus {
-  border-color: var(--field-focus);
-  background: var(--bg);
-}
-
-.sidebar-search-clear {
-  position: absolute;
-  right: 0.375rem;
-  width: 18px;
-  height: 18px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: none;
-  border: none;
-  border-radius: var(--radius-sm);
-  color: var(--text-tertiary);
-  cursor: pointer;
-  padding: 0;
-  transition: color var(--dur-1);
-}
-
-.sidebar-search-clear:hover {
-  color: var(--text);
-}
-
-.sidebar-search-clear svg {
-  width: 11px;
-  height: 11px;
+/* The library's search field (.lib-searchbar__input-wrap--signature), made
+   to fill the sidebar's column rather than share a toolbar row. */
+.sidebar-search-input-wrap.lib-searchbar__input-wrap {
+  min-width: 0;
+  max-width: none;
+  padding: 0.4375rem 0.75rem;
 }
 
 .sidebar-search-empty {

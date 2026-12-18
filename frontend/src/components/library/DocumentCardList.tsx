@@ -120,7 +120,8 @@ interface DocumentCardListProps {
   totalCount: number;
   onCardClick: (docId: string, mods: MultiSelectMods) => void;
   onCardDoubleClick?: (docId: string) => void;
-  onCardContextMenu: (e: React.MouseEvent, docId: string) => void;
+  /** `toggle`: the row's ⋯ button, which closes the menu it opened. */
+  onCardContextMenu: (e: React.MouseEvent, docId: string, toggle?: boolean) => void;
   /** A row was held on a touchscreen: start (or extend) a selection with it.
    *  Returns false when the row cannot be selected, and the row shakes. */
   onCardLongPress?: (docId: string) => boolean;
@@ -816,6 +817,7 @@ export default function DocumentCardList({
                   title="More actions"
                   aria-label={`More actions for ${titleText}`}
                   aria-haspopup="menu"
+                  data-card-menu-trigger
                   onClick={(e) => {
                     e.stopPropagation();
                     // Anchored under the button rather than at the pointer.
@@ -823,6 +825,7 @@ export default function DocumentCardList({
                     onCardContextMenu(
                       { clientX: r.left, clientY: r.bottom + 4, preventDefault() {}, stopPropagation() {} } as React.MouseEvent,
                       doc.id,
+                      true,
                     );
                   }}
                 >

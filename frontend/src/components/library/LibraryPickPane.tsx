@@ -62,6 +62,7 @@ export default function LibraryPickPane({ pick, docked, queued, nav, onClose, on
         title="More actions"
         aria-label="More actions"
         aria-haspopup="menu"
+        data-pick-menu-trigger
         onClick={(e) => {
           const r = e.currentTarget.getBoundingClientRect();
           onMenu({ x: r.right - 200, y: r.bottom + 4 }, pick);

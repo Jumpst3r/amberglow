@@ -51,6 +51,7 @@ import { readNudgeSnooze, shouldShowProfileNudge, writeNudgeSnooze } from "./lib
 import "./App.css";
 import { afterBoot } from "./lib/afterBoot";
 import SpinningMark from "./components/SpinningMark";
+import HolidayScene from "./components/HolidayScene";
 import PublicChrome from "./components/PublicChrome";
 
 // Each page is its own chunk, fetched on first visit. The shell (sidebar,
@@ -751,6 +752,7 @@ function App() {
                   />
                 ) : (
                 <main className="main new-conversation-page">
+                  <HolidayScene />
                   <Link to="/library" className="back-to-library">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                       <polyline points="15 18 9 12 15 6" />

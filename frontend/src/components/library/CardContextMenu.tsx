@@ -44,6 +44,9 @@ export default function CardContextMenu({
     const arm = requestAnimationFrame(() => { live = true; });
     const onDown = (e: MouseEvent) => {
       if (!live || ref.current?.contains(e.target as Node)) return;
+      // The row's ⋯ toggles this menu on click; closing here on the press
+      // would let that click reopen it.
+      if (e.target instanceof Element && e.target.closest("[data-card-menu-trigger]")) return;
       onClose();
     };
     const onScroll = (e: Event) => {
