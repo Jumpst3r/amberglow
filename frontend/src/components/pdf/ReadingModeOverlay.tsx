@@ -757,12 +757,13 @@ export default function ReadingModeOverlay({
             <div className="pdf-reading-content" ref={readingContentRef}>
               {failure && <PdfLoadError failure={failure} doi={doi} onRetry={onRetry} />}
               {!blobUrl && !failure && <div style={{ padding: 20 }}>Loading PDF...</div>}
-              {blobUrl && (
+              {blobUrl && !failure && (
                 <Document
                   file={blobUrl}
                   options={pdfDocumentOptions()}
                   {...PDF_EXTERNAL_LINKS}
                   suspense={false}
+                  error=""
                   onLoadSuccess={(pdf) => { onDocumentLoad?.(pdf); onSetNumPages(pdf.numPages); }}
                   onItemClick={onInternalPdfLink}
                   onLoadError={(err) => {

@@ -1464,9 +1464,11 @@ function PdfViewerInner({
         <div className="pdf-viewer-container" ref={containerRef}>
           {failure && <PdfLoadError failure={failure} doi={doi} onRetry={retryLoad} />}
           {!file && !error && <div style={{ padding: 20 }}>Loading PDF...</div>}
-          {file && (
+          {file && !failure && (
             <div ref={inlineContentRef}>
-              <Document file={file} options={pdfDocumentOptions()} {...PDF_EXTERNAL_LINKS} suspense={false} onLoadSuccess={handleDocumentLoad} onItemClick={handleInternalPdfLink} onLoadError={handleInlineLoadError}>
+              {/* error="": a failed load is told by PdfLoadError above, not by
+                  react-pdf's own bare line. */}
+              <Document file={file} options={pdfDocumentOptions()} {...PDF_EXTERNAL_LINKS} suspense={false} error="" onLoadSuccess={handleDocumentLoad} onItemClick={handleInternalPdfLink} onLoadError={handleInlineLoadError}>
                 <VirtualPageList
                   numPages={numPages}
                   width={inlinePageWidth}

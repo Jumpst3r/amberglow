@@ -2061,6 +2061,10 @@
   box-sizing: content-box;
   min-height: var(--ctl-sm);
 }
+/* The paper pane's toolbar has 24px buttons (10-detail-pane.css). */
+.doc-summary-pane .notes-skeleton__toolbar {
+  min-height: 24px;
+}
 .notes-skeleton__hint {
   margin: 0;
   font-family: var(--font-body);
