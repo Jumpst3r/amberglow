@@ -86,8 +86,10 @@ type paperMapNode struct {
 	// answer, not a default: a filter that wants preprints must not be handed
 	// every paper nobody has looked up.
 	Status string `json:"status,omitempty"`
-	// Citations is an outside paper's own global citation count. A pointer so
-	// that a looked-up zero is sent and a never-looked-up paper sends nothing.
+	// Citations is the paper's own global citation count: an outside paper's
+	// from its lookup, a library paper's the one its library pane shows. A
+	// pointer so that a looked-up zero is sent and a never-looked-up paper
+	// sends nothing.
 	Citations *int `json:"citations,omitempty"`
 }
 
@@ -197,6 +199,7 @@ func buildPaperMap(g db.PaperGraph, citerCap int) paperMapResponse {
 			Venue:      p.Venue,
 			Status:     discovery.VenueStatus(p.VenueType, p.DOI),
 			CitedBy:    cited,
+			Citations:  p.CitationCount,
 		})
 	}
 

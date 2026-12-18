@@ -46,6 +46,9 @@ type PaperGraphPaper struct {
 	// the difference between it and the drawn edges is what lets the surface
 	// admit to the cap.
 	Citers int `json:"citers"`
+	// CitationCount is the paper's own global citation count, the one its
+	// library pane shows; nil when it has never been looked up.
+	CitationCount *int `json:"citation_count,omitempty"`
 }
 
 // PaperGraphCiter is one paper citing the library from outside it.
@@ -150,7 +153,8 @@ SELECT d.id::text,
        COALESCE(d.doi, ''),
        (SELECT COUNT(DISTINCT LOWER(cp.citing_doi))
           FROM citing_papers cp
-         WHERE cp.document_id = d.id AND cp.citing_doi <> '')
+         WHERE cp.document_id = d.id AND cp.citing_doi <> ''),
+       d.citation_count
 FROM documents d
 WHERE ` + accessibleDocsPredicate + `
 ORDER BY d.created_at DESC
@@ -374,8 +378,13 @@ func paperGraphPapers(userID string) ([]PaperGraphPaper, error) {
 	var out []PaperGraphPaper
 	for rows.Next() {
 		var p PaperGraphPaper
-		if err := rows.Scan(&p.ID, &p.Title, &p.Collection, &p.Year, &p.Authors, &p.Venue, &p.VenueType, &p.DOI, &p.Citers); err != nil {
+		var citations sql.NullInt64
+		if err := rows.Scan(&p.ID, &p.Title, &p.Collection, &p.Year, &p.Authors, &p.Venue, &p.VenueType, &p.DOI, &p.Citers, &citations); err != nil {
 			return nil, err
+		}
+		if citations.Valid {
+			n := int(citations.Int64)
+			p.CitationCount = &n
 		}
 		out = append(out, p)
 	}

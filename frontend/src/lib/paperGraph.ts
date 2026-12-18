@@ -45,8 +45,9 @@ export interface PaperGraphNode {
    */
   status?: PaperStatus;
   /**
-   * An outside paper's own global citation count. Absent when it has never
-   * been looked up; a looked-up zero is sent as 0.
+   * The paper's own global citation count (for a library paper, the count its
+   * library pane shows). Absent when it has never been looked up; a looked-up
+   * zero is sent as 0.
    */
   citations?: number;
 }
@@ -191,9 +192,18 @@ export function nodeDetail(node: GraphNode, collectionName: (name: string) => st
   if (node.status) parts.push(node.status === "preprint" ? "preprint" : "peer-reviewed");
 
   if (node.in_library) {
-    const cited = Math.max(0, node.cited_by || 0);
-    const label = cited === 1 ? "cited by 1 paper" : `cited by ${cited.toLocaleString()} papers`;
-    parts.push(node.hidden > 0 ? `${label} · ${node.hidden.toLocaleString()} not drawn` : label);
+    if (node.citations != null) {
+      // The paper's own citation count, the one its library pane shows, so
+      // one paper does not carry two totals. What the map drew is a part of
+      // it, said as such rather than as a remainder of a different number.
+      const total = Math.max(node.citations, node.cited_by || 0);
+      const label = total === 1 ? "cited by 1 paper" : `cited by ${total.toLocaleString()} papers`;
+      parts.push(node.drawn < total ? `${label} · ${node.drawn.toLocaleString()} on the map` : label);
+    } else {
+      const cited = Math.max(0, node.cited_by || 0);
+      const label = cited === 1 ? "cited by 1 paper" : `cited by ${cited.toLocaleString()} papers`;
+      parts.push(node.hidden > 0 ? `${label} · ${node.hidden.toLocaleString()} not drawn` : label);
+    }
   } else if (node.kind === "foundation") {
     parts.push(
       node.drawn === 1
@@ -257,7 +267,7 @@ export function nodeTier(
 ): NodeTier {
   if (sizeBy === "citations") {
     // A paper nobody has looked up is drawn small rather than guessed at.
-    const n = node.kind === "library" ? node.cited_by ?? 0 : node.citations ?? 0;
+    const n = node.kind === "library" ? node.citations ?? node.cited_by ?? 0 : node.citations ?? 0;
     if (n >= CITATION_STEPS[1]) return 2;
     if (n >= CITATION_STEPS[0]) return 1;
     return 0;

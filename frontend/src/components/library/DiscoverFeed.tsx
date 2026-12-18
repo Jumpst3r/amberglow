@@ -652,8 +652,9 @@ export default function DiscoverFeed({ collection, collectionNames, onBack, refr
       year: parseInt(selected.pub_year, 10) || 0,
       venue: selected.venue,
       type: "",
-      // The feed already carries the cached count, so the pane shows it at
-      // once; the lazy OpenAlex lookup refreshes it when it lands.
+      // The feed's own count, the one its list and its "Widely cited" signal
+      // were made from: one paper, one number on this page. The live lookup
+      // only fills in a count the feed never had.
       ...(selected.cited_by >= 0 ? { cited_by_count: selected.cited_by } : {}),
     };
     const e = enrich[base.doi.toLowerCase()]?.data;
@@ -661,7 +662,12 @@ export default function DiscoverFeed({ collection, collectionNames, onBack, refr
     // A citer neither source titled leaves the cached row reading "Untitled
     // paper"; borrow the title from the lazy OpenAlex lookup. Never let an empty
     // enrichment title clobber one the row already had.
-    return { ...base, ...e, title: base.title.trim() || e.title || base.title };
+    return {
+      ...base,
+      ...e,
+      title: base.title.trim() || e.title || base.title,
+      cited_by_count: base.cited_by_count ?? e.cited_by_count,
+    };
   }, [selected, enrich]);
 
   const clearFilters = () => { setFilters(noDiscoveryFilters); setVenueIDs([]); };

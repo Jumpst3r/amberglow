@@ -40,7 +40,14 @@ export default function LibraryPickPane({ pick, docked, queued, nav, onClose, on
     };
     const e = enrich[base.doi.toLowerCase()]?.data;
     if (!e) return base;
-    return { ...base, ...e, title: base.title.trim() || e.title || base.title };
+    // The pick's own count stays: it is the one its "Widely cited" signal
+    // was made from, so the pane does not show a second number for it.
+    return {
+      ...base,
+      ...e,
+      title: base.title.trim() || e.title || base.title,
+      cited_by_count: base.cited_by_count ?? e.cited_by_count,
+    };
   }, [pick, enrich]);
 
   const toolbar = (
