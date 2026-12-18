@@ -5,7 +5,6 @@ import { LANE_LABELS, LANE_TAGS, compactCount, itemLane, laneTieText, similarity
 import { RESIZABLE_DISCOVER_COLUMNS, discoverTrackList, type DiscoverColumn } from "../../lib/discoverColumns";
 import type { ColumnWidths } from "../../lib/columnWidths";
 import { ColumnResizeHandle } from "./ColumnResizeHandle";
-import { IconX } from "./icons";
 import { QUEUED_HINT } from "../../lib/discoveredImport";
 
 /**
@@ -17,6 +16,17 @@ import { QUEUED_HINT } from "../../lib/discoveredImport";
  * the first thing in the detail pane the row opens.
  */
 
+/** "Hide this": the eye struck through, as the picks' menu draws it. */
+function IconEyeOff() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+      <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+      <line x1="1" y1="1" x2="23" y2="23" />
+    </svg>
+  );
+}
+
 // ── Column heads ───────────────────────────────────────────────────
 
 const HEADS: Record<Exclude<DiscoverColumn, "actions">, { label: string; sort?: DiscoverySort; title?: string }> = {
@@ -26,8 +36,8 @@ const HEADS: Record<Exclude<DiscoverColumn, "actions">, { label: string; sort?: 
   venue: { label: "Venue" },
   year: { label: "Year", sort: "year" },
   cited: { label: "Cited by", sort: "cited", title: "How many works cite this paper (OpenAlex)" },
-  match: { label: "Match", sort: "similar", title: "How close the paper is to this collection's subject, from its abstract" },
-  overlap: { label: "Ties", sort: "overlap", title: "How many papers in this collection it is tied to: cites, is cited by, shares references with, or is related to" },
+  match: { label: "Match", sort: "similar", title: "Match: how close the paper is to this collection's subject, judged from its abstract. Click to sort by it" },
+  overlap: { label: "Ties", sort: "overlap", title: "Ties: how many papers in this collection it is tied to (it cites them, is cited by them, shares references with them, or is related). Click to sort by it" },
 };
 
 export function DiscoverTableHead({ cols, widths, sortMode, onSort, onResize }: {
@@ -87,8 +97,12 @@ interface VenueTaxonomy {
 
 export function DiscoverTableRow({
   item, cols, widths, rank, imported, selected, focused, tabbable, taxonomyVenues, onSelect, onFocus, onHide, onPoint,
+  showPick = true,
 }: {
   item: DiscoveryItem;
+  /** Mark the assistant's picks. Off when every row is one (the feed showing
+   *  its top picks only), where the mark would say nothing. */
+  showPick?: boolean;
   cols: DiscoverColumn[];
   /** Widths the reader dragged the heads to; shared with the head row. */
   widths?: ColumnWidths;
@@ -142,9 +156,15 @@ export function DiscoverTableRow({
       <div className="dsc-cell dsc-cell--rank" aria-hidden="true">{rank}</div>
 
       <div className="dsc-cell dsc-cell--title">
-        <span className={`dsc-row__title${untitled ? " dsc-row__title--untitled" : ""}`} title={title}>{title}</span>
-        {reason && (
-          <span className="dsc-row__pick" title={reason}>
+        <span
+          className={`dsc-row__title${untitled ? " dsc-row__title--untitled" : ""}`}
+          // Without the mark, its tooltip (the reason) moves to the title.
+          title={reason && !showPick ? `${title}\n\nWhy it's a pick: ${reason}` : title}
+        >
+          {title}
+        </span>
+        {reason && showPick && (
+          <span className="dsc-row__pick" title={`The assistant's pick: ${reason}`}>
             Pick
           </span>
         )}
@@ -221,11 +241,13 @@ export function DiscoverTableRow({
           type="button"
           className="dsc-row__hide"
           title="Not relevant: hide it from this collection (x)"
-          aria-label={`Hide ${title} from this collection`}
+          aria-label={`Not relevant: hide ${title} from this collection`}
+          aria-keyshortcuts="x"
           onClick={(e) => { e.stopPropagation(); onHide(); }}
           onKeyDown={(e) => e.stopPropagation()}
         >
-          <IconX />
+          {/* Not an ×: on the open row an × reads as "close this". */}
+          <IconEyeOff />
         </button>
       </div>
     </div>

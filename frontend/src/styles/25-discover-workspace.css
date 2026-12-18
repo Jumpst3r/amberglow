@@ -1754,6 +1754,20 @@
   -webkit-overflow-scrolling: touch;
 }
 .dsc-chips::-webkit-scrollbar { display: none; }
+/* An edge with more chips past it fades out, so the chip it cuts reads as
+   "the row scrolls" (DiscoverPhoneShell sets the classes). */
+.dsc-chips--more-before {
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 2.5rem);
+          mask-image: linear-gradient(to right, transparent 0, #000 2.5rem);
+}
+.dsc-chips--more-after {
+  -webkit-mask-image: linear-gradient(to left, transparent 0, #000 2.5rem);
+          mask-image: linear-gradient(to left, transparent 0, #000 2.5rem);
+}
+.dsc-chips--more-before.dsc-chips--more-after {
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 2.5rem, #000 calc(100% - 2.5rem), transparent 100%);
+          mask-image: linear-gradient(to right, transparent 0, #000 2.5rem, #000 calc(100% - 2.5rem), transparent 100%);
+}
 
 .dsc-chip {
   display: inline-flex;
@@ -2065,7 +2079,11 @@ button.dsc-src__row:active { background: var(--surface-hover); }
     white-space: nowrap;
   }
 
-  .dsc-pmeta__watch-plus { font-weight: 700; }
+  .dsc-pmeta__watch-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 
   .dsc-pmeta .dsc-pscope__sort { margin-left: auto; }
   .dsc-pmeta__filter { flex: none; }

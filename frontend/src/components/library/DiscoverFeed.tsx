@@ -247,6 +247,8 @@ export default function DiscoverFeed({ collection, collectionNames, onBack, refr
     [collapsed, filtered]
   );
   const hiddenCount = filtered.length - visible.length;
+  // Every row on screen is a pick: a "Pick" mark on each would say nothing.
+  const picksOnly = collapsed || filters.recommendedOnly;
 
   // Memoised because the keyboard cursor's listener depends on it: a fresh
   // array every render would re-attach the document handler every render.
@@ -884,6 +886,7 @@ export default function DiscoverFeed({ collection, collectionNames, onBack, refr
                             onFocus={() => setFocusedDoi(item.doi)}
                             onHide={() => hide(item)}
                             onPoint={mapOpen ? (over) => setPointedDoi(over ? item.doi : null) : undefined}
+                            showPick={!picksOnly}
                           />
                         ))}
                       </div>
@@ -1037,6 +1040,7 @@ export default function DiscoverFeed({ collection, collectionNames, onBack, refr
                                 item={item}
                                 imported={imported}
                                 adding={adding}
+                                showPick={!picksOnly}
                                 selected={selectedDoi === item.doi}
                                 onSelect={() => {
                                   if (rowSwipe.isSuppressingClick()) return;
@@ -1203,7 +1207,10 @@ function PhoneMeta({ loading, total, visible, picksOnly, pool, filterCount, newC
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" />
         </svg>
-        {watchCount > 0 ? watchCount : <span className="dsc-pmeta__watch-plus">+</span>}
+        {/* Said in words: an eye and a "+" alone did not say "watch a topic". */}
+        <span className="dsc-pmeta__watch-label">
+          {watchCount > 0 ? `${watchCount} watched` : "Watch topic"}
+        </span>
       </button>
       <button type="button" className="dsc-pscope__sort" onClick={onOpenSheet} aria-haspopup="dialog" aria-label={`Sorted by ${sortLabel}. Sort and filter`}>
         {sortLabel}
@@ -1736,9 +1743,11 @@ function relativeTime(iso: string): string {
  * there is one, and a tag line saying why it is here. Its one control is
  * "not relevant", so a recommendation can be answered in one tap.
  */
-export function DiscoveryCard({ item, imported, adding = false, selected, onSelect, onHide }: {
+export function DiscoveryCard({ item, imported, adding = false, selected, onSelect, onHide, showPick = true }: {
   item: DiscoveryItem;
   imported: boolean;
+  /** Mark the assistant's picks; off where every card is one. */
+  showPick?: boolean;
   /** Its import is being asked for right now (a swipe). */
   adding?: boolean;
   selected: boolean;
@@ -1784,10 +1793,10 @@ export function DiscoveryCard({ item, imported, adding = false, selected, onSele
           {laneTag && <span className="dsc-row__lane">{laneTag}</span>}
           {item.overlap > 0 && itemLane(item) === "cites" && (
             <span className="dsc-card__cites">
-              Cites {item.overlap} here
+              Cites {item.overlap} of your papers
             </span>
           )}
-          {reason && (
+          {reason && showPick && (
             <span className="dsc-row__pick">
               Pick
             </span>

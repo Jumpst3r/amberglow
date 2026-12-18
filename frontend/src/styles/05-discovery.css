@@ -1334,6 +1334,19 @@
   color: var(--text-secondary);
 }
 
+/* The reader's own papers, so each one opens: underlined quietly, the way the
+   pane's other in-text links are, with a tap target of a list row. */
+.discover-detail-overlap__link {
+  display: inline-block;
+  padding: 0.125rem 0;
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong, var(--border));
+  text-underline-offset: 2px;
+}
+.discover-detail-overlap__link:hover { color: var(--text); text-decoration-color: currentColor; }
+.discover-detail-overlap__link:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; border-radius: 2px; }
+
 /* Factual ranking signals. One quiet chip shape and no highlighted variant:
    they are supporting detail under the reason above them, not badges competing
    with it. */
