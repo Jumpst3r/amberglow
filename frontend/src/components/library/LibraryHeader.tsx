@@ -16,7 +16,7 @@ import { filterSuggestions, type FilterSuggestion } from "../../lib/searchSugges
 import ExportMenu from "./ExportMenu";
 import FilterMenu, { type FacetOption } from "./FilterMenu";
 import MobileFilterSheet, { type SheetFacetGroup } from "./MobileFilterSheet";
-import { useIsPhone } from "../../hooks/useMediaQuery";
+import { useIsPhone, useMediaQuery } from "../../hooks/useMediaQuery";
 import { countIncompleteMetadata } from "../../lib/metadataCompleteness";
 import { SORT_OPTIONS } from "../../lib/librarySort";
 import { useBackDismiss } from "../../hooks/useBackDismiss";
@@ -141,6 +141,10 @@ export default function LibraryHeader({
   // in CSS, which would leave two sets of state and two dialogs for a screen
   // reader to find.
   const isPhone = useIsPhone();
+  // The "/" shortcut is for a keyboard: on a phone or a touch screen neither
+  // the badge nor the label mention it.
+  const coarsePointer = useMediaQuery("(pointer: coarse)");
+  const showSlashKey = !isPhone && !coarsePointer;
   // The toolbar, the phone menu and the organizer's title share this label,
   // which names the papers the assistant would read (not always what is on
   // screen).
@@ -465,7 +469,7 @@ export default function LibraryHeader({
     if (!filterCollection) return null;
     if (filterCollection === "__readlater") return { label: "Read later", color: undefined as string | undefined };
     if (filterCollection === "__archive") return { label: "Archive", color: undefined };
-    if (filterCollection === "__uncategorized") return { label: "Uncategorized", color: undefined };
+    if (filterCollection === "__uncategorized") return { label: "Unfiled", color: undefined };
     if (filterCollection.startsWith("shared:")) {
       const shared = findSharedCollection(sharedCollections, filterCollection.replace("shared:", ""));
       if (!shared) return null;
@@ -612,7 +616,8 @@ export default function LibraryHeader({
         aria-expanded={showSuggestions}
         aria-controls={showSuggestions ? suggestListId : undefined}
         aria-activedescendant={activeSuggestion >= 0 ? `${suggestListId}-${activeSuggestion}` : undefined}
-        aria-label="Search your library (press / to focus)"
+        aria-label="Search your library"
+        aria-keyshortcuts={showSlashKey ? "/" : undefined}
       />
       {showSuggestions && (
         <ul id={suggestListId} className="lib-suggest" role="listbox" aria-label="Filter by">
@@ -661,9 +666,9 @@ export default function LibraryHeader({
         <button className="lib-searchbar__clear" onClick={() => { setSearch(""); onResetPaging(); }} title="Clear" aria-label="Clear search">
           <IconX />
         </button>
-      ) : (
-        <kbd className="lib-searchbar__kbd" aria-hidden="true">/</kbd>
-      )}
+      ) : showSlashKey ? (
+        <kbd className="lib-searchbar__kbd" aria-hidden="true" title="Press / to search">/</kbd>
+      ) : null}
       {isPhone && !bulkMode && search && filterButton}
     </div>
   );

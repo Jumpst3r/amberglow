@@ -4,14 +4,20 @@ import { createPortal } from "react-dom";
 import { setDocumentCollections } from "../../lib/sharing";
 import { getCollectionColor } from "../../lib/collectionColors";
 import { buildCollectionTree, collectionLabel } from "../../lib/collectionTree";
+import {
+  initialTicks, nextTick, planCollectionUpdates, unfiledTick, type Tick,
+} from "../../lib/collectionMembership";
 import { IconFolder, IconX } from "./icons";
 
 interface MoveToCollectionModalProps {
   docId?: string;
   docIds?: string[];
   docTitle: string;
-  currentCollection: string;
-  currentCollections?: string[];
+  /** The collections each paper is in now (see filingsOf), one entry per
+   *  paper in the order of `docIds` (or just `docId`'s). */
+  memberships: string[][];
+  /** The paper's primary collection, for the shared-collection warning. */
+  currentCollection?: string;
   collections: string[];
   /** Number of people the current collection is shared with, if any. Moving a
    *  paper out of a shared collection removes their access to it, and that is
@@ -21,19 +27,39 @@ interface MoveToCollectionModalProps {
   onMoved: () => void;
 }
 
+const checkIcon = (
+  <svg className="move-collection-dialog__item-check" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <polyline points="20 6 9 17 4 12" />
+  </svg>
+);
+const mixedIcon = (
+  <svg className="move-collection-dialog__item-check" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
+    <line x1="6" y1="12" x2="18" y2="12" />
+  </svg>
+);
+
+function ariaChecked(tick: Tick | undefined): boolean | "mixed" {
+  return tick === "mixed" ? "mixed" : tick === "on";
+}
+
+/**
+ * Which collections a paper, or a selection of papers, is in. Each row is a
+ * checkbox; with several papers selected a row some of them are in shows a
+ * partial tick, and leaving it alone leaves each paper as it was.
+ */
 export default function MoveToCollectionModal({
   docId,
   docIds,
   docTitle,
-  currentCollection,
-  currentCollections = [],
+  memberships,
+  currentCollection = "",
   collections,
   currentCollectionSharedWith = 0,
   onClose,
   onMoved,
 }: MoveToCollectionModalProps) {
-  const initialCollections = currentCollections.length > 0 ? currentCollections : (currentCollection ? [currentCollection] : []);
-  const [selected, setSelected] = useState<Set<string>>(() => new Set(initialCollections));
+  const ids = useMemo(() => docIds ?? (docId ? [docId] : []), [docId, docIds]);
+  const [ticks, setTicks] = useState<Map<string, Tick>>(() => initialTicks(memberships));
   const [newName, setNewName] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -41,6 +67,7 @@ export default function MoveToCollectionModal({
   // On a phone this is a bottom sheet: focus stays inside it, and a swipe
   // down throws it away.
   const sheet = useMobileSheet({ onClose });
+  const single = memberships.length === 1 ? memberships[0] : null;
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -53,25 +80,6 @@ export default function MoveToCollectionModal({
     return () => document.removeEventListener("keydown", handler, true);
   }, [onClose]);
 
-  const handleMove = useCallback(async () => {
-    const paths = [...selected];
-    if (newName.trim() && !paths.includes(newName.trim())) paths.push(newName.trim());
-    if (paths.length === initialCollections.length && paths.every((path) => initialCollections.includes(path)) && !newName.trim()) { onClose(); return; }
-    setSaving(true);
-    setError(null);
-    try {
-      const ids = docIds ?? (docId ? [docId] : []);
-      const result = await setDocumentCollections(ids, paths);
-      if (!result.ok) { setError(result.error); return; }
-      onMoved();
-      onClose();
-    } catch {
-      setError("Couldn't reach the server. Check your connection.");
-    } finally {
-      setSaving(false);
-    }
-  }, [docId, docIds, selected, newName, initialCollections, onMoved, onClose]);
-
   // Collections to show, as a tree: every collection immediately followed by
   // the ones nested inside it, each stepped in from its parent. Existing
   // memberships stay visible so they can be toggled independently.
@@ -79,8 +87,39 @@ export default function MoveToCollectionModal({
     () => buildCollectionTree(collections, []),
     [collections],
   );
+  const order = useMemo(() => collectionNodes.map((n) => n.path), [collectionNodes]);
+  const unfiled = unfiledTick(memberships, ticks, order, newName);
 
-  const canMove = !saving && (newName.trim() !== "" || selected.size > 0 || initialCollections.length > 0);
+  const handleMove = useCallback(async () => {
+    const updates = planCollectionUpdates(ids, memberships, ticks, order, newName);
+    if (updates.length === 0) { onClose(); return; }
+    setSaving(true);
+    setError(null);
+    try {
+      for (const update of updates) {
+        const result = await setDocumentCollections(update.ids, update.paths);
+        if (!result.ok) { setError(result.error); onMoved(); return; }
+      }
+      onMoved();
+      onClose();
+    } catch {
+      setError("Couldn't reach the server. Check your connection.");
+    } finally {
+      setSaving(false);
+    }
+  }, [ids, memberships, ticks, order, newName, onMoved, onClose]);
+
+  const toggle = (path: string) => {
+    setTicks((current) => new Map(current).set(path, nextTick(current.get(path))));
+    setError(null);
+  };
+  const clearAll = () => {
+    setTicks((current) => new Map([...current.keys()].map((path) => [path, "off" as Tick])));
+    setNewName("");
+    setError(null);
+  };
+
+  const canMove = !saving;
 
   return createPortal(
     <div className="move-collection-backdrop" onClick={onClose}>
@@ -91,7 +130,7 @@ export default function MoveToCollectionModal({
         tabIndex={-1}
         role="dialog"
         aria-modal="true"
-        aria-label="Add paper to collections"
+        aria-label={ids.length > 1 ? `Add ${ids.length} papers to collections` : "Add paper to collections"}
       >
         {sheet.isPhone && <div className="sheet-grab" data-sheet-handle aria-hidden="true" />}
         <div className="move-collection-dialog__header">
@@ -103,10 +142,10 @@ export default function MoveToCollectionModal({
 
         <p className="move-collection-dialog__doc-name" title={docTitle}>{docTitle}</p>
 
-        {initialCollections.length > 0 && (
+        {single && single.length > 0 && (
           <div className="move-collection-dialog__current">
             <span className="move-collection-dialog__current-label">Currently in:</span>
-            {initialCollections.map((path) => {
+            {single.map((path) => {
               const color = getCollectionColor(path, collections);
               return <span key={path} className="move-collection-dialog__current-badge" style={{ "--col": color.solid, "--col-bg": color.muted } as React.CSSProperties} title={path}><IconFolder /> {path}</span>;
             })}
@@ -128,45 +167,44 @@ export default function MoveToCollectionModal({
           </p>
         )}
 
-        <div className="move-collection-dialog__list" role="listbox" aria-label="Available collections">
+        <div className="move-collection-dialog__list" role="group" aria-label="Collections">
           {collectionNodes.map((node) => {
             const col = node.path;
             const cc = getCollectionColor(col, collections);
-            const isSelected = selected.has(col) && newName.trim() === "";
+            const tick = ticks.get(col);
             return (
               <button
                 key={col}
-                role="option"
-                aria-selected={isSelected}
-                className={`move-collection-dialog__item${isSelected ? " move-collection-dialog__item--selected" : ""}`}
+                type="button"
+                role="checkbox"
+                aria-checked={ariaChecked(tick)}
+                className={`move-collection-dialog__item${tick === "on" ? " move-collection-dialog__item--selected" : tick === "mixed" ? " move-collection-dialog__item--mixed" : ""}`}
                 style={{
                   "--col": cc.solid,
                   "--col-bg": cc.muted,
                   paddingLeft: `${10 + node.depth * 16}px`,
                 } as React.CSSProperties}
-                title={col}
-                onClick={() => { setSelected((current) => { const next = new Set(current); if (next.has(col)) next.delete(col); else next.add(col); return next; }); setNewName(""); setError(null); }}
+                title={tick === "mixed" ? `${col} (some of the selected papers)` : col}
+                onClick={() => toggle(col)}
               >
                 <IconFolder />
                 <span className="move-collection-dialog__item-name">{node.label}</span>
-                {isSelected && (
-                  <svg className="move-collection-dialog__item-check" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <polyline points="20 6 9 17 4 12" />
-                  </svg>
-                )}
+                {tick === "on" ? checkIcon : tick === "mixed" ? mixedIcon : null}
               </button>
             );
           })}
 
           <button
-            role="option"
-            aria-selected={selected.size === 0 && newName.trim() === ""}
-            className={`move-collection-dialog__item move-collection-dialog__item--uncategorized${selected.size === 0 && newName.trim() === "" ? " move-collection-dialog__item--selected" : ""}`}
-            onClick={() => { setSelected(new Set()); setNewName(""); setError(null); }}
+            type="button"
+            role="checkbox"
+            aria-checked={ariaChecked(unfiled)}
+            className={`move-collection-dialog__item move-collection-dialog__item--uncategorized${unfiled === "on" ? " move-collection-dialog__item--selected" : unfiled === "mixed" ? " move-collection-dialog__item--mixed" : ""}`}
+            title="In no collection"
+            onClick={clearAll}
           >
             <IconFolder />
-            <span className="move-collection-dialog__item-name">Uncategorized</span>
-            {selected.size === 0 && !newName.trim() && <svg className="move-collection-dialog__item-check" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12" /></svg>}
+            <span className="move-collection-dialog__item-name">Unfiled</span>
+            {unfiled === "on" ? checkIcon : unfiled === "mixed" ? mixedIcon : null}
           </button>
         </div>
 

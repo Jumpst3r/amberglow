@@ -23,6 +23,8 @@ import { useColumnWidths } from "../../lib/columnWidths";
 import { ColumnResizeHandle } from "./ColumnResizeHandle";
 import { IconReadLater } from "./icons";
 import { displayVenue, fileBadge, itemTypeLabel, kindNote, untypedLabel } from "../../lib/workKind";
+import { filingsOf, isUnfiled } from "../../lib/libraryScope";
+import { getCollectionColor } from "../../lib/collectionColors";
 
 /**
  * Marks where the active query occurs in a string, so a row says *why* it is
@@ -163,6 +165,9 @@ interface DocumentCardListProps {
   sortDir?: SortDir;
   /** Clears the query and facets (not the shelf), from the no-results state. */
   onClearFilters?: () => void;
+  /** Whether a query or any facet is narrowing the list. Without one, an empty
+   *  list is an empty shelf, and says so rather than blaming filters. */
+  filtersActive?: boolean;
   /** Taxonomy venues, for the short form of a venue in the table. */
   taxonomyVenues?: AcademicVenue[];
   /** The active query, highlighted in titles. */
@@ -221,8 +226,29 @@ function rememberListWidth(width: number): void {
   try { localStorage.setItem(LIST_WIDTH_KEY, String(Math.round(width))); } catch { /* memory only */ }
 }
 
+/** What an empty shelf says when nothing is filtering it: the shelf is
+ *  empty, and how papers get onto it. */
+function emptyShelfCopy(scope: string): { title: string; hint: string; canAdd: boolean } {
+  if (scope === "__uncategorized") {
+    return { title: "No unfiled papers", hint: "Every paper is in a collection.", canAdd: false };
+  }
+  if (scope === "__readlater") {
+    return { title: "Nothing to read later", hint: "Save a paper for later from its menu, or swipe its row.", canAdd: false };
+  }
+  if (scope === "__archive") {
+    return { title: "Nothing archived", hint: "Archive a collection from its menu to keep it out of chat and discovery.", canAdd: false };
+  }
+  if (!scope) {
+    return { title: "Nothing to show here", hint: "Papers in archived collections are listed under Archive.", canAdd: true };
+  }
+  if (scope.startsWith("shared:")) {
+    return { title: "This shared collection is empty", hint: "Papers added to it by anyone it is shared with appear here.", canAdd: false };
+  }
+  return { title: "This collection is empty", hint: "Drag papers here from the library, or add new ones.", canAdd: true };
+}
+
 export default function DocumentCardList({
-  documents, filteredDocs, visibleDocs, hasActiveImports, exampleArriving,
+  documents, filteredDocs, visibleDocs, hasActiveImports, exampleArriving, collections,
   selectedDocId, focusedDocId, sharedDocOwners, newDocIds,
   hasMore, autoLoadMore = true, onLoadMore, totalCount,
   onCardClick, onCardDoubleClick, onCardContextMenu, onCardLongPress, onUploadClick, onImportZoteroClick, onFilesPicked, onLinkImported,
@@ -232,7 +258,7 @@ export default function DocumentCardList({
   bulkMode = false, bulkSelected = new Set(), density = "comfortable", isLoading = false,
   layout = "rows", sortField = "created", sortDir = "desc", onSortColumn,
   columns = DEFAULT_COLUMNS, onColumnFitChange, matchFields,
-  taxonomyVenues, searchQuery, onClearFilters,
+  taxonomyVenues, searchQuery, onClearFilters, filtersActive = true,
   loadError = "", onRetryLoad, pinned,
 }: DocumentCardListProps) {
 
@@ -527,6 +553,20 @@ export default function DocumentCardList({
         />
       );
     }
+    if (!filtersActive) {
+      const shelf = emptyShelfCopy(filterCollection ?? "");
+      return (
+        <div className="library-empty">
+          <p className="library-empty-title">{shelf.title}</p>
+          <p className="library-empty-hint library-empty-hint--prose">{shelf.hint}</p>
+          {shelf.canAdd && (
+            <button type="button" className="library-empty__action" onClick={onUploadClick}>
+              Add papers
+            </button>
+          )}
+        </div>
+      );
+    }
     return (
       <div className="library-empty">
         <p className="library-empty-title">No matching papers</p>
@@ -554,7 +594,7 @@ export default function DocumentCardList({
   const filteredRegularCount = showSections ? filteredDocs.filter((d) => !d.read_later).length : 0;
 
   function renderCard(doc: UserDocument) {
-    const documentCollections = doc.collections?.length ? doc.collections : (doc.collection ? [doc.collection] : []);
+    const documentCollections = filingsOf(doc);
     // Inside a collection every row is in it; the column says where *else*
     // the paper is filed (nested shelves by their own name).
     const otherCollections = scopePath ? documentCollections.filter((p) => p !== scopePath) : documentCollections;
@@ -751,7 +791,7 @@ export default function DocumentCardList({
                     })}
                     {otherCollections.length > 2 && <span className="lib-card__collection-more">+{otherCollections.length - 2}</span>}
                   </span>
-                ) : (doc.collections ?? []).length === 0 && !doc.collection
+                ) : isUnfiled(doc)
                   ? <span className="lib-cell__unfiled">Unfiled</span>
                   : <span className="lib-cell__empty" aria-hidden="true">—</span>}
               </div>
@@ -854,6 +894,7 @@ export default function DocumentCardList({
                     {doc.authors && <span className="lib-card__authors" title={doc.authors}>{shortAuthors(doc.authors, literalNames(doc.creators))}</span>}
                     {doc.authors && (bylineVenue || doc.pub_year) && <span className="lib-card__meta-dot" aria-hidden="true">·</span>}
                     {bylineVenue && <span className="lib-card__venue">{bylineVenue}</span>}
+                    {bylineVenue && doc.pub_year && <span className="lib-card__meta-dot" aria-hidden="true">·</span>}
                     {doc.pub_year && <span className="lib-card__year">{doc.pub_year}</span>}
                     {showCitations && <span className="lib-card__meta-dot" aria-hidden="true">·</span>}
                     {showCitations && (
@@ -869,7 +910,7 @@ export default function DocumentCardList({
               {(otherCollections.length > 0 || doc.tags?.length > 0) && (
                 <div className="lib-card__chips">
                   {otherCollections.slice(0, 1).map((path) => (
-                    <span key={path} className="lib-card__collection-chip" title={otherCollections.join("\n")}>
+                    <span key={path} className="lib-card__collection-chip" title={otherCollections.join("\n")} style={{ "--col": getCollectionColor(path, collections).solid } as React.CSSProperties}>
                       <span className="lib-card__collection-label">{collectionChipLabel(path)}</span>
                     </span>
                   ))}

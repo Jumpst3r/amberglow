@@ -6,10 +6,11 @@ import {
   fetchCollapsedCollections, saveCollapsedCollections,
   type CollectionDetail, type CollectionFolder, type SharedCollection,
 } from "../lib/sharing";
+import { useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { isInCollection } from "../lib/collectionTree";
-import { SCOPE_ALL, isOwnCollectionScope } from "../lib/libraryScope";
-import { useBackDismiss } from "./useBackDismiss";
-import { useIsPhone } from "./useMediaQuery";
+import {
+  SCOPE_ALL, isLibraryListPath, isOwnCollectionScope, scopeFromSearch, searchWithScope,
+} from "../lib/libraryScope";
 import { EMPTY_TRASH, fetchTrash, type TrashState } from "../lib/trash";
 import type { UserDocument } from "../types/library";
 import { afterBoot } from "../lib/afterBoot";
@@ -35,7 +36,11 @@ import { afterBoot } from "../lib/afterBoot";
 
 interface LibraryScopeValue {
   scope: string;
-  setScope: (next: string) => void;
+  /** Opens a shelf. On the library's list routes the shelf is part of the
+   *  address (see lib/libraryScope), so this is a navigation: Back steps
+   *  between shelves. `replace` is for corrections that are not a step of
+   *  their own (a renamed or deleted collection, a restored view). */
+  setScope: (next: string, options?: { replace?: boolean }) => void;
   /** Every collection path the reader owns, and the rows behind them. */
   collections: string[];
   collectionDetails: CollectionDetail[];
@@ -176,26 +181,60 @@ export function LibraryScopeProvider({
   }, []);
   const clearOrganizeRequest = useCallback(() => setOrganizeRequest(null), []);
 
-  const setScope = useCallback((next: string) => {
+  // ── The shelf in the address ─────────────────────────────────
+  // On /library and /library/doc/<id> the shelf is in the query string
+  // (?shelf=unfiled, ?collection=Thesis), so every shelf can be linked to and
+  // Back steps between them. Off those routes the scope is remembered here, so
+  // the library opens on the shelf it was left on.
+  //
+  // Read from window.location rather than the rendered location: the library
+  // page rewrites its own address in effects (a share-sheet link, a bootstrap
+  // action) that run before this one, and a stale copy would put back what it
+  // just took out.
+  const navigate = useNavigate();
+  const location = useLocation();
+  const navigationType = useNavigationType();
+  const scopeRef = useRef(scope);
+  scopeRef.current = scope;
+
+  const setScope = useCallback((next: string, options?: { replace?: boolean }) => {
     setScopeState(next);
     if (isOwnCollectionScope(next)) expandTo(next);
-  }, [expandTo]);
+    const { pathname, search, hash } = window.location;
+    if (!isLibraryListPath(pathname)) return;
+    if ((scopeFromSearch(search) ?? SCOPE_ALL) === next) return;
+    navigate(`${pathname}${searchWithScope(search, next)}${hash}`, { replace: options?.replace });
+  }, [expandTo, navigate]);
 
-  // On a phone, a shelf other than the whole library is a screen you went
-  // into: the back gesture returns to the library home rather than leaving
-  // the library for whatever route came before.
-  const isPhone = useIsPhone();
-  const leaveShelf = useCallback(() => setScopeState(SCOPE_ALL), []);
-  useBackDismiss(enabled && isPhone && scope !== SCOPE_ALL ? 1 : 0, leaveShelf);
+  useEffect(() => {
+    if (!isLibraryListPath(location.pathname)) return;
+    const fromUrl = scopeFromSearch(location.search);
+    if (fromUrl !== null) {
+      setScopeState(fromUrl);
+      if (isOwnCollectionScope(fromUrl)) expandTo(fromUrl);
+      return;
+    }
+    // Back or Forward to an address with no shelf in it: the whole library.
+    if (navigationType === "POP") { setScopeState(SCOPE_ALL); return; }
+    // Anything else that arrives without one (the Library tab, a link to
+    // /library, opening a paper) stays on the remembered shelf and writes it
+    // into the address, so a reload or a Back lands on it too.
+    const current = scopeRef.current;
+    if (current === SCOPE_ALL) return;
+    const { pathname, search, hash } = window.location;
+    if (!isLibraryListPath(pathname) || scopeFromSearch(search) !== null) return;
+    const state = (window.history.state as { usr?: unknown } | null)?.usr ?? null;
+    navigate(`${pathname}${searchWithScope(search, current)}${hash}`, { replace: true, state });
+  }, [location.key, location.pathname, location.search, navigationType, navigate, expandTo]);
 
   // The phone's tab bar is mounted outside this provider. A second tap on an
   // already-scrolled-to-top Library tab asks, by event, to go back to the root
   // of the tab, the way every phone app's tab bar pops to its first screen.
   useEffect(() => {
-    const toRoot = () => setScopeState(SCOPE_ALL);
+    const toRoot = () => setScope(SCOPE_ALL);
     window.addEventListener("library:scope-root", toRoot);
     return () => window.removeEventListener("library:scope-root", toRoot);
-  }, []);
+  }, [setScope]);
 
   // The library page hands its list over on every change. Held in a ref as well
   // so the publish callback stays stable: it is a dependency of an effect on the

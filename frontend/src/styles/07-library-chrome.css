@@ -1669,6 +1669,13 @@ button.lib-export-menu__item:disabled:not([aria-busy="true"]) {
   color: var(--col, var(--accent));
 }
 
+/* Some of the selected papers are in it: the outline without the fill. */
+.move-collection-dialog__item--mixed {
+  border-color: var(--col, var(--accent));
+  border-style: dashed;
+  color: var(--col, var(--accent));
+}
+
 .move-collection-dialog__item--uncategorized {
   color: var(--text-tertiary);
   font-style: italic;

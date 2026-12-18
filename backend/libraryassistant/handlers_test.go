@@ -296,3 +296,21 @@ func TestPlanSnapshotsEveryCandidateNotOnlyThePlacedOnes(t *testing.T) {
 		t.Fatalf("expires at %v, want a future review window", plan.ExpiresAt)
 	}
 }
+
+func TestUnfiledReadsTheMembershipSetNotTheLegacyField(t *testing.T) {
+	cases := []struct {
+		name string
+		doc  db.Document
+		want bool
+	}{
+		{"in nothing", db.Document{Collections: []string{}}, true},
+		{"legacy field empty but filed", db.Document{Collection: "", Collections: []string{"test"}}, false},
+		{"filed through the legacy field only", db.Document{Collection: "Thesis", Collections: []string{}}, false},
+		{"filed both ways", db.Document{Collection: "Thesis", Collections: []string{"Thesis"}}, false},
+	}
+	for _, c := range cases {
+		if got := unfiled(c.doc); got != c.want {
+			t.Errorf("%s: unfiled = %v, want %v", c.name, got, c.want)
+		}
+	}
+}

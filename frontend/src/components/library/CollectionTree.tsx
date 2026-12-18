@@ -6,6 +6,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { useLibraryScope } from "../../hooks/LibraryScopeContext";
 import {
   COLLECTION_DRAG_TYPE, SCOPE_ALL, SCOPE_ARCHIVE, SCOPE_READ_LATER, SCOPE_TRASH, SCOPE_UNCATEGORIZED,
+  isUnfiled, libraryScopeUrl,
 } from "../../lib/libraryScope";
 import {
   buildCollectionTree, canMoveCollection, collectionLabel,
@@ -23,6 +24,7 @@ import CollectionRowMenu, {
   CollectionMenuButton, anchorAtPointer, type MenuAnchor,
 } from "./CollectionRowMenu";
 import ShareCollectionDialog from "./ShareCollectionDialog";
+import BottomStack from "../BottomStack";
 import {
   IconArchive, IconCheck, IconFolder, IconLeave, IconLock, IconPencil, IconPlus, IconReadLater, IconTrash, IconX } from "./icons";
 
@@ -207,7 +209,7 @@ export default function CollectionTree({ variant = "sidebar", onPick }: Props) {
   );
 
   const readLaterCount = useMemo(() => documents.filter((d) => d.read_later).length, [documents]);
-  const uncategorizedCount = useMemo(() => documents.filter((d) => !d.collection).length, [documents]);
+  const uncategorizedCount = useMemo(() => documents.filter(isUnfiled).length, [documents]);
 
   // The shelves are permanent, whatever their counts.
   const shelvesTop = useMemo<Shelf[]>(() => [
@@ -388,11 +390,12 @@ export default function CollectionTree({ variant = "sidebar", onPick }: Props) {
 
   // ── Selecting ─────────────────────────────────────────────────
   const open = useCallback((key: string) => {
-    setScope(key);
     // The tree lives in the app's sidebar, which is on screen on every route.
     // Picking a collection from the discovery feed or a conversation means "show
-    // me this", so it takes you to the list.
-    if (location.pathname !== "/library") navigate("/library");
+    // me this", so it takes you to the list — at the shelf's own address, in
+    // one step, so Back from it is one step too.
+    if (location.pathname !== "/library") navigate(libraryScopeUrl(key));
+    setScope(key);
     onPick?.();
   }, [setScope, location.pathname, navigate, onPick]);
 
@@ -1282,19 +1285,47 @@ export default function CollectionTree({ variant = "sidebar", onPick }: Props) {
         </div>
       )}
 
-      {/* What just happened, with an undo where there is one. */}
-      <div className="ctree__status" role="status" aria-live="polite">
-        {status && (
-          <>
-            <span className="ctree__status-text">{status.text}</span>
-            {status.undo && (
-              <button type="button" className="ctree__status-undo" onClick={() => { const undo = status.undo; setStatus(null); undo?.(); }}>
-                Undo
-              </button>
-            )}
-          </>
-        )}
-      </div>
+      {/* What just happened, with an undo where there is one. In the rail
+          it is the same toast at the bottom of the screen as every other
+          message (a line of grey text under the tree was easy to miss); the
+          phone's Collections screen covers that shelf, so there it stays in
+          the screen. */}
+      {variant === "sheet" ? (
+        <div className="ctree__status" role="status" aria-live="polite">
+          {status && (
+            <>
+              <span className="ctree__status-text">{status.text}</span>
+              {status.undo && (
+                <button type="button" className="ctree__status-undo" onClick={() => { const undo = status.undo; setStatus(null); undo?.(); }}>
+                  Undo
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      ) : (
+        <>
+          <div className="sr-only" role="status" aria-live="polite">{status?.text ?? ""}</div>
+          {status && (
+            <BottomStack>
+              <div className="lib-readlater-toast lib-readlater-toast--notice">
+                <div className="lib-readlater-toast__text">
+                  <strong>{status.text}</strong>
+                </div>
+                {status.undo && (
+                  <button
+                    type="button"
+                    className="lib-readlater-toast__undo doc-hl-undo-toast__btn"
+                    onClick={() => { const undo = status.undo; setStatus(null); undo?.(); }}
+                  >
+                    Undo
+                  </button>
+                )}
+              </div>
+            </BottomStack>
+          )}
+        </>
+      )}
 
       {menu && menuNode && (
         <CollectionRowMenu
@@ -1310,6 +1341,7 @@ export default function CollectionTree({ variant = "sidebar", onPick }: Props) {
           onNewInside={() => { startCompose(menuNode.path); }}
           onShare={() => { setMenu(null); setShareFor(menuNode); }}
           onDone={(text) => setStatus({ text })}
+          onNavigate={onPick}
         />
       )}
 

@@ -325,12 +325,20 @@ func ownPlanDocuments(ownerID string, requested []string) ([]db.Document, error)
 
 	out := make([]db.Document, 0, len(docs))
 	for _, doc := range docs {
-		if doc.UserID != ownerID || strings.TrimSpace(doc.Collection) != "" || stillImporting(doc) {
+		if doc.UserID != ownerID || !unfiled(doc) || stillImporting(doc) {
 			continue
 		}
 		out = append(out, doc)
 	}
 	return out, nil
+}
+
+// unfiled reports a paper in no collection at all: the library's Unfiled
+// shelf. Collections is the full membership set; the legacy single Collection
+// can be empty for a paper that is filed elsewhere, so it alone does not say
+// the paper is loose.
+func unfiled(doc db.Document) bool {
+	return len(doc.Collections) == 0 && strings.TrimSpace(doc.Collection) == ""
 }
 
 // stillImporting reports a paper whose import has not finished: its PDF is
