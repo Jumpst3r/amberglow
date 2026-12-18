@@ -3,6 +3,8 @@ package db
 import (
 	"encoding/json"
 	"strings"
+
+	"github.com/lib/pq"
 )
 
 // Where a citation fact came from (see the field_sources column).
@@ -129,4 +131,33 @@ func (d Document) MachineMayWrite(key string) bool {
 		return d.FieldSources[key] != FieldSourceUser
 	}
 	return d.FieldSources[key] == FieldSourcePDF
+}
+
+// clearableRecordColumns are the columns ClearDocumentRecordFields may empty:
+// the bibliographic facts an upstream record of a DOI fills in.
+var clearableRecordColumns = map[string]bool{
+	"venue": true, "venue_type": true, "pub_year": true, "pub_date": true,
+	"volume": true, "number": true, "pages": true, "publisher": true,
+}
+
+// ClearDocumentRecordFields empties the given bibliographic columns and drops
+// their recorded sources, for facts that came from a record the document no
+// longer claims (see rag.ForgetOldDOI). Unknown columns are ignored.
+func ClearDocumentRecordFields(id string, cols []string) error {
+	var sets []string
+	var keys []string
+	for _, c := range cols {
+		if !clearableRecordColumns[c] {
+			continue
+		}
+		sets = append(sets, c+" = ''")
+		keys = append(keys, c)
+	}
+	if len(sets) == 0 {
+		return nil
+	}
+	_, err := DB.Exec(`UPDATE documents SET `+strings.Join(sets, ", ")+`,
+		field_sources = field_sources - $2::text[], updated_at = NOW()
+		WHERE id = $1 AND deleted_at IS NULL`, id, pq.Array(keys))
+	return err
 }

@@ -4040,6 +4040,19 @@ func updateDocumentMetadataHandler(c *gin.Context) {
 		logging.Ctx(c.Request.Context()).Errorf("user updateDocumentMetadata: MarkFieldSources error: %v", err)
 	}
 
+	// A DOI the owner replaced or cleared takes what was fetched for it along:
+	// otherwise the old record's journal, volume and publisher stay in every
+	// citation. What this edit set, and what the owner set before, stays.
+	if newDOI, ok := body["doi"]; ok && rag.DOIChanged(doc.DOI, newDOI) {
+		keep := map[string]bool{}
+		for _, k := range userFields {
+			keep[k] = true
+		}
+		if err := rag.ForgetOldDOI(c.Request.Context(), doc, newDOI, keep); err != nil {
+			logging.Ctx(c.Request.Context()).Errorf("user updateDocumentMetadata: drop data of the old DOI: %v", err)
+		}
+	}
+
 	// Sync relevant fields to the Qdrant payload via the async queue so a
 	// rename/edit returns immediately instead of blocking on a Qdrant
 	// cold-start (same model as document delete).
