@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { rangeText } from "./rangeText";
+import { joinSpace, rangeText } from "./rangeText";
 
 /** A text layer as pdf.js draws it: one span per run, a <br> at each line end. */
 function layer(html: string): HTMLElement {
@@ -47,5 +47,18 @@ describe("rangeText", () => {
     r.setStart(el.firstChild!.firstChild!, 0);
     r.setEnd(el.firstChild!.firstChild!, 5);
     expect(rangeText(r)).toBe("alpha");
+  });
+});
+
+describe("joinSpace", () => {
+  it("separates two words", () => {
+    expect(joinSpace("Sample", "Abstract")).toBe(" ");
+  });
+
+  it("adds nothing where the text has its own space or punctuation", () => {
+    expect(joinSpace("energy", "-aware")).toBe("");
+    expect(joinSpace("we study ", "energy")).toBe("");
+    expect(joinSpace("energy", " routing")).toBe("");
+    expect(joinSpace("", "energy")).toBe("");
   });
 });

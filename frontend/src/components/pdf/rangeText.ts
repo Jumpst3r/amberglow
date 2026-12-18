@@ -29,3 +29,17 @@ export function rangeText(range: Range): string {
   }
   return out.replace(/([-\u00AD])\n/g, "$1").replace(/\s+/g, " ");
 }
+
+/**
+ * The space to set between a highlight's quote and the context beside it.
+ * The context is the page text right next to the quote, so it carries its
+ * own space where the page has one. Highlights saved before line breaks were
+ * read (see rangeText) can lack one between two words on either side of a
+ * line break: those get a space, while "energy" + "-aware" stays one word.
+ */
+export function joinSpace(left: string, right: string): string {
+  if (!left || !right) return "";
+  const a = left[left.length - 1];
+  const b = right[0];
+  return /[\p{L}\p{N}]/u.test(a) && /[\p{L}\p{N}]/u.test(b) ? " " : "";
+}
