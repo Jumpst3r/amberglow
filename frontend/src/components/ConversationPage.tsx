@@ -5,6 +5,7 @@ import { useIsPhone } from "../hooks/useMediaQuery";
 import { useResizablePane } from "../hooks/useResizablePane";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { EMPTY_SCOPE } from "../lib/chatScope";
+import ExternalSourcePane from "./conversation/ExternalSourcePane";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
@@ -158,16 +159,15 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
   useEffect(() => {
     if (pendingSelfCritique !== undefined) setConversationSelfCritique(pendingSelfCritique);
   }, [pendingSelfCritique]);
-  // Opening a source shows its PDF, except for a paper research found outside
-  // the library: there is no PDF, so its own page opens instead.
-  // Its stored link (often an open-access copy) is used when known.
+  // Opening a source shows its PDF. A paper research found outside the
+  // library has none: the same place shows the quoted passage, a link to the
+  // paper's own page and a way to add it (ExternalSourcePane), rather than
+  // sending the reader off to another site. Its stored link (often an
+  // open-access copy) is used when known.
   const externalLinks = useRef(new Map<string, string>());
   const openSource = useCallback((pdf: ActivePdf & { url?: string }) => {
-    if (isExternalDocId(pdf.docId)) {
-      openExternalSource({ doc_id: pdf.docId, url: pdf.url ?? externalLinks.current.get(pdf.docId) });
-      return;
-    }
-    setActivePdf(pdf);
+    if (pdf.url && isExternalDocId(pdf.docId)) externalLinks.current.set(pdf.docId, pdf.url);
+    setActivePdf({ docId: pdf.docId, page: pdf.page, highlightText: pdf.highlightText });
   }, []);
   const [refsHintVisible, setRefsHintVisible] = useState(
     () => localStorage.getItem("refs-hint-seen") !== "1",
@@ -1016,7 +1016,17 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
             </button>
           </div>
           <div className="pdf-viewer-pane-main">
-            {activePdf ? (
+            {activePdf && isExternalDocId(activePdf.docId) ? (
+              <ExternalSourcePane
+                key={`${activePdf.docId}-${activePdf.highlightText}`}
+                docId={activePdf.docId}
+                source={activeSourceInfo}
+                quote={activePdf.highlightText}
+                url={externalLinks.current.get(activePdf.docId)}
+                readOnly={readOnly}
+                onClose={() => setActivePdf(null)}
+              />
+            ) : activePdf ? (
               <Suspense fallback={<LazyPaneFallback />}>
               {readOnly && shareToken ? (
                 <PublicPdfViewer
@@ -1044,7 +1054,12 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
                 researchReason={liveStream.researchReason}
                 shortlist={shortlist}
                 critiqueIteration={liveStream.critiqueIteration}
-                onOpen={(t) => openSource({ docId: t.docId, page: t.page, highlightText: "", url: t.url })}
+                onOpen={(t) => {
+                  // A research step's outside paper is labelled as opening
+                  // its page, and the timeline knows little else about it.
+                  if (isExternalDocId(t.docId)) openExternalSource({ doc_id: t.docId, url: t.url ?? externalLinks.current.get(t.docId) });
+                  else openSource({ docId: t.docId, page: t.page, highlightText: "" });
+                }}
               />
             ) : null /* The rail is closed (conversation-page--rail-closed). */}
           </div>
