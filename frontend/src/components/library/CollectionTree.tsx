@@ -6,7 +6,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { useLibraryScope } from "../../hooks/LibraryScopeContext";
 import {
   COLLECTION_DRAG_TYPE, SCOPE_ALL, SCOPE_ARCHIVE, SCOPE_READ_LATER, SCOPE_TRASH, SCOPE_UNCATEGORIZED,
-  isUnfiled,
+  isUnfiled, libraryScopeUrl,
 } from "../../lib/libraryScope";
 import {
   buildCollectionTree, canMoveCollection, collectionLabel,
@@ -390,11 +390,12 @@ export default function CollectionTree({ variant = "sidebar", onPick }: Props) {
 
   // ── Selecting ─────────────────────────────────────────────────
   const open = useCallback((key: string) => {
-    setScope(key);
     // The tree lives in the app's sidebar, which is on screen on every route.
     // Picking a collection from the discovery feed or a conversation means "show
-    // me this", so it takes you to the list.
-    if (location.pathname !== "/library") navigate("/library");
+    // me this", so it takes you to the list — at the shelf's own address, in
+    // one step, so Back from it is one step too.
+    if (location.pathname !== "/library") navigate(libraryScopeUrl(key));
+    setScope(key);
     onPick?.();
   }, [setScope, location.pathname, navigate, onPick]);
 
