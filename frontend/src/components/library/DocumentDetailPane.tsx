@@ -34,6 +34,7 @@ import PublishedVersionNotice from "./PublishedVersionNotice";
 import { retractionFact, retractionTitle } from "../../lib/retraction";
 import DocAiSummary from "./DocAiSummary";
 import LazyPaneFallback from "../LazyPaneFallback";
+import { NotesSkeleton } from "./Skeletons";
 import { paperShareUrl } from "../../lib/paperLink";
 import { discoveryMapUrl } from "../../lib/discovery";
 import { rememberLibraryView } from "../../lib/libraryReturn";
@@ -1323,7 +1324,7 @@ export default function DocumentDetailPane({
         {/* Tab content */}
         {summaryTab === "notes" ? (
           <div className="doc-summary-pane-body">
-            <Suspense fallback={<LazyPaneFallback />}>
+            <Suspense fallback={<NotesSkeleton toolbar={canWriteNotes} />}>
               <DocPaneNotes docId={docId} canWrite={canWriteNotes} />
             </Suspense>
           </div>

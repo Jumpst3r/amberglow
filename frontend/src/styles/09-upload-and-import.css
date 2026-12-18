@@ -2039,6 +2039,36 @@
   border-radius: var(--radius-sm);
 }
 
+/* Saving… / Saved, in the editor's bottom corner: quiet, never a toast, and
+   out of the toolbar, whose controls just fit one row of the pane. */
+.notes-editor-container {
+  position: relative;
+}
+.notes-save-state {
+  position: absolute;
+  bottom: 0.5rem;
+  right: 0.75rem;
+  font-family: var(--font-body);
+  font-size: var(--fs-3xs);
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* The notes tab while its editor loads (NotesSkeleton). The empty toolbar
+   keeps the real one's height so nothing jumps when it arrives. */
+.notes-skeleton__toolbar {
+  box-sizing: content-box;
+  min-height: var(--ctl-sm);
+}
+.notes-skeleton__hint {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: var(--fs-md);
+  line-height: var(--lh-prose);
+  color: var(--text-tertiary);
+}
+
 .notes-readonly-badge {
   position: absolute;
   bottom: 0.75rem;

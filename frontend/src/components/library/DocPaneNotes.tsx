@@ -10,6 +10,7 @@ import TaskItem from "@tiptap/extension-task-item";
 import * as Y from "yjs";
 import { authFetch } from "../../lib/authFetch";
 import { CollabProvider } from "../../lib/CollabProvider";
+import { NotesSkeleton } from "./Skeletons";
 
 const CURSOR_COLORS = [
   "#e06c75", "#61afef", "#98c379", "#d19a66", "#c678dd",
@@ -72,14 +73,7 @@ export default function DocPaneNotes({ docId, canWrite }: DocPaneNotesProps) {
     };
   }, [docId]);
 
-  if (loading || !ydoc) {
-    return (
-      <div className="doc-summary-pane-loading">
-        <span className="spinner" />
-        <p>Loading notes…</p>
-      </div>
-    );
-  }
+  if (loading || !ydoc) return <NotesSkeleton toolbar={canWrite} />;
 
   return <NotesEditor key={docId} docId={docId} ydoc={ydoc} canWrite={canWrite} userName={userName} seedHtml={seedHtml} />;
 }
@@ -121,8 +115,13 @@ function NotesEditor({ docId, ydoc, canWrite, userName, seedHtml }: { docId: str
   // is out of storage) is said in the pane: the text stays in the editor, but
   // it is not stored until the reader makes room.
   const [saveError, setSaveError] = useState<string | null>(null);
+  // A quiet word beside the toolbar: "Saving…" while an edit waits for the
+  // debounced save or is on its way, "Saved" once the server has it.
+  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">("idle");
+  const savingRef = useRef(0);
 
   const save = useCallback(() => {
+    const seq = ++savingRef.current;
     const state = Y.encodeStateAsUpdate(ydoc);
     const b64 = btoa(String.fromCharCode(...state));
     const text = ydoc.getXmlFragment("default").toJSON() || "";
@@ -133,17 +132,22 @@ function NotesEditor({ docId, ydoc, canWrite, userName, seedHtml }: { docId: str
       body: JSON.stringify({ yjs_state: b64, markdown: typeof text === "string" ? text : "" }),
     })
       .then(async (res) => {
+        // Only the latest save may report: an older one finishing late must
+        // not say "Saved" over edits still waiting.
+        const latest = seq === savingRef.current && !saveTimerRef.current;
         if (res.ok) {
           setSaveError(null);
+          if (latest) setSaveState("saved");
           return;
         }
+        if (latest) setSaveState("idle");
         if (res.status === 413) {
           const body = await res.json().catch(() => null);
           const message = typeof body?.message === "string" ? body.message : typeof body?.error === "string" ? body.error : "";
           setSaveError(`Not saved. ${message || "These notes are too large to store."}`);
         }
       })
-      .catch(() => {});
+      .catch(() => { if (seq === savingRef.current && !saveTimerRef.current) setSaveState("idle"); });
   }, [docId, ydoc]);
 
   // Save on local doc changes (debounced 3s).
@@ -152,7 +156,8 @@ function NotesEditor({ docId, ydoc, canWrite, userName, seedHtml }: { docId: str
     const handler = (_update: Uint8Array, origin: unknown) => {
       if (origin instanceof CollabProvider) return;
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-      saveTimerRef.current = setTimeout(save, 3000);
+      setSaveState("saving");
+      saveTimerRef.current = setTimeout(() => { saveTimerRef.current = null; save(); }, 3000);
     };
     ydoc.on("update", handler);
     return () => {
@@ -232,6 +237,11 @@ function NotesEditor({ docId, ydoc, canWrite, userName, seedHtml }: { docId: str
       </div>
       {!canWrite && (
         <div className="notes-readonly-badge">Read-only</div>
+      )}
+      {canWrite && (
+        <span className="notes-save-state" role="status" aria-live="polite">
+          {saveError ? "" : saveState === "saving" ? "Saving…" : saveState === "saved" ? "Saved" : ""}
+        </span>
       )}
     </div>
   );

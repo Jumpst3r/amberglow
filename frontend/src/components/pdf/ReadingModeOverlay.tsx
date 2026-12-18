@@ -8,6 +8,7 @@ import { DownloadIcon, StyleIcon } from "./annotationIcons";
 import VirtualPageList from "./VirtualPageList";
 import SearchBar from "./SearchBar";
 import LazyPaneFallback from "../LazyPaneFallback";
+import { NotesSkeleton } from "../library/Skeletons";
 
 // The notes editor (TipTap + Yjs) is fetched when the notes panel opens.
 const DocPaneNotes = lazy(() => import("../library/DocPaneNotes"));
@@ -822,7 +823,7 @@ export default function ReadingModeOverlay({
               </button>
             </div>
             <div className="pdf-reading-notes-body">
-              <Suspense fallback={<LazyPaneFallback />}>
+              <Suspense fallback={<NotesSkeleton />}>
                 <DocPaneNotes docId={docId} canWrite={true} />
               </Suspense>
             </div>
