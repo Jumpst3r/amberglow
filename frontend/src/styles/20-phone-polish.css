@@ -44,7 +44,7 @@
      The reference number is the most valuable link on the page: it opens the
      source at the cited passage. On a phone it is a small tinted chip, so it
      reads as tappable, and an invisible box around it takes the touch target
-     to 40×40 without pushing the words around it apart. */
+     to 44×44 without pushing the words around it apart. */
   .citation-ref {
     position: relative;
     display: inline-block;
@@ -60,14 +60,20 @@
     background: var(--selected-bg);
     -webkit-tap-highlight-color: transparent;
   }
-  .citation-ref::after {
+  .citation-ref::after,
+  .citation-ref--after-figure:not(.citation-ref--active)::after {
     content: "";
     position: absolute;
     left: 50%;
     top: 50%;
-    width: max(100%, 2.5rem);
-    height: 2.5rem;
+    width: max(100%, var(--tap-min));
+    height: var(--tap-min);
     transform: translate(-50%, -50%);
+  }
+  /* The chip already marks a reference, so the brackets that set one off
+     from a figure on a desktop are not drawn; its ::after is the target. */
+  .citation-ref--after-figure:not(.citation-ref--active)::before {
+    content: none;
   }
   .citation-ref:hover {
     text-decoration: none;
