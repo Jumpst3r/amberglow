@@ -179,6 +179,8 @@ export default function DocumentDetailPane({
   // Manual metadata refetch (references / cited-by) + its right-click menu
   const [refetchModalOpen, setRefetchModalOpen] = useState(false);
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number } | null>(null);
+  // "Link copied" on the ⋮ menu's Share item, where there is no share sheet.
+  const [shareCopied, setShareCopied] = useState(false);
 
   // Highlights
   const [sharedHighlights, setSharedHighlights] = useState<Highlight[]>([]);
@@ -989,12 +991,26 @@ export default function DocumentDetailPane({
             {isPhone && doc && (
               <button className="lib-tab-menu__item doc-pane-overflow-item" role="menuitem" onClick={() => {
                 const url = paperShareUrl({ id: docId, doi: doc.doi });
-                setOverflowMenuOpen(false);
-                if (typeof navigator.share === "function") navigator.share({ title: doc.description || doc.file_name || "Paper", url }).catch(() => {});
-                else void navigator.clipboard?.writeText(url).catch(() => {});
+                if (typeof navigator.share === "function") {
+                  setOverflowMenuOpen(false);
+                  navigator.share({ title: doc.description || doc.file_name || "Paper", url }).catch(() => {});
+                  return;
+                }
+                // No share sheet: the link goes to the clipboard, and the
+                // item says so for a moment before the menu closes, as the
+                // row's menu does.
+                if (!navigator.clipboard) { setOverflowMenuOpen(false); return; }
+                navigator.clipboard.writeText(url).then(() => {
+                  setShareCopied(true);
+                  setTimeout(() => { setOverflowMenuOpen(false); setShareCopied(false); }, 900);
+                }).catch(() => setOverflowMenuOpen(false));
               }}>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
-                Share…
+                {shareCopied ? (
+                  <svg className="check-draw" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                ) : (
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
+                )}
+                {shareCopied ? "Link copied" : "Share…"}
               </button>
             )}
             {/* The map is desktop-only, so a phone is not offered a way to it.
