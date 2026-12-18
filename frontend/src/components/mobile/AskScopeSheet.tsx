@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useFocusTrap } from "../../hooks/useFocusTrap";
 import { useSwipeDismiss } from "../../hooks/useSwipeDismiss";
 import {
@@ -34,6 +34,13 @@ interface Props {
   /** Open with the search field focused — the keyboard is already up, as
    *  when the sheet was summoned by typing "@" in the question. */
   autoFocusSearch?: boolean;
+  /** The search, when the caller holds it (letters typed after "@" before
+   *  this field had the focus belong in it). Otherwise the sheet keeps its own. */
+  search?: string;
+  onSearchChange?: (search: string) => void;
+  /** Enter chose this one (picked now, or already): summoned by "@", the
+   *  question names it. */
+  onChosen?: (item: SelectablePickerItem) => void;
 }
 
 function highlight(text: string, query: string): ReactNode {
@@ -50,8 +57,15 @@ function highlight(text: string, query: string): ReactNode {
   return out;
 }
 
-export default function AskScopeSheet({ scope, sources, onToggle, onClear, onClose, autoFocusSearch = false }: Props) {
-  const [query, setQuery] = useState("");
+export default function AskScopeSheet({
+  scope, sources, onToggle, onClear, onClose, autoFocusSearch = false, search, onSearchChange, onChosen,
+}: Props) {
+  const [ownQuery, setOwnQuery] = useState("");
+  const query = search ?? ownQuery;
+  const setQuery = useCallback(
+    (next: string) => { if (onSearchChange) onSearchChange(next); else setOwnQuery(next); },
+    [onSearchChange],
+  );
   // Unfolded down to whatever is already picked, so a nested pick can be
   // seen and unticked without hunting for it.
   const [expanded, setExpanded] = useState<Set<string>>(
@@ -82,7 +96,7 @@ export default function AskScopeSheet({ scope, sources, onToggle, onClear, onClo
       document.removeEventListener("keydown", onKey);
       document.documentElement.classList.remove("scroll-locked");
     };
-  }, [query, onClose]);
+  }, [query, setQuery, onClose]);
 
   const setOpen = (path: string, open: boolean) => {
     setExpanded((cur) => {
@@ -107,6 +121,20 @@ export default function AskScopeSheet({ scope, sources, onToggle, onClear, onClo
       return via ? `In ${collectionLabel(via)}` : null;
     }
     return null;
+  };
+
+  /** Enter in the search adds the best match, as the desktop picker's does.
+   *  It only ever adds: a second Enter must not take it off again. Summoned
+   *  by "@", the sheet then closes and the question has the focus back;
+   *  otherwise the keyboard goes down so the tick can be seen. */
+  const pickTopMatch = () => {
+    const top = query.trim()
+      ? items.find((i): i is SelectablePickerItem => i.kind !== "section" && !impliedBy(i))
+      : undefined;
+    if (top && !isChecked(top)) onToggle(top);
+    if (top) onChosen?.(top);
+    if (top && autoFocusSearch) onClose();
+    else searchRef.current?.blur();
   };
 
   const doneLabel = empty
@@ -150,7 +178,11 @@ export default function AskScopeSheet({ scope, sources, onToggle, onClear, onClo
             autoCorrect="off"
             spellCheck={false}
             enterKeyHint="search"
-            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); searchRef.current?.blur(); } }}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+              e.preventDefault();
+              pickTopMatch();
+            }}
           />
           {query && (
             <button
