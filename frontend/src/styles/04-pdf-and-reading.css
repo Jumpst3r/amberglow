@@ -2923,6 +2923,19 @@ button.doc-citation-badge--lib:hover {
   position: relative;
 }
 
+/* The embedded viewer's pages fill the pane's width, so on a page-white pane
+   one page ran into the next with nothing to mark the turn. A tinted ground,
+   a gap and a hairline edge set each page apart, as reading mode does. */
+.pdf-viewer-container {
+  background: var(--bg-subtle);
+}
+.pdf-viewer-container .pdf-page-slot + .pdf-page-slot {
+  margin-top: 0.625rem;
+}
+.pdf-viewer-container .react-pdf__Page {
+  box-shadow: 0 0 0 1px var(--border), var(--shadow-sm);
+}
+
 /* ── Cited passage ────────────────────────────────────────────
    The passage a citation points at, as one box per block of text (see
    pdf/citedPassage.ts) in the citation teal the answer's reference numbers
