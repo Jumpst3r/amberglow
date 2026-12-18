@@ -1,6 +1,5 @@
 import { isSingleUser } from "../lib/currentUser";
 import { Suspense, lazy, useEffect, useLayoutEffect, useState, useRef, useMemo, useCallback, startTransition } from "react";
-import BrandMark from "./BrandMark";
 import { useBackDismiss } from "../hooks/useBackDismiss";
 import { useIsPhone } from "../hooks/useMediaQuery";
 import { useResizablePane } from "../hooks/useResizablePane";
@@ -470,14 +469,13 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
   const hasReferences = hasCitations || hasPublicSources;
   const hasAnswer = answerFormat !== null || !!data?.answer;
   const isFinalized = !!data;
-  // The source rail is part of the conversation workspace rather than
-  // something that appears when a citation is clicked. It renders from the
-  // start, holding a placeholder that says what will land in it: the answer
-  // keeps one measure from the first token to the last, clicking a reference
-  // fills the rail in place instead of halving the column mid-sentence, and a
-  // conversation that picks up its first citation on a follow-up does not
-  // re-flow the paragraph being read. An error has no sources to open, so it
-  // keeps the single column.
+  // The source rail is part of the conversation workspace: it shows the
+  // answer's progress while it is written and the cited paper once a
+  // reference is opened. Between the two it closes (on a desktop, see
+  // `conversation-page--rail-closed`) rather than hold an empty placeholder
+  // beside a narrowed answer; the answer keeps its measure, centred, so
+  // opening a reference moves the column without re-flowing its lines. An
+  // error has no sources to open, so it keeps the single column.
   const showTwoColumn = !hasError && (isPending || hasAnswer || hasReferences || fuActive);
 
   // While an answer is written (the first one or a follow-up), the rail shows
@@ -676,7 +674,7 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
   return (
     <div
       ref={sourcePane.containerRef}
-      className={`conversation-page${cameFromStream ? "" : " page-enter"}${showTwoColumn ? " conversation-page--with-viewer" : ""}${showTwoColumn && sourcePane.width !== null ? " conversation-page--sized" : ""}${showTwoColumn && activePdf ? " conversation-page--reading" : ""}${readOnly ? " conversation-page--read-only" : ""}`}
+      className={`conversation-page${cameFromStream ? "" : " page-enter"}${showTwoColumn ? " conversation-page--with-viewer" : ""}${showTwoColumn && sourcePane.width !== null ? " conversation-page--sized" : ""}${showTwoColumn && activePdf ? " conversation-page--reading" : ""}${showTwoColumn && !activePdf && !railShowsTimeline ? " conversation-page--rail-closed" : ""}${readOnly ? " conversation-page--read-only" : ""}`}
       style={sourcePane.width !== null ? { ["--source-pane-w" as string]: `${sourcePane.width}px` } : undefined}
     >
       <div className="conversation-content" ref={contentRef}>
@@ -1048,14 +1046,7 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
                 critiqueIteration={liveStream.critiqueIteration}
                 onOpen={(t) => openSource({ docId: t.docId, page: t.page, highlightText: "", url: t.url })}
               />
-            ) : (
-              <div className="pdf-placeholder">
-                <BrandMark className="pdf-placeholder__mark" />
-                <p className="pdf-placeholder__hint">
-                  Click a reference number to read the passage in the paper.
-                </p>
-              </div>
-            )}
+            ) : null /* The rail is closed (conversation-page--rail-closed). */}
           </div>
         </div>
       )}

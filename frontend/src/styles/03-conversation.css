@@ -2437,10 +2437,10 @@
 }
 
 /* Inline reference-click hint, sits under the Answer label so the query leads */
-/* On a desktop the open source rail already says what a reference does, in
-   its placeholder, so the banner only appears where that rail is not shown. */
+/* On a desktop the banner gives way once the rail stands open beside the
+   answer: it is then showing a paper or the answer's progress. */
 @media (min-width: 901px) {
-  .conversation-page--with-viewer .refs-hint { display: none; }
+  .conversation-page--with-viewer:not(.conversation-page--rail-closed) .refs-hint { display: none; }
 }
 
 .refs-hint {
