@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
 import PageModal from "../PageModal";
 import { collectionLabel } from "../../lib/discovery";
 import {
@@ -10,6 +10,7 @@ import {
 import { createWatch, updateWatch } from "../../lib/watchlistStore";
 import type { WatchlistWatch } from "../../lib/watchlist";
 import { WatchMark } from "./watchParts";
+import WatchCollectionPicker from "./WatchCollectionPicker";
 
 interface Props {
   /** Collections a watch can be kept for: the ones discovery knows. */
@@ -47,6 +48,7 @@ export default function WatchTopicDialog({ collections, watches, maxWatches, ini
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [suggestions, setSuggestions] = useState<{ collection: string; queries: string[] } | null>(null);
+  const collectionLabelId = useId();
 
   // A watch whose collection has left the library still names it, so the
   // reader can see what they are moving it away from.
@@ -67,8 +69,10 @@ export default function WatchTopicDialog({ collections, watches, maxWatches, ini
     [watches, collection, editing],
   );
   const loadingSuggestions = collections.includes(collection) && suggestions?.collection !== collection;
+  // The topic picked from here stays in the list, marked, rather than
+  // dropping out: a chip leaving would reflow the rows and move the dialog.
   const shownSuggestions = (suggestions?.collection === collection ? suggestions.queries : [])
-    .filter((q) => !watchedHere.has(q.toLowerCase()) && q.toLowerCase() !== query.trim().toLowerCase());
+    .filter((q) => !watchedHere.has(q.toLowerCase()));
 
   const atLimit = !editing && watches.length >= maxWatches;
   const clean = cleanWatchQuery(query);
@@ -99,7 +103,14 @@ export default function WatchTopicDialog({ collections, watches, maxWatches, ini
   };
 
   return (
-    <PageModal title={editing ? "Edit topic watch" : "Watch a topic"} icon={<WatchMark />} onClose={onClose} className="page-modal--watch" sheet>
+    <PageModal
+      title={editing ? "Edit topic watch" : "Watch a topic"}
+      icon={<WatchMark />}
+      onClose={onClose}
+      className="page-modal--watch"
+      initialFocus=".watch-dialog__topic:not(:disabled)"
+      sheet
+    >
       <form className="watch-dialog" onSubmit={submit}>
         <p className="watch-dialog__lede">
           {editing
@@ -110,13 +121,12 @@ export default function WatchTopicDialog({ collections, watches, maxWatches, ini
         <label className="watch-dialog__field">
           <span className="watch-dialog__label">Topic</span>
           <input
-            className="watch-dialog__input"
+            className="watch-dialog__input watch-dialog__topic"
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="e.g. open-vocabulary 3D segmentation"
             maxLength={WATCH_QUERY_MAX + 20}
-            autoFocus
             disabled={atLimit}
           />
         </label>
@@ -125,21 +135,17 @@ export default function WatchTopicDialog({ collections, watches, maxWatches, ini
         )}
         {duplicate && <p className="watch-dialog__hint">You already watch that topic for {collectionLabel(collection)}.</p>}
 
-        <label className="watch-dialog__field">
-          <span className="watch-dialog__label">Related collection</span>
-          <select
-            className="watch-dialog__input watch-dialog__select"
+        <div className="watch-dialog__field">
+          <span id={collectionLabelId} className="watch-dialog__label">Related collection</span>
+          <WatchCollectionPicker
             value={collection}
-            onChange={(e) => setCollection(e.target.value)}
+            options={options}
+            present={collections}
+            onChange={setCollection}
             disabled={atLimit || options.length === 0}
-          >
-            {options.map((c) => (
-              <option key={c || "__unfiled"} value={c}>
-                {c ? c : "Unfiled papers"}{!collections.includes(c) ? " (no longer in your library)" : ""}
-              </option>
-            ))}
-          </select>
-        </label>
+            labelledBy={collectionLabelId}
+          />
+        </div>
         {!gone && (
           <p className="watch-dialog__hint">Its papers help tell what you mean, and papers you add from this topic go there.</p>
         )}
@@ -149,28 +155,34 @@ export default function WatchTopicDialog({ collections, watches, maxWatches, ini
 
         <section className="watch-dialog__section" aria-label="Suggested topics">
           <h3 className="watch-dialog__label">Suggested from {collectionLabel(collection)}</h3>
-          {gone ? (
-            <p className="watch-dialog__muted">Suggestions come from a collection's own papers.</p>
-          ) : loadingSuggestions ? (
-            <p className="watch-dialog__muted" aria-busy="true">Reading this collection's papers…</p>
-          ) : shownSuggestions.length === 0 ? (
-            <p className="watch-dialog__muted">Nothing to suggest for this collection. Type a topic above.</p>
-          ) : (
-            <ul className="watch-dialog__chips">
-              {shownSuggestions.map((q) => (
-                <li key={q}>
-                  <button
-                    type="button"
-                    className="watch-dialog__chip"
-                    onClick={() => setQuery(q)}
-                    title="Use this topic (you can edit it before watching)"
-                  >
-                    {q}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
+          <div className="watch-dialog__suggest-body">
+            {gone ? (
+              <p className="watch-dialog__muted">Suggestions come from a collection's own papers.</p>
+            ) : loadingSuggestions ? (
+              <p className="watch-dialog__muted" aria-busy="true">Reading this collection's papers…</p>
+            ) : shownSuggestions.length === 0 ? (
+              <p className="watch-dialog__muted">Nothing to suggest for this collection. Type a topic above.</p>
+            ) : (
+              <ul className="watch-dialog__chips">
+                {shownSuggestions.map((q) => {
+                  const picked = q.toLowerCase() === query.trim().toLowerCase();
+                  return (
+                    <li key={q}>
+                      <button
+                        type="button"
+                        className={`watch-dialog__chip${picked ? " is-picked" : ""}`}
+                        aria-pressed={picked}
+                        onClick={() => setQuery(q)}
+                        title="Use this topic (you can edit it before watching)"
+                      >
+                        {q}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
         </section>
 
         {atLimit && (

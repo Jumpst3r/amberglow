@@ -77,7 +77,14 @@ export default function FollowAuthorDialog({ authors, maxAuthors, onClose }: Pro
   };
 
   return (
-    <PageModal title="Follow an author" icon={<IconPerson />} onClose={onClose} className="page-modal--watch" sheet>
+    <PageModal
+      title="Follow an author"
+      icon={<IconPerson />}
+      onClose={onClose}
+      className="page-modal--watch"
+      initialFocus=".watch-dialog__search .watch-dialog__input"
+      sheet
+    >
       <div className="watch-dialog">
         <p className="watch-dialog__lede">
           New papers by the authors you follow are collected on this page every day, and you'll get a note in your
@@ -93,7 +100,6 @@ export default function FollowAuthorDialog({ authors, maxAuthors, onClose }: Pro
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search by name"
             aria-label="Author name"
-            autoFocus
           />
         </form>
 
