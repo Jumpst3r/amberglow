@@ -11,10 +11,14 @@ export interface SearchHit {
   doi: string;
   collection: string;
   rank: number;
-  /** Where the query matched: "metadata", "notes", "highlights", "tags". */
+  /** Where the query matched: "metadata", "abstract", "notes", "highlights", "tags". */
   matched_in: string[];
-  /** Excerpt around the match, with the matched terms in <mark> tags. */
+  /** Excerpt around the match in the notes, highlights or tags, with
+   *  [[hl]]…[[/hl]] around the matched terms. */
   snippet?: string;
+  /** The passage of the abstract the query landed in, marked up the same
+   *  way, with "…" where it is cut. */
+  abstract_snippet?: string;
 }
 
 /** One of the reader's notes or highlights that matches the query. */
@@ -53,7 +57,8 @@ interface DeepSearchState {
 
 /**
  * Full-text search across the library: abstracts, notes, highlights and tag
- * names, none of which the instant client-side filter can see.
+ * names, none of which the instant client-side filter can see (the list's
+ * papers come without their abstracts).
  *
  * Runs alongside that filter rather than replacing it: the filter keeps the
  * list responsive on every keystroke, and this fills in the papers it cannot

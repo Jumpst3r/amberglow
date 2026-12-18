@@ -34,7 +34,8 @@ import { emitStorageChanged } from "../hooks/useStorageUsage";
 import { useDeepSearch } from "../hooks/useDeepSearch";
 import type { AnnotationHit } from "../hooks/useDeepSearch";
 import { matchAuthors } from "../lib/searchAuthors";
-import SearchResultSections from "./library/SearchResultSections";
+import SearchResultSections, { type AbstractMatch } from "./library/SearchResultSections";
+import { shortAuthors } from "../lib/authors";
 import { useIsPhone } from "../hooks/useMediaQuery";
 import { useBackDismiss } from "../hooks/useBackDismiss";
 import BulkSelectionActions from "./library/BulkSelectionActions";
@@ -1035,7 +1036,28 @@ export default function LibraryPage({ documents, collections, collectionDetails 
     [searchActive, filteredDocs, deferredSearch],
   );
   const annotationMatches = searchActive ? deepSearch.annotations : [];
-  const hasSearchSections = authorMatches.length > 0 || annotationMatches.length > 0;
+  // The passage of each abstract that is the only reason its paper is in the
+  // list. A paper whose title matched needs no excerpt: the reader can see the
+  // query in the title. Only papers still in the list, so the excerpts follow
+  // its collection, tag and year filters.
+  const abstractMatches = useMemo<AbstractMatch[]>(() => {
+    if (!searchActive) return [];
+    const listed = new Map(filteredDocs.map((d) => [d.id, d]));
+    const out: AbstractMatch[] = [];
+    for (const hit of deepSearch.hits) {
+      const doc = listed.get(hit.id);
+      if (!doc || !hit.abstract_snippet) continue;
+      if (matchesById.get(hit.id)?.fields.includes("title")) continue;
+      out.push({
+        docId: doc.id,
+        title: doc.description || doc.file_name,
+        byline: [shortAuthors(doc.authors), doc.pub_year].filter(Boolean).join(" · "),
+        snippet: hit.abstract_snippet,
+      });
+    }
+    return out;
+  }, [searchActive, filteredDocs, matchesById, deepSearch.hits]);
+  const hasSearchSections = authorMatches.length > 0 || annotationMatches.length > 0 || abstractMatches.length > 0;
 
   // The Collection column earns its width only when it differentiates rows.
   // A collection opens its full subtree, so a parent with papers in child
@@ -2104,6 +2126,7 @@ export default function LibraryPage({ documents, collections, collectionDetails 
               query={search}
               authors={authorMatches}
               annotations={annotationMatches}
+              abstracts={abstractMatches}
               onOpenAuthor={openAuthor}
               onFilterByAuthor={(name) => { setSearch(name); resetPaging(); }}
               onOpenAnnotation={openAnnotation}
