@@ -296,6 +296,10 @@ function PdfViewerInner({
   const [readingBodyWidth, setReadingBodyWidth] = useState<number>(800);
 
   const containerRef = useRef<HTMLDivElement>(null);
+  // The viewer's own box. The selection toolbar and the annotation card are
+  // portaled to the page; they are kept inside this box when they fit, so in
+  // a side pane they don't spill over the list beside it.
+  const wrapRef = useRef<HTMLDivElement>(null);
   const inlineContentRef = useRef<HTMLDivElement>(null);
   const pageRefs = useRef<Map<number, HTMLDivElement>>(new Map());
   const readingPageRefs = useRef<Map<number, HTMLDivElement>>(new Map());
@@ -1428,7 +1432,7 @@ function PdfViewerInner({
   }, []);
 
   return (
-    <div className={`pdf-viewer-wrap pdf-viewer-wrap--theme-${viewTheme}${isPhone && inlineZoom > 1.01 ? " pdf-viewer-wrap--zoomed" : ""}`}>
+    <div ref={wrapRef} className={`pdf-viewer-wrap pdf-viewer-wrap--theme-${viewTheme}${isPhone && inlineZoom > 1.01 ? " pdf-viewer-wrap--zoomed" : ""}`}>
       {!hideMetaHeader && <MetadataHeader metadata={metadata} copied={copied} onCopyBibtexKey={handleCopyBibtexKey} onEnterReadingMode={() => setReadingMode(true)} />}
       {hideMetaHeader && floatingReadButton && !readingMode && (
         <button
@@ -1534,6 +1538,7 @@ function PdfViewerInner({
           onCancel={hl.closeDraft}
           onCopy={hl.copyDraftQuote}
           onAnnotateAll={hl.annotateAllOnPage}
+          boundsRef={readingMode ? undefined : wrapRef}
         />
       )}
 
@@ -1556,6 +1561,7 @@ function PdfViewerInner({
           onNoteSave={(note) => hl.cardHighlight && hl.setHighlightNote(hl.cardHighlight, note)}
           onDelete={() => hl.cardHighlight && hl.deleteHighlightById(hl.cardHighlight.id)}
           onCopy={() => hl.cardHighlight && hl.copyHighlightQuote(hl.cardHighlight)}
+          boundsRef={readingMode ? undefined : wrapRef}
         />
       )}
 
