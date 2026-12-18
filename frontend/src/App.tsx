@@ -759,7 +759,7 @@ function App() {
                   </Link>
                   <div className="new-conversation">
                     <SpinningMark className="new-conversation__mark" />
-                    <h1 className="new-conversation__title">What do you want to know?</h1>
+                    <h1 className="new-conversation__title">Ask your library</h1>
                     <p className="new-conversation__sub">Every answer cites the paper and page it came from.</p>
                     <ChatComposer
                       sources={scopeSources}
