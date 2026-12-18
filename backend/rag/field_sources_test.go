@@ -33,7 +33,7 @@ func TestMarkInferredSources(t *testing.T) {
 	if d.Publisher != "Imported Press" || d.FieldSources["publisher"] != "" {
 		t.Errorf("an imported publisher was replaced or marked: %q %v", d.Publisher, d.FieldSources)
 	}
-	for _, k := range []string{"pub_date", "ISBN", "publisher-place"} {
+	for _, k := range []string{"pub_date", "pub_year", "ISBN", "publisher-place"} {
 		if d.FieldSources[k] != db.FieldSourcePDF {
 			t.Errorf("%s not marked as read off the pages: %v", k, d.FieldSources)
 		}

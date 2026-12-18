@@ -108,3 +108,33 @@ func TestApplySignals(t *testing.T) {
 		t.Errorf("a journal article with an arXiv stamp: %+v", m)
 	}
 }
+
+// A publisher's download stamp dates the copy, not the work.
+func TestDownloadStampDropsTheDate(t *testing.T) {
+	ieee := "2010 IEEE Symposium on Security and Privacy\nBootstrapping Trust in Commodity Computers\n" +
+		"Authorized licensed use limited to: Example University. Downloaded on December 10,2026 at 10:04:33 UTC from IEEE Xplore.  Restrictions apply."
+	s := detectSignals(docText{Pages: []string{ieee}})
+	if !s.StampYears[2026] || len(s.StampYears) != 1 {
+		t.Fatalf("stamp years = %v, want only 2026", s.StampYears)
+	}
+	m := InferredMetadata{ItemType: "conferencePaper", Date: "2026-12-10"}
+	m.applySignals(s)
+	if m.Date != "" {
+		t.Errorf("the download date was kept as the publication date: %+v", m)
+	}
+	m = InferredMetadata{ItemType: "conferencePaper", Date: "2010-05"}
+	m.applySignals(s)
+	if m.Date != "2010-05" {
+		t.Errorf("a date of another year was dropped: %+v", m)
+	}
+
+	// A year inside the stamp's address is the work's own, not the download's.
+	wiley := "Downloaded from https://onlinelibrary.wiley.com/doi/10.1111/j.1365-2486.2009.02052.x by Example, Wiley Online Library on [03/12/2026]."
+	if s := detectSignals(docText{Pages: []string{wiley}}); s.StampYears[2009] || !s.StampYears[2026] {
+		t.Errorf("stamp years = %v, took the DOI's year", s.StampYears)
+	}
+	jstor := "This content downloaded from 192.0.2.1 on Thu, 10 Dec 2026 10:00:00 UTC"
+	if s := detectSignals(docText{Pages: []string{jstor}}); !s.StampYears[2026] {
+		t.Errorf("JSTOR stamp years = %v", s.StampYears)
+	}
+}
