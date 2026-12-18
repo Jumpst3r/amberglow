@@ -1575,6 +1575,14 @@
   .ctree--discover .ctree__list .ctree__row { padding-right: calc(0.375rem + 1.75rem + 0.25rem); }
 }
 
+/* A library collection discovery has no feed for: listed so the two trees
+   match, but nothing to open. Its tooltip says why. */
+.ctree--discover .ctree__row--inert {
+  color: var(--text-tertiary);
+  cursor: default;
+}
+.ctree--discover .ctree__row--inert .ctree__dot { opacity: 0.5; }
+
 /* The rail's compass is lit in the section's colour while you are in it. */
 .sidebar-rail__btn--discover.active {
   color: var(--accent2-text);

@@ -485,6 +485,65 @@ export function collectionHint(c: DiscoveryCollection, hasChildren = false): str
 }
 
 /**
+ * The number beside a collection in Discovery's sidebar: the same thing its
+ * headline counts. Papers citing it, or, when nothing does yet, the related
+ * papers the other lanes found, so a collection with a feed never shows an
+ * empty count.
+ */
+export function collectionCount(c: DiscoveryCollection): number {
+  return c.candidates > 0 ? c.candidates : c.other_candidates ?? 0;
+}
+
+/** The sidebar row's tooltip: what its number counts, or why there is none. */
+export function collectionRowTitle(c: DiscoveryCollection, hasChildren = false): string {
+  const name = collectionLabel(c.name);
+  if (collectionState(c) === "ready" && c.candidates > 0) {
+    const n = c.candidates;
+    return `${name}: ${n.toLocaleString()} paper${n === 1 ? "" : "s"} outside your library cite${n === 1 ? "s" : ""} it. Its feed shows the ones most closely tied to it.`;
+  }
+  const hint = collectionHint(c, hasChildren);
+  return `${name}: ${collectionHeadline(c)}${hint ? `. ${hint[0].toUpperCase()}${hint.slice(1)}` : ""}.`;
+}
+
+/**
+ * Library collections Discovery has no row for: it lists a collection through
+ * the papers filed in it first, so a collection with no papers of its own
+ * (or only papers filed first elsewhere) would otherwise vanish from its
+ * sidebar while the library's lists it. Archived collections stay out, as
+ * they do in discovery.
+ */
+export function collectionsWithoutDiscovery(
+  libraryPaths: readonly string[],
+  collections: readonly DiscoveryCollection[],
+  archived: ReadonlySet<string> = new Set(),
+): string[] {
+  const known = new Set(collections.map((c) => c.name));
+  return libraryPaths.filter((p) => p !== "" && !known.has(p) && !archived.has(p));
+}
+
+/**
+ * The count on a feed's scope line. "12 of 120" read as a contradiction of
+ * the sidebar's number; each figure now says what it counts.
+ */
+export function feedCountLabel(shown: number, total: number, picksOnly: boolean): string {
+  if (total === 0) return "No new papers";
+  if (shown === total) return `${total.toLocaleString()} paper${total === 1 ? "" : "s"}`;
+  return picksOnly
+    ? `${shown.toLocaleString()} top pick${shown === 1 ? "" : "s"} of ${total.toLocaleString()}`
+    : `${shown.toLocaleString()} of ${total.toLocaleString()}`;
+}
+
+/**
+ * How the feed relates to the sidebar's count for the collection: the
+ * sidebar counts every paper citing it; the feed keeps the closest of them
+ * (and related work). Empty when the feed holds the whole pool.
+ */
+export function feedPoolTitle(total: number, pool: number): string {
+  if (pool <= total) return "";
+  return `${pool.toLocaleString()} papers outside your library cite this collection (the number beside it in the sidebar). The feed keeps the ${total.toLocaleString()} most closely tied to it; top picks are the ones the assistant singled out.`;
+}
+
+/**
  * Picker order follows the collection tree. Keeping each parent immediately
  * before its descendants makes the indentation and branch guides readable;
  * sorting by readiness first would scatter a subtree across the page.

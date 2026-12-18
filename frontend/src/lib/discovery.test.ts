@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  collectionCount,
+  collectionRowTitle,
+  collectionsWithoutDiscovery,
+  feedCountLabel,
+  feedPoolTitle,
   collectionHeadline,
   collectionHasChildren,
   collectionHint,
@@ -403,5 +408,37 @@ describe("topic watches", () => {
   it("filters on the watch lane and searches its queries", () => {
     expect(filterDiscoveries([item(), watch], { ...noDiscoveryFilters, lanes: ["watch"] }).map((i) => i.doi)).toEqual(["w"]);
     expect(filterDiscoveries([item(), watch], { ...noDiscoveryFilters, query: "grounding" }).map((i) => i.doi)).toEqual(["w"]);
+  });
+});
+
+describe("Discovery's counts say what they count", () => {
+  it("counts the related papers of a collection nothing cites yet", () => {
+    expect(collectionCount(collection({ candidates: 975 }))).toBe(975);
+    expect(collectionCount(collection({ candidates: 0, other_candidates: 4 }))).toBe(4);
+    expect(collectionCount(collection({ candidates: 0, other_candidates: 0 }))).toBe(0);
+  });
+
+  it("explains a row's number, or why it has none", () => {
+    expect(collectionRowTitle(collection({ name: "Classics", candidates: 975 })))
+      .toBe("Classics: 975 papers outside your library cite it. Its feed shows the ones most closely tied to it.");
+    expect(collectionRowTitle(collection({ name: "Local", documents: 3, with_citations: 0, candidates: 0 })))
+      .toMatch(/^Local: Looking up citations\. Citation data for these 3 papers/);
+  });
+
+  it("finds the library's collections discovery has no row for", () => {
+    const rows = [collection({ name: "Classics" }), collection({ name: "" })];
+    expect(collectionsWithoutDiscovery(["Classics", "test", "Old"], rows, new Set(["Old"]))).toEqual(["test"]);
+  });
+
+  it("labels the feed's count against the feed", () => {
+    expect(feedCountLabel(0, 0, false)).toBe("No new papers");
+    expect(feedCountLabel(120, 120, false)).toBe("120 papers");
+    expect(feedCountLabel(12, 120, true)).toBe("12 top picks of 120");
+    expect(feedCountLabel(40, 120, false)).toBe("40 of 120");
+  });
+
+  it("ties the feed to the sidebar's number only when the feed is a cut of it", () => {
+    expect(feedPoolTitle(120, 975)).toContain("975 papers outside your library cite this collection");
+    expect(feedPoolTitle(40, 40)).toBe("");
   });
 });

@@ -16,7 +16,9 @@ import {
   itemLanes,
   laneSeedHeading,
   LANE_TAGS,
+  feedCountLabel,
   feedHasSimilarity,
+  feedPoolTitle,
   similarityMeter,
   noDiscoveryFilters,
   sortDiscoveries,
@@ -736,13 +738,7 @@ export default function DiscoverFeed({ collection, collectionNames, onBack, refr
   if (desktop) {
     const open = !!selectedWork;
     const total = data.items.length;
-    const countLabel = loading
-      ? ""
-      : total === 0
-      ? "No new papers"
-      : visible.length === total
-      ? `${total} paper${total === 1 ? "" : "s"}`
-      : `${visible.length} of ${total}`;
+    const countLabel = loading ? "" : feedCountLabel(visible.length, total, collapsed);
 
     return (
       <>
@@ -831,6 +827,8 @@ export default function DiscoverFeed({ collection, collectionNames, onBack, refr
                 accent={accent}
                 documents={data.collection.documents}
                 countLabel={countLabel}
+                total={total}
+                pool={data.total_candidates}
                 empty={total === 0}
                 loading={loading}
                 onBack={onBack}
@@ -969,6 +967,8 @@ export default function DiscoverFeed({ collection, collectionNames, onBack, refr
           loading={loading}
           total={data.items.length}
           visible={visible.length}
+          picksOnly={collapsed}
+          pool={data.total_candidates}
           filterCount={appliedChips.length}
           newCount={data.new_count ?? 0}
           sortLabel={DISCOVERY_SORT_LABELS[sortMode]}
@@ -1168,10 +1168,12 @@ function PicksExpander({ collapsed, hiddenCount, onToggle }: {
  * The line over the first paper: counts, the link to Watching for this
  * collection, the current sort and the sort-and-filter sheet.
  */
-function PhoneMeta({ loading, total, visible, filterCount, newCount, sortLabel, onOpenSheet, watchCount, onWatchTopic }: {
+function PhoneMeta({ loading, total, visible, picksOnly, pool, filterCount, newCount, sortLabel, onOpenSheet, watchCount, onWatchTopic }: {
   loading: boolean;
   total: number;
   visible: number;
+  picksOnly: boolean;
+  pool: number;
   filterCount: number;
   newCount: number;
   sortLabel: string;
@@ -1182,8 +1184,8 @@ function PhoneMeta({ loading, total, visible, filterCount, newCount, sortLabel, 
   return (
     <div className="dsc-pmeta">
       {!loading && (
-        <span className="dsc-pmeta__count" aria-live="polite">
-          {visible === total ? `${total} ${total === 1 ? "paper" : "papers"}` : `${visible} of ${total}`}
+        <span className="dsc-pmeta__count" aria-live="polite" title={feedPoolTitle(total, pool) || undefined}>
+          {feedCountLabel(visible, total, picksOnly)}
         </span>
       )}
       {!loading && newCount > 0 && (
@@ -1232,11 +1234,15 @@ function PhoneMeta({ loading, total, visible, filterCount, newCount, sortLabel, 
  * Which collection is open, as the first line of the list, styled like the
  * library's scope bar; the "Discover" crumb leads back out.
  */
-function FeedScope({ collection, accent, documents, countLabel, empty, loading, onBack }: {
+function FeedScope({ collection, accent, documents, countLabel, total, pool, empty, loading, onBack }: {
   collection: string;
   accent: string;
   documents: number;
   countLabel: string;
+  /** Papers in the feed. */
+  total: number;
+  /** Papers citing the collection at all: the sidebar's number. */
+  pool: number;
   /** The feed has no recommendations at all. */
   empty: boolean;
   loading: boolean;
@@ -1268,13 +1274,18 @@ function FeedScope({ collection, accent, documents, countLabel, empty, loading, 
         </span>
       </nav>
       {!loading && (
-        <span className="lib-scopebar__meta" aria-live="polite">
+        <span className="lib-scopebar__meta" aria-live="polite" title={feedPoolTitle(total, pool) || undefined}>
           {countLabel}
           {/* "citing the N papers here" qualifies a count of recommendations;
-              beside "No new papers" it reads as a contradiction. */}
+              beside "No new papers" it reads as a contradiction. When the
+              feed is a cut of a bigger pool, the pool is the sidebar's
+              number, so it is named here too. */}
           {!empty && (
             <span className="dsc-scope__sub">
-              {" · "}citing the {documents === 1 ? "one paper" : `${documents} papers`} here
+              {" · "}
+              {pool > total
+                ? `from ${pool.toLocaleString()} citing the ${documents === 1 ? "one paper" : `${documents} papers`} here`
+                : `citing the ${documents === 1 ? "one paper" : `${documents} papers`} here`}
             </span>
           )}
         </span>

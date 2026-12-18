@@ -3,7 +3,12 @@ import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useDiscoveryCollections } from "../../hooks/useDiscovery";
 import { useLibraryScope } from "../../hooks/LibraryScopeContext";
 import { buildCollectionTree, collectionDepth, collectionLabel, parentCollectionPath } from "../../lib/collectionTree";
-import { sortCollections } from "../../lib/discovery";
+import {
+  collectionCount,
+  collectionRowTitle,
+  collectionsWithoutDiscovery,
+  sortCollections,
+} from "../../lib/discovery";
 import { pointDiscoverCollection } from "../../lib/discoverPointer";
 import { getCollectionColor } from "../../lib/collectionColors";
 
@@ -21,7 +26,7 @@ import { getCollectionColor } from "../../lib/collectionColors";
  */
 export default function SidebarDiscoverPanel({ onPick }: { onPick?: () => void }) {
   const { collections, loading, error, reload } = useDiscoveryCollections();
-  const { collections: ownPaths, collectionDetails } = useLibraryScope();
+  const { collections: ownPaths, collectionDetails, documents } = useLibraryScope();
   const navigate = useNavigate();
   const location = useLocation();
   const [params] = useSearchParams();
@@ -54,8 +59,22 @@ export default function SidebarDiscoverPanel({ onPick }: { onPick?: () => void }
     (a, b) => (libraryOrder.get(a.name) ?? Infinity) - (libraryOrder.get(b.name) ?? Infinity),
   );
   const unfiled = collections.find((c) => c.name === "");
-  const ranked = unfiled ? [...tree, unfiled] : tree;
-  const names = new Set(tree.map((c) => c.name));
+
+  // The library's collections discovery has no row for (one with no papers of
+  // its own, say). Listed in their place, greyed, so this tree does not lose a
+  // collection the library's tree shows.
+  const absent = useMemo(() => {
+    if (loading || error) return [];
+    const archived = new Set(collectionDetails.filter((d) => d.archived).map((d) => d.name));
+    return collectionsWithoutDiscovery(ownPaths, collections, archived);
+  }, [loading, error, ownPaths, collections, collectionDetails]);
+  type Row = { name: string; col: (typeof collections)[number] | null };
+  const rows: Row[] = [
+    ...tree.map((c) => ({ name: c.name, col: c })),
+    ...absent.map((name) => ({ name, col: null })),
+  ].sort((a, b) => (libraryOrder.get(a.name) ?? Infinity) - (libraryOrder.get(b.name) ?? Infinity));
+  if (unfiled) rows.push({ name: "", col: unfiled });
+  const names = new Set(rows.filter((r) => r.name !== "").map((r) => r.name));
   // Indent only under a parent that is itself on the list; an orphan stands
   // at the top level under its full path.
   // `collectionDepth` counts a top-level collection as 1; a guide is drawn per
@@ -66,7 +85,8 @@ export default function SidebarDiscoverPanel({ onPick }: { onPick?: () => void }
   // Nothing stays lit on the map once the panel is gone.
   useEffect(() => () => pointDiscoverCollection(null), []);
 
-  const waiting = collections.reduce((sum, c) => sum + c.candidates, 0);
+  const filedHere = (path: string) =>
+    documents.some((d) => (d.collections ?? [d.collection]).some((c) => c === path || c.startsWith(`${path}/`)));
 
   return (
     <>
@@ -86,7 +106,8 @@ export default function SidebarDiscoverPanel({ onPick }: { onPick?: () => void }
               </svg>
             </span>
             <span className="ctree__label">Citation map</span>
-            <span className={`ctree__count${waiting === 0 ? " ctree__count--zero" : ""}`}>{waiting}</span>
+            {/* No count: a sum over the collections counts a paper once per
+                collection it cites, which is no number the map shows. */}
           </button>
         </div>
 
@@ -105,14 +126,35 @@ export default function SidebarDiscoverPanel({ onPick }: { onPick?: () => void }
           </p>
         )}
 
-        {!loading && !error && ranked.length === 0 && (
+        {!loading && !error && rows.length === 0 && (
           <p className="sidebar-panel__state">
             File papers into collections to see what cites them.
           </p>
         )}
 
         <div className="ctree__list">
-          {ranked.map((c) => {
+          {rows.map(({ name, col: c }) => {
+            if (!c) {
+              const depth = depthOf(name);
+              return (
+                <div
+                  key={`absent:${name}`}
+                  className="ctree__row ctree__row--inert"
+                  style={{ "--ctree-col": getCollectionColor(name, ownPaths).solid } as CSSProperties}
+                  title={filedHere(name)
+                    ? `${name}: Discovery follows each paper's first collection, and the papers here are filed first in another one.`
+                    : `${name}: No papers yet. Add papers here and discovery will track what cites them.`}
+                >
+                  {Array.from({ length: depth }, (_, i) => (
+                    <span key={i} className="ctree__guide" aria-hidden="true" />
+                  ))}
+                  <span className="ctree__twisty-spacer" aria-hidden="true" />
+                  <span className="ctree__dot" aria-hidden="true" />
+                  <span className="ctree__label">{depth > 0 ? collectionLabel(name) : name}</span>
+                  <span className="ctree__count ctree__count--empty" aria-hidden="true">–</span>
+                </div>
+              );
+            }
             const depth = depthOf(c.name);
             const label = !c.name ? "Unfiled" : depth > 0 ? collectionLabel(c.name) : c.name;
             const color = getCollectionColor(c.name, ownPaths);
@@ -123,7 +165,7 @@ export default function SidebarDiscoverPanel({ onPick }: { onPick?: () => void }
                 type="button"
                 className={`ctree__row ctree__row--button${active ? " ctree__row--active" : ""}`}
                 style={{ "--ctree-col": color.solid } as CSSProperties}
-                title={`${c.name || "Unfiled"}: ${c.candidates} new paper${c.candidates === 1 ? "" : "s"}`}
+                title={collectionRowTitle(c, !!c.name && tree.some((o) => o.name.startsWith(`${c.name}/`)))}
                 onClick={() => go(c.name)}
                 onMouseEnter={() => pointDiscoverCollection(c.name)}
                 onMouseLeave={() => pointDiscoverCollection(null)}
@@ -136,8 +178,8 @@ export default function SidebarDiscoverPanel({ onPick }: { onPick?: () => void }
                 <span className="ctree__twisty-spacer" aria-hidden="true" />
                 <span className="ctree__dot" aria-hidden="true" />
                 <span className="ctree__label">{label}</span>
-                <span className={`ctree__count${c.candidates === 0 ? " ctree__count--zero" : ""}`}>
-                  {c.candidates}
+                <span className={`ctree__count${collectionCount(c) === 0 ? " ctree__count--empty" : ""}`}>
+                  {collectionCount(c)}
                 </span>
               </button>
             );
