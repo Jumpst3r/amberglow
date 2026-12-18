@@ -44,7 +44,14 @@ Limitations, future work, or open questions (2-4 sentences).
 ## Sample Questions
 2-3 short, general questions a reader might ask across a library or collection containing this paper. Keep them concise (under 10 words each), self-contained, and useful when several papers are retrieved. Ask about concepts, methods, findings, comparisons, or open questions. Do not refer to "this study", "this paper", "this document", "it", or "the authors" as if one source were selected. One question per line, prefixed with "- ".
 
-Use clear, precise language. Do not invent information not present in the excerpts. If a section cannot be filled from the given excerpts, write "Not enough information in the available excerpts."`
+Use clear, precise language. Do not invent information not present in the excerpts. If a section cannot be filled from the given excerpts, write "Not enough information in the available excerpts."
+
+` + summaryMathRule
+
+// summaryMathRule says how a summary writes math. The pane renders $…$ and
+// $$…$$ with KaTeX, as it does for answers; \(…\) would read as escaped
+// brackets in Markdown and show its LaTeX source.
+const summaryMathRule = "Write a mathematical symbol or expression in LaTeX between dollar signs, `$\\tau = 0.2$` inline or `$$...$$` on its own line, never between `\\(` and `\\)`. Write plain numbers and units as plain text."
 
 const genericSummarySystemPrompt = `You are a document summarizer. Given excerpts from a document, produce a structured summary in Markdown with exactly these sections:
 
@@ -55,6 +62,8 @@ A concise summary of the document's purpose and key content (3-5 sentences).
 2-3 short, general questions a reader might ask across a library or collection containing this document. Keep them concise (under 10 words each), self-contained, and useful when several documents are retrieved. Ask about concepts, methods, findings, comparisons, or open questions. Do not refer to "this study", "this paper", "this document", "it", or "the authors" as if one source were selected. One question per line, prefixed with "- ".
 
 Use clear, precise language. Do not invent information not present in the excerpts.
+
+` + summaryMathRule + `
 
 Negative Examples (do not):
 

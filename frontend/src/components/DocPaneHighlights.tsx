@@ -17,6 +17,7 @@ import { downloadText } from "../lib/download";
 import { downloadPdfWithAnnotations } from "../lib/pdfAnnotations/download";
 import AnnoMenu from "./pdf/AnnoMenu";
 import { showAnnoToast } from "./pdf/annoToast";
+import { joinSpace } from "./pdf/rangeText";
 import {
   CheckIcon,
   CopyIcon,
@@ -667,9 +668,11 @@ export default function DocPaneHighlights({
                 disabled={!onNavigate}
                 title={onNavigate ? `Go to page ${hl.page_number}` : undefined}
               >
-                {showContext && hl.context_before && <span className="anno-item__context">…{hl.context_before.slice(-48)} </span>}
+                {/* The context is the page text right beside the quote, spaces
+                    included: "energy" + "-aware" stays one word. */}
+                {showContext && hl.context_before && <span className="anno-item__context">…{hl.context_before.slice(-48)}{joinSpace(hl.context_before, hl.selected_text)}</span>}
                 <span className={`anno-item__text anno-item__text--${hl.style}`} style={excerptStyle(hl)}>{hl.selected_text}</span>
-                {showContext && hl.context_after && <span className="anno-item__context"> {hl.context_after.slice(0, 48)}…</span>}
+                {showContext && hl.context_after && <span className="anno-item__context">{joinSpace(hl.selected_text, hl.context_after)}{hl.context_after.slice(0, 48)}…</span>}
               </button>
 
               {!isOwn ? (

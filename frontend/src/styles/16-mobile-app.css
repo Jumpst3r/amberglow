@@ -1794,6 +1794,7 @@
   }
   .doc-summary-pane--drop .notes-toolbar::-webkit-scrollbar { display: none; }
   .doc-summary-pane--drop .notes-toolbar > * { flex-shrink: 0; }
+  .doc-summary-pane--drop .notes-skeleton__toolbar { min-height: 2.25rem; }
   .doc-summary-pane--drop .notes-toolbar-btn {
     min-width: 2.25rem;
     height: 2.25rem;

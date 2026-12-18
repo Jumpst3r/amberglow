@@ -34,6 +34,7 @@ import PublishedVersionNotice from "./PublishedVersionNotice";
 import { retractionFact, retractionTitle } from "../../lib/retraction";
 import DocAiSummary from "./DocAiSummary";
 import LazyPaneFallback from "../LazyPaneFallback";
+import { NotesSkeleton } from "./Skeletons";
 import { paperShareUrl } from "../../lib/paperLink";
 import { discoveryMapUrl } from "../../lib/discovery";
 import { rememberLibraryView } from "../../lib/libraryReturn";
@@ -182,6 +183,8 @@ export default function DocumentDetailPane({
   // Manual metadata refetch (references / cited-by) + its right-click menu
   const [refetchModalOpen, setRefetchModalOpen] = useState(false);
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number } | null>(null);
+  // "Link copied" on the ⋮ menu's Share item, where there is no share sheet.
+  const [shareCopied, setShareCopied] = useState(false);
 
   // Highlights
   const [sharedHighlights, setSharedHighlights] = useState<Highlight[]>([]);
@@ -741,6 +744,23 @@ export default function DocumentDetailPane({
     };
   }, [overflowMenuOpen]);
 
+  // Escape with a menu open closes that menu and nothing else. The library
+  // page also closes the paper on Escape from its own `document` listener, so
+  // the key is taken in the capture phase, before either listener sees it.
+  useEffect(() => {
+    if (!ctxMenu && !overflowMenuOpen) return;
+    if (moveModalOpen || refetchModalOpen) return;
+    const handler = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      e.preventDefault();
+      if (ctxMenu) setCtxMenu(null);
+      else setOverflowMenuOpen(false);
+    };
+    document.addEventListener("keydown", handler, true);
+    return () => document.removeEventListener("keydown", handler, true);
+  }, [ctxMenu, overflowMenuOpen, moveModalOpen, refetchModalOpen]);
+
   // Keyboard: b copies bibtex, Escape closes the active menu or pane. Escape
   // must work while an editor has focus too, unlike the page-level shortcuts.
   useEffect(() => {
@@ -975,12 +995,26 @@ export default function DocumentDetailPane({
             {isPhone && doc && (
               <button className="lib-tab-menu__item doc-pane-overflow-item" role="menuitem" onClick={() => {
                 const url = paperShareUrl({ id: docId, doi: doc.doi });
-                setOverflowMenuOpen(false);
-                if (typeof navigator.share === "function") navigator.share({ title: doc.description || doc.file_name || "Paper", url }).catch(() => {});
-                else void navigator.clipboard?.writeText(url).catch(() => {});
+                if (typeof navigator.share === "function") {
+                  setOverflowMenuOpen(false);
+                  navigator.share({ title: doc.description || doc.file_name || "Paper", url }).catch(() => {});
+                  return;
+                }
+                // No share sheet: the link goes to the clipboard, and the
+                // item says so for a moment before the menu closes, as the
+                // row's menu does.
+                if (!navigator.clipboard) { setOverflowMenuOpen(false); return; }
+                navigator.clipboard.writeText(url).then(() => {
+                  setShareCopied(true);
+                  setTimeout(() => { setOverflowMenuOpen(false); setShareCopied(false); }, 900);
+                }).catch(() => setOverflowMenuOpen(false));
               }}>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
-                Share…
+                {shareCopied ? (
+                  <svg className="check-draw" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                ) : (
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
+                )}
+                {shareCopied ? "Link copied" : "Share…"}
               </button>
             )}
             {/* The map is desktop-only, so a phone is not offered a way to it.
@@ -1311,7 +1345,7 @@ export default function DocumentDetailPane({
         {/* Tab content */}
         {summaryTab === "notes" ? (
           <div className="doc-summary-pane-body">
-            <Suspense fallback={<LazyPaneFallback />}>
+            <Suspense fallback={<NotesSkeleton toolbar={canWriteNotes} />}>
               <DocPaneNotes docId={docId} canWrite={canWriteNotes} />
             </Suspense>
           </div>
@@ -1322,7 +1356,7 @@ export default function DocumentDetailPane({
         ) : summaryTab === "pdf" ? (
           <div className="doc-summary-pane-body doc-summary-pane-body--pdf">
             <Suspense fallback={<LazyPaneFallback />}>
-              <PdfViewer docId={docId} hideMetaHeader floatingReadButton highlightText="" externalHighlights={sharedHighlights} onHighlightsChange={setSharedHighlights} scrollToPage={hlScrollToPage} onScrollToPageDone={() => setHlScrollToPage(undefined)} autoReadingMode={autoReadingMode || readLaunch} onReadingModeExit={isPhone ? handleReadingModeExit : undefined} />
+              <PdfViewer docId={docId} doi={doc?.doi} hideMetaHeader floatingReadButton highlightText="" externalHighlights={sharedHighlights} onHighlightsChange={setSharedHighlights} scrollToPage={hlScrollToPage} onScrollToPageDone={() => setHlScrollToPage(undefined)} autoReadingMode={autoReadingMode || readLaunch} onReadingModeExit={isPhone ? handleReadingModeExit : undefined} />
             </Suspense>
           </div>
         ) : summaryTab === "highlights" ? (

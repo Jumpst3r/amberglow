@@ -706,6 +706,10 @@
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 1;
     overflow: hidden;
+    /* Room inside the clip for the names' 44px hit areas
+       (19-library-phone.css), without moving the line. */
+    padding-block: 0.6rem;
+    margin-block: -0.6rem;
   }
 }
 

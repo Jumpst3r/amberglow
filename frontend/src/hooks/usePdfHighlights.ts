@@ -26,6 +26,7 @@ import {
 } from "../components/pdf/constants";
 import { compress, findMatchingItemRanges, textFromItemRanges } from "../components/pdf/textMatching";
 import { unionRect } from "../components/pdf/useFloatingAnchor";
+import { rangeText } from "../components/pdf/rangeText";
 
 interface UsePdfHighlightsArgs {
   docId: string;
@@ -50,7 +51,6 @@ function toRect(r: DOMRect): AnchorRect {
 function selectionContext(pageEl: HTMLElement, range: Range): { contextBefore: string; contextAfter: string } {
   const layer = pageEl.querySelector(".textLayer");
   if (!layer) return { contextBefore: "", contextAfter: "" };
-  const squash = (s: string) => s.replace(/\s+/g, " ");
   const before = document.createRange();
   before.selectNodeContents(layer);
   const after = before.cloneRange();
@@ -63,8 +63,8 @@ function selectionContext(pageEl: HTMLElement, range: Range): { contextBefore: s
     return { contextBefore: "", contextAfter: "" };
   }
   return {
-    contextBefore: squash(before.toString()).trimStart().slice(-HIGHLIGHT_CONTEXT_LENGTH),
-    contextAfter: squash(after.toString()).trimEnd().slice(0, HIGHLIGHT_CONTEXT_LENGTH),
+    contextBefore: rangeText(before).trimStart().slice(-HIGHLIGHT_CONTEXT_LENGTH),
+    contextAfter: rangeText(after).trimEnd().slice(0, HIGHLIGHT_CONTEXT_LENGTH),
   };
 }
 

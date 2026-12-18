@@ -613,6 +613,28 @@
 }
 .attach-pdf__msg--error { color: var(--danger); }
 
+/* The PDF area when its file can't be opened (PdfLoadError). Set like the
+   attach panel, without its dashed drop-zone border: nothing is dropped here. */
+.pdf-load-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 3rem 1.5rem;
+  text-align: center;
+  color: var(--text-secondary);
+}
+.pdf-load-error__icon { color: var(--text-tertiary); }
+.pdf-load-error .attach-pdf__btn.pdf-load-error__retry {
+  background: var(--bg-subtle);
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+.pdf-load-error .attach-pdf__btn.pdf-load-error__retry:hover {
+  background: var(--bg-hover, var(--border-subtle));
+}
+
 /* ── "+ Add …" blanks under the title ─────────────────────────────
    One blank for authors, venue, year and DOI: same size, same dashed box,
    left edge on the title's left edge. */
