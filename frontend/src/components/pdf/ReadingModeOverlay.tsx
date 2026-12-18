@@ -8,6 +8,7 @@ import { DownloadIcon, StyleIcon } from "./annotationIcons";
 import VirtualPageList from "./VirtualPageList";
 import SearchBar from "./SearchBar";
 import LazyPaneFallback from "../LazyPaneFallback";
+import PdfLoadError, { type PdfLoadFailure } from "./PdfLoadError";
 import { NotesSkeleton } from "../library/Skeletons";
 
 // The notes editor (TipTap + Yjs) is fetched when the notes panel opens.
@@ -31,7 +32,11 @@ interface ReadingModeOverlayProps {
   readingMode: boolean;
   readingClosing: boolean;
   blobUrl: string | null;
-  error: boolean;
+  /** Why the file could not be opened, if it could not. */
+  failure: PdfLoadFailure | null;
+  /** The paper's DOI, for the missing-file message. */
+  doi?: string;
+  onRetry: () => void;
   numPages: number;
   readingPageWidth: number;
   metadata: DocMetadata | null;
@@ -92,7 +97,9 @@ export default function ReadingModeOverlay({
   readingMode,
   readingClosing,
   blobUrl,
-  error,
+  failure,
+  doi,
+  onRetry,
   numPages,
   readingPageWidth,
   metadata,
@@ -748,8 +755,8 @@ export default function ReadingModeOverlay({
           {/* Scrollable PDF body */}
           <div className="pdf-reading-body" ref={readingBodyRef}>
             <div className="pdf-reading-content" ref={readingContentRef}>
-              {error && <div style={{ padding: 20 }}>Failed to load PDF.</div>}
-              {!blobUrl && !error && <div style={{ padding: 20 }}>Loading PDF...</div>}
+              {failure && <PdfLoadError failure={failure} doi={doi} onRetry={onRetry} />}
+              {!blobUrl && !failure && <div style={{ padding: 20 }}>Loading PDF...</div>}
               {blobUrl && (
                 <Document
                   file={blobUrl}

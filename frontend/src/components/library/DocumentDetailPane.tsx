@@ -1335,7 +1335,7 @@ export default function DocumentDetailPane({
         ) : summaryTab === "pdf" ? (
           <div className="doc-summary-pane-body doc-summary-pane-body--pdf">
             <Suspense fallback={<LazyPaneFallback />}>
-              <PdfViewer docId={docId} hideMetaHeader floatingReadButton highlightText="" externalHighlights={sharedHighlights} onHighlightsChange={setSharedHighlights} scrollToPage={hlScrollToPage} onScrollToPageDone={() => setHlScrollToPage(undefined)} autoReadingMode={autoReadingMode || readLaunch} onReadingModeExit={isPhone ? handleReadingModeExit : undefined} />
+              <PdfViewer docId={docId} doi={doc?.doi} hideMetaHeader floatingReadButton highlightText="" externalHighlights={sharedHighlights} onHighlightsChange={setSharedHighlights} scrollToPage={hlScrollToPage} onScrollToPageDone={() => setHlScrollToPage(undefined)} autoReadingMode={autoReadingMode || readLaunch} onReadingModeExit={isPhone ? handleReadingModeExit : undefined} />
             </Suspense>
           </div>
         ) : summaryTab === "highlights" ? (

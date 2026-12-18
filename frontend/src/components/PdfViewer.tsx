@@ -24,7 +24,8 @@ import { usePdfZoomGestures } from "../hooks/usePdfZoomGestures";
 import { useSmoothPdfZoom } from "../hooks/useSmoothPdfZoom";
 import { usePdfDocumentText, type ExtractedPageText } from "../hooks/usePdfDocumentText";
 import { getCachedUserEmail } from "../lib/currentUser";
-import { getPdfObjectUrl, peekPdfObjectUrl, pdfStreamSource, putPdfBytes } from "../lib/pdfCache";
+import { getPdfObjectUrl, isPdfMissing, peekPdfObjectUrl, pdfStreamSource, putPdfBytes } from "../lib/pdfCache";
+import PdfLoadError, { type PdfLoadFailure } from "./pdf/PdfLoadError";
 import { pdfDocumentOptions, PDF_EXTERNAL_LINKS } from "../lib/pdfWorker";
 import { fetchDocMetadata } from "../lib/docMetadataCache";
 import { onPdfReadingThemeChange, readPdfReadingTheme, type PdfReadingTheme } from "../lib/pdfViewingPrefs";
@@ -215,6 +216,7 @@ function PdfViewerInner({
   floatingReadButton = false,
   readingModeRequest = 0,
   onReadingModeExit,
+  doi,
 }: PdfViewerProps) {
   // The inline pane and its full-screen overlay deliberately use the same
   // preference. A reader who chooses Light must get Light wherever this PDF
@@ -246,7 +248,13 @@ function PdfViewerInner({
   const [streamComplete, setStreamComplete] = useState(false);
   const autoReadingRef = useRef(autoReadingMode);
   autoReadingRef.current = autoReadingMode;
-  const [error, setError] = useState(false);
+  // Why the file could not be opened, if it could not: a paper whose file
+  // is gone ("missing", a 404) is told apart from a load that failed.
+  const [failure, setFailure] = useState<PdfLoadFailure | null>(null);
+  const error = failure !== null;
+  // Bumped by "Try again" to run the load afresh.
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const retryLoad = useCallback(() => setLoadAttempt((n) => n + 1), []);
   const [numPages, setNumPages] = useState<number>(0);
   // The loaded pdf.js document, kept so page text can be extracted without rendering.
   const [pdfProxy, setPdfProxy] = useState<PdfDocument | null>(null);
@@ -458,7 +466,7 @@ function PdfViewerInner({
     citationFocusedRef.current.clear();
     setInlineZoom(1);
     chunkMatchCacheRef.current.clear();
-    startTransition(() => { setError(false); setFile(null); setBlobUrl(null); setStreamComplete(false); setPdfProxy(null); setNumPages(0); setHighlightMap(new Map()); setPageItemsVersion((v) => v + 1); setHitIdx(0); });
+    startTransition(() => { setFailure(null); setFile(null); setBlobUrl(null); setStreamComplete(false); setPdfProxy(null); setNumPages(0); setHighlightMap(new Map()); setPageItemsVersion((v) => v + 1); setHitIdx(0); });
     streamingRef.current = false;
     if (!docId) return;
     // Held or already on its way (a preload): wait for the blob.
@@ -472,9 +480,9 @@ function PdfViewerInner({
     let cancelled = false;
     getPdfObjectUrl(docId)
       .then((url) => { if (!cancelled) { setFile(url); setBlobUrl(url); } })
-      .catch((err) => { console.error("PDF Fetch Error:", err); if (!cancelled) setError(true); });
+      .catch((err) => { console.error("PDF Fetch Error:", err); if (!cancelled) setFailure(isPdfMissing(err) ? "missing" : "failed"); });
     return () => { cancelled = true; };
-  }, [docId]);
+  }, [docId, loadAttempt]);
 
   // A streamed open keeps the whole file once pdf.js has it, for the reading
   // overlay and the next open.
@@ -505,11 +513,11 @@ function PdfViewerInner({
       const forDoc = docIdRef.current;
       getPdfObjectUrl(forDoc)
         .then((url) => { if (docIdRef.current === forDoc) { setFile(url); setBlobUrl(url); } })
-        .catch((e) => { console.error("PDF Fetch Error:", e); if (docIdRef.current === forDoc) setError(true); });
+        .catch((e) => { console.error("PDF Fetch Error:", e); if (docIdRef.current === forDoc) setFailure(isPdfMissing(e) ? "missing" : "failed"); });
       return;
     }
     console.error("PDF load error:", err);
-    setError(true);
+    setFailure("failed");
   }, []);
 
   // Reading mode opened over a streaming viewer before the file was whole:
@@ -519,9 +527,9 @@ function PdfViewerInner({
     let cancelled = false;
     getPdfObjectUrl(docId)
       .then((url) => { if (!cancelled) setBlobUrl(url); })
-      .catch(() => { if (!cancelled) setError(true); });
+      .catch((err) => { if (!cancelled) setFailure(isPdfMissing(err) ? "missing" : "failed"); });
     return () => { cancelled = true; };
-  }, [readingMode, blobUrl, docId]);
+  }, [readingMode, blobUrl, docId, loadAttempt]);
 
   const registerEmbeddedDocument = embedded.registerDocument;
   const handleDocumentLoad = useCallback((pdf: PdfDocument) => {
@@ -1450,7 +1458,7 @@ function PdfViewerInner({
           onJump={(h) => focusHighlight(h.id, h.page_number)}
         />
         <div className="pdf-viewer-container" ref={containerRef}>
-          {error && <div style={{ padding: 20 }}>Failed to load PDF.</div>}
+          {failure && <PdfLoadError failure={failure} doi={doi} onRetry={retryLoad} />}
           {!file && !error && <div style={{ padding: 20 }}>Loading PDF...</div>}
           {file && (
             <div ref={inlineContentRef}>
@@ -1485,7 +1493,7 @@ function PdfViewerInner({
         />
       )}
 
-      <ReadingModeOverlay readingMode={readingMode} readingClosing={readingClosing} blobUrl={blobUrl} error={error} numPages={numPages} readingPageWidth={readingPageWidth} metadata={metadata} zoom={zoom} docId={docId} searchVisible={searchVisible} searchQuery={searchQuery} hitIdx={hitIdx} totalHits={searchHits.length} searchInputRef={searchInputRef} onSearchQueryChange={setSearchQuery} onSearchKeyDown={handleSearchKeyDown} onSearchPrev={handleSearchPrev} onSearchNext={handleSearchNext} onSearchClose={handleSearchClose} onSearchToggle={() => { setSearchVisible((v) => !v); setTimeout(() => searchInputRef.current?.focus(), 50); }} onClose={closeReadingMode} onZoomIn={() => zoomReading((z) => z + 0.1)} onZoomOut={() => zoomReading((z) => z - 0.1)} onZoomReset={() => zoomReading(DEFAULT_ZOOM)} onFitWidth={() => zoomReading(1.0)} onSetNumPages={setNumPages} onDocumentLoad={registerEmbeddedDocument} renderEpoch={embedded.renderEpoch} annotationCount={hl.userHighlights.length} onDownloadAnnotated={handleDownloadAnnotated} onSetError={setError} onInternalPdfLink={handleInternalPdfLink} onGetTextSuccess={handleGetTextSuccess} makePageRenderer={buildPageRenderer} renderPageOverlay={renderCitedPassage} pageAspect={statedPageAspect} readingBodyRef={readingBodyRef} readingContentRef={readingContentRef} readingPageRefs={readingPageRefs} />
+      <ReadingModeOverlay readingMode={readingMode} readingClosing={readingClosing} blobUrl={blobUrl} failure={failure} doi={doi} onRetry={retryLoad} numPages={numPages} readingPageWidth={readingPageWidth} metadata={metadata} zoom={zoom} docId={docId} searchVisible={searchVisible} searchQuery={searchQuery} hitIdx={hitIdx} totalHits={searchHits.length} searchInputRef={searchInputRef} onSearchQueryChange={setSearchQuery} onSearchKeyDown={handleSearchKeyDown} onSearchPrev={handleSearchPrev} onSearchNext={handleSearchNext} onSearchClose={handleSearchClose} onSearchToggle={() => { setSearchVisible((v) => !v); setTimeout(() => searchInputRef.current?.focus(), 50); }} onClose={closeReadingMode} onZoomIn={() => zoomReading((z) => z + 0.1)} onZoomOut={() => zoomReading((z) => z - 0.1)} onZoomReset={() => zoomReading(DEFAULT_ZOOM)} onFitWidth={() => zoomReading(1.0)} onSetNumPages={setNumPages} onDocumentLoad={registerEmbeddedDocument} renderEpoch={embedded.renderEpoch} annotationCount={hl.userHighlights.length} onDownloadAnnotated={handleDownloadAnnotated} onSetError={(failed) => setFailure(failed ? "failed" : null)} onInternalPdfLink={handleInternalPdfLink} onGetTextSuccess={handleGetTextSuccess} makePageRenderer={buildPageRenderer} renderPageOverlay={renderCitedPassage} pageAspect={statedPageAspect} readingBodyRef={readingBodyRef} readingContentRef={readingContentRef} readingPageRefs={readingPageRefs} />
 
       {referenceCard && (
         <ReferenceCard
