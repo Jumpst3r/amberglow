@@ -47,6 +47,8 @@ export const LANE_TAGS: Record<DiscoveryLane, string> = {
 export interface DiscoverySeed {
   doc_id: string;
   title: string;
+  /** The library paper's own citation count, when looked up. */
+  citations?: number;
 }
 
 /** One recommended paper, always relative to the collection being explored. */

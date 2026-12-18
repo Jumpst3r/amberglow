@@ -179,3 +179,66 @@ func TestFutureIssueYearShownAsThisYear(t *testing.T) {
 		t.Errorf("far: pub_year %q issue_year %q, want it left alone", it.PubYear, it.IssueYear)
 	}
 }
+
+func intPtr(n int) *int { return &n }
+
+// Citing two of the field's most cited papers is weak evidence a paper is
+// about this collection: a zero-citation paper from this year whose only tie
+// is two 100k-citation classics now ranks below a well-cited paper building on
+// one of the collection's niche papers. Before seed weighting it scored about
+// 71 against about 56.
+func TestCitingFamousPapersCountsLessThanANicheOne(t *testing.T) {
+	survey := candidate("10.1/survey", 2, "2026")
+	survey.CitedBy = 0
+	survey.Seeds[0].Citations = intPtr(100_000)
+	survey.Seeds[1].Citations = intPtr(120_000)
+
+	followUp := candidate("10.1/follow-up", 1, "2019")
+	followUp.CitedBy = 3500
+	followUp.Seeds[0].Citations = intPtr(50)
+
+	got := Rank([]db.DiscoveryCandidate{survey, followUp}, Options{Now: testNow})
+	if len(got) != 2 {
+		t.Fatalf("got %d items, want 2", len(got))
+	}
+	if got[0].DOI != "10.1/follow-up" {
+		t.Fatalf("order = %s, %s (scores %.1f, %.1f); want the well-cited follow-up first",
+			got[0].DOI, got[1].DOI, got[0].Score, got[1].Score)
+	}
+	// The row still says how many of the collection's papers it cites.
+	if s := got[1].Signals; len(s) == 0 || s[0] != "Cites 2 papers in this collection" {
+		t.Errorf("survey signals = %v, want the plain count first", s)
+	}
+}
+
+// A seed whose citation count is unknown, or that is a niche paper, counts in
+// full; a classic counts about a sixth.
+func TestSeedWeight(t *testing.T) {
+	cases := []struct {
+		citations *int
+		lo, hi    float64
+	}{
+		{nil, 1, 1},
+		{intPtr(0), 1, 1},
+		{intPtr(50), 0.95, 1},
+		{intPtr(1000), 0.6, 0.65},
+		{intPtr(100_000), 0.14, 0.16},
+	}
+	for _, c := range cases {
+		if w := seedWeight(c.citations); w < c.lo || w > c.hi {
+			n := "nil"
+			if c.citations != nil {
+				n = strconv.Itoa(*c.citations)
+			}
+			t.Errorf("seedWeight(%s) = %.3f, want in [%.2f, %.2f]", n, w, c.lo, c.hi)
+		}
+	}
+}
+
+// Without citation counts on the seeds, the overlap scores as before.
+func TestUnweightedSeedsScoreAsBefore(t *testing.T) {
+	c := candidate("10.1/a", 3, "2020")
+	if got := specificOverlap(c); got != 3 {
+		t.Errorf("specificOverlap = %v, want 3", got)
+	}
+}

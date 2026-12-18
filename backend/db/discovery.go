@@ -87,6 +87,10 @@ const docCollectionPaths = `(
 type DiscoverySeed struct {
 	DocID string `json:"doc_id"`
 	Title string `json:"title"`
+	// Citations is the library paper's own global citation count, nil when
+	// it has never been looked up. Citing a paper half the field cites says
+	// less about a candidate than citing a niche one (discovery.seedWeight).
+	Citations *int `json:"citations,omitempty"`
 }
 
 // DiscoveryCandidate is one paper that cites a collection, together with the
@@ -227,6 +231,7 @@ pairs AS (
 	       cp.citing_doi         AS doi_raw,
 	       s.id                  AS doc_id,
 	       s.description         AS doc_title,
+	       s.citation_count      AS doc_citations,
 	       NULLIF(cp.title, '')    AS title,
 	       NULLIF(cp.authors, '')  AS authors,
 	       NULLIF(cp.pub_year, '') AS pub_year,
@@ -270,7 +275,8 @@ FROM (
 	       MIN(first_seen_at)           AS first_seen_at,
 	       jsonb_agg(DISTINCT jsonb_build_object(
 	           'doc_id', doc_id::text,
-	           'title', doc_title)) AS seeds
+	           'title', doc_title,
+	           'citations', doc_citations)) AS seeds
 	FROM pairs
 	GROUP BY doi_key
 ) p
