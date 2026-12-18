@@ -949,7 +949,8 @@ func processEnrichment(jobID, docID, userID string, isResearchPaper bool, page1T
 // first page routinely picks up a running header or a line of the abstract, and
 // an indexed record is more trustworthy than that guess. Every other field is
 // only filled in when the document has nothing, so a value already established
-// by the extractor or an earlier pass is never overwritten.
+// by the extractor or an earlier pass is never overwritten, except a year read
+// off the pages (see replaceWeakYear).
 func applyPaperFacts(jobID, docID string, facts PaperFacts) {
 	if facts.Empty() {
 		return
@@ -978,6 +979,12 @@ func applyPaperFacts(jobID, docID string, facts PaperFacts) {
 	}
 	if facts.Abstract != "" && doc.Abstract == "" {
 		fields["abstract"] = facts.Abstract
+	}
+	// A year already there is replaced only when it is the weaker one: read
+	// off the pages, or later than the venue's (see replaceWeakYear). Run
+	// last, so it sees the venue this pass fills in.
+	if facts.PubYear != "" && doc.PubYear != "" {
+		defer replaceWeakYear(context.Background(), "enrich "+jobID, docID, facts.PubYear, "", db.FieldSourceIndex)
 	}
 	if len(fields) == 0 {
 		return

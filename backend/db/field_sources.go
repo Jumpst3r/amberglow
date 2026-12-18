@@ -16,6 +16,10 @@ const (
 	// FieldSourceUser: entered or confirmed by the owner. Never replaced by
 	// a machine.
 	FieldSourceUser = "user"
+	// FieldSourceIndex: from another index's record of the document's DOI
+	// (arXiv, OpenAlex, OpenCitations), written over a value read off the
+	// pages.
+	FieldSourceIndex = "index"
 )
 
 // trackedFieldColumns are the document columns whose source is recorded,
