@@ -44,7 +44,7 @@ export default function MoveToCollectionModal({
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (e.key === "Escape") { e.preventDefault(); onClose(); }
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onClose(); }
     };
     // This modal is portalled to body, outside the paper pane. Capture Escape
     // here so the library-level shortcut cannot close the paper underneath it

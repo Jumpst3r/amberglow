@@ -737,6 +737,23 @@ export default function DocumentDetailPane({
     };
   }, [overflowMenuOpen]);
 
+  // Escape with a menu open closes that menu and nothing else. The library
+  // page also closes the paper on Escape from its own `document` listener, so
+  // the key is taken in the capture phase, before either listener sees it.
+  useEffect(() => {
+    if (!ctxMenu && !overflowMenuOpen) return;
+    if (moveModalOpen || refetchModalOpen) return;
+    const handler = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      e.preventDefault();
+      if (ctxMenu) setCtxMenu(null);
+      else setOverflowMenuOpen(false);
+    };
+    document.addEventListener("keydown", handler, true);
+    return () => document.removeEventListener("keydown", handler, true);
+  }, [ctxMenu, overflowMenuOpen, moveModalOpen, refetchModalOpen]);
+
   // Keyboard: b copies bibtex, Escape closes the active menu or pane. Escape
   // must work while an editor has focus too, unlike the page-level shortcuts.
   useEffect(() => {
