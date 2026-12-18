@@ -897,7 +897,7 @@ func processEnrichment(jobID, docID, userID string, isResearchPaper bool, page1T
 					// computer science, a scan, a cover sheet. Look the
 					// paper up by its title instead, and take a hit only when it
 					// verifiably is this paper.
-					doi = findAndAdoptDOIByTitle(ctx, jobID, docID, !disableCrossref, useOC, useOA)
+					doi = findAndAdoptDOIByTitle(ctx, jobID, docID, page1Text, !disableCrossref, useOC, useOA)
 				}
 			}
 
