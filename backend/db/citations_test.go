@@ -86,6 +86,56 @@ func TestListDocumentDOIsByUserIDExcludesOtherUsers(t *testing.T) {
 	}
 }
 
+// TestListLibraryPaperKeysByUserID covers the index research matches found
+// papers against: the same reach as the DOI index, papers with no DOI
+// included (they are matched by title), trashed papers left out.
+func TestListLibraryPaperKeysByUserID(t *testing.T) {
+	requireTestDB(t)
+	defer seedDiscoveryFixture(t)()
+
+	const noDOI = "aaaaaaaa-0000-0000-0000-0000000000fe"
+	const trashed = "aaaaaaaa-0000-0000-0000-0000000000fd"
+	if _, err := DB.Exec(`
+		INSERT INTO documents (id, file_name, description, authors, user_id, user_name, pub_year, source_url)
+		VALUES ($1, 'nodoi.pdf', 'A Paper Without A DOI', 'A. Author', $3, 'Test User', '2015', 'https://arxiv.org/abs/1502.03167'),
+		       ($2, 'gone.pdf', 'A Trashed Paper', 'A. Author', $3, 'Test User', '2015', '')`,
+		noDOI, trashed, discOwner); err != nil {
+		t.Fatalf("seeding: %v", err)
+	}
+	if _, err := DB.Exec(`UPDATE documents SET deleted_at = NOW() WHERE id = $1`, trashed); err != nil {
+		t.Fatalf("trashing: %v", err)
+	}
+
+	keys, err := ListLibraryPaperKeysByUserID(discOwner)
+	if err != nil {
+		t.Fatalf("ListLibraryPaperKeysByUserID: %v", err)
+	}
+	byID := map[string]LibraryPaperKey{}
+	for _, k := range keys {
+		byID[k.ID] = k
+	}
+	for _, id := range []string{docRobotics, docRobotics2, docVision, docShared, docUnfiled} {
+		if _, ok := byID[id]; !ok {
+			t.Errorf("missing %s", id)
+		}
+	}
+	if k := byID[noDOI]; k.Title != "A Paper Without A DOI" || k.PubYear != "2015" || k.SourceURL == "" || k.Authors != "A. Author" {
+		t.Errorf("paper without a DOI = %+v", k)
+	}
+	if _, ok := byID[trashed]; ok {
+		t.Error("a trashed paper is not in the library")
+	}
+	friend, err := ListLibraryPaperKeysByUserID(discFriend)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range friend {
+		if k.ID == docUnfiled || k.ID == noDOI {
+			t.Errorf("another user's private paper leaked: %s", k.ID)
+		}
+	}
+}
+
 // TestUpsertCitingPapersRaisesStaleCount pins the cited-by count to the cached
 // citing list: the library column reads the stored count while the detail
 // pane shows the larger of the count and the list, so the two must agree. A
