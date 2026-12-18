@@ -667,9 +667,11 @@ export default function DocPaneHighlights({
                 disabled={!onNavigate}
                 title={onNavigate ? `Go to page ${hl.page_number}` : undefined}
               >
-                {showContext && hl.context_before && <span className="anno-item__context">…{hl.context_before.slice(-48)} </span>}
+                {/* The context is the page text right beside the quote, spaces
+                    included: joined as it is, "energy" + "-aware" stays one word. */}
+                {showContext && hl.context_before && <span className="anno-item__context">…{hl.context_before.slice(-48)}</span>}
                 <span className={`anno-item__text anno-item__text--${hl.style}`} style={excerptStyle(hl)}>{hl.selected_text}</span>
-                {showContext && hl.context_after && <span className="anno-item__context"> {hl.context_after.slice(0, 48)}…</span>}
+                {showContext && hl.context_after && <span className="anno-item__context">{hl.context_after.slice(0, 48)}…</span>}
               </button>
 
               {!isOwn ? (
