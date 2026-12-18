@@ -873,11 +873,14 @@ type JobBatch struct {
 	WithPDF    int `json:"with_pdf"`
 	FetchedPDF int `json:"fetched_pdf"`
 	// SnapshotPDF of WithPDF had their PDF made from a saved web page.
-	SnapshotPDF int      `json:"snapshot_pdf,omitempty"`
-	References  int      `json:"references"`
-	Duplicates  int      `json:"duplicates"`
-	ErrorCount  int      `json:"error_count"`
-	Errors      []string `json:"errors,omitempty"`
+	SnapshotPDF int `json:"snapshot_pdf,omitempty"`
+	References  int `json:"references"`
+	// Merged counts duplicates of a reference-file import whose details were
+	// merged into the paper already in the library: nothing new was added.
+	Merged     int      `json:"merged,omitempty"`
+	Duplicates int      `json:"duplicates"`
+	ErrorCount int      `json:"error_count"`
+	Errors     []string `json:"errors,omitempty"`
 	// MissingFiles counts attachments a Zotero export named without carrying
 	// their file; Missing lists the first of them as "Item: attachment".
 	MissingFiles int      `json:"missing_files,omitempty"`
@@ -921,7 +924,16 @@ func batchFromRow(r db.JobRow) *JobBatch {
 		b.MissingFiles = intFromExtra(r.Extra, "missing_files")
 		b.Missing = stringsFromExtra(r.Extra, "missing")
 	case "refimport":
-		b.WithPDF = intFromExtra(r.Extra, "imported") + intFromExtra(r.Extra, "replaced") + intFromExtra(r.Extra, "merged")
+		if _, split := r.Extra["references"]; split {
+			// The papers added, by whether a PDF went with them.
+			b.WithPDF = intFromExtra(r.Extra, "with_pdf")
+			b.FetchedPDF = intFromExtra(r.Extra, "fetched_pdf")
+			b.References = intFromExtra(r.Extra, "references")
+		} else {
+			// Written before imports told the two apart.
+			b.WithPDF = intFromExtra(r.Extra, "imported") + intFromExtra(r.Extra, "replaced")
+		}
+		b.Merged = intFromExtra(r.Extra, "merged")
 		b.Duplicates = intFromExtra(r.Extra, "skipped")
 		b.ErrorCount = intFromExtra(r.Extra, "failed")
 	}
