@@ -708,6 +708,8 @@ export default function CitationMapPanel({
           actions={renderActions?.(selected)}
           details={renderDetails?.(selected)}
           onAuthor={(name) => { setSpot({ kind: "author", name }); onSelect(null); }}
+          // Chosen from a finding's or an author's list: the way back to it.
+          back={spot && spotIds ? { label: spotTitle, onBack: () => onSelect(null) } : undefined}
           onExpand={onExpand && selected.in_library && selected.hidden > 0 && !expandedIds?.has(selected.id)
             ? () => onExpand(selected)
             : undefined}
@@ -797,7 +799,7 @@ export default function CitationMapPanel({
  */
 function NodeCard({
   node, byId, cites, citedBy, hiddenIds, collectionNames, onChoose, onClose, actions, details,
-  onAuthor, onExpand, expanding, expanded,
+  onAuthor, onExpand, expanding, expanded, back,
 }: {
   node: GraphNode;
   byId: Map<string, GraphNode>;
@@ -815,6 +817,8 @@ function NodeCard({
   onExpand?: () => void;
   expanding: boolean;
   expanded: boolean;
+  /** The list this paper was picked from, still highlighted behind the card. */
+  back?: { label: string; onBack: () => void };
 }) {
   // The reader's own papers first: on either list they are the ones that say
   // why this paper matters to this library.
@@ -832,6 +836,12 @@ function NodeCard({
 
   return (
     <aside className="dsc-mapcard" aria-label="Selected paper">
+      {back && (
+        <button type="button" className="dsc-mapcard__back" onClick={back.onBack}>
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+          Back to {back.label}
+        </button>
+      )}
       <header className="dsc-mapcard__head">
         <span className="dsc-mapcard__kind">
           <NodeDot node={node} collectionNames={collectionNames} />

@@ -279,6 +279,7 @@ Each candidate lists its citation impact and venue. Use them as evidence of qual
 - A heavily cited paper that only glances at the collection's subject still rates low.
 - Judge young papers by citations per year, not totals: a recent paper with few citations that directly extends the collection can rate high.
 - A peer-reviewed venue, especially one the collection's own papers or the researcher's followed venues share, is a positive sign. A preprint is not a negative on its own, but between two equally fitting papers prefer the one with more independent validation (peer review, citations).
+- Citing the collection's most famous papers is weak evidence: much of the field cites them. A candidate whose only tie is citing widely cited papers listed here needs a close topical fit to rate high; citing a lesser-known paper from the collection is a much stronger sign.
 - When a reason leans on impact or venue, say so concretely (e.g. "widely cited follow-up in CVPR"), still naming the collection paper it builds on.
 Every reason must be specific — name the connection to a paper listed from this collection, the followed author, or the watched topic. Never write generic praise.
 Reasons are one sentence, under 30 words, no marketing language, no "this paper".
@@ -356,7 +357,7 @@ func buildPrompt(p Profile, win []Item) string {
 			sb.WriteString("   " + impact + "\n")
 		}
 		for _, s := range seedTitles(it) {
-			sb.WriteString("   " + seedLabel(it.Lane) + ": " + clip(s, promptTitleLimit) + "\n")
+			sb.WriteString("   " + seedLabel(it.Lane) + ": " + s + "\n")
 		}
 		if a := strings.TrimSpace(it.Abstract); a != "" {
 			sb.WriteString("   abstract: " + clip(a, candidateAbstractLimit) + "\n")
@@ -410,6 +411,12 @@ func seedTitles(it Item) []string {
 		t := strings.TrimSpace(s.Title)
 		if t == "" {
 			continue
+		}
+		t = clip(t, promptTitleLimit)
+		// The collection paper's own standing, so the model can tell citing
+		// a classic from citing a niche paper (see the system prompt).
+		if s.Citations != nil && *s.Citations >= 0 {
+			t += " (cited " + formatCount(*s.Citations) + " times)"
 		}
 		out = append(out, t)
 		if len(out) == seedTitlesPerCandidate {

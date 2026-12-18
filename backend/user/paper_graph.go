@@ -67,9 +67,12 @@ type paperMapNode struct {
 	// (empty) name for library papers filed under nothing — the two are told
 	// apart by InLibrary, not by this field.
 	Collection string `json:"collection"`
-	Year       string `json:"year,omitempty"`
-	Authors    string `json:"authors,omitempty"`
-	DOI        string `json:"doi,omitempty"`
+	// Collections is, for a library paper, every collection it is filed
+	// under; Collection is the first, which colours it.
+	Collections []string `json:"collections,omitempty"`
+	Year        string   `json:"year,omitempty"`
+	Authors     string   `json:"authors,omitempty"`
+	DOI         string   `json:"doi,omitempty"`
 	// CitedBy is how many papers are known to cite this one. For a library
 	// paper it is the uncapped total, so the hover reports the real count even
 	// when most of those citers were not drawn; for an outside paper it is
@@ -86,8 +89,10 @@ type paperMapNode struct {
 	// answer, not a default: a filter that wants preprints must not be handed
 	// every paper nobody has looked up.
 	Status string `json:"status,omitempty"`
-	// Citations is an outside paper's own global citation count. A pointer so
-	// that a looked-up zero is sent and a never-looked-up paper sends nothing.
+	// Citations is the paper's own global citation count: an outside paper's
+	// from its lookup, a library paper's the one its library pane shows. A
+	// pointer so that a looked-up zero is sent and a never-looked-up paper
+	// sends nothing.
 	Citations *int `json:"citations,omitempty"`
 }
 
@@ -187,16 +192,18 @@ func buildPaperMap(g db.PaperGraph, citerCap int) paperMapResponse {
 			cited = d
 		}
 		out.Nodes = append(out.Nodes, paperMapNode{
-			ID:         p.ID,
-			Title:      strings.TrimSpace(p.Title),
-			InLibrary:  true,
-			Collection: p.Collection,
-			Year:       p.Year,
-			Authors:    p.Authors,
-			DOI:        p.DOI,
-			Venue:      p.Venue,
-			Status:     discovery.VenueStatus(p.VenueType, p.DOI),
-			CitedBy:    cited,
+			ID:          p.ID,
+			Title:       strings.TrimSpace(p.Title),
+			InLibrary:   true,
+			Collection:  p.Collection,
+			Year:        p.Year,
+			Authors:     p.Authors,
+			DOI:         p.DOI,
+			Venue:       p.Venue,
+			Status:      discovery.VenueStatus(p.VenueType, p.DOI),
+			CitedBy:     cited,
+			Citations:   p.CitationCount,
+			Collections: p.Collections,
 		})
 	}
 

@@ -6,7 +6,7 @@ import { useMobileSheet } from "../../hooks/useMobileSheet";
 import { getCollectionColor } from "../../lib/collectionColors";
 import type { DiscoverChip } from "../../lib/discoverSegment";
 import {
-  collectionDepth, collectionHint, collectionLabel, collectionOwnLabel, collectionParentPath, collectionState,
+  collectionCount, collectionDepth, collectionHint, collectionLabel, collectionOwnLabel, collectionParentPath, collectionState,
   sortCollections, type DiscoveryCollection,
 } from "../../lib/discovery";
 import { useDiscoveryOverview } from "../../lib/discoveryOverview";
@@ -106,7 +106,7 @@ export default function DiscoverSourcesSheet({ open, onClose, collections, onOpe
                 </span>
                 {ready && (
                   <span className={`dsc-src__fig${fresh > 0 ? " dsc-src__fig--new" : ""}`}>
-                    {fresh > 0 ? `${fresh} new` : `${c.candidates.toLocaleString()} waiting`}
+                    {fresh > 0 ? `${fresh} new` : `${collectionCount(c).toLocaleString()} waiting`}
                   </span>
                 )}
               </>

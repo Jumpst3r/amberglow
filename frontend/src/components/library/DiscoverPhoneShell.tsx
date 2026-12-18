@@ -14,6 +14,17 @@ import DiscoverSourcesSheet from "./DiscoverSourcesSheet";
 let rowScroll = 0;
 
 /**
+ * Fade whichever edge of the chip row has more chips past it, so a chip cut
+ * off at the edge reads as "scrolls on", not as a clipped label. Classes, not
+ * state: it runs on every scroll frame.
+ */
+function markRowEdges(row: HTMLElement) {
+  const max = row.scrollWidth - row.clientWidth;
+  row.classList.toggle("dsc-chips--more-before", row.scrollLeft > 1);
+  row.classList.toggle("dsc-chips--more-after", row.scrollLeft < max - 1);
+}
+
+/**
  * The head of the phone's Discover tab: its title, the Sources button, and
  * the chips that narrow it ("All" is the front page, "Watching" what topics
  * and followed authors found, then one chip per collection with papers
@@ -70,14 +81,24 @@ export default function DiscoverPhoneShell({ active, collections }: {
     if (!row) return;
     row.scrollLeft = rowScroll;
     const on = row.querySelector<HTMLElement>("[aria-selected=true]");
-    if (!on) return;
-    const pad = 16;
+    if (!on) { markRowEdges(row); return; }
+    // Clear of the faded edge (2.5rem), so the lit chip is never the faded one.
+    const pad = 44;
     if (on.offsetLeft - pad < row.scrollLeft) row.scrollLeft = Math.max(0, on.offsetLeft - pad);
     else if (on.offsetLeft + on.offsetWidth + pad > row.scrollLeft + row.clientWidth) {
       row.scrollLeft = on.offsetLeft + on.offsetWidth + pad - row.clientWidth;
     }
     rowScroll = row.scrollLeft;
+    markRowEdges(row);
   }, [activeKey, chips.length]);
+  // A rotation or a resize moves the edges too.
+  useEffect(() => {
+    const row = rowRef.current;
+    if (!row || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => markRowEdges(row));
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, []);
 
   const go = (chip: DiscoverChip) => {
     if (chipKey(chip) === activeKey) {
@@ -137,7 +158,7 @@ export default function DiscoverPhoneShell({ active, collections }: {
           role="tablist"
           aria-label="Show papers from"
           ref={rowRef}
-          onScroll={(e) => { rowScroll = e.currentTarget.scrollLeft; }}
+          onScroll={(e) => { rowScroll = e.currentTarget.scrollLeft; markRowEdges(e.currentTarget); }}
         >
           {chip({ kind: "all" }, "All")}
           {chip({ kind: "watching" }, "Watching", { fresh: active.kind === "watching" ? 0 : unseen, tone: "watch" })}

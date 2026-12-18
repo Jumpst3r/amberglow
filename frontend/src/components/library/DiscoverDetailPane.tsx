@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Link } from "react-router-dom";
 import { useMobileSheet } from "../../hooks/useMobileSheet";
 import { useSheetPaging } from "../../hooks/useSheetPaging";
 import AuthorLinks from "./AuthorLinks";
@@ -312,7 +313,18 @@ export default function DiscoverDetailPane({ work, overlap, overlapHeading = "Bu
                   <ul className="discover-detail-overlap__list">
                     {seeds.map((s, i) => (
                       <li key={`${s.doc_id}-${i}`} className="discover-detail-overlap__item">
-                        {s.title?.trim() || "Untitled paper"}
+                        {/* Each is one of the reader's own papers: open it. */}
+                        {s.doc_id ? (
+                          <Link
+                            className="discover-detail-overlap__link"
+                            to={`/library/doc/${encodeURIComponent(s.doc_id)}`}
+                            title="Open this paper in your library"
+                          >
+                            {s.title?.trim() || "Untitled paper"}
+                          </Link>
+                        ) : (
+                          s.title?.trim() || "Untitled paper"
+                        )}
                       </li>
                     ))}
                   </ul>
