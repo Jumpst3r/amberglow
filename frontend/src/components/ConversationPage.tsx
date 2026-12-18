@@ -1,4 +1,5 @@
 import { isSingleUser } from "../lib/currentUser";
+import BrandMark from "./BrandMark";
 import { Suspense, lazy, useEffect, useLayoutEffect, useState, useRef, useMemo, useCallback, startTransition } from "react";
 import { useBackDismiss } from "../hooks/useBackDismiss";
 import { useIsPhone } from "../hooks/useMediaQuery";
@@ -470,13 +471,13 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
   const hasReferences = hasCitations || hasPublicSources;
   const hasAnswer = answerFormat !== null || !!data?.answer;
   const isFinalized = !!data;
-  // The source rail is part of the conversation workspace: it shows the
-  // answer's progress while it is written and the cited paper once a
-  // reference is opened. Between the two it closes (on a desktop, see
-  // `conversation-page--rail-closed`) rather than hold an empty placeholder
-  // beside a narrowed answer; the answer keeps its measure, centred, so
-  // opening a reference moves the column without re-flowing its lines. An
-  // error has no sources to open, so it keeps the single column.
+  // The source rail is part of the conversation workspace rather than
+  // something that appears when a citation is clicked: it shows the answer's
+  // progress while it is written, the cited paper once a reference is opened,
+  // and between the two the mark and a line saying what lands in it. The
+  // answer keeps one measure throughout, and opening a reference fills the
+  // rail in place instead of halving the column mid-sentence. An error has no
+  // sources to open, so it keeps the single column.
   const showTwoColumn = !hasError && (isPending || hasAnswer || hasReferences || fuActive);
 
   // While an answer is written (the first one or a follow-up), the rail shows
@@ -675,7 +676,7 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
   return (
     <div
       ref={sourcePane.containerRef}
-      className={`conversation-page${cameFromStream ? "" : " page-enter"}${showTwoColumn ? " conversation-page--with-viewer" : ""}${showTwoColumn && sourcePane.width !== null ? " conversation-page--sized" : ""}${showTwoColumn && activePdf ? " conversation-page--reading" : ""}${showTwoColumn && !activePdf && !railShowsTimeline ? " conversation-page--rail-closed" : ""}${readOnly ? " conversation-page--read-only" : ""}`}
+      className={`conversation-page${cameFromStream ? "" : " page-enter"}${showTwoColumn ? " conversation-page--with-viewer" : ""}${showTwoColumn && sourcePane.width !== null ? " conversation-page--sized" : ""}${showTwoColumn && activePdf ? " conversation-page--reading" : ""}${readOnly ? " conversation-page--read-only" : ""}`}
       style={sourcePane.width !== null ? { ["--source-pane-w" as string]: `${sourcePane.width}px` } : undefined}
     >
       <div className="conversation-content" ref={contentRef}>
@@ -1062,7 +1063,12 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
                   else openSource({ docId: t.docId, page: t.page, highlightText: "" });
                 }}
               />
-            ) : null /* The rail is closed (conversation-page--rail-closed). */}
+            ) : (
+              <div className="pdf-placeholder">
+                <BrandMark className="pdf-placeholder__mark" />
+                <p className="pdf-placeholder__hint">Click a citation to open the relevant paper.</p>
+              </div>
+            )}
           </div>
         </div>
       )}
