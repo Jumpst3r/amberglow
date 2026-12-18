@@ -177,7 +177,10 @@ export function DiscoverTableRow({
       )}
 
       {has("year") && (
-        <div className="dsc-cell dsc-cell--year">
+        <div
+          className="dsc-cell dsc-cell--year"
+          title={item.issue_year ? `Out already; its journal dates it to the ${item.issue_year} issue` : undefined}
+        >
           {item.pub_year || <span className="lib-cell__empty" aria-hidden="true">—</span>}
         </div>
       )}

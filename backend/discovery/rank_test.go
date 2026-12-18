@@ -156,3 +156,26 @@ func TestPaperAgeRejectsImplausibleYears(t *testing.T) {
 		}
 	}
 }
+
+// A paper dated to a journal issue not out yet is shown in the current year,
+// with the issue's year kept, rather than as a paper from the future.
+func TestFutureIssueYearShownAsThisYear(t *testing.T) {
+	got := Rank([]db.DiscoveryCandidate{
+		candidate("10.1/next", 1, "2027"),
+		candidate("10.1/now", 1, "2026"),
+		candidate("10.1/far", 1, "2031"),
+	}, Options{Now: testNow})
+	by := map[string]Item{}
+	for _, it := range got {
+		by[it.DOI] = it
+	}
+	if it := by["10.1/next"]; it.PubYear != "2026" || it.IssueYear != "2027" {
+		t.Errorf("next: pub_year %q issue_year %q, want 2026 and 2027", it.PubYear, it.IssueYear)
+	}
+	if it := by["10.1/now"]; it.PubYear != "2026" || it.IssueYear != "" {
+		t.Errorf("now: pub_year %q issue_year %q, want 2026 and none", it.PubYear, it.IssueYear)
+	}
+	if it := by["10.1/far"]; it.PubYear != "2031" || it.IssueYear != "" {
+		t.Errorf("far: pub_year %q issue_year %q, want it left alone", it.PubYear, it.IssueYear)
+	}
+}

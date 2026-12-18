@@ -137,6 +137,12 @@ type Item struct {
 	SimilarityRank float64 `json:"similarity_rank"`
 	// Semantic is the score the similarity added, 0 unless the signal is on.
 	Semantic float64 `json:"semantic,omitempty"`
+
+	// IssueYear is the year the paper's sources gave when it lies ahead of
+	// the clock: the cover date of a journal issue not out yet. PubYear then
+	// holds the current year, since a paper found citing the library is out
+	// already. Empty otherwise.
+	IssueYear string `json:"issue_year,omitempty"`
 }
 
 // Options bound how large a feed to build.
@@ -231,6 +237,10 @@ func Rank(candidates []db.DiscoveryCandidate, opts Options) []Item {
 // candidate and clock always produce the same score and signal list.
 func score(c db.DiscoveryCandidate, now time.Time, vc venueContext, fb *Feedback) Item {
 	it := Item{DiscoveryCandidate: c, LLMRelevance: -1, CitationsPerYear: -1, Similarity: -1, SimilarityRank: -1}
+	if issue, ok := futureYear(c.PubYear, now); ok {
+		it.IssueYear = issue
+		it.PubYear = strconv.Itoa(now.Year())
+	}
 
 	var s float64
 	var signals []string
@@ -357,6 +367,19 @@ func paperAge(pubYear string, now time.Time) (int, bool) {
 		age = 0
 	}
 	return age, true
+}
+
+// futureYear reports a plausible publication year later than now's, as
+// written. Journals date an issue ahead of its release and papers published
+// online first carry that date; a list showing "2027" in 2026 reads as a bug.
+// A year further out than paperAge accepts is noise, not an issue date, and is
+// left alone.
+func futureYear(pubYear string, now time.Time) (string, bool) {
+	y, err := strconv.Atoi(strings.TrimSpace(pubYear))
+	if err != nil || y <= now.Year() || y > now.Year()+2 {
+		return "", false
+	}
+	return strconv.Itoa(y), true
 }
 
 // sortItems orders items best-first, with deterministic tie-breaking so equal

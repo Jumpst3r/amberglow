@@ -55,6 +55,9 @@ export interface DiscoveryItem {
   title: string;
   authors: string;
   pub_year: string;
+  /** The year its sources gave when that is still ahead (a journal issue not
+   *  out yet); `pub_year` then holds the current year. */
+  issue_year?: string;
   venue: string;
 
   seeds: DiscoverySeed[];
