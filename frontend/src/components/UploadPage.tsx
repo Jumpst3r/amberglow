@@ -952,6 +952,7 @@ export default function UploadPage({ documents, collections, sharedCollections =
               autoCollection={isAuto}
               initialValue={initialLink}
               onImported={() => { setLinkImported(true); onDocumentsChange(); emitStorageChanged(); }}
+              onUploadPdf={() => fileInputRef.current?.click()}
             />
           </>
         ) : (

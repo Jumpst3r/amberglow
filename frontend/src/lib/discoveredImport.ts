@@ -46,6 +46,8 @@ export async function importDiscoveredPaper({ doi, title, authors, year, collect
     const res = await authFetch(`/api/user/resolve-unpaywall?doi=${encodeURIComponent(doi)}`, { credentials: "include" });
     if (!res.ok) throw new Error(`Resolve failed: ${res.status}`);
     const data = await res.json();
+    // Already in the library: the server answers that before any lookup.
+    if (data.is_duplicate) return { status: "done" };
     const pdfUrl: string | null = data.pdf_url ?? null;
     const landingUrl: string | null = data.landing_url ?? null;
     const isOa: boolean = data.is_oa ?? false;

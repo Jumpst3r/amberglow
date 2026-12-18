@@ -55,6 +55,13 @@ export function batchAdded(b?: BatchImportProgress): number {
   return b ? b.with_pdf + b.references : 0;
 }
 
+/** The outcome line of a finished batch import. */
+export function batchDoneText(b?: BatchImportProgress): string {
+  const added = batchAdded(b);
+  if (added === 0) return "No new papers added";
+  return added === 1 ? "Added 1 paper" : `Added ${added} papers`;
+}
+
 /** The tally as short phrases, zeros left out:
  *  ["12 with PDF (3 open-access)", "30 without PDF", "4 already in library"]. */
 export function batchTally(b?: BatchImportProgress): string[] {
@@ -67,6 +74,7 @@ export function batchTally(b?: BatchImportProgress): string[] {
     out.push(from.length > 0 ? `${b.with_pdf} with PDF (${from.join(", ")})` : `${b.with_pdf} with PDF`);
   }
   if (b.references > 0) out.push(`${b.references} without PDF`);
+  if (b.merged) out.push(`${b.merged} merged into ${b.merged === 1 ? "an existing paper" : "existing papers"}`);
   if (b.duplicates > 0) out.push(`${b.duplicates} already in library`);
   return out;
 }
@@ -103,7 +111,12 @@ export function batchFraction(job: UploadJob): number {
 export function batchProgressText(job: UploadJob): string {
   const b = job.batch;
   if (job.stage === "awaiting_confirm" && b?.preview) return `${b.preview.total - b.preview.duplicates} new · waiting for you`;
-  if (job.stage === "awaiting_review") return `${b?.conflicts ?? 0} to review`;
+  if (job.stage === "awaiting_review") {
+    // The entries new to the library go in while the duplicates wait.
+    const added = batchAdded(b);
+    const review = `${b?.conflicts ?? 0} to review`;
+    return added > 0 ? `${review} · ${added} added` : review;
+  }
   if (job.stage === "importing" && b && b.total > 0) return `${b.processed} of ${b.total}`;
   return batchStageLabel(job.stage);
 }
