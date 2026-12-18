@@ -195,17 +195,23 @@ export default function UserDrawer({ userId, isAdminAccount, onClose, onChanged 
             <div className="admin-toolbar">
               <Badge tone={STATUS_TONE[u.status] ?? "neutral"}>{STATUS_LABEL[u.status] ?? u.status}</Badge>
               {isAdminAccount && <Badge tone="info">Admin</Badge>}
-              {available.map((a) => (
-                <button
-                  key={a}
-                  type="button"
-                  className={`admin-btn admin-btn--sm${a === "approve" || a === "unsuspend" ? " admin-btn--primary" : a === "suspend" ? " admin-btn--danger" : ""}`}
-                  onClick={() => act(a)}
-                  disabled={actions.busy.has(userId)}
-                >
-                  {actions.busy.get(userId) === a ? ACTION_LABEL[a].busy : ACTION_LABEL[a].verb}
-                </button>
-              ))}
+              {/* The actions stand apart from the status chips, on the far
+                  side, so a red "Suspend" never reads as a state. */}
+              {available.length > 0 && (
+                <div className="admin-drawer__actions" role="group" aria-label="Account actions">
+                  {available.map((a) => (
+                    <button
+                      key={a}
+                      type="button"
+                      className={`admin-btn admin-btn--sm${a === "approve" || a === "unsuspend" ? " admin-btn--primary" : a === "suspend" ? " admin-btn--danger" : ""}`}
+                      onClick={() => act(a)}
+                      disabled={actions.busy.has(userId)}
+                    >
+                      {actions.busy.get(userId) === a ? ACTION_LABEL[a].busy : ACTION_LABEL[a].verb}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
             {actions.error && <ErrorBanner message={actions.error} />}
             <dl className="admin-dl">
@@ -277,7 +283,12 @@ export default function UserDrawer({ userId, isAdminAccount, onClose, onChanged 
                 {d.ai_credits.exhausted && (
                   <>
                     {" "}
-                    <Badge tone="bad">Used up</Badge>
+                    <span title="Too few credits are left for one more answer, so the account counts as used up until the month renews.">
+                      <Badge tone="bad">Used up</Badge>
+                    </span>
+                    {d.ai_credits.limit_credits > 0 && d.ai_credits.used_credits < d.ai_credits.limit_credits && (
+                      <span className="admin-note"> (less than one answer left)</span>
+                    )}
                   </>
                 )}
                 {!d.ai_credits.exhausted && d.ai_credits.warn && (
