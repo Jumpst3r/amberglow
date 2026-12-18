@@ -18,6 +18,9 @@ export interface PaperGraphNode {
   in_library: boolean;
   /** The collection it is filed under; "" is the unfiled bucket, a real one. */
   collection: string;
+  /** Every collection a library paper is filed under (`collection` is the
+   *  first, which colours it). Absent on outside papers and older payloads. */
+  collections?: string[];
   year?: string;
   authors?: string;
   doi?: string;
@@ -171,9 +174,10 @@ export function buildGraphView(resp: PaperGraphResponse): GraphView {
  * that turns a "which are mine" question into a "what touches mine" one and
  * lights up most of the canvas, which is the thing the greying is for.
  */
-export function isLit(node: Pick<PaperGraphNode, "in_library" | "collection">, highlight: string | null): boolean {
+export function isLit(node: Pick<PaperGraphNode, "in_library" | "collection" | "collections">, highlight: string | null): boolean {
   if (highlight === null) return true;
-  return node.in_library && node.collection === highlight;
+  // A paper filed in two collections lights for either.
+  return node.in_library && (node.collection === highlight || !!node.collections?.includes(highlight));
 }
 
 /**

@@ -285,9 +285,12 @@ func (d DigestDetail) Papers() []DigestPaper {
 func CollectionInteraction(userID string, since time.Time) (map[string]float64, error) {
 	rows, err := DB.Query(`
 		WITH own AS (
-			SELECT d.id, d.user_id, COALESCE(d.collection, '') AS collection,
+			-- One row per (paper, collection it is filed under): work on a
+			-- paper in two collections is work in both.
+			SELECT d.id, d.user_id, p.path AS collection,
 			       d.created_at, d.opened_at, d.reading_progress_updated_at
 			FROM documents d
+			CROSS JOIN LATERAL `+docCollectionPaths+` AS p(path)
 			WHERE `+accessibleDocsPredicate+`
 		),
 		events AS (

@@ -510,10 +510,9 @@ export function collectionRowTitle(c: DiscoveryCollection, hasChildren = false):
 
 /**
  * Library collections Discovery has no row for: it lists a collection through
- * the papers filed in it first, so a collection with no papers of its own
- * (or only papers filed first elsewhere) would otherwise vanish from its
- * sidebar while the library's lists it. Archived collections stay out, as
- * they do in discovery.
+ * the papers filed in it, so one with no papers yet would otherwise vanish
+ * from its sidebar while the library's lists it. Archived collections stay
+ * out, as they do in discovery.
  */
 export function collectionsWithoutDiscovery(
   libraryPaths: readonly string[],

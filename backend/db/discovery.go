@@ -48,6 +48,38 @@ AND NOT EXISTS (
 	WHERE dc.document_id = d.id AND archived_collection.archived_at IS NOT NULL
 )`
 
+// docPathDepthSQL is MaxCollectionDepth spelled for the SQL below, which has
+// to be a constant (a test keeps the two equal).
+const docPathDepthSQL = "8"
+
+// docCollectionPaths lists, as a subquery over the outer document d, every
+// collection path d is filed under: each collection it is a member of
+// (document_collections, the authoritative set), as its full path. A paper
+// with no membership row has its legacy documents.collection instead, which
+// is "" for a paper in no collection at all: the unfiled bucket. So every
+// document has at least one path, and "" only when it is filed nowhere.
+//
+// Discovery used to read documents.collection alone, the paper's first
+// collection, so a collection holding papers only filed there second had no
+// feed, counts or map. A paper in two collections now belongs to both.
+const docCollectionPaths = `(
+	WITH RECURSIVE up AS (
+		SELECT dcp.collection_id AS seed, c.name::text AS name, c.parent_id, 1 AS depth
+		FROM document_collections dcp
+		JOIN collections c ON c.id = dcp.collection_id
+		WHERE dcp.document_id = d.id
+		UNION ALL
+		SELECT up.seed, c.name::text, c.parent_id, up.depth + 1
+		FROM collections c JOIN up ON c.id = up.parent_id
+		WHERE up.depth < ` + docPathDepthSQL + `
+	)
+	SELECT string_agg(up.name, '` + CollectionPathSeparator + `' ORDER BY up.depth DESC) AS path
+	FROM up GROUP BY up.seed
+	UNION
+	SELECT COALESCE(d.collection, '')
+	WHERE NOT EXISTS (SELECT 1 FROM document_collections dcx WHERE dcx.document_id = d.id)
+)`
+
 // DiscoverySeed is one library document a discovered paper cites — the reason
 // the paper surfaced. Both seeds and the papers they surface belong to the one
 // collection the query was scoped to, so a seed carries no collection of its
@@ -121,13 +153,16 @@ const (
 )
 
 // scopedCollectionPredicate restricts documents d to the collection subtree
-// named by $2 ("" being the unfiled bucket), as every discovery query does.
-const scopedCollectionPredicate = `(
-	($2 = '' AND COALESCE(d.collection, '') = '')
-	OR ($2 <> '' AND (
-	    COALESCE(d.collection, '') = $2
-	    OR left(COALESCE(d.collection, ''), length($2) + 1) = $2 || '/'
-	))
+// named by $2, as every discovery query does: d is in it when any of its
+// collections is $2 or nested in it. "" is the unfiled bucket, the papers in
+// no collection at all (see docCollectionPaths).
+const scopedCollectionPredicate = `EXISTS (
+	SELECT 1 FROM ` + docCollectionPaths + ` AS scope_path(path)
+	WHERE ($2 = '' AND scope_path.path = '')
+	   OR ($2 <> '' AND (
+	       scope_path.path = $2
+	       OR left(scope_path.path, length($2) + 1) = $2 || '/'
+	   ))
 )`
 
 // DiscoveryQueryOptions bounds a candidate query.
@@ -174,16 +209,10 @@ func (o DiscoveryQueryOptions) withDefaults() DiscoveryQueryOptions {
 //     papers filed in any descendant collection.
 const discoveryCandidateQuery = `
 WITH scoped AS (
-	SELECT d.id, d.description, d.read_later, d.read_pages_max, d.created_at
+	SELECT d.id, d.description, d.read_later, d.read_pages_max, d.created_at, d.citation_count
 	FROM documents d
 	WHERE ` + accessibleDocsPredicate + `
-	  AND (
-	      ($2 = '' AND COALESCE(d.collection, '') = '')
-	      OR ($2 <> '' AND (
-	          COALESCE(d.collection, '') = $2
-	          OR left(COALESCE(d.collection, ''), length($2) + 1) = $2 || '/'
-	      ))
-	  )
+	  AND ` + scopedCollectionPredicate + `
 ),
 owned AS (
 	SELECT DISTINCT LOWER(d.doi) AS doi
@@ -352,8 +381,10 @@ func GetDiscoveryCollection(userID, name string) (*DiscoveryCollection, error) {
 func discoveryCollections(userID string, only *string) ([]DiscoveryCollection, error) {
 	rows, err := DB.Query(`
 		WITH accessible AS (
-			SELECT d.id, COALESCE(d.collection, '') AS collection, d.created_at
+			-- One row per (paper, collection it is filed under).
+			SELECT d.id, p.path AS collection, d.created_at
 			FROM documents d
+			CROSS JOIN LATERAL `+docCollectionPaths+` AS p(path)
 			WHERE `+accessibleDocsPredicate+`
 		),
 		named_paths AS (
@@ -445,13 +476,7 @@ func ListCollectionDocuments(userID, collection string) ([]CollectionDocument, e
 		       COALESCE(d.abstract, '')
 		FROM documents d
 		WHERE `+accessibleDocsPredicate+`
-		  AND (
-		      ($2 = '' AND COALESCE(d.collection, '') = '')
-		      OR ($2 <> '' AND (
-		          COALESCE(d.collection, '') = $2
-		          OR left(COALESCE(d.collection, ''), length($2) + 1) = $2 || '/'
-		      ))
-		  )
+		  AND `+scopedCollectionPredicate+`
 		ORDER BY d.created_at DESC
 	`, userID, collection)
 	if err != nil {

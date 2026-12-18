@@ -26,7 +26,7 @@ import { getCollectionColor } from "../../lib/collectionColors";
  */
 export default function SidebarDiscoverPanel({ onPick }: { onPick?: () => void }) {
   const { collections, loading, error, reload } = useDiscoveryCollections();
-  const { collections: ownPaths, collectionDetails, documents } = useLibraryScope();
+  const { collections: ownPaths, collectionDetails } = useLibraryScope();
   const navigate = useNavigate();
   const location = useLocation();
   const [params] = useSearchParams();
@@ -60,8 +60,8 @@ export default function SidebarDiscoverPanel({ onPick }: { onPick?: () => void }
   );
   const unfiled = collections.find((c) => c.name === "");
 
-  // The library's collections discovery has no row for (one with no papers of
-  // its own, say). Listed in their place, greyed, so this tree does not lose a
+  // The library's collections discovery has no row for: ones with no papers
+  // yet. Listed in their place, greyed, so this tree does not lose a
   // collection the library's tree shows.
   const absent = useMemo(() => {
     if (loading || error) return [];
@@ -84,9 +84,6 @@ export default function SidebarDiscoverPanel({ onPick }: { onPick?: () => void }
 
   // Nothing stays lit on the map once the panel is gone.
   useEffect(() => () => pointDiscoverCollection(null), []);
-
-  const filedHere = (path: string) =>
-    documents.some((d) => (d.collections ?? [d.collection]).some((c) => c === path || c.startsWith(`${path}/`)));
 
   return (
     <>
@@ -141,9 +138,7 @@ export default function SidebarDiscoverPanel({ onPick }: { onPick?: () => void }
                   key={`absent:${name}`}
                   className="ctree__row ctree__row--inert"
                   style={{ "--ctree-col": getCollectionColor(name, ownPaths).solid } as CSSProperties}
-                  title={filedHere(name)
-                    ? `${name}: Discovery follows each paper's first collection, and the papers here are filed first in another one.`
-                    : `${name}: No papers yet. Add papers here and discovery will track what cites them.`}
+                  title={`${name}: No papers yet. Add papers here and discovery will track what cites them.`}
                 >
                   {Array.from({ length: depth }, (_, i) => (
                     <span key={i} className="ctree__guide" aria-hidden="true" />

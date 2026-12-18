@@ -152,7 +152,13 @@ function DiscoverHome({
       .map((id) => nodeById.get(id))
       .filter((n): n is GraphNode => !!n && n.in_library);
     const tally = new Map<string, number>();
-    for (const p of papers) tally.set(p.collection, (tally.get(p.collection) ?? 0) + 1);
+    // Every collection each paper is filed under, so a dismissal reaches each
+    // feed the paper could turn up in.
+    for (const p of papers) {
+      for (const name of p.collections?.length ? p.collections : [p.collection]) {
+        tally.set(name, (tally.get(name) ?? 0) + 1);
+      }
+    }
     const collections = [...tally.entries()].sort((a, b) => b[1] - a[1]).map(([name]) => name);
     return { papers, collections };
   }, [adjacency, nodeById]);

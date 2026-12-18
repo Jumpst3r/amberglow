@@ -550,8 +550,11 @@ func ListFollowedAuthorWorks(userID string, limit int) ([]FollowedAuthorWork, er
 func GetDiscoveryLaneCounts(userID string) (map[string]int, error) {
 	rows, err := DB.Query(`
 		WITH accessible AS (
-			SELECT d.id, COALESCE(d.collection, '') AS collection
-			FROM documents d WHERE `+accessibleDocsPredicate+`
+			-- One row per (paper, collection it is filed under).
+			SELECT d.id, p.path AS collection
+			FROM documents d
+			CROSS JOIN LATERAL `+docCollectionPaths+` AS p(path)
+			WHERE `+accessibleDocsPredicate+`
 		),
 		scopes AS (
 			SELECT ''::text AS collection

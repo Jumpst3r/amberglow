@@ -125,6 +125,13 @@ describe("isLit", () => {
     expect(isLit(robot, "")).toBe(false);
     expect(isLit(outside, "")).toBe(false);
   });
+
+  it("lights a paper for every collection it is filed under", () => {
+    const both = { in_library: true, collection: "Vision", collections: ["Vision", "Reading"] };
+    expect(isLit(both, "Reading")).toBe(true);
+    expect(isLit(both, "Vision")).toBe(true);
+    expect(isLit(both, "Robotics")).toBe(false);
+  });
 });
 
 describe("nodeDetail", () => {
