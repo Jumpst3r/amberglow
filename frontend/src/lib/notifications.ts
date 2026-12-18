@@ -62,6 +62,13 @@ export async function clearNotifications(clearedAt?: string): Promise<boolean> {
 }
 
 /** Prose for one entry, addressed to the person reading the inbox. */
+/** The account a sign-up notice is about, by the name the server looked up
+ *  for it; never by its internal id, which means nothing to a reader. */
+function accountName(detail: Record<string, string>, fallback: string): string {
+  const name = typeof detail.user_name === "string" ? detail.user_name.trim() : "";
+  return name || fallback;
+}
+
 export function notificationLabel(action: string, detail: Record<string, string>): string {
   const doc = detail.document_name;
   switch (action) {
@@ -117,11 +124,11 @@ export function notificationLabel(action: string, detail: Record<string, string>
     case "account_approved":
       return "Your account is ready";
     case "signup_joined":
-      return `${detail.user_id ?? "Someone"} created an account`;
+      return `${accountName(detail, "Someone")} created an account`;
     case "signup_waiting":
-      return `${detail.user_id ?? "Someone"} is waiting for approval`;
+      return `${accountName(detail, "Someone")} is waiting for approval`;
     case "signup_overdue":
-      return `${detail.user_id ?? "A signup"} has waited more than ${detail.minutes ?? "30"} minutes for approval`;
+      return `${accountName(detail, "A sign-up")} has waited more than ${detail.minutes ?? "30"} minutes for approval`;
     case "token_budget_warning":
       return "You have used most of this month's AI credits";
     default:
@@ -327,15 +334,15 @@ export function describeNotification(n: Notification): NotificationView {
     case "account_approved":
       return { source, glyph: "account", context: "Account", headline: "Your account is ready", isTitle: false, detail: "" };
     case "signup_joined":
-      return { source, glyph: "account", context: "Sign-ups", headline: `${d.user_id ?? "Someone"} created an account`, isTitle: false, detail: "" };
+      return { source, glyph: "account", context: "Sign-ups", headline: `${accountName(d, "Someone")} created an account`, isTitle: false, detail: "" };
     case "signup_waiting":
-      return { source, glyph: "account", context: "Approvals", headline: `${d.user_id ?? "Someone"} is waiting for approval`, isTitle: false, detail: "" };
+      return { source, glyph: "account", context: "Approvals", headline: `${accountName(d, "Someone")} is waiting for approval`, isTitle: false, detail: "" };
     case "signup_overdue":
       return {
         source,
         glyph: "account",
         context: "Approvals",
-        headline: `${d.user_id ?? "A signup"} is still waiting`,
+        headline: `${accountName(d, "A sign-up")} is still waiting`,
         isTitle: false,
         detail: `Over ${d.minutes ?? "30"} minutes`,
       };

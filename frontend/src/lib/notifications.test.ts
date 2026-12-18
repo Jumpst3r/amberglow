@@ -92,12 +92,20 @@ describe("inbox entry view", () => {
 });
 
 describe("new-account notifications", () => {
-  const n = { action: "signup_joined", detail: { user_id: "u#ada" } } as unknown as Notification;
+  const n = { action: "signup_joined", detail: { user_id: "u#ada", user_name: "Ada Lovelace" } } as unknown as Notification;
 
   it("name the account and open it in the console", () => {
-    expect(notificationLabel("signup_joined", n.detail)).toBe("u#ada created an account");
+    expect(notificationLabel("signup_joined", n.detail)).toBe("Ada Lovelace created an account");
     expect(notificationLink(n)).toBe("/console/users?user=u%23ada");
     expect(notificationSource("signup_joined")).toBe("account");
-    expect(describeNotification(n).headline).toBe("u#ada created an account");
+    expect(describeNotification(n).headline).toBe("Ada Lovelace created an account");
+  });
+
+  it("never show the internal id when no name came with it", () => {
+    const bare = { action: "signup_waiting", detail: { user_id: "u_0example0id00" } } as unknown as Notification;
+    expect(notificationLabel("signup_waiting", bare.detail)).toBe("Someone is waiting for approval");
+    expect(describeNotification(bare).headline).not.toContain("u_0example0id00");
+    const overdue = { action: "signup_overdue", detail: { user_id: "u_x", minutes: "30" } } as unknown as Notification;
+    expect(describeNotification(overdue).headline).toBe("A sign-up is still waiting");
   });
 });

@@ -111,12 +111,14 @@ func listNotificationsHandler(c *gin.Context) {
 	if err != nil {
 		logging.Ctx(c.Request.Context()).Errorf("notifications: ListDirectNotifications error: %v", err)
 	}
+	// Sign-up notices name the account, which they store by id only.
+	namer := newAccountNamer(db.GetUserByID)
 	for _, d := range direct {
 		out = append(out, notification{
 			ActivityEntry: db.ActivityEntry{
 				ID:        "direct-" + strconv.FormatInt(d.ID, 10),
 				Action:    d.Kind,
-				Detail:    d.Detail,
+				Detail:    namer.withAccountName(d.Kind, d.Detail),
 				CreatedAt: d.CreatedAt,
 			},
 			Unread: seenAt.IsZero() || d.CreatedAt.After(seenAt),
