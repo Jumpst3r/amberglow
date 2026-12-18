@@ -47,7 +47,7 @@ export async function importDiscoveredPaper({ doi, title, authors, year, collect
     if (!res.ok) throw new Error(`Resolve failed: ${res.status}`);
     const data = await res.json();
     // Already in the library: the server answers that before any lookup.
-    if (data.is_duplicate) return { status: "done" };
+    if (data.is_duplicate) return duplicateOutcome(data);
     const pdfUrl: string | null = data.pdf_url ?? null;
     const landingUrl: string | null = data.landing_url ?? null;
     const isOa: boolean = data.is_oa ?? false;
@@ -75,7 +75,8 @@ export async function importDiscoveredPaper({ doi, title, authors, year, collect
       if (d.code === "license_restricted") {
         return { status: "manual", landingUrl: d.landing_url || landingUrl || pdfUrl, licenseLabel: d.license_label ?? "" };
       }
-      if (d.is_duplicate || d.job_id) return { status: "done" };
+      if (d.is_duplicate) return duplicateOutcome(d);
+      if (d.job_id) return { status: "done" };
       return { status: "error", message: d.error ?? "Unknown error" };
     }
     if (isOa && landingUrl) return { status: "no_pdf", landingUrl };
@@ -83,6 +84,15 @@ export async function importDiscoveredPaper({ doi, title, authors, year, collect
   } catch (err) {
     return { status: "error", message: String(err) };
   }
+}
+
+/** The library already holds the paper: nothing was queued, so say where it
+ *  is rather than that it is on its way. The import routes name the copy as
+ *  `document_id` or `duplicate_of`. */
+function duplicateOutcome(d: { document_id?: unknown; duplicate_of?: unknown }): UnpaywallState {
+  const id = typeof d.document_id === "string" && d.document_id ? d.document_id
+    : typeof d.duplicate_of === "string" && d.duplicate_of ? d.duplicate_of : "";
+  return id ? { status: "duplicate", docId: id } : { status: "duplicate" };
 }
 
 /**
@@ -103,11 +113,7 @@ export async function addDiscoveredReference({ doi, collection }: Pick<Discovere
       body: JSON.stringify({ doi, collection: collection ?? "" }),
     });
     const d = await r.json().catch(() => ({}));
-    if (d.is_duplicate) {
-      return typeof d.duplicate_of === "string" && d.duplicate_of
-        ? { status: "duplicate", docId: d.duplicate_of }
-        : { status: "duplicate" };
-    }
+    if (d.is_duplicate) return duplicateOutcome(d);
     if (r.ok && d.doc_id) return { status: "reference" };
     return { status: "error", message: d.error ?? "Couldn't add that reference." };
   } catch (err) {

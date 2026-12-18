@@ -60,6 +60,7 @@ export function UnpaywallImportButton({ doi, title, authors, year, collection, o
     const next = await importDiscoveredPaper({ doi, title, authors, year, collection });
     setState(next);
     if (next.status === "done") onImported?.(doi);
+    else if (next.status === "duplicate") onImported?.(doi, { existingDocId: next.docId });
   };
 
   const addWithoutPdf = async () => {
