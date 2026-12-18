@@ -463,10 +463,24 @@ export function suggestScope(question: string, sources: ScopeSources, scope: Cha
 export function mentionLabel(kind: "collection" | "shared" | "doc", key: string, sources: ScopeSources): string {
   if (kind === "doc") {
     const doc = sources.docs.find((d) => d.id === key);
-    return doc ? shortDocTitle(doc) : "this paper";
+    return doc ? inlineDocName(doc) : "this paper";
   }
   if (kind === "shared") return sources.shared.find((s) => s.key === key)?.label ?? "this collection";
   return collectionLabel(key);
+}
+
+/** Small words a cut title must not end on ("Sparse Lattice Methods for"). */
+const DANGLING = /^(?:a|an|the|of|for|in|on|to|and|or|with|by|from|at|via|as|is|are|its|towards?)$/i;
+
+/** A paper's name inside a sentence: its short name ("ColBERT"), or, for a
+ *  title with none, its first few words without a trailing "…" or "for". */
+function inlineDocName(doc: Pick<ScopeDoc, "description" | "file_name">): string {
+  const title = docTitle(doc);
+  const head = title.split(/:\s/)[0].trim();
+  if (head.length > 0 && head.length <= 40) return head;
+  const words = title.split(/\s+/).slice(0, 4);
+  while (words.length > 1 && DANGLING.test(words[words.length - 1])) words.pop();
+  return words.join(" ").replace(/[,;:.–—-]+$/, "");
 }
 
 /** "A", "A and B", "A, B and C". */

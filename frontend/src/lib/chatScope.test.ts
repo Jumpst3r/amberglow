@@ -237,6 +237,9 @@ describe("picker rows", () => {
 describe("mentions", () => {
   it("name a paper by its short title and a collection by its own name", () => {
     expect(mentionLabel("doc", "b", sources)).toBe("FlashAttention");
+    // A long title with no short name: its first words, not "…" or "for".
+    const long = { ...sources, docs: [doc("z", "Sparse Lattice Methods for Low-Power Radios in Dense Deployments", "ML")] };
+    expect(mentionLabel("doc", "z", long)).toBe("Sparse Lattice Methods");
     expect(mentionLabel("collection", "ML/Transformers", sources)).toBe("Transformers");
     expect(mentionLabel("shared", "shared:s1", sources)).toBe("Lab reading");
   });
