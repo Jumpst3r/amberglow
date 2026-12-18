@@ -2118,6 +2118,32 @@
 .import-link__msg--error {
   color: var(--danger);
 }
+/* What still works when the PDF can't be fetched right now. */
+.import-link__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.import-link__action {
+  min-height: var(--ctl-md, 2rem);
+  padding: 0 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  cursor: pointer;
+}
+.import-link__action:hover {
+  background: var(--bg-subtle);
+}
+.import-link__action:focus-visible {
+  outline: none;
+  border-color: var(--field-focus);
+  box-shadow: 0 0 0 3px var(--field-ring);
+}
 
 /* ── Auto destination ──
    Where Auto filed a file. The destination only: no reasons are shown. */
