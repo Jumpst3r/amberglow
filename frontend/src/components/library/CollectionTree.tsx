@@ -24,6 +24,7 @@ import CollectionRowMenu, {
   CollectionMenuButton, anchorAtPointer, type MenuAnchor,
 } from "./CollectionRowMenu";
 import ShareCollectionDialog from "./ShareCollectionDialog";
+import BottomStack from "../BottomStack";
 import {
   IconArchive, IconCheck, IconFolder, IconLeave, IconLock, IconPencil, IconPlus, IconReadLater, IconTrash, IconX } from "./icons";
 
@@ -1283,19 +1284,47 @@ export default function CollectionTree({ variant = "sidebar", onPick }: Props) {
         </div>
       )}
 
-      {/* What just happened, with an undo where there is one. */}
-      <div className="ctree__status" role="status" aria-live="polite">
-        {status && (
-          <>
-            <span className="ctree__status-text">{status.text}</span>
-            {status.undo && (
-              <button type="button" className="ctree__status-undo" onClick={() => { const undo = status.undo; setStatus(null); undo?.(); }}>
-                Undo
-              </button>
-            )}
-          </>
-        )}
-      </div>
+      {/* What just happened, with an undo where there is one. In the rail
+          it is the same toast at the bottom of the screen as every other
+          message (a line of grey text under the tree was easy to miss); the
+          phone's Collections screen covers that shelf, so there it stays in
+          the screen. */}
+      {variant === "sheet" ? (
+        <div className="ctree__status" role="status" aria-live="polite">
+          {status && (
+            <>
+              <span className="ctree__status-text">{status.text}</span>
+              {status.undo && (
+                <button type="button" className="ctree__status-undo" onClick={() => { const undo = status.undo; setStatus(null); undo?.(); }}>
+                  Undo
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      ) : (
+        <>
+          <div className="sr-only" role="status" aria-live="polite">{status?.text ?? ""}</div>
+          {status && (
+            <BottomStack>
+              <div className="lib-readlater-toast lib-readlater-toast--notice">
+                <div className="lib-readlater-toast__text">
+                  <strong>{status.text}</strong>
+                </div>
+                {status.undo && (
+                  <button
+                    type="button"
+                    className="lib-readlater-toast__undo doc-hl-undo-toast__btn"
+                    onClick={() => { const undo = status.undo; setStatus(null); undo?.(); }}
+                  >
+                    Undo
+                  </button>
+                )}
+              </div>
+            </BottomStack>
+          )}
+        </>
+      )}
 
       {menu && menuNode && (
         <CollectionRowMenu

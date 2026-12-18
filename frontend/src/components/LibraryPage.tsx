@@ -732,12 +732,23 @@ export default function LibraryPage({ documents, collections, collectionDetails 
 
   const onTrashChange = useCallback(() => { void refreshTrash(); }, [refreshTrash]);
 
+  // A restored paper leaves the shelf on screen, so the row vanishing is the
+  // only sign it worked; the toast says where it went.
+  const [restoreToast, setRestoreToast] = useState<{ key: number; ok: boolean; title: string } | null>(null);
+  useEffect(() => {
+    if (!restoreToast) return;
+    const t = window.setTimeout(() => setRestoreToast(null), 5000);
+    return () => window.clearTimeout(t);
+  }, [restoreToast]);
   const handleRestoreFromTrash = useCallback(async (id: string) => {
-    await apiRestoreDocument(id);
+    const row = trash.documents.find((d) => d.id === id);
+    const title = row?.description || row?.file_name || "Paper";
+    const ok = await apiRestoreDocument(id);
+    setRestoreToast({ key: Date.now(), ok, title });
     await refreshTrash();
     onDocumentsChange();
     onCollectionsChange();
-  }, [refreshTrash, onDocumentsChange, onCollectionsChange]);
+  }, [trash.documents, refreshTrash, onDocumentsChange, onCollectionsChange]);
 
   // Purging is the one action that actually gives storage back, so the meter
   // is told rather than left to notice on its next poll.
@@ -2045,8 +2056,10 @@ export default function LibraryPage({ documents, collections, collectionDetails 
             matchFields={matchFields}
             taxonomyVenues={taxonomyVenues}
             searchQuery={search}
+            filtersActive={!!search.trim() || filterYearFrom > 0 || filterVenues.length > 0 || filterTags.length > 0
+              || filterTaxonomyVenueIDs.length > 0 || filterMissingMetadata || filterKinds.length > 0}
             onClearFilters={() => {
-              setSearch(""); setFilterYearFrom(0); setFilterTags([]);
+              setSearch(""); setFilterYearFrom(0); setFilterTags([]); setFilterVenues([]); setFilterKinds([]);
               setFilterTaxonomyVenueIDs([]); setFilterMissingMetadata(false); resetPaging();
             }}
             // Read-later papers stay in the list's own order, flagged by their
@@ -2287,7 +2300,7 @@ export default function LibraryPage({ documents, collections, collectionDetails 
                 {trayTrashIcon}
               </span>
               <span className="importing-tray__summary-block">
-                <span className="importing-tray__summary"><span className="importing-tray__summary-strong">Document deleted</span></span>
+                <span className="importing-tray__summary"><span className="importing-tray__summary-strong">Moved to Trash</span></span>
                 <span className="importing-tray__focus"><span className="importing-tray__focus-name">{pendingDeleteDoc.description || pendingDeleteDoc.file_name || "Document"}</span></span>
               </span>
               <UndoRemaining expiresAt={pendingDeleteExpiresAt} />
@@ -2304,8 +2317,8 @@ export default function LibraryPage({ documents, collections, collectionDetails 
                 {trayTrashIcon}
               </span>
               <span className="importing-tray__summary-block">
-                <span className="importing-tray__summary"><span className="importing-tray__summary-strong">{pendingBulkDeleteDocs.length} document{pendingBulkDeleteDocs.length !== 1 ? "s" : ""} deleted</span></span>
-                <span className="importing-tray__focus"><span className="importing-tray__focus-name">Moved to Trash</span></span>
+                <span className="importing-tray__summary"><span className="importing-tray__summary-strong">{pendingBulkDeleteDocs.length} paper{pendingBulkDeleteDocs.length !== 1 ? "s" : ""} moved to Trash</span></span>
+                <span className="importing-tray__focus"><span className="importing-tray__focus-name">Restorable from Trash for {trash.retentionDays} days</span></span>
               </span>
               <UndoRemaining expiresAt={pendingBulkDeleteExpiresAt} />
               <button className="doc-hl-undo-toast__btn document-delete-tray__undo" onClick={undoBulkDelete}>Undo</button>
@@ -2365,6 +2378,15 @@ export default function LibraryPage({ documents, collections, collectionDetails 
                 Undo
               </button>
             )}
+          </div>
+        )}
+
+        {restoreToast && (
+          <div key={restoreToast.key} className="lib-readlater-toast lib-readlater-toast--restore" role="status" aria-live="polite">
+            <div className="lib-readlater-toast__text">
+              <strong>{restoreToast.ok ? "Restored to your library" : "Couldn't restore this paper"}</strong>
+              <span className="lib-readlater-toast__detail">{restoreToast.title}</span>
+            </div>
           </div>
         )}
 

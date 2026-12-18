@@ -814,6 +814,13 @@
   .lib-scopebar .lib-scopebar__actions { margin-right: -0.5rem; }
 }
 @media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  /* The full-bleed boxes here and in 12-mobile.css are 100vw wide, and 100vw
+     counts a classic scrollbar: on a narrow desktop window the rows ran a
+     scrollbar's width past the edge and the page scrolled sideways. Clip that
+     sliver at the content column (clip, not hidden: the sticky controls must
+     not get a scroll container of their own). */
+  .app-content:has(.library-unified) { overflow-x: clip; }
+
   /* Same full-bleed box as the rows, so the shelf's name starts on the
      titles' left edge at every width instead of 6px outside it. */
   .library-unified:not(.library-unified--split) .lib-scopebar,

@@ -1,6 +1,7 @@
 package user
 
 import (
+	"math"
 	"net/http"
 	"time"
 
@@ -48,11 +49,7 @@ func trashListHandler(c *gin.Context) {
 	out := make([]trashEntry, 0, len(docs))
 	for _, d := range docs {
 		purgesAt := d.DeletedAt.Add(retention)
-		days := int(time.Until(purgesAt).Hours() / 24)
-		if days < 0 {
-			days = 0
-		}
-		out = append(out, trashEntry{TrashedDocument: d, DaysRemaining: days, PurgesAt: purgesAt})
+		out = append(out, trashEntry{TrashedDocument: d, DaysRemaining: trashDaysRemaining(purgesAt, now), PurgesAt: purgesAt})
 	}
 
 	c.JSON(http.StatusOK, gin.H{
@@ -153,4 +150,16 @@ func emptyTrashHandler(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "ok", "purged": purged, "failed": failed})
+}
+
+// trashDaysRemaining counts the days left before a trashed paper is purged,
+// rounded up: a paper deleted a minute ago has the full retention left, so it
+// reads "30 days left" beside the shelf's "removed for good after 30 days".
+// Zero once the time is up.
+func trashDaysRemaining(purgesAt, now time.Time) int {
+	left := purgesAt.Sub(now)
+	if left <= 0 {
+		return 0
+	}
+	return int(math.Ceil(left.Hours() / 24))
 }
