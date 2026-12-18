@@ -12,6 +12,7 @@ import {
 import type { AnchorRect, AnnotationCardState } from "./types";
 import { useFloatingGeometry, useTrackedAnchor } from "./useFloatingAnchor";
 import { CheckIcon, ChevronIcon, CloseIcon, CopyIcon, StyleIcon, TrashIcon } from "./annotationIcons";
+import { formatWhen } from "../../lib/dates";
 
 interface AnnotationCardProps {
   card: AnnotationCardState;
@@ -37,10 +38,7 @@ interface AnnotationCardProps {
 }
 
 function formatDate(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  const sameYear = d.getFullYear() === new Date().getFullYear();
-  return d.toLocaleDateString(undefined, sameYear ? { month: "short", day: "numeric" } : { month: "short", day: "numeric", year: "numeric" });
+  return formatWhen(iso);
 }
 
 /**

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asInviteStatus, inAppBrowser, orderProviders } from "./loginUi";
+import { asInviteStatus, inAppBrowser, orderProviders, signInError } from "./loginUi";
 
 const UA = {
   safari:
@@ -56,5 +56,23 @@ describe("asInviteStatus", () => {
     expect(asInviteStatus("expired")).toBe("expired");
     expect(asInviteStatus("bogus")).toBe("none");
     expect(asInviteStatus(undefined)).toBe("none");
+  });
+});
+
+describe("signInError", () => {
+  it("gives generic advice for a failed sign-in in a real browser", () => {
+    expect(signInError("auth_failed", false)).toEqual({ title: "Sign-in didn’t complete", body: "Please try again." });
+    expect(signInError("whatever", false).body).toBe("Please try again.");
+  });
+
+  it("suggests the default browser only inside an app's browser", () => {
+    expect(signInError("auth_failed", true).body).toMatch(/default browser/);
+    expect(signInError("unknown_code", true).body).toMatch(/default browser/);
+  });
+
+  it("keeps the specific explanations as they are", () => {
+    expect(signInError("cancelled", true).title).toBe("Sign-in was cancelled");
+    expect(signInError("signup_limited", false).body).not.toMatch(/default browser/);
+    expect(signInError("toString", false).title).toBe("Sign-in didn’t complete");
   });
 });

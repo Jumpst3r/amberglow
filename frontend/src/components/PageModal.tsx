@@ -26,6 +26,10 @@ interface Props {
    * setup flows that are pages of their own on a phone leave it off.
    */
   sheet?: boolean;
+  /** Selector for what takes focus on open, for a dialog whose first job is
+   *  a field to type in; the scroll region otherwise (or when it matches
+   *  nothing, the first control). */
+  initialFocus?: string;
   children: ReactNode;
 }
 
@@ -42,11 +46,11 @@ interface Props {
  * Rendered into `document.body` so the app's stacking contexts (sidebar,
  * docks, toasts) cannot clip it.
  */
-export default function PageModal({ title, icon, onClose, className, bodyClassName, bare, sheet = false, children }: Props) {
+export default function PageModal({ title, icon, onClose, className, bodyClassName, bare, sheet = false, initialFocus, children }: Props) {
   // Open focused on the scroll region rather than the close button: the first
   // thing in a dialog this tall should be readable and arrow-key scrollable,
   // and landing on "X" reads like the dialog is asking to be dismissed.
-  const trapRef = useFocusTrap<HTMLDivElement>(true, ".page-modal__body");
+  const trapRef = useFocusTrap<HTMLDivElement>(true, initialFocus ?? ".page-modal__body");
   const isPhone = useIsPhone();
   const asSheet = sheet && isPhone;
   const backdropRef = useRef<HTMLDivElement | null>(null);

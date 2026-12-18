@@ -14,30 +14,7 @@ import {
   safeRedirect,
   type SignInProvider,
 } from "../lib/signIn";
-import { asInviteStatus, inAppBrowser, orderProviders, type InviteStatus } from "../lib/loginUi";
-
-const ERRORS: Record<string, { title: string; body: string }> = {
-  auth_failed: {
-    title: "Sign-in didn’t complete",
-    body: "Open this page in your default browser and try again.",
-  },
-  cancelled: {
-    title: "Sign-in was cancelled",
-    body: "Nothing was shared. Choose a sign-in method to try again.",
-  },
-  // backend/auth/oauth.go: SIGNUP_DAILY_LIMIT_PER_IP new accounts from this
-  // address today already. Signing in to an existing account still works.
-  signup_limited: {
-    title: "Too many new accounts from this network today",
-    body: "To keep sign-ups fair, only a few new accounts can be created from one network each day. Try again tomorrow, or from another network. If you already have an account, sign in with the method you used before.",
-  },
-  // backend/auth/oauth.go: an older account carries this username, but
-  // nothing on record shows it belongs to the account that just signed in.
-  account_unverified: {
-    title: "We couldn’t confirm this account is yours",
-    body: "An older account uses this username, and we can’t confirm it belongs to the account you signed in with. Ask the administrator to restore your access.",
-  },
-};
+import { asInviteStatus, inAppBrowser, orderProviders, signInError, type InviteStatus } from "../lib/loginUi";
 
 /** How long a "Redirecting…" button waits for the provider's page before it
  *  gives the buttons back, for a navigation the browser dropped or the person
@@ -123,11 +100,11 @@ function ChooseProvider({ redirect, invite, error }: { redirect?: string; invite
   const loaded = useSignInProviders();
   const last = lastProvider();
   const providers = loaded ? orderProviders(loaded, last) : null;
-  const err = error ? (ERRORS[error] ?? ERRORS.auth_failed) : null;
   const inviteStatus = useInviteStatus(invite);
   const signupMode = useSignupMode();
   const [redirecting, setRedirecting] = useRedirecting();
   const [inApp] = useState(() => (typeof navigator === "undefined" ? null : inAppBrowser(navigator.userAgent)));
+  const err = error ? signInError(error, inApp !== null) : null;
   const names = (providers ?? []).map((p) => PROVIDER_LABEL[p]).join(" or ");
   // The copy names the providers and depends on the invite, so it waits for
   // both rather than changing under the reader.

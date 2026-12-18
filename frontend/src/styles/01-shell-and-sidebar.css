@@ -462,10 +462,12 @@ textarea:focus-visible,
   outline-offset: 2px;
 }
 
-/* Asking is the app's first verb, so it gets the raised frame no other rail
-   button has. Drawn in ink: the one amber shape at the top of the rail is
-   the mark's glow, and the amber active icon below says which section. */
+/* Asking is the app's first verb, so it gets a frame no other rail button
+   has. Only a frame: a white, raised tile read as the section you are in,
+   beside the real one, so it is filled only when it is (Chats). Drawn in
+   ink: the one amber shape at the top of the rail is the mark's glow. */
 .sidebar-rail__new {
+  position: relative;
   display: grid;
   place-items: center;
   width: 36px;
@@ -475,18 +477,18 @@ textarea:focus-visible,
   padding: 0;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
-  background: var(--surface);
+  background: transparent;
   color: var(--text);
   cursor: pointer;
-  box-shadow: var(--shadow-sm);
   transition: background var(--dur-1), border-color var(--dur-1), transform var(--dur-1);
 }
 
 .sidebar-rail__new svg { width: 17px; height: 17px; }
 .sidebar-rail__new:hover {
-  background: var(--surface-hover);
+  background: var(--chrome-hover);
   border-color: var(--text-tertiary);
 }
+.sidebar-rail__new.active { background: var(--selected-bg); }
 .sidebar-rail__new:active { transform: scale(0.94); }
 
 .sidebar-rail__new:focus-visible {
@@ -532,6 +534,21 @@ textarea:focus-visible,
 .sidebar-rail__btn.active {
   background: var(--selected-bg);
   color: var(--text);
+}
+
+/* Which section you are in, past doubt: a bar on the rail's edge beside the
+   one lit button, in its colour. */
+.sidebar-rail__btn.active::before,
+.sidebar-rail__new.active::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: calc((36px - var(--rail-w)) / 2);
+  width: 3px;
+  height: 18px;
+  border-radius: 0 3px 3px 0;
+  background: currentColor;
+  transform: translateY(-50%);
 }
 
 /* The Library's rail icon is chosen in ink, like any rail button; Discovery

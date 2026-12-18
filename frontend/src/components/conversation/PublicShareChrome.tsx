@@ -2,6 +2,7 @@ import { hosted } from "../../ext";
 import { Link } from "react-router-dom";
 import BrandMark from "../BrandMark";
 import { LoginLink } from "../LoginLink";
+import { useSignupMode } from "../../hooks/useSignInProviders";
 
 /* The frame around a conversation opened from a share link
    (/share/conversation/:token): whose page this is, that it is read-only,
@@ -17,9 +18,19 @@ function formatAsked(iso?: string): string | null {
   return d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
 }
 
+/** What the sign-in button offers: the deployment's sign-up wording ("Try
+ *  for free"), except where new accounts need an invite, where a stranger
+ *  can only sign in. The sign-up wording holds while the mode is asked, as
+ *  that is what most deployments show. */
+function useSignInLabel(): string {
+  const mode = useSignupMode();
+  return mode === "invite" ? "Sign in" : hosted.signUpLabel ?? "Sign in";
+}
+
 /** The slim bar above a shared answer. */
 export function PublicShareBar({ signedIn, createdAt }: { signedIn: boolean; createdAt?: string }) {
   const asked = formatAsked(createdAt);
+  const signInLabel = useSignInLabel();
   return (
     <header className="share-bar">
       <Link to="/" className="share-bar__brand" aria-label="Amberglow home">
@@ -36,7 +47,7 @@ export function PublicShareBar({ signedIn, createdAt }: { signedIn: boolean; cre
         {signedIn ? (
           <Link to="/search" className="share-btn share-btn--primary">Open Amberglow</Link>
         ) : (
-          <LoginLink className="share-btn share-btn--primary">{hosted.signUpLabel ?? "Sign in"}</LoginLink>
+          <LoginLink className="share-btn share-btn--primary">{signInLabel}</LoginLink>
         )}
       </span>
     </header>
@@ -46,6 +57,7 @@ export function PublicShareBar({ signedIn, createdAt }: { signedIn: boolean; cre
 /** Closes a shared answer for a signed-out reader: what made it, and how to
  *  get one. Only where there is a public site to send them to. */
 export function PublicShareCta({ paperCount }: { paperCount: number }) {
+  const signInLabel = useSignInLabel();
   if (!hosted.Landing) return null;
   return (
     <aside className="share-cta" aria-labelledby="share-cta-title">
@@ -59,7 +71,7 @@ export function PublicShareCta({ paperCount }: { paperCount: number }) {
           Upload your PDFs and every answer cites the paper and page, opened at the passage.
         </p>
         <div className="share-cta__actions">
-          <LoginLink className="share-btn share-btn--primary">{hosted.signUpLabel ?? "Sign in"}</LoginLink>
+          <LoginLink className="share-btn share-btn--primary">{signInLabel}</LoginLink>
           <Link to="/" className="share-btn">How it works</Link>
         </div>
       </div>
@@ -69,6 +81,7 @@ export function PublicShareCta({ paperCount }: { paperCount: number }) {
 
 /** A share link that no longer opens: expired, revoked, or mistyped. */
 export function PublicShareUnavailable({ message, signedIn }: { message?: string | null; signedIn: boolean }) {
+  const signInLabel = useSignInLabel();
   return (
     <div className="conversation-page">
       <div className="conversation-error share-unavailable">
@@ -79,7 +92,7 @@ export function PublicShareUnavailable({ message, signedIn }: { message?: string
           {signedIn ? (
             <Link className="conversation-error__btn" to="/search">Start a new search</Link>
           ) : (
-            <LoginLink className="conversation-error__btn">{hosted.signUpLabel ?? "Sign in"}</LoginLink>
+            <LoginLink className="conversation-error__btn">{signInLabel}</LoginLink>
           )}
           {hosted.Landing && (
             <Link className="conversation-error__btn conversation-error__btn--secondary" to="/">What is Amberglow?</Link>

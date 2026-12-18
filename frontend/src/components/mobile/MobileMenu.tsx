@@ -290,10 +290,11 @@ export default function MobileMenu({ user, isAdmin, conversations, onDeleteConve
       onBack={stack.length > 1 ? pop : undefined}
       onClose={close}
       className={`mscreen--${screen}`}
+      actions={screen === "inbox" ? <ClearNotificationsButton className="mscreen__action" /> : undefined}
     >
       {screen === "root" && root}
       {screen === "chats" && chats}
-      {screen === "inbox" && <div className="minbox"><div className="minbox__actions"><ClearNotificationsButton /></div><ErrorBoundary label="Inbox" variant="inline"><NotificationFeed onNavigate={close} /></ErrorBoundary></div>}
+      {screen === "inbox" && <div className="minbox"><ErrorBoundary label="Inbox" variant="inline"><NotificationFeed onNavigate={close} /></ErrorBoundary></div>}
       {screen === "collections" && (
         <div className="mcollections">
           <CollectionTree variant="sheet" onPick={close} />
