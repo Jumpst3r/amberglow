@@ -239,14 +239,21 @@ function DiscoverHome({
     if (node.in_library) {
       return (
         <>
+          {/* The card is about the paper, so opening the paper leads; the
+              collection's feed is the way on from it. */}
+          <Link className="dsc-mapcard__btn dsc-mapcard__btn--primary" to={`/library/doc/${encodeURIComponent(node.id)}`}>
+            Open paper
+          </Link>
           {explorable.has(node.collection) && (
-            <button type="button" className="dsc-mapcard__btn dsc-mapcard__btn--primary" onClick={() => onOpen(node.collection)}>
-              Open this collection's feed
+            <button
+              type="button"
+              className="dsc-mapcard__btn"
+              onClick={() => onOpen(node.collection)}
+              title={`Open the feed of papers citing ${collectionLabel(node.collection)}`}
+            >
+              What cites this collection
             </button>
           )}
-          <Link className="dsc-mapcard__btn" to={`/library/doc/${encodeURIComponent(node.id)}`}>
-            Open in library
-          </Link>
         </>
       );
     }
