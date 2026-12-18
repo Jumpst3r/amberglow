@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { Source } from "../../types/conversation";
 import { externalDoi, externalLinkLabel, externalUrl } from "../../lib/externalSource";
 import { shortAuthors } from "../../lib/authors";
@@ -38,6 +39,9 @@ export default function ExternalSourcePane({
   const passage = quote?.trim() ?? "";
   const authors = shortAuthors(source?.authors ?? "");
   const year = source?.version;
+  // Once added, or found already in the library, the button's own badge says
+  // where the paper stands and "Not in your library" would contradict it.
+  const [settled, setSettled] = useState(false);
 
   return (
     <div className="source-pane external-source">
@@ -47,7 +51,7 @@ export default function ExternalSourcePane({
           <div className="source-pane__sub">
             {authors && <span className="source-pane__authors">{authors}</span>}
             {year && <span>{year}</span>}
-            <span>{readOnly ? "Outside the library" : "Not in your library"}</span>
+            {!settled && <span>{readOnly ? "Outside the library" : "Not in your library"}</span>}
           </div>
         </div>
         <button type="button" className="source-pane__close" onClick={onClose} aria-label="Close source" title="Close source">
@@ -87,6 +91,7 @@ export default function ExternalSourcePane({
               authors={source?.authors}
               year={source?.version}
               prominent
+              onImported={() => setSettled(true)}
             />
           )}
         </div>
