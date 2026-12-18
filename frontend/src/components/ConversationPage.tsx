@@ -461,8 +461,9 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
     () => readOnly ? sharedReferenceItems(citedItems, activeSources) : citedItems,
     [activeSources, citedItems, readOnly],
   );
+  // A shared answer's uncited sources come withheld, with no doc_id.
   const sharedPaperCount = useMemo(
-    () => new Set(activeSources.map((s) => s.doc_id)).size,
+    () => new Set(activeSources.map((s) => s.doc_id).filter(Boolean)).size,
     [activeSources],
   );
   const hasPublicSources = readOnly && !hasError && activeSources.length > 0;

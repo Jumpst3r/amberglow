@@ -283,7 +283,8 @@ func main() {
 			return
 		}
 		// The owner's own file names stay private, as on the PDF route.
-		sources, err := user.PublicConversationSources(json.RawMessage(conv.Sources))
+		// So do the sources the answer does not cite.
+		sources, err := user.PublicConversationSources(json.RawMessage(conv.Sources), conv.StructuredAnswer)
 		if err != nil {
 			c.JSON(http.StatusNotFound, gin.H{"error": "conversation share not found"})
 			return
@@ -304,7 +305,8 @@ func main() {
 	})
 
 	// Public PDF endpoint: a conversation share may serve only documents that
-	// appear in that conversation's persisted source list. It never turns the
+	// appear in that conversation's persisted source list and that its answer
+	// shows. It never turns the
 	// document library's authenticated PDF endpoints into public endpoints.
 	api.GET("/share/conversation/:token/pdf/:docID", middleware.RateLimiter(middleware.PublicSharePDFLimit()), func(c *gin.Context) {
 		// Only the share page's own viewer may fetch this. Opened directly in a
@@ -319,16 +321,11 @@ func main() {
 		if !ok {
 			return
 		}
-		var sources []struct {
-			DocID string `json:"doc_id"`
-		}
-		if err := json.Unmarshal(conv.Sources, &sources); err != nil {
-			c.JSON(http.StatusNotFound, gin.H{"error": "source not found"})
-			return
-		}
+		// Only the papers the shared answer shows, whose licences the link
+		// was checked against (user.ConversationRestrictedSources).
 		allowed := false
-		for _, source := range sources {
-			if source.DocID == c.Param("docID") {
+		for _, id := range user.PublicConversationDocIDs(conv) {
+			if id == c.Param("docID") {
 				allowed = true
 				break
 			}

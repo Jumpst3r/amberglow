@@ -32,18 +32,19 @@ func TestConversationShareRefusedForRestrictedSources(t *testing.T) {
 	if err := db.SetDocumentLicense(openDoc, "cc-by", "", "arxiv"); err != nil {
 		t.Fatal(err)
 	}
-	newConv := func(docs ...string) string {
+	newCitingConv := func(structured string, docs ...string) string {
 		var sources []map[string]any
 		for _, d := range docs {
 			sources = append(sources, map[string]any{"doc_id": d, "page": 1})
 		}
 		raw, _ := json.Marshal(sources)
 		var id string
-		if err := db.DB.QueryRow(`INSERT INTO conversations (id, user_email, query, answer, sources) VALUES (gen_random_uuid(), $1, 'q', 'an answer', $2) RETURNING id`, owner, raw).Scan(&id); err != nil {
+		if err := db.DB.QueryRow(`INSERT INTO conversations (id, user_email, query, answer, structured_answer, sources) VALUES (gen_random_uuid(), $1, 'q', 'an answer', $3, $2) RETURNING id`, owner, raw, structured).Scan(&id); err != nil {
 			t.Fatal(err)
 		}
 		return id
 	}
+	newConv := func(docs ...string) string { return newCitingConv("", docs...) }
 
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
@@ -79,6 +80,32 @@ func TestConversationShareRefusedForRestrictedSources(t *testing.T) {
 	}
 	if code, body := do(http.MethodGet, "/api/user/conversations/"+mixed+"/share-links"); code != 200 || body["shareable"] != false {
 		t.Errorf("list: %d %v", code, body)
+	}
+
+	// A paper research only read, which the answer does not cite, does not
+	// hold the link back (UI audit #55): a public link neither shows nor
+	// serves it.
+	citesOpen := newCitingConv(`{"tldr":"t","parts":[{"markdown":"m","references":[{"source_index":1,"quote":"q"}]}]}`, openDoc, closedDoc)
+	if code, body := do(http.MethodGet, "/api/user/conversations/"+citesOpen+"/share-links"); code != 200 || body["shareable"] != true {
+		t.Errorf("an uncited unchecked paper blocked sharing: %d %v", code, body)
+	}
+	// Cited, it does, and the sharer is told the paper needs a DOI before
+	// its licence can be checked (it has none, nor an address).
+	citesClosed := newCitingConv(`{"tldr":"t","markdown":"See [^2 | q]."}`, openDoc, closedDoc)
+	code, body = do(http.MethodPost, "/api/user/conversations/"+citesClosed+"/share-links")
+	restricted, _ = body["restricted_sources"].([]any)
+	if code != http.StatusForbidden || len(restricted) != 1 || restricted[0].(map[string]any)["doc_id"] != closedDoc ||
+		restricted[0].(map[string]any)["needs_identifier"] != true {
+		t.Errorf("cited unchecked paper: %d %v", code, body)
+	}
+	// With a DOI it will be looked up, so it is only waiting.
+	if _, err := db.DB.Exec(`UPDATE documents SET doi = '10.5555/closed' WHERE id = $1`, closedDoc); err != nil {
+		t.Fatal(err)
+	}
+	_, body = do(http.MethodPost, "/api/user/conversations/"+citesClosed+"/share-links")
+	restricted, _ = body["restricted_sources"].([]any)
+	if len(restricted) != 1 || restricted[0].(map[string]any)["pending"] != true || restricted[0].(map[string]any)["needs_identifier"] != nil {
+		t.Errorf("cited paper with a DOI: %v", restricted)
 	}
 
 	// Its licence found and still restrictive: still refused, now named.
