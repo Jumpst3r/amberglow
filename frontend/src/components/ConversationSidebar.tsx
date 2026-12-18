@@ -18,6 +18,7 @@ import { WATCHES_PATH, watchesUrl } from "../lib/watchlist";
 import { refreshWatchlistUnseen, useWatchlistState } from "../lib/watchlistStore";
 import UsageMeter from "./UsageMeter";
 import ReportBugLink from "./ReportBugLink";
+import { useWhatsNew, type WhatsNewEntry } from "../lib/whatsNew";
 import WorkspaceBootstrap from "./WorkspaceBootstrap";
 import { useLibraryScope } from "../hooks/LibraryScopeContext";
 import { useDocuments } from "../lib/documentsStore";
@@ -190,6 +191,32 @@ function PendingRowText({ query }: { query: string }) {
   );
 }
 
+/** The deployment's "What's new" in the account menu, with its dot. */
+function WhatsNewMenuItem({ entry, onOpen }: { entry: WhatsNewEntry; onOpen: () => void }) {
+  const location = useLocation();
+  const open = () => { entry.markSeen(); onOpen(); };
+  const content = (
+    <>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M12 3l1.8 4.9L19 9.7l-5.2 1.8L12 16.4l-1.8-4.9L5 9.7l5.2-1.8z" />
+        <path d="M19 15l.7 1.8 1.8.7-1.8.7L19 20l-.7-1.8-1.8-.7 1.8-.7z" />
+      </svg>
+      {entry.label}
+      {entry.unread && <span className="account-menu__dot" aria-hidden="true" />}
+      {entry.unread && <span className="sr-only">, new</span>}
+    </>
+  );
+  return entry.internal ? (
+    <NavLink to={entry.href} state={overlayLinkState(location)} replace={isOverlayPath(location.pathname)} className="account-menu__item" role="menuitem" onClick={open}>
+      {content}
+    </NavLink>
+  ) : (
+    <a href={entry.href} target="_blank" rel="noopener noreferrer" className="account-menu__item" role="menuitem" onClick={open}>
+      {content}
+    </a>
+  );
+}
+
 export default function ConversationSidebar({ conversations, onDelete, onBulkDelete, onRename, user, isAdmin, profileIncomplete = false }: Props) {
   const pendingChats = usePendingChats();
   // Accounts waiting for approval. Admin-only; the hook stays inert for
@@ -234,6 +261,7 @@ export default function ConversationSidebar({ conversations, onDelete, onBulkDel
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(() => new Set());
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [accountMenuPos, setAccountMenuPos] = useState<{ bottom: number; left: number } | null>(null);
+  const whatsNew = useWhatsNew();
   const [inboxOpen, setInboxOpen] = useState(false);
   const [modelPanelOpen, setModelPanelOpen] = useState(false);
   // The account menu and the inbox and model panels are portalled outside the aside, so
@@ -824,7 +852,7 @@ export default function ConversationSidebar({ conversations, onDelete, onBulkDel
             className={`sidebar-rail__account${accountMenuPos ? " active" : ""}`}
             onClick={toggleAccountMenu}
             title={user.email || user.name}
-            aria-label={`Account: ${user.name}`}
+            aria-label={whatsNew?.unread ? `Account: ${user.name}, new in ${whatsNew.label}` : `Account: ${user.name}`}
             aria-haspopup="menu"
             aria-expanded={!!accountMenuPos}
           >
@@ -842,6 +870,7 @@ export default function ConversationSidebar({ conversations, onDelete, onBulkDel
                 {user.name.trim().charAt(0).toUpperCase() || "?"}
               </span>
             )}
+            {whatsNew?.unread && <span className="sidebar-account__badge" aria-hidden="true" />}
           </button>
           {/* The dot is decorative; this is what a screen reader gets. */}
           {pendingApprovals > 0 && (
@@ -1180,6 +1209,7 @@ export default function ConversationSidebar({ conversations, onDelete, onBulkDel
             {p.menuLabel}
           </NavLink>
         ))}
+        {whatsNew && <WhatsNewMenuItem entry={whatsNew} onOpen={closeAccountMenu} />}
         <NavLink to="/licenses" state={overlayLinkState(location)} replace={isOverlayPath(location.pathname)} className="account-menu__item" role="menuitem" onClick={closeAccountMenu}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <polyline points="16 18 22 12 16 6" />

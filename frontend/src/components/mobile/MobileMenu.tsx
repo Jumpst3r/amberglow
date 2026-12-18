@@ -15,6 +15,7 @@ import { useStorageUsage } from "../../hooks/useStorageUsage";
 import { useAICredits } from "../../hooks/useAICredits";
 import { timeAgo } from "../../lib/timeAgo";
 import { avatarSrc } from "../../lib/avatar";
+import { useWhatsNew } from "../../lib/whatsNew";
 
 /**
  * Everything the phone's tab bar does not carry, as a stack of screens: a
@@ -62,11 +63,13 @@ const IconChevron = () => (
 );
 
 /** One row of a settings-style list: icon, label, optional value, chevron. */
-function Row({ icon, label, value, badge, onClick, danger }: {
+function Row({ icon, label, value, badge, dot, onClick, danger }: {
   icon: ReactNode;
   label: string;
   value?: string;
   badge?: number;
+  /** Something unseen behind the row, without a count. */
+  dot?: boolean;
   onClick: () => void;
   danger?: boolean;
 }) {
@@ -74,6 +77,8 @@ function Row({ icon, label, value, badge, onClick, danger }: {
     <button type="button" className={`mrow${danger ? " mrow--danger" : ""}`} onClick={onClick}>
       <span className="mrow__icon" aria-hidden="true">{icon}</span>
       <span className="mrow__label">{label}</span>
+      {dot && <span className="mrow__dot" aria-hidden="true" />}
+      {dot && <span className="sr-only">, new</span>}
       {badge !== undefined && badge > 0 && <span className="mrow__badge">{badge}</span>}
       {value && <span className="mrow__value">{value}</span>}
       <IconChevron />
@@ -95,6 +100,7 @@ export default function MobileMenu({ user, isAdmin, conversations, onDeleteConve
   const { usage } = useStorageUsage();
   const { credits } = useAICredits();
   const { count: pendingApprovals } = usePendingApprovals(isAdmin);
+  const whatsNew = useWhatsNew();
 
   const screen = stack.length > 0 ? stack[stack.length - 1] : null;
 
@@ -209,6 +215,18 @@ export default function MobileMenu({ user, isAdmin, conversations, onDeleteConve
         {(hosted.pages ?? []).filter((p) => p.menuLabel).map((p) => (
           <Row key={p.path} label={p.menuLabel!} onClick={() => go(p.path)} icon={p.icon} />
         ))}
+        {whatsNew && (
+          <Row
+            label={whatsNew.label}
+            dot={whatsNew.unread}
+            onClick={() => {
+              whatsNew.markSeen();
+              if (whatsNew.internal) go(whatsNew.href);
+              else window.open(whatsNew.href, "_blank", "noopener,noreferrer");
+            }}
+            icon={<Stroke><path d="M12 3l1.8 4.9L19 9.7l-5.2 1.8L12 16.4l-1.8-4.9L5 9.7l5.2-1.8z" /><path d="M19 15l.7 1.8 1.8.7-1.8.7L19 20l-.7-1.8-1.8-.7 1.8-.7z" /></Stroke>}
+          />
+        )}
         {bugReportUrl() && (
           <Row
             label="Report a bug"

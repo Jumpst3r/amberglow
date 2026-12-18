@@ -58,6 +58,21 @@ export interface AdminPage {
   nav: AdminNavItem;
 }
 
+/** Where a deployment announces its changes to signed-in readers. */
+export interface WhatsNew {
+  /** The page listing them: a path of the app (a page from `pages`) or a
+   *  full URL, which opens in a new tab. */
+  href: string;
+  /**
+   * An opaque id of the newest entry, such as its date ("2026-12-18"). While
+   * it differs from the one this browser last saw, the entry carries a dot.
+   * A browser that has seen none takes the current one as seen.
+   */
+  latest: string;
+  /** The entry's label; "What's new" without one. */
+  label?: string;
+}
+
 export interface HostedApp {
   /**
    * A screen to show instead of the app for this account (a consent screen,
@@ -69,6 +84,11 @@ export interface HostedApp {
   Landing?: ComponentType<{ isLoggedIn: boolean }>;
   /** Extra public pages, such as legal documents. */
   pages?: ExtraPage[];
+  /**
+   * A "What's new" entry in the account menu and the phone's More screen,
+   * with a dot while there is an entry this browser has not seen.
+   */
+  whatsNew?: WhatsNew;
   /** Extra admin console pages. */
   adminPages?: AdminPage[];
   /** Rendered once for a signed-in account, beside the app (a cookie notice). */
