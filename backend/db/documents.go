@@ -371,6 +371,50 @@ func ListDocumentDOIsByUserID(userID string) (map[string]string, error) {
 	return index, rows.Err()
 }
 
+// LibraryPaperKey is what tells one paper the user can reach apart from
+// another: enough to recognise a paper found elsewhere (on OpenAlex, in a
+// reference list) as one the library already holds, by DOI, by arXiv id or
+// by title and authors.
+type LibraryPaperKey struct {
+	ID        string
+	DOI       string
+	Title     string
+	Authors   string
+	PubYear   string
+	SourceURL string
+	FileName  string
+}
+
+// ListLibraryPaperKeysByUserID returns LibraryPaperKey for every live
+// document the user can reach, over the same documents as
+// ListDocumentDOIsByUserID (their own, those in collections they own, and
+// those in collections shared with them), in the same order: the user's own
+// copy first, then the oldest.
+func ListLibraryPaperKeysByUserID(userID string) ([]LibraryPaperKey, error) {
+	rows, err := DB.Query(`
+		SELECT id, COALESCE(doi, ''), COALESCE(description, ''), COALESCE(authors, ''), COALESCE(pub_year, ''),
+		       COALESCE(source_url, ''), file_name
+		FROM documents
+		WHERE deleted_at IS NULL
+		  AND (id IN `+ownLibraryDocIDs+`
+		       OR id IN (SELECT dc.document_id FROM document_collections dc WHERE dc.collection_id IN `+memberCollectionIDs+`))
+		ORDER BY (user_id = $1) DESC, created_at ASC
+	`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []LibraryPaperKey
+	for rows.Next() {
+		var k LibraryPaperKey
+		if err := rows.Scan(&k.ID, &k.DOI, &k.Title, &k.Authors, &k.PubYear, &k.SourceURL, &k.FileName); err != nil {
+			return nil, err
+		}
+		out = append(out, k)
+	}
+	return out, rows.Err()
+}
+
 // UpdateReadingProgress idempotently raises the read_pages_max counter for
 // a document (docID, userID). The new value never decreases — concurrent
 // writers that arrive out of order won't undo earlier progress.

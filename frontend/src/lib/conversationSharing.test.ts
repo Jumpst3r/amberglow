@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("./authFetch", () => ({ authFetch: vi.fn() }));
 
 import { authFetch } from "./authFetch";
-import { createConversationShareLink, getConversationShareStatus, ShareRestrictedError } from "./conversationSharing";
+import { createConversationShareLink, getConversationShareStatus, restrictedSourceReason, ShareRestrictedError } from "./conversationSharing";
 
 const mockFetch = vi.mocked(authFetch);
 
@@ -39,5 +39,28 @@ describe("conversation share licences", () => {
   it("treats a server that sends no verdict as shareable", async () => {
     respond(200, { links: [] });
     expect((await getConversationShareStatus("c1")).shareable).toBe(true);
+  });
+});
+
+describe("why a paper keeps a conversation off a public link", () => {
+  const base = { doc_id: "d1", title: "A paper", license: "", license_label: "", pending: false };
+
+  it("tells the owner how to get a paper with no DOI checked, since it never is on its own", () => {
+    const why = restrictedSourceReason({ ...base, pending: true, needs_identifier: true });
+    expect(why).toMatch(/no DOI/);
+    expect(why).toMatch(/Add the paper’s DOI in its Details/);
+  });
+
+  it("says a paper with a DOI is only waiting for its lookup", () => {
+    expect(restrictedSourceReason({ ...base, pending: true })).toMatch(/not checked yet.*try again shortly/);
+  });
+
+  it("names a restrictive licence, or the lack of one", () => {
+    expect(restrictedSourceReason({ ...base, license: "arxiv-nonexclusive", license_label: "arXiv licence" })).toBe("arXiv licence");
+    expect(restrictedSourceReason(base)).toBe("No open licence found");
+  });
+
+  it("says when the paper is no longer readable", () => {
+    expect(restrictedSourceReason({ ...base, unavailable: true, license_label: "No longer in your library" })).toBe("No longer in your library");
   });
 });

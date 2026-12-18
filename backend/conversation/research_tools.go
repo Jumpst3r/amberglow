@@ -49,8 +49,8 @@ type liveResearchTools struct {
 	question string
 	oa       openAlexAPI
 
-	doiOnce sync.Once
-	dois    map[string]string // lower-cased DOI → library document id
+	libraryOnce sync.Once
+	library     *libraryIndex // the papers the searched library holds
 }
 
 func newLiveResearchTools(userID string, scope CollectionScope, question string) *liveResearchTools {
@@ -134,19 +134,28 @@ func (t *liveResearchTools) citations(ctx context.Context, p *researchPaper, dir
 
 // resolve turns found works into what the loop can use: those already in the
 // library by their library ids, and the rest, with their abstracts fetched,
-// scored against query and kept when relevant.
+// scored against query and kept when relevant. A work counts as in the
+// library when it matches a library paper by DOI, arXiv id or title (see
+// libraryIndex), checked again on the fuller record the abstract comes with.
 func (t *liveResearchTools) resolve(ctx context.Context, refs []openalex.WorkRef, query string) (externalFind, error) {
-	library := t.libraryDOIs(ctx)
+	library := t.libraryIndex(ctx)
 	var find externalFind
 	var dois []string
 	seen := map[string]bool{}
+	held := map[string]bool{}
+	inLibrary := func(id string) {
+		if !held[id] {
+			held[id] = true
+			find.inLibrary = append(find.inLibrary, id)
+		}
+	}
 	for _, r := range refs {
 		if r.DOI == "" || seen[r.DOI] {
 			continue
 		}
 		seen[r.DOI] = true
-		if id, ok := library[r.DOI]; ok {
-			find.inLibrary = append(find.inLibrary, id)
+		if id, ok := library.match(r.DOI, r.Title, r.Authors, r.PubYear); ok {
+			inLibrary(id)
 			continue
 		}
 		if len(dois) < externalAbstractCandidates {
@@ -162,7 +171,12 @@ func (t *liveResearchTools) resolve(ctx context.Context, refs []openalex.WorkRef
 	}
 	var candidates []Source
 	for _, d := range dois { // keep the search's or the citation list's order
-		if s, ok := externalSource(works[d]); ok {
+		w := works[d]
+		if id, ok := library.match(w.DOI, w.Title, w.Authors, w.PubYear); ok {
+			inLibrary(id)
+			continue
+		}
+		if s, ok := externalSource(w); ok {
 			candidates = append(candidates, s)
 		}
 	}
@@ -202,18 +216,18 @@ func rankExternal(ctx context.Context, query string, candidates []Source) []Sour
 	return out
 }
 
-// libraryDOIs indexes the papers the searched library holds by DOI, once per
-// run. A failure leaves it empty: every find then counts as external, which
-// at worst shows a paper the reader has as one they lack.
-func (t *liveResearchTools) libraryDOIs(ctx context.Context) map[string]string {
-	t.doiOnce.Do(func() {
-		dois, err := db.ListDocumentDOIsByUserID(t.userID)
+// libraryIndex indexes the papers the searched library holds, once per run.
+// A failure leaves it empty: every find then counts as external, which at
+// worst shows a paper the reader has as one they lack.
+func (t *liveResearchTools) libraryIndex(ctx context.Context) *libraryIndex {
+	t.libraryOnce.Do(func() {
+		keys, err := db.ListLibraryPaperKeysByUserID(t.userID)
 		if err != nil {
-			logging.Ctx(ctx).Warnf("[research] library DOI index failed: %v", err)
+			logging.Ctx(ctx).Warnf("[research] library index failed: %v", err)
 		}
-		t.dois = dois
+		t.library = newLibraryIndex(keys)
 	})
-	return t.dois
+	return t.library
 }
 
 func inYears(year string, from, to int) bool {

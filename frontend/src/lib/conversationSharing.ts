@@ -25,6 +25,23 @@ export interface RestrictedSource {
   license_label: string;
   /** Its licence has not been looked up yet. */
   pending: boolean;
+  /** The paper is gone, in the trash, or no longer readable by the sharer. */
+  unavailable?: boolean;
+  /** Pending, with nothing to look its licence up by (no DOI, no address it
+   *  came from), as for a PDF uploaded from disk: it stays unchecked until
+   *  the owner adds one. */
+  needs_identifier?: boolean;
+}
+
+/** Why a paper keeps a conversation off a public link, and what the owner
+ *  can do about it where they can. */
+export function restrictedSourceReason(r: RestrictedSource): string {
+  if (r.unavailable) return r.license_label || "No longer in your library";
+  if (r.needs_identifier) {
+    return "Licence unknown: it has no DOI to look the licence up by. Add the paper’s DOI in its Details and it is checked within a few minutes.";
+  }
+  if (r.pending) return "Licence not checked yet. It is looked up within a few minutes: try again shortly.";
+  return r.license_label || "No open licence found";
 }
 
 /** The server refused a public link because of the cited papers' licences. */

@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Jumpst3r/amberglow/backend/db"
 	"github.com/Jumpst3r/amberglow/backend/llm"
 	"github.com/Jumpst3r/amberglow/backend/openalex"
 )
@@ -496,8 +497,8 @@ func TestLiveToolsSearchExternal(t *testing.T) {
 		},
 	}
 	tools := &liveResearchTools{userID: "u", question: "q", oa: oa}
-	tools.doiOnce.Do(func() {})
-	tools.dois = map[string]string{"10.1/owned": "doc-owned"}
+	tools.libraryOnce.Do(func() {})
+	tools.library = newLibraryIndex([]db.LibraryPaperKey{{ID: "doc-owned", DOI: "10.1/owned"}})
 
 	find, err := tools.searchExternal(context.Background(), "q", 2020, 0)
 	if err != nil {
@@ -605,5 +606,16 @@ func TestParseQueryPlanResearch(t *testing.T) {
 	// A plan written without the field (an older model reply) needs none.
 	if plan, err := parseQueryPlan(`{"standalone_question":"q","follow_up":"none","intent":"lookup","search_queries":["q"]}`, "q", false); err != nil || plan.research != researchNone {
 		t.Errorf("missing field: %q, %v", plan.research, err)
+	}
+}
+
+// The reference list marks an external paper already; the prose says so at
+// most once rather than after every author mention (UI audit #28).
+func TestExternalGuidanceMarksOutsidePapersOnce(t *testing.T) {
+	if strings.Contains(externalSourcesAppendix, `(2023), not in your library, report`) {
+		t.Error("the example still models the marker after every mention")
+	}
+	if !strings.Contains(externalSourcesAppendix, "at most once") {
+		t.Error("the guidance must cap how often the prose says a paper is outside the library")
 	}
 }

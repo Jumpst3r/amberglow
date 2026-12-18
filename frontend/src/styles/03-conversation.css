@@ -2198,6 +2198,11 @@
   font-size: var(--fs-xs, 0.75rem);
 }
 .share-pop__restricted li + li { margin-top: 0.375rem; }
+.share-pop__restricted a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 .share-pop__restricted-title {
   display: block;
   color: var(--text);
