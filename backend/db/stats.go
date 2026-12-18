@@ -84,14 +84,10 @@ func GetDashboardStats() (*DashboardStats, error) {
 		DailyLatencyBreakdown: []DailyLatencyBreakdown{},
 	}
 
-	// Total distinct users (union of document uploaders + conversation users)
-	if err := DB.QueryRow(`
-		SELECT COUNT(*) FROM (
-			SELECT user_id AS email FROM documents WHERE user_id != '' AND deleted_at IS NULL
-			UNION
-			SELECT user_email AS email FROM conversations WHERE user_email != ''
-		) u
-	`).Scan(&stats.TotalUsers); err != nil {
+	// Accounts, counted as the Users page counts them. Owners of papers or
+	// chats without an account (a deployment's own example shelf, leftovers of
+	// a deleted account) are not users.
+	if err := DB.QueryRow(`SELECT COUNT(*) FROM users`).Scan(&stats.TotalUsers); err != nil {
 		return nil, err
 	}
 
