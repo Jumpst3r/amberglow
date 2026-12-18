@@ -124,6 +124,13 @@
   color: var(--text-tertiary);
   border: 1px solid var(--border);
 }
+/* "Already in your library", with a link to the copy. */
+.discover-import-dup {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
 .discover-import-badge--err {
   background: var(--danger-muted);
   color: var(--danger);

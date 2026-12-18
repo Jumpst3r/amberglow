@@ -22,9 +22,16 @@ describe("adding a discovered paper without its PDF", () => {
     expect(JSON.parse(String(init?.body))).toEqual({ doi: "10.1145/123", collection: "Thesis" });
   });
 
-  it("counts a paper already in the library as added", async () => {
+  it("says a paper is already in the library, and which copy, rather than that it is being added", async () => {
     respond(409, { error: "That paper is already in your library.", is_duplicate: true, duplicate_of: "d0" });
-    expect(await addDiscoveredReference({ doi: "10.1145/123" })).toEqual({ status: "done" });
+    expect(await addDiscoveredReference({ doi: "10.1145/123" })).toEqual({ status: "duplicate", docId: "d0" });
+    respond(409, { is_duplicate: true });
+    expect(await addDiscoveredReference({ doi: "10.1145/123" })).toEqual({ status: "duplicate" });
+  });
+
+  it("falls back to a generic reason when the server gives none", async () => {
+    respond(500, {});
+    expect(await addDiscoveredReference({ doi: "10.1145/123" })).toEqual({ status: "error", message: "Couldn't add that reference." });
   });
 
   it("passes the server's reason on when the DOI has no record", async () => {

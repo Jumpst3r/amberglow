@@ -7,6 +7,7 @@
  * own parent (an import cycle).
  */
 import { useState, type ReactNode } from "react";
+import { Link, useInRouterContext } from "react-router-dom";
 import { ADD_WITHOUT_PDF_HINT, NO_PDF_HINT, QUEUED_HINT, addDiscoveredReference, importDiscoveredPaper, licenseReason, type UnpaywallState } from "../../lib/discoveredImport";
 import { pageList } from "../../lib/pagination";
 import AuthorLinks from "./AuthorLinks";
@@ -36,8 +37,9 @@ export function UnpaywallImportButton({ doi, title, authors, year, collection, o
    *  collection scope, such as author lookup. */
   collection?: string;
   /** `withoutPdf` is set when the paper was added as a reference with no PDF
-   *  (it is in the library now, not queued). */
-  onImported?: (doi: string, opts?: { withoutPdf?: boolean }) => void;
+   *  (it is in the library now, not queued); `existingDocId` when nothing was
+   *  added because the library already holds it. */
+  onImported?: (doi: string, opts?: { withoutPdf?: boolean; existingDocId?: string }) => void;
   /** The pane's primary action: a filled control at the primary control
    *  height, rather than the tinted outline used inline in a list. */
   prominent?: boolean;
@@ -67,8 +69,19 @@ export function UnpaywallImportButton({ doi, title, authors, year, collection, o
     if (next.status === "error") { setRefAdd({ status: "error", message: next.message }); return; }
     setRefAdd({ status: "idle" });
     setState(next);
-    onImported?.(doi, next.status === "reference" ? { withoutPdf: true } : undefined);
+    onImported?.(doi, next.status === "reference" ? { withoutPdf: true }
+      : next.status === "duplicate" ? { existingDocId: next.docId } : undefined);
   };
+
+  if (state.status === "duplicate") {
+    // Nothing was added, so "being added" would be wrong: say where it is.
+    return (
+      <span className="discover-import-dup" role="status">
+        <span className="discover-import-badge discover-import-badge--dup">Already in your library</span>
+        {state.docId && <OpenInLibraryLink docId={state.docId} />}
+      </span>
+    );
+  }
 
   if (state.status === "done") {
     // Naming the shelf is the confirmation that the filing happened at all:
@@ -159,7 +172,9 @@ export function UnpaywallImportButton({ doi, title, authors, year, collection, o
       : (
         <div className="discover-import-err" title={hint}>
           {link}{fallback}
-          {refAdd.status === "error" && <span className="discover-import-badge discover-import-badge--err" title={refAdd.message}>Failed</span>}
+          {refAdd.status === "error" && (
+            <span className="discover-import-badge discover-import-badge--err" role="alert">{refAdd.message}</span>
+          )}
         </div>
       );
   }
@@ -178,6 +193,17 @@ export function UnpaywallImportButton({ doi, title, authors, year, collection, o
       }
     </button>
   );
+}
+
+/** A link to a paper in the library: a router link inside the app, a plain
+ *  link where there is no router (an add-in pane). */
+function OpenInLibraryLink({ docId }: { docId: string }) {
+  const routed = useInRouterContext();
+  const to = `/library/doc/${encodeURIComponent(docId)}`;
+  const label = "Open";
+  return routed
+    ? <Link className="discover-link-btn" to={to} title="Open it in your library">{label}</Link>
+    : <a className="discover-link-btn" href={to} title="Open it in your library">{label}</a>;
 }
 
 // ── Pagination control ─────────────────────────────────────────────
