@@ -528,6 +528,13 @@
     font-size: var(--fs-xs);
     color: var(--text-tertiary);
   }
+  .mrow__dot {
+    flex-shrink: 0;
+    width: 8px;
+    height: 8px;
+    border-radius: var(--radius-full);
+    background: var(--accent);
+  }
   .mrow__badge {
     flex-shrink: 0;
     min-width: 1.25rem;

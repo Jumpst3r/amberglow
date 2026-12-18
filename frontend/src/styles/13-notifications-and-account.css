@@ -492,6 +492,16 @@
   outline-offset: -2px;
 }
 
+/* Something unseen behind the item (a deployment's "What's new"). */
+.account-menu__dot {
+  width: 7px;
+  height: 7px;
+  margin-left: auto;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
 .account-menu__item--danger:hover {
   background: var(--danger-muted);
   color: var(--danger);
