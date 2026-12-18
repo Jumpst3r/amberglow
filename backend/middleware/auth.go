@@ -4,8 +4,10 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -83,7 +85,92 @@ type UserClaims struct {
 	// A "revoke all sessions" action bumps that counter server-side, so any
 	// token carrying an older value is rejected on validation.
 	TokenVersion int `json:"tv"`
+	// AuthTime is when the person signed in. Renewing a session
+	// (RenewSessionJWT) carries it over unchanged, so no chain of renewals
+	// outlives SessionMaxAge. Tokens minted before it existed lack it; see
+	// SessionStart.
+	AuthTime *jwt.NumericDate `json:"auth_time,omitempty"`
 	jwt.RegisteredClaims
+}
+
+// SessionTTL is how long one session token is valid; renewing it mints
+// another, up to SessionMaxAge after sign-in.
+const SessionTTL = 24 * time.Hour
+
+// DefaultSessionMaxAge bounds a browser session when SESSION_MAX_AGE_DAYS is
+// unset: after this long since signing in, the person signs in again however
+// often the session was renewed.
+const DefaultSessionMaxAge = 30 * 24 * time.Hour
+
+// SessionMaxAge reads SESSION_MAX_AGE_DAYS (whole days, at least 1), or
+// DefaultSessionMaxAge when it is unset or not a positive number
+// (SessionMaxAgeProblem says which).
+func SessionMaxAge() time.Duration {
+	if d, ok := parseSessionMaxAge(os.Getenv("SESSION_MAX_AGE_DAYS")); ok {
+		return d
+	}
+	return DefaultSessionMaxAge
+}
+
+// SessionMaxAgeProblem describes an unusable SESSION_MAX_AGE_DAYS, for the
+// startup log; "" when it is unset or valid.
+func SessionMaxAgeProblem() string {
+	v := os.Getenv("SESSION_MAX_AGE_DAYS")
+	if _, ok := parseSessionMaxAge(v); ok || strings.TrimSpace(v) == "" {
+		return ""
+	}
+	return fmt.Sprintf("SESSION_MAX_AGE_DAYS=%q is not a whole number of days between 1 and 3650; using %d days", v, int(DefaultSessionMaxAge/(24*time.Hour)))
+}
+
+func parseSessionMaxAge(v string) (time.Duration, bool) {
+	n, err := strconv.Atoi(strings.TrimSpace(v))
+	if err != nil || n < 1 || n > 3650 {
+		return 0, false
+	}
+	return time.Duration(n) * 24 * time.Hour, true
+}
+
+// SessionStart is when the session these claims belong to began: the
+// auth_time claim, or for a token minted before that claim existed, its
+// issue time. Such a token was minted at most SessionTTL ago, so sessions
+// open when the claim was introduced run for SessionMaxAge from their last
+// renewal rather than ending at once.
+func (c *UserClaims) SessionStart() time.Time {
+	if c.AuthTime != nil {
+		return c.AuthTime.Time
+	}
+	if c.IssuedAt != nil {
+		return c.IssuedAt.Time
+	}
+	return time.Time{}
+}
+
+// ErrSessionTooOld refuses to renew a session that has reached SessionMaxAge.
+var ErrSessionTooOld = errors.New("session has reached its maximum age; sign in again")
+
+// sessionWithinMaxAge reports whether a session that began at start may still
+// be used at now.
+func sessionWithinMaxAge(start, now time.Time) bool {
+	return !start.IsZero() && now.Before(start.Add(SessionMaxAge()))
+}
+
+// RenewSessionJWT mints the successor of a session token with the account's
+// current status and token generation. It keeps the original sign-in time,
+// and the new token expires no later than SessionMaxAge after it; a session
+// already that old gets ErrSessionTooOld. It returns the token and its
+// lifetime, for the cookie.
+func RenewSessionJWT(old *UserClaims, role, status string, tokenVersion int) (string, time.Duration, error) {
+	start := old.SessionStart()
+	now := time.Now()
+	if !sessionWithinMaxAge(start, now) {
+		return "", 0, ErrSessionTooOld
+	}
+	ttl := SessionTTL
+	if left := start.Add(SessionMaxAge()).Sub(now); left < ttl {
+		ttl = left
+	}
+	tok, err := mintJWT(SessionAudience, old.Name, old.Email, old.AvatarURL, role, status, tokenVersion, start, now, ttl)
+	return tok, ttl, err
 }
 
 const userClaimsKey = "user"
@@ -161,6 +248,13 @@ func Auth() gin.HandlerFunc {
 			c.Next()
 			return
 		}
+		// A session ends SessionMaxAge after sign-in, however it was
+		// renewed. Renewal already caps each token's expiry; this also ends
+		// sessions at once when the maximum is lowered.
+		if !sessionWithinMaxAge(claims.SessionStart(), time.Now()) {
+			c.Next()
+			return
+		}
 
 		// A valid signature is not enough: the account must still exist and
 		// still be on this token generation. The lookup fails closed, so a
@@ -207,9 +301,15 @@ func GetUser(c *gin.Context) *UserClaims {
 // one audience (SessionAudience or MCPAudience) only.
 // The token expires after the given duration. tokenVersion pins the token to
 // the user's current session generation so it can be revoked server-side.
+// The token records now as the sign-in time (auth_time); renew a session with
+// RenewSessionJWT instead, which keeps the original one.
 func MintJWT(audience, name, email, avatarURL, role, status string, tokenVersion int, expiry time.Duration) (string, error) {
-	secret := os.Getenv("JWT_SECRET")
 	now := time.Now()
+	return mintJWT(audience, name, email, avatarURL, role, status, tokenVersion, now, now, expiry)
+}
+
+func mintJWT(audience, name, email, avatarURL, role, status string, tokenVersion int, authTime, now time.Time, expiry time.Duration) (string, error) {
+	secret := os.Getenv("JWT_SECRET")
 	claims := UserClaims{
 		Name:         name,
 		Email:        email,
@@ -217,6 +317,7 @@ func MintJWT(audience, name, email, avatarURL, role, status string, tokenVersion
 		Role:         role,
 		Status:       status,
 		TokenVersion: tokenVersion,
+		AuthTime:     jwt.NewNumericDate(authTime),
 		RegisteredClaims: jwt.RegisteredClaims{
 			Issuer:    jwtIssuer,
 			Audience:  jwt.ClaimStrings{audience},
@@ -227,6 +328,24 @@ func MintJWT(audience, name, email, avatarURL, role, status string, tokenVersion
 	}
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
 	return token.SignedString([]byte(secret))
+}
+
+// MinJWTSecretBytes is the shortest JWT_SECRET that is not reported as weak.
+// Every session, MCP token, unsubscribe link and upload ticket is signed with
+// it (HMAC-SHA256), so a short one can be guessed offline from any token and
+// used to forge an admin session.
+const MinJWTSecretBytes = 32
+
+// JWTSecretProblem describes a JWT_SECRET shorter than MinJWTSecretBytes, for
+// the startup log; "" when it is long enough. It never includes the secret.
+func JWTSecretProblem() string {
+	n := len(os.Getenv("JWT_SECRET"))
+	if n >= MinJWTSecretBytes {
+		return ""
+	}
+	return fmt.Sprintf("JWT_SECRET is %d bytes; use at least %d random bytes (e.g. `openssl rand -base64 32`). "+
+		"A short secret can be guessed offline from any session token and used to sign in as anyone, admins included. "+
+		"Changing it signs everyone out once.", n, MinJWTSecretBytes)
 }
 
 // granted holds accounts that are admins whatever ADMIN_USERS says: the
@@ -250,47 +369,10 @@ func isGranted(userID string) bool {
 	return granted[userID]
 }
 
-// ResolveRole returns "admin" if the username matches a known admin, otherwise "user".
-// Admins are the accounts listed in ADMIN_USERS (comma-separated account keys)
-// and those granted with GrantAdmin. With neither, no one is an admin.
-func ResolveRole(username string) string {
-	if strings.TrimSpace(username) == "" {
-		return "user"
-	}
-	if isGranted(username) {
-		return "admin"
-	}
-	adminList := os.Getenv("ADMIN_USERS")
-	for _, admin := range strings.Split(adminList, ",") {
-		if strings.TrimSpace(admin) == username {
-			return "admin"
-		}
-	}
-	return "user"
-}
-
 func init() {
 	// Administrators are never limited by AI credits, wherever this process
 	// knows them as such.
 	aiusage.Exempt = func(userID string) bool { return ResolveRole(userID) == "admin" }
-}
-
-// AdminUsernames lists the admins (ADMIN_USERS and GrantAdmin), for
-// addressing admin notifications.
-func AdminUsernames() []string {
-	adminList := os.Getenv("ADMIN_USERS")
-	var out []string
-	grantedMu.RLock()
-	for id := range granted {
-		out = append(out, id)
-	}
-	grantedMu.RUnlock()
-	for _, a := range strings.Split(adminList, ",") {
-		if a = strings.TrimSpace(a); a != "" {
-			out = append(out, a)
-		}
-	}
-	return out
 }
 
 // AuthRequired aborts with 401 if the user is not authenticated.

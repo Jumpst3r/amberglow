@@ -359,10 +359,14 @@ func extractMetadataHandler(c *gin.Context) {
 		return
 	}
 	// Checked before a byte is staged: the alternative is uploading 180 MB to
-	// blob storage and then telling the reader it did not fit.
-	if !enforceStorageQuota(c, user.Email, file.Size) {
+	// blob storage and then telling the reader it did not fit. Reserved, not
+	// only checked, until the pending upload is recorded (it counts from
+	// then on), so parallel uploads cannot all fit into the same room.
+	_, releaseReservation, ok := reserveIngest(c, user.Email, file.Size, 1)
+	if !ok {
 		return
 	}
+	defer releaseReservation()
 
 	src, err := file.Open()
 	if err != nil {
@@ -408,7 +412,7 @@ func extractMetadataHandler(c *gin.Context) {
 	// runs the parsers; this internet-facing process never does.
 	// Its text covers the pages the metadata extractor reads: the number,
 	// issuer and date of a report are often on the page after its cover.
-	inspected, err := pdfinspect.Inspect(c.Request.Context(), tmpPath, max(2, rag.InferencePages), pdfinspect.WithLastPage())
+	inspected, err := pdfinspect.Inspect(c.Request.Context(), tmpPath, max(2, rag.InferencePages), pdfinspect.WithLastPage(), pdfinspect.ForAccount(user.Email))
 	if err != nil {
 		cleanupTmp()
 		logging.Ctx(c.Request.Context()).Errorf("user extractMetadata: inspect %q: %v", file.Filename, err)
@@ -666,6 +670,9 @@ func confirmUploadHandler(c *gin.Context) {
 		CollectionID:    resolvedCollectionID,
 		ContentHash:     pending.ContentHash,
 		BlobName:        pending.BlobName,
+		// What the job's storage reservation holds while it runs: the
+		// pending row that counted it is gone now.
+		FileSizeBytes: pending.SizeBytes,
 	}
 	if t := strings.TrimSpace(body.ItemType); db.KnownItemType(t) && !db.IsWebItemType(t) {
 		meta.ItemType = t
@@ -1303,6 +1310,10 @@ func documentSummaryHandler(c *gin.Context) {
 		// summary, and asks again once the credits renew.
 		c.JSON(http.StatusOK, gin.H{"summary": "", "unavailable": middleware.AICreditsExhaustedCode,
 			"message": db.AICreditsRefusalMessage(err), "resets_at": db.AICreditsResetAt()})
+		return
+	}
+	if errors.Is(err, aiusage.ErrAICreditsUnavailable) {
+		c.JSON(http.StatusServiceUnavailable, middleware.AICreditsUnavailableBody())
 		return
 	}
 	if err != nil {
@@ -3473,7 +3484,12 @@ func resolveUnpaywallHandler(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "doi is required"})
 		return
 	}
-	loc, err := oafetch.Resolve(c.Request.Context(), doi)
+	requester := ""
+	if u := middleware.GetUser(c); u != nil {
+		requester = u.Email
+	}
+	fetchCtx := oafetch.ForRequester(c.Request.Context(), requester)
+	loc, err := oafetch.Resolve(fetchCtx, doi)
 	if err != nil {
 		_ = c.Error(err)
 		c.JSON(http.StatusBadGateway, gin.H{"error": err.Error()})
@@ -3491,7 +3507,7 @@ func resolveUnpaywallHandler(c *gin.Context) {
 		"license":       oafetch.NormalizeLicense(loc.License),
 	}
 	if loc.PDFURL != nil {
-		lic, err := oafetch.CheckImportable(c.Request.Context(), *loc.PDFURL)
+		lic, err := oafetch.CheckImportable(fetchCtx, *loc.PDFURL)
 		if lic.Source != "" {
 			resp["license"] = lic.ID
 		}
@@ -3546,7 +3562,9 @@ func importFromURLHandler(c *gin.Context) {
 	// The server only fetches a copy whose licence lets anyone redistribute
 	// it. Anything else is the reader's to bring in: saved with the browser
 	// extension from the paper's page, or as a file they downloaded.
-	if _, err := oafetch.CheckImportable(c.Request.Context(), body.URL); err != nil {
+	// The hosts' budgets are shared between accounts (oafetch.ForRequester).
+	fetchCtx := oafetch.ForRequester(c.Request.Context(), user.Email)
+	if _, err := oafetch.CheckImportable(fetchCtx, body.URL); err != nil {
 		respondNotImportable(c, err)
 		return
 	}
@@ -3554,12 +3572,12 @@ func importFromURLHandler(c *gin.Context) {
 	// A library with no room left is told so before the fetch: downloading a
 	// paper only to throw it away wastes the reader's time and the source's
 	// bandwidth. The real size is checked again once it has landed.
-	if !enforceStorageQuota(c, user.Email, 0) {
+	if !enforceStorageQuota(c, user.Email, 0, 1) {
 		return
 	}
 
 	// Download the PDF (up to 200 MB, 60 s).
-	dlCtx, dlCancel := context.WithTimeout(c.Request.Context(), 60*time.Second)
+	dlCtx, dlCancel := context.WithTimeout(fetchCtx, 60*time.Second)
 	defer dlCancel()
 
 	// Paced per host and retried on 429/503, in step with the batch
@@ -3621,8 +3639,11 @@ func importFromURLHandler(c *gin.Context) {
 	}
 	contentHash := hex.EncodeToString(hasher.Sum(nil))
 
-	// Now the size is known, so the limit can be applied to it properly.
-	if !enforceStorageQuota(c, user.Email, downloadedBytes) {
+	// Now the size is known, so the limit can be applied to it properly, and
+	// the room set aside until the job takes it over: parallel imports
+	// cannot all fit into it.
+	reservation, releaseReservation, ok := reserveIngest(c, user.Email, downloadedBytes, 1)
+	if !ok {
 		os.Remove(tmpPath)
 		return
 	}
@@ -3643,7 +3664,7 @@ func importFromURLHandler(c *gin.Context) {
 	// Page count and first page come from the ingestion worker, which runs
 	// the parsers. When it cannot be reached the import still goes ahead:
 	// the worker counts the pages, and the metadata stays as supplied.
-	inspected, inspectErr := pdfinspect.Inspect(c.Request.Context(), tmpPath, rag.InferencePages, pdfinspect.WithLastPage())
+	inspected, inspectErr := pdfinspect.Inspect(c.Request.Context(), tmpPath, rag.InferencePages, pdfinspect.WithLastPage(), pdfinspect.ForAccount(user.Email))
 	if inspectErr != nil {
 		logging.Ctx(dlCtx).Warnf("[import-from-url] inspect PDF: %v", inspectErr)
 	}
@@ -3713,7 +3734,8 @@ func importFromURLHandler(c *gin.Context) {
 		AutoCollection:  body.CollectionMode == "auto" && strings.TrimSpace(body.Collection) == "",
 		AutoRoute:       "url",
 		// Kept so the licence sweep reads the licence of this very copy.
-		SourceURL: body.URL,
+		SourceURL:          body.URL,
+		StorageReservation: reservation,
 	}
 	// A link is most often to a paper, and stays one unless its pages say
 	// otherwise: a report or a standard is not looked up in DBLP.
@@ -3726,6 +3748,7 @@ func importFromURLHandler(c *gin.Context) {
 
 	jobID, err := rag.SubmitJob(tmpPath, meta)
 	if err != nil {
+		releaseReservation()
 		_ = c.Error(err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create processing job"})
 		return
@@ -4120,14 +4143,10 @@ func setReadLaterHandler(c *gin.Context) {
 	if err := db.SetReadLater(id, user.Email, body.ReadLater); err != nil {
 		if err == sql.ErrNoRows {
 			// Not the user's own document — it may be a shared-collection paper.
-			// Toggle the user's own shared read-later flag if they have access.
-			col, cerr := db.GetCollectionForDocument(id)
-			if cerr != nil || col == nil {
-				c.JSON(http.StatusNotFound, gin.H{"error": "document not found"})
-				return
-			}
-			hasAccess, aerr := db.UserHasCollectionAccess(user.Email, col.ID, "read")
-			if aerr != nil || !hasAccess {
+			// Toggle the user's own shared read-later flag if they may read it
+			// (the shared document lookup: any of its collections counts, and
+			// a trashed paper does not).
+			if !checkDocAccessReadable(user.Email, id) {
 				c.JSON(http.StatusNotFound, gin.H{"error": "document not found"})
 				return
 			}
@@ -4915,6 +4934,10 @@ func reindexDocumentHandler(c *gin.Context) {
 	n, err := rag.QueueCreditsReindex(c.Request.Context(), user.Email, c.Param("id"))
 	if errors.Is(err, rag.ErrReindexNeedsCredits) {
 		c.JSON(http.StatusTooManyRequests, middleware.AICreditsRefusalBody(err))
+		return
+	}
+	if errors.Is(err, aiusage.ErrAICreditsUnavailable) {
+		c.JSON(http.StatusServiceUnavailable, middleware.AICreditsUnavailableBody())
 		return
 	}
 	if err != nil {

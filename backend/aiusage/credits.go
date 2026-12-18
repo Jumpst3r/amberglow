@@ -29,6 +29,11 @@ import (
 // monthly AI credits cannot cover.
 var ErrAICreditsExhausted = db.ErrAICreditsExhausted
 
+// ErrAICreditsUnavailable is returned for a model call charged to an account
+// whose allowance could not be read or held: the check fails closed, and the
+// caller is told to try again (see db.ErrAICreditsUnavailable).
+var ErrAICreditsUnavailable = db.ErrAICreditsUnavailable
+
 // Exempt reports whether an account is never limited. The API sets it to
 // "is an administrator"; nil exempts nobody. A process that cannot tell
 // (the worker knows ADMIN_USERS but not sign-in grants) limits by the
@@ -63,34 +68,42 @@ func EstimateTokens(bytes int) int64 {
 
 // limitFor returns the account ctx is charged to and its allowance in cost
 // micro-units, ok false when the call is not limited. A lookup that fails
-// leaves the call unlimited: a database blip must not stop every answer.
-func limitFor(ctx context.Context) (userID string, limitMicros int64, ok bool) {
+// returns ErrAICreditsUnavailable: the call cannot be shown to fit, so it is
+// not made. System and unattributed calls, and exempt accounts, need no
+// lookup and are never limited; nor is a process with no database at all,
+// which has no ledger to count against.
+func limitFor(ctx context.Context) (userID string, limitMicros int64, ok bool, err error) {
 	a := attributionFrom(ctx)
 	if a.Operation == unattributedOperation {
 		warnUnattributed(ctx)
 	}
 	if a.ChargedUserID == "" || a.ChargedUserID == "system" {
-		return "", 0, false
+		return "", 0, false, nil
 	}
 	if Exempt != nil && Exempt(a.ChargedUserID) {
-		return "", 0, false
+		return "", 0, false, nil
+	}
+	if db.DB == nil {
+		return "", 0, false, nil
 	}
 	limit, err := db.AICreditLimitMicros(a.ChargedUserID)
 	if err != nil {
-		logging.Ctx(ctx).Warnf("ai credits: reading the allowance: %v; not limiting this call", err)
-		return "", 0, false
+		logging.Ctx(ctx).Warnf("ai credits: reading the allowance: %v; refusing this call", err)
+		return "", 0, false, ErrAICreditsUnavailable
 	}
 	if limit <= 0 {
-		return "", 0, false
+		return "", 0, false, nil
 	}
-	return a.ChargedUserID, limit, true
+	return a.ChargedUserID, limit, true, nil
 }
 
 // Limited reports whether model calls under ctx are charged to an account
-// with a monthly allowance, so a caller knows to bound what it asks for.
+// with a monthly allowance, so a caller knows to bound what it asks for. An
+// allowance that cannot be read counts as one: the call is bounded, and its
+// Hold refuses it.
 func Limited(ctx context.Context) bool {
-	_, _, ok := limitFor(ctx)
-	return ok
+	_, _, ok, err := limitFor(ctx)
+	return ok || err != nil
 }
 
 // WorstCost is worstCost, for a caller judging whether a call will fit
@@ -127,11 +140,15 @@ func noRelease() {}
 // to call once the call is over and its usage recorded. The release is never
 // nil.
 //
-// A call that is not limited, a model without rates (nothing to count), and a
-// hold that cannot be written (the database is unreachable, so the ledger is
-// too) go ahead unheld.
+// A call that is not limited and a model without rates (nothing to count) go
+// ahead unheld. An allowance that cannot be read, or a hold that cannot be
+// written, refuses the call with ErrAICreditsUnavailable: letting it through
+// would leave nothing bounding what it spends.
 func Hold(ctx context.Context, deployment string, worst PricedUsage) (func(), error) {
-	userID, limit, ok := limitFor(ctx)
+	userID, limit, ok, err := limitFor(ctx)
+	if err != nil {
+		return noRelease, err
+	}
 	if !ok {
 		return noRelease, nil
 	}
@@ -148,8 +165,11 @@ func Hold(ctx context.Context, deployment string, worst PricedUsage) (func(), er
 		return noRelease, err
 	}
 	if err != nil {
-		logging.Ctx(ctx).Warnf("ai credits: holding %d micros: %v; not limiting this call", cost, err)
-		return noRelease, nil
+		if ctx.Err() != nil {
+			return noRelease, ctx.Err()
+		}
+		logging.Ctx(ctx).Warnf("ai credits: holding %d micros: %v; refusing this call", cost, err)
+		return noRelease, ErrAICreditsUnavailable
 	}
 	return func() {
 		if err := db.ReleaseAICost(id); err != nil {
@@ -207,23 +227,29 @@ func reserveFor(model func(*aiprovider.Config) string, promptTokens int64) int64
 
 // Fits reports whether userID's allowance, read fresh with the holds in
 // force, still has reserveMicros left, and how much it has left. An account
-// without a limit, an exempt one and a failed read all fit: a database blip
-// must not read as a used-up allowance.
-func Fits(ctx context.Context, userID string, reserveMicros int64) (ok bool, leftMicros int64) {
-	if userID == "" || userID == "system" || (Exempt != nil && Exempt(userID)) {
-		return true, 0
+// without a limit and an exempt one always fit. A read that fails does not:
+// it returns ErrAICreditsUnavailable with ok false, which a caller must not
+// report as a used-up allowance (the door answers 503, background work tries
+// again later).
+func Fits(ctx context.Context, userID string, reserveMicros int64) (ok bool, leftMicros int64, err error) {
+	if userID == "" || userID == "system" || (Exempt != nil && Exempt(userID)) || db.DB == nil {
+		return true, 0, nil
 	}
 	limit, err := db.AICreditLimitMicros(userID)
-	if err != nil || limit <= 0 {
-		return true, 0
+	if err != nil {
+		logging.Ctx(ctx).Warnf("ai credits: reading the allowance: %v; refusing until it can be read", err)
+		return false, 0, ErrAICreditsUnavailable
+	}
+	if limit <= 0 {
+		return true, 0, nil
 	}
 	committed, err := db.AICreditsCommittedMicros(ctx, userID)
 	if err != nil {
-		logging.Ctx(ctx).Warnf("ai credits: reading what is spent: %v; letting this through", err)
-		return true, 0
+		logging.Ctx(ctx).Warnf("ai credits: reading what is spent: %v; refusing until it can be read", err)
+		return false, 0, ErrAICreditsUnavailable
 	}
 	left := max(limit-committed, 0)
-	return committed+reserveMicros <= limit && committed < limit, left
+	return committed+reserveMicros <= limit && committed < limit, left, nil
 }
 
 var unattributedWarned sync.Map

@@ -32,6 +32,8 @@ func EnqueueRefImport(jobID, blobName, filePath, pdfsBlob, pdfsPath string) erro
 	return err
 }
 
+// ClaimRefImportBatch claims up to batchSize unclaimed, unheld reference-list
+// imports, in the order they were queued (see ClaimZoteroImportBatch).
 func ClaimRefImportBatch(batchSize int, claimedBy string) ([]RefImportQueueItem, error) {
 	rows, err := DB.Query(`
 		UPDATE refimport_queue
@@ -39,7 +41,7 @@ func ClaimRefImportBatch(batchSize int, claimedBy string) ([]RefImportQueueItem,
 		WHERE job_id IN (
 			SELECT job_id FROM refimport_queue
 			WHERE claimed_at IS NULL AND NOT held
-			ORDER BY job_id
+			ORDER BY enqueued_at, job_id
 			LIMIT $1
 			FOR UPDATE SKIP LOCKED
 		)

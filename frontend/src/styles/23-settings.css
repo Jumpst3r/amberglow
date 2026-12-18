@@ -1183,6 +1183,10 @@
    be given back, so it is drawn as the lighter claim on the space. */
 .settings-storage__fill--library,
 .settings-storage__dot--library { background: var(--accent2); }
+/* Notes, conversations and highlights: the reader's own writing, kept
+   apart from the papers in a darker shade of the same hue. */
+.settings-storage__fill--data,
+.settings-storage__dot--data { background: color-mix(in srgb, var(--accent2) 60%, var(--text)); }
 .settings-storage__fill--pending,
 .settings-storage__dot--pending { background: color-mix(in srgb, var(--accent2) 45%, var(--bg-subtle)); }
 .settings-storage__fill--trash,

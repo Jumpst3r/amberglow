@@ -70,15 +70,40 @@ func GetDocumentAccessFacts(docID, userID string) (DocumentAccessFacts, error) {
 // directly, because they are the routes that are supposed to see it. An
 // unknown document, or a failed lookup, is authz.None.
 func DocumentAccess(subject authz.Subject, docID string) authz.Access {
+	access, _ := documentAccessAndOwner(subject, docID)
+	return access
+}
+
+// documentAccessAndOwner is DocumentAccess plus the document's uploader, ""
+// when the document is unknown or the lookup failed.
+func documentAccessAndOwner(subject authz.Subject, docID string) (authz.Access, string) {
 	f, err := GetDocumentAccessFacts(docID, subject.UserID)
-	if err != nil || f.Deleted {
-		return authz.None
+	if err != nil {
+		return authz.None, ""
+	}
+	if f.Deleted {
+		return authz.None, f.OwnerID
 	}
 	facts := authz.DocumentFacts{OwnerID: f.OwnerID, MemberPermission: f.MemberPermission}
 	if f.OwnsCollection {
 		facts.CollectionOwnerID = subject.UserID
 	}
-	return authz.DocumentAccess(subject, facts)
+	return authz.DocumentAccess(subject, facts), f.OwnerID
+}
+
+// ReadableDocumentOwner returns the uploader of a document userID may read
+// (DocumentAccess, without the admin override): the account its passages are
+// indexed under, which is whom a search of that one paper must run as. ok is
+// false for a missing, trashed or unreadable document.
+func ReadableDocumentOwner(userID, docID string) (ownerID string, ok bool) {
+	if userID == "" || docID == "" {
+		return "", false
+	}
+	access, owner := documentAccessAndOwner(authz.Subject{UserID: userID}, docID)
+	if !access.CanRead() || owner == "" {
+		return "", false
+	}
+	return owner, true
 }
 
 // ReadableDocumentIDs reports which of ids userID may currently read

@@ -6,9 +6,12 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"errors"
+	"fmt"
+	"html"
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -74,7 +77,15 @@ const sessionHintCookie = "signed_in"
 // setSessionCookie sets (or, with an empty token, clears) the session cookie
 // and its readable hint together.
 func setSessionCookie(c *gin.Context, token string) {
-	maxAge, hint := int(24*time.Hour/time.Second), "1"
+	setSessionCookieFor(c, token, middleware.SessionTTL)
+}
+
+// setSessionCookieFor is setSessionCookie for a token valid for ttl.
+func setSessionCookieFor(c *gin.Context, token string, ttl time.Duration) {
+	maxAge, hint := int(ttl/time.Second), "1"
+	if maxAge < 1 {
+		maxAge = 1
+	}
 	if token == "" {
 		maxAge, hint = -1, ""
 	}
@@ -131,7 +142,12 @@ func RegisterRoutes(r *gin.RouterGroup) {
 	r.DELETE("/auth/identities/:provider", unlinkIdentityHandler)
 	r.PUT("/auth/account-email", setAccountEmailHandler)
 
-	r.GET("/auth/logout", logoutHandler)
+	// Signing out changes state, so it is a POST: a GET (an <img> in a
+	// shared answer, a link on another site) must not sign anyone out. The
+	// GET only shows a page with a sign-out button, for links still pointing
+	// here (an app tab opened before this changed, a bookmark).
+	r.POST("/auth/logout", logoutHandler)
+	r.GET("/auth/logout", logoutPageHandler)
 	r.GET("/auth/me", meHandler)
 	r.GET("/auth/token", tokenHandler)
 	r.GET("/auth/refresh-status", refreshStatusHandler)
@@ -309,7 +325,58 @@ func providerCallbackHandler(name string) gin.HandlerFunc {
 	}
 }
 
+// CallbackHostsEnv lists the hosts, comma-separated, an OAuth callback may
+// complete on, as middleware.PublicHost reports them: the host of the app's
+// registered redirect URLs, typically. A callback that arrives on any other
+// host (an API hostname reached directly, bypassing the front end and any
+// access control in front of it) is refused. Unset, any host is accepted.
+const CallbackHostsEnv = "OAUTH_CALLBACK_HOSTS"
+
+// callbackHosts reads CallbackHostsEnv, normalised (see normalizeHost).
+func callbackHosts() []string {
+	var out []string
+	for _, h := range strings.Split(os.Getenv(CallbackHostsEnv), ",") {
+		if h = normalizeHost(h); h != "" {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
+// normalizeHost lower-cases a host[:port] and drops a trailing dot and the
+// https port.
+func normalizeHost(h string) string {
+	h = strings.ToLower(strings.TrimSpace(h))
+	h = strings.TrimSuffix(h, ":443")
+	return strings.TrimSuffix(h, ".")
+}
+
+// callbackHostAllowed reports whether this callback arrived on a host
+// CallbackHostsEnv allows.
+func callbackHostAllowed(c *gin.Context) bool {
+	allowed := callbackHosts()
+	if len(allowed) == 0 {
+		return true
+	}
+	host := normalizeHost(middleware.PublicHost(c))
+	for _, h := range allowed {
+		if h == host {
+			return true
+		}
+	}
+	return false
+}
+
 func callback(c *gin.Context, p Provider) {
+	// Before the state is used up: a callback replayed on a host it was not
+	// meant for (say, an API hostname outside the front end's access
+	// control) must not complete the sign-in.
+	if !callbackHostAllowed(c) {
+		logging.Ctx(c.Request.Context()).Warnf("auth: %s callback on a host %s does not list (denying login)", p.Name(), CallbackHostsEnv)
+		secevent.Record(c, secevent.Event{Type: secevent.SignIn, Outcome: secevent.Failure, Provider: p.Name(), Reason: "callback_host"})
+		authFailed(c, "auth_failed")
+		return
+	}
 	stateParam := c.Query("state")
 	st, ok := db.ConsumeOAuthState(stateParam)
 	if !ok || st.Provider != p.Name() {
@@ -362,6 +429,18 @@ func callback(c *gin.Context, p Provider) {
 	}
 
 	userID, created, err := resolveAccount(c, ident, st)
+	if errors.Is(err, ErrLegacyAccountUnverified) {
+		logging.Ctx(c.Request.Context()).Warnf("auth: %s sign-in matches an older account it cannot be verified to own (denying login)", p.Name())
+		secevent.Record(c, secevent.Event{Type: secevent.SignIn, Outcome: secevent.Failure, Provider: p.Name(), Reason: "legacy_unverified"})
+		authFailed(c, "account_unverified")
+		return
+	}
+	if errors.Is(err, db.ErrSignupAddressLimit) {
+		logging.Ctx(c.Request.Context()).Warnf("auth: new %s account refused: its address created %s accounts today", p.Name(), os.Getenv(SignupPerIPEnv))
+		secevent.Record(c, secevent.Event{Type: secevent.SignIn, Outcome: secevent.Failure, Provider: p.Name(), Reason: "signup_address_limit"})
+		authFailed(c, "signup_limited")
+		return
+	}
 	if err != nil {
 		logging.Ctx(c.Request.Context()).Errorf("auth: resolving %s identity failed: %v (denying login)", p.Name(), err)
 		secevent.Record(c, secevent.Event{Type: secevent.SignIn, Outcome: secevent.Failure, Provider: p.Name(), Reason: "account_resolution"})
@@ -374,7 +453,7 @@ func callback(c *gin.Context, p Provider) {
 		return
 	}
 
-	grantIfAdminEmail(userID, ident)
+	grantIfAdmin(userID, ident)
 	if err := db.RecordIdentitySignIn(userID, toDBIdentity(ident), accountUsername(ident)); err != nil {
 		logging.Ctx(c.Request.Context()).Errorf("auth: recording identity sign-in for %q: %v", logsafe.User(userID), err)
 	}
@@ -461,8 +540,9 @@ func resolveAccount(c *gin.Context, ident *ProviderIdentity, st db.OAuthState) (
 		return userID, false, err
 	}
 
-	// An account from before identities existed, which the provider says
-	// this identity claims. Linking it pins the subject from then on.
+	// An account from before identities existed, which the provider ties to
+	// this identity by its immutable id. Linking it pins the subject from
+	// then on.
 	if k := accountKeys(ident); k != nil {
 		legacy, err := k.LegacyAccount(ident)
 		if err != nil {
@@ -509,8 +589,36 @@ func resolveAccount(c *gin.Context, ident *ProviderIdentity, st db.OAuthState) (
 		}
 	}
 
-	userID, err = createAccount(ident, st.InviteToken)
+	userID, err = createAccount(ident, st.InviteToken, signupAddress(c, ident))
 	return userID, err == nil, err
+}
+
+// SignupPerIPEnv caps the new accounts one client address may create in a
+// day (db.SignupAddressWindow); unset or 0 is no cap. Signing in to an
+// existing account is never limited by it.
+const SignupPerIPEnv = "SIGNUP_DAILY_LIMIT_PER_IP"
+
+// signupPerIP reads SignupPerIPEnv.
+func signupPerIP() int {
+	raw := strings.TrimSpace(os.Getenv(SignupPerIPEnv))
+	if raw == "" {
+		return 0
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < 0 {
+		logging.Warnf("auth: %s=%q is not a whole number of accounts; no cap", SignupPerIPEnv, raw)
+		return 0
+	}
+	return n
+}
+
+// signupAddress is the per-address cap a new account for ident counts
+// against: none for an admin's own sign-in.
+func signupAddress(c *gin.Context, ident *ProviderIdentity) db.SignupAddress {
+	if isAdminEmail(ident) || middleware.IsAdminIdentity(ident.Provider, ident.Subject) {
+		return db.SignupAddress{}
+	}
+	return db.SignupAddress{Key: middleware.ClientIP(c), Max: signupPerIP()}
 }
 
 func loginQueryFromState(st db.OAuthState) url.Values {
@@ -526,11 +634,15 @@ func loginQueryFromState(st db.OAuthState) url.Values {
 
 // createAccount registers a new account for the identity. It gets the key
 // its provider asks for (see AccountKeys) unless that key is already taken,
-// e.g. by a renamed account, and an opaque key otherwise.
-func createAccount(ident *ProviderIdentity, inviteToken string) (string, error) {
+// e.g. by a renamed account, or must never be handed out (newKeyAllowed),
+// and an opaque key otherwise.
+func createAccount(ident *ProviderIdentity, inviteToken string, addr db.SignupAddress) (string, error) {
 	var wanted string
 	if k := accountKeys(ident); k != nil {
 		wanted = k.NewAccountID(ident)
+	}
+	if !newKeyAllowed(wanted) {
+		wanted = ""
 	}
 	for attempt := 0; attempt < 4; attempt++ {
 		var userID string
@@ -550,11 +662,11 @@ func createAccount(ident *ProviderIdentity, inviteToken string) (string, error) 
 			}
 			userID = id
 		}
-		// Before the approval decision: an ADMIN_EMAILS account skips the
-		// queue like any admin.
-		grantIfAdminEmail(userID, ident)
-		ok, err := db.CreateUserWithIdentity(userID, accountUsername(ident), ident.AvatarURL,
-			autoApprove(userID, inviteToken), toDBIdentity(ident))
+		// Before the approval decision: an ADMIN_EMAILS or ADMIN_USERS
+		// identity skips the queue like any admin.
+		grantIfAdmin(userID, ident)
+		ok, err := db.CreateUserWithIdentityFrom(userID, accountUsername(ident), ident.AvatarURL,
+			autoApprove(userID, inviteToken), toDBIdentity(ident), addr)
 		if err != nil {
 			if errors.Is(err, db.ErrIdentityInUse) {
 				// The same identity signed in twice at once and the other
@@ -570,6 +682,17 @@ func createAccount(ident *ProviderIdentity, inviteToken string) (string, error) 
 		}
 	}
 	return "", errors.New("could not allocate a user id")
+}
+
+// newKeyAllowed reports whether a new account may take key as its user_id. A
+// reserved key (db.IsReservedUserID: "owner" is exempt from the storage
+// limit, "system" is the usage ledger's own row) never, and neither may a key
+// ADMIN_USERS lists: that entry names the account that holds the key, and a
+// login registered later must not become an admin by matching it. Opaque
+// keys (u_…) are minted by NewOpaqueUserID only.
+func newKeyAllowed(key string) bool {
+	return key != "" && !db.IsReservedUserID(key) && !middleware.NamedInAdminUsers(key) &&
+		!strings.HasPrefix(strings.ToLower(key), "u_")
 }
 
 // autoApprove reports whether an account this sign-in creates starts out
@@ -672,7 +795,7 @@ func issueSession(c *gin.Context, userID, name, avatarURL, status string) bool {
 	}
 	// The JWT's "email" claim carries the account key (user_id), a legacy
 	// name; the notification address lives in the users table.
-	tokenString, err := middleware.MintJWT(middleware.SessionAudience, name, userID, avatarURL, middleware.ResolveRole(userID), status, tokenVersion, 24*time.Hour)
+	tokenString, err := middleware.MintJWT(middleware.SessionAudience, name, userID, avatarURL, middleware.ResolveRole(userID), status, tokenVersion, middleware.SessionTTL)
 	if err != nil {
 		_ = c.Error(err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to mint JWT"})
@@ -723,14 +846,59 @@ func cancelPendingLinkHandler(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
+// logoutHandler signs the browser out. The session cookie is SameSite=Strict,
+// as for every other state-changing route, so a form on another site posting
+// here arrives without it; only a request that carries the cookie clears it,
+// and a cross-site POST signs no one out.
+//
+// The app posts with fetch and gets 204. The sign-out page's form gets a 303
+// to the app.
 func logoutHandler(c *gin.Context) {
-	// Logged only for a live browser session: a stray GET from a signed-out
-	// browser is not an event.
-	if user := sessionUser(c); user != nil {
-		secevent.Record(c, secevent.Event{Type: secevent.SignOut, Subject: user.Email})
+	c.Header("Cache-Control", "no-store")
+	if cookie, _ := c.Cookie("auth_token"); cookie != "" {
+		// Logged only for a live browser session: a sign-out from an
+		// expired or revoked one is not an event.
+		if user := sessionUser(c); user != nil {
+			secevent.Record(c, secevent.Event{Type: secevent.SignOut, Subject: user.Email})
+		}
+		setSessionCookie(c, "")
 	}
-	setSessionCookie(c, "")
-	c.Redirect(http.StatusTemporaryRedirect, validFrontendURL())
+	if c.ContentType() == "application/x-www-form-urlencoded" {
+		c.Redirect(http.StatusSeeOther, validFrontendURL())
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+// logoutPage asks for a click before signing out. The form posts to the URL
+// the page was served from, so it works wherever the API is mounted.
+const logoutPage = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Sign out</title>
+<style>
+body{font:16px/1.5 system-ui,sans-serif;margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#faf8f5;color:#222}
+main{text-align:center;padding:2rem}
+button{font:inherit;padding:.5rem 1.25rem;border-radius:6px;border:1px solid #b45309;background:#b45309;color:#fff;cursor:pointer}
+a{color:inherit;margin-left:1rem}
+</style>
+</head>
+<body>
+<main>
+<p>Sign out of Amberglow on this browser?</p>
+<form method="post"><button type="submit">Sign out</button><a href="%s">Cancel</a></form>
+</main>
+</body>
+</html>
+`
+
+// logoutPageHandler answers a GET on the sign-out URL. It signs no one out.
+func logoutPageHandler(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+	c.Data(http.StatusOK, "text/html; charset=utf-8", []byte(fmt.Sprintf(logoutPage, html.EscapeString(validFrontendURL()))))
 }
 
 func meHandler(c *gin.Context) {
@@ -827,6 +995,10 @@ func tokenHandler(c *gin.Context) {
 // and, if it has changed, issues a fresh auth_token cookie with the updated
 // status. This lets a pending user gain access immediately after an admin
 // approves them without having to log out and log back in.
+//
+// The new cookie keeps the session's sign-in time, so renewing cannot keep a
+// session (or a stolen cookie) alive past middleware.SessionMaxAge: after
+// that the cookie is cleared and the person signs in again.
 func refreshStatusHandler(c *gin.Context) {
 	// A browser session only: no other credential may mint tokens.
 	user := sessionUser(c)
@@ -843,13 +1015,18 @@ func refreshStatusHandler(c *gin.Context) {
 	}
 
 	// Mint a fresh JWT with the current status from the database.
-	tokenString, err := middleware.MintJWT(middleware.SessionAudience, user.Name, user.Email, user.AvatarURL, user.Role, currentStatus, tokenVersion, 24*time.Hour)
+	tokenString, ttl, err := middleware.RenewSessionJWT(user, user.Role, currentStatus, tokenVersion)
+	if errors.Is(err, middleware.ErrSessionTooOld) {
+		setSessionCookie(c, "")
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "session expired; sign in again", "code": "session_expired"})
+		return
+	}
 	if err != nil {
 		_ = c.Error(err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to mint token"})
 		return
 	}
-	setSessionCookie(c, tokenString)
+	setSessionCookieFor(c, tokenString, ttl)
 	c.JSON(http.StatusOK, gin.H{"status": currentStatus})
 }
 

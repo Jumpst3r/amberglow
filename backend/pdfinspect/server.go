@@ -1,13 +1,16 @@
 package pdfinspect
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"os"
 	"strconv"
+	"time"
 
+	"github.com/Jumpst3r/amberglow/backend/fairshare"
 	"github.com/Jumpst3r/amberglow/backend/logging"
 	"github.com/Jumpst3r/amberglow/backend/staging"
 )
@@ -17,19 +20,29 @@ import (
 // worker's ingestion pipelines need the CPU too.
 const defaultConcurrency = 2
 
+// maxSlotWait bounds how long a request waits for a slot before the worker
+// answers 503. The caller (an upload dialog, an import) is told to try again
+// rather than held for minutes behind a backlog.
+var maxSlotWait = 90 * time.Second
+
 // Handler serves POST Path on the worker: the request body is the PDF, the
 // pages query parameter how many pages of text to return. Mount it only on the
 // worker's internal listener.
+//
+// The slots are shared between accounts (the AccountHeader the API sends):
+// a freed slot goes to the waiting account with the fewest inspections
+// running, so one account's burst of uploads waits behind itself, not in
+// front of everyone else. Requests without the header share one turn.
 func Handler() http.Handler {
 	n := defaultConcurrency
 	if v, err := strconv.Atoi(os.Getenv("PDF_INSPECT_CONCURRENCY")); err == nil && v > 0 {
 		n = v
 	}
-	return &handler{sem: make(chan struct{}, n)}
+	return &handler{gate: fairshare.NewGate(n)}
 }
 
 type handler struct {
-	sem chan struct{}
+	gate *fairshare.Gate
 }
 
 func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -54,12 +67,17 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	// Wait for a slot before staging: a queue of callers should not each hold
 	// a 200 MB file on this worker's disk while they wait.
-	select {
-	case h.sem <- struct{}{}:
-		defer func() { <-h.sem }()
-	case <-r.Context().Done():
+	waitCtx, cancelWait := context.WithTimeout(r.Context(), maxSlotWait)
+	release, err := h.gate.Acquire(waitCtx, r.Header.Get(AccountHeader))
+	cancelWait()
+	if err != nil {
+		if r.Context().Err() == nil {
+			w.Header().Set("Retry-After", "10")
+			http.Error(w, "PDF inspection is busy; try again shortly", http.StatusServiceUnavailable)
+		}
 		return
 	}
+	defer release()
 
 	tmp, err := staging.CreateTemp("techno-rag-inspect-*.pdf")
 	if err != nil {

@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { authFetch } from "../../lib/authFetch";
-import { clearListCache } from "../../lib/listCache";
+import { signOut } from "../../lib/signOut";
 import { legalLinks } from "../../legalLinks";
 import { overlayLinkState } from "../../lib/overlayRoutes";
 import MetadataLookups from "./MetadataLookups";
@@ -124,10 +124,9 @@ export default function DataTab({ userEmail, isAdmin }: Props) {
       } catch {
         // Storage can be unavailable (private mode); nothing to clear then.
       }
-      // Redirect to logout to clear the auth cookie, once the lists kept
-      // between visits are gone too.
-      await clearListCache();
-      window.location.href = "/api/auth/logout";
+      // Sign out to clear the auth cookie, once the lists kept between
+      // visits are gone too.
+      await signOut();
     } catch {
       setDeleteError("Network error. Please try again.");
       setDeleting(false);

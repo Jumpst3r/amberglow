@@ -4,13 +4,18 @@ package parserexec
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"unsafe"
+
+	"golang.org/x/sys/unix"
 )
 
 func needTool(t *testing.T, name string) {
@@ -182,8 +187,243 @@ func TestSandboxedPopplerStillParses(t *testing.T) {
 	}
 }
 
+// qpdf too, with its input passed by descriptor and no new tasks.
+func TestSandboxedQPDFStillParses(t *testing.T) {
+	needTool(t, "qpdf")
+	pdf := filepath.Join(t.TempDir(), "one-page.pdf")
+	if err := os.WriteFile(pdf, []byte(minimalPDF), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, err := Run(context.Background(), Limits{}, "qpdf", "--json", pdf)
+	// qpdf exits 3 for "succeeded with warnings", which a hand-made PDF earns.
+	if !strings.Contains(string(out), `"pages"`) {
+		t.Errorf("qpdf --json gave no page list (%v): %.300s", err, out)
+	}
+}
+
 const minimalPDF = "%PDF-1.4\n" +
 	"1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n" +
 	"2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n" +
 	"3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\n" +
 	"trailer<</Root 1 0 R>>\n%%EOF\n"
+
+// sandboxHelperArg makes this test binary, run as a sandboxed "parser", try
+// one system call and print what became of it.
+const sandboxHelperArg = "__parserexec-test-helper"
+
+func init() {
+	if len(os.Args) > 2 && os.Args[1] == sandboxHelperArg {
+		os.Exit(sandboxHelper(os.Args[2:]))
+	}
+}
+
+func sandboxHelper(args []string) int {
+	report := func(err error) int {
+		if err == nil {
+			fmt.Println("allowed")
+		} else {
+			fmt.Println("refused:", err)
+		}
+		return 0
+	}
+	target := 0
+	if len(args) > 1 {
+		target, _ = strconv.Atoi(args[1])
+	}
+	switch args[0] {
+	case "tgkill":
+		// Signal 0 checks permission without delivering anything.
+		return report(unix.Tgkill(target, target, 0))
+	case "tgkill-self":
+		return report(unix.Tgkill(os.Getpid(), unix.Gettid(), 0))
+	case "tkill":
+		_, _, errno := unix.RawSyscall(unix.SYS_TKILL, uintptr(target), 0, 0)
+		return report(errnoErr(errno))
+	case "rt_sigqueueinfo":
+		var info [128]byte
+		info[8] = 0xff // si_code = SI_QUEUE (-1), little-endian int at offset 8
+		info[9], info[10], info[11] = 0xff, 0xff, 0xff
+		_, _, errno := unix.RawSyscall(unix.SYS_RT_SIGQUEUEINFO, uintptr(target), 0, uintptr(unsafe.Pointer(&info[0])))
+		return report(errnoErr(errno))
+	case "clone-newuser":
+		r, _, errno := unix.RawSyscall6(unix.SYS_CLONE, uintptr(unix.CLONE_NEWUSER|unix.SIGCHLD), 0, 0, 0, 0, 0)
+		if errno == 0 && r == 0 {
+			unix.RawSyscall(unix.SYS_EXIT, 0, 0, 0) // the child, should the filter have let it through
+		}
+		return report(errnoErr(errno))
+	case "clone3":
+		// struct clone_args, first version.
+		var cl struct{ flags, pidfd, childTID, parentTID, exitSignal, stack, stackSize, tls uint64 }
+		cl.flags = unix.CLONE_NEWUSER
+		cl.exitSignal = uint64(unix.SIGCHLD)
+		r, _, errno := unix.RawSyscall(unix.SYS_CLONE3, uintptr(unsafe.Pointer(&cl)), unsafe.Sizeof(cl), 0)
+		if errno == 0 && r == 0 {
+			unix.RawSyscall(unix.SYS_EXIT, 0, 0, 0)
+		}
+		return report(errnoErr(errno))
+	}
+	fmt.Println("unknown helper action", args[0])
+	return 2
+}
+
+func errnoErr(e unix.Errno) error {
+	if e == 0 {
+		return nil
+	}
+	return e
+}
+
+// runHelper runs this test binary sandboxed, as a parser would be, and
+// returns its one-line report.
+func runHelper(t *testing.T, args ...string) string {
+	t.Helper()
+	self, err := os.Executable()
+	if err != nil {
+		t.Skip(err)
+	}
+	// A Go program starts threads, so it is run as one that may.
+	out, err := Run(context.Background(), Limits{ReadOnlyPaths: []string{self}, SpawnsTasks: true},
+		self, append([]string{sandboxHelperArg}, args...)...)
+	if err != nil {
+		t.Fatalf("helper %v: %v: %s", args, err, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// A parser runs as the worker's UID, so a signal it could send to another
+// process could kill the worker. It may still signal itself, which is how
+// abort() and the Go runtime's preemption work.
+func TestSandboxRefusesSignalsToOtherProcesses(t *testing.T) {
+	needTool(t, "sleep")
+	other := exec.Command("sleep", "30")
+	if err := other.Start(); err != nil {
+		t.Skip(err)
+	}
+	defer func() { _ = other.Process.Kill(); _ = other.Wait() }()
+	pid := strconv.Itoa(other.Process.Pid)
+
+	// Unconfined, the same call is allowed (same UID), so a refusal below is
+	// the filter's doing.
+	t.Setenv("PARSER_SANDBOX", "off")
+	if got := runHelper(t, "tgkill", pid); got != "allowed" {
+		t.Skipf("control tgkill was not allowed: %q", got)
+	}
+	t.Setenv("PARSER_SANDBOX", "")
+
+	for _, action := range []string{"tgkill", "tkill", "rt_sigqueueinfo"} {
+		if got := runHelper(t, action, pid); !strings.HasPrefix(got, "refused: operation not permitted") {
+			t.Errorf("%s at another process: %q, want it refused", action, got)
+		}
+	}
+	if got := runHelper(t, "tgkill-self"); got != "allowed" {
+		t.Errorf("tgkill at itself: %q, want it allowed", got)
+	}
+}
+
+// unshare(2) is denied; clone must not be a way round it.
+func TestSandboxRefusesNewNamespaces(t *testing.T) {
+	if got := runHelper(t, "clone-newuser"); !strings.HasPrefix(got, "refused: operation not permitted") {
+		t.Errorf("clone(CLONE_NEWUSER): %q, want EPERM", got)
+	}
+	// clone3's flags are out of the filter's sight, so the call is refused
+	// as unimplemented, which sends the C library back to clone.
+	if got := runHelper(t, "clone3"); !strings.HasPrefix(got, "refused: function not implemented") {
+		t.Errorf("clone3: %q, want ENOSYS", got)
+	}
+}
+
+// A parser that may not start tasks cannot fork.
+func TestSandboxedParserCannotFork(t *testing.T) {
+	needTool(t, "sh")
+	if os.Geteuid() == 0 {
+		t.Skip("RLIMIT_NPROC does not bind root; the worker runs as a non-root UID")
+	}
+	if !LimitsEnforced() {
+		t.Skip("prlimit not available")
+	}
+	out, _ := Run(context.Background(), Limits{}, "sh", "-c", "echo started; (echo forked); echo done")
+	if !strings.Contains(string(out), "started") {
+		t.Fatalf("sandboxed command did not run: %s", out)
+	}
+	if strings.Contains(string(out), "forked") {
+		t.Errorf("a parser without SpawnsTasks forked: %s", out)
+	}
+	out, err := Run(context.Background(), Limits{SpawnsTasks: true}, "sh", "-c", "(echo forked)")
+	if err != nil || !strings.Contains(string(out), "forked") {
+		t.Errorf("with SpawnsTasks the fork failed: %v: %s", err, out)
+	}
+}
+
+// Every process can read every other's command line, so a staged upload's
+// name must not be on a parser's (or the launcher's).
+func TestSandboxKeepsInputNamesOffTheCommandLine(t *testing.T) {
+	needTool(t, "cat")
+	dir := t.TempDir()
+	input := filepath.Join(dir, "unguessable-staged-name.pdf")
+	if err := os.WriteFile(input, []byte("my upload"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cmd, cancel, err := Command(context.Background(), Limits{}, "cat", input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cancel()
+	if line := strings.Join(cmd.Args, " "); strings.Contains(line, "unguessable-staged-name") {
+		t.Errorf("the input's name is on the command line: %s", line)
+	}
+	out, err := cmd.Output()
+	if err != nil || string(out) != "my upload" {
+		t.Fatalf("the input passed by descriptor was not readable: %v, %q", err, out)
+	}
+}
+
+// With Landlock required, a system without it refuses to parse rather than
+// parsing with the system-call filter alone; an operator's explicit
+// PARSER_SANDBOX=nofs still wins.
+func TestRequiredLandlockRefusesWithoutIt(t *testing.T) {
+	needTool(t, "true")
+	old := RequireLandlock
+	oldAvail := landlockAvailable
+	t.Cleanup(func() { RequireLandlock, landlockAvailable = old, oldAvail })
+
+	RequireLandlock = true
+	landlockAvailable = func() bool { return false }
+	if _, err := Output(context.Background(), "true"); !errors.Is(err, ErrSandboxUnavailable) {
+		t.Errorf("err = %v, want ErrSandboxUnavailable", err)
+	}
+	if err := CheckSandbox(); !errors.Is(err, ErrSandboxUnavailable) {
+		t.Errorf("CheckSandbox = %v, want ErrSandboxUnavailable", err)
+	}
+
+	t.Setenv("PARSER_SANDBOX", "nofs")
+	if err := CheckSandbox(); err != nil {
+		t.Errorf("with PARSER_SANDBOX=nofs: %v", err)
+	}
+
+	RequireLandlock = false
+	t.Setenv("PARSER_SANDBOX", "strict")
+	if err := CheckSandbox(); !errors.Is(err, ErrSandboxUnavailable) {
+		t.Errorf("PARSER_SANDBOX=strict: %v, want ErrSandboxUnavailable", err)
+	}
+
+	t.Setenv("PARSER_SANDBOX", "")
+	if err := CheckSandbox(); err != nil {
+		t.Errorf("best effort by default: %v", err)
+	}
+}
+
+// Where the kernel has Landlock, requiring it changes nothing for a parse.
+func TestRequiredLandlockParsesWithIt(t *testing.T) {
+	needTool(t, "cat")
+	needLandlock(t)
+	old := RequireLandlock
+	t.Cleanup(func() { RequireLandlock = old })
+	RequireLandlock = true
+	p := filepath.Join(t.TempDir(), "in.txt")
+	if err := os.WriteFile(p, []byte("ok"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := Output(context.Background(), "cat", p); err != nil || string(out) != "ok" {
+		t.Fatalf("%v, %q", err, out)
+	}
+}

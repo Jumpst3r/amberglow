@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
+	"strings"
 	"syscall"
 	"unsafe"
 
@@ -16,7 +18,7 @@ import (
 
 // The sandbox is applied by this same binary, re-executed as a tiny launcher:
 //
-//	<self> __parserexec-sandbox [-nofs] [-ro PATH]... [-rw DIR]... -- <cmd> <args>...
+//	<self> __parserexec-sandbox [-nofs] [-strict] [-ro PATH]... [-rofd FD]... [-rw DIR]... -- <cmd> <args>...
 //
 // The launcher restricts itself and then exec()s the command, so the
 // restrictions are in force before the parser reads its first untrusted byte,
@@ -30,7 +32,10 @@ import (
 //   - A seccomp filter denying the system calls a parser has no use for and an
 //     attacker has every use for: creating sockets (exfiltration, the database,
 //     a cloud metadata endpoint), reading another process's memory,
-//     signalling other processes, and the kernel's larger attack surfaces.
+//     signalling other processes (a signal may only go to the parser itself),
+//     new namespaces (unshare, and clone with a CLONE_NEW* flag; clone3, whose
+//     flags a filter cannot read, answers ENOSYS so the C library falls back
+//     to clone), and the kernel's larger attack surfaces.
 //   - Landlock, where the kernel has it: the filesystem shrinks to the system
 //     libraries (read-only), the files named on the command line (read-only)
 //     and the directories the caller declared writable. Other users' staged
@@ -61,7 +66,8 @@ func runSandboxLauncher(args []string) {
 	}
 
 	var ro, rw []string
-	useFS := true
+	var roFDs []int
+	useFS, strict := true, false
 	i := 0
 parse:
 	for i < len(args) {
@@ -69,14 +75,24 @@ parse:
 		case "-nofs":
 			useFS = false
 			i++
-		case "-ro", "-rw":
+		case "-strict":
+			strict = true
+			i++
+		case "-ro", "-rw", "-rofd":
 			if i+1 >= len(args) {
-				fail("%s needs a path", args[i])
+				fail("%s needs a value", args[i])
 			}
-			if args[i] == "-ro" {
+			switch args[i] {
+			case "-ro":
 				ro = append(ro, args[i+1])
-			} else {
+			case "-rw":
 				rw = append(rw, args[i+1])
+			default:
+				fd, err := strconv.Atoi(args[i+1])
+				if err != nil || fd < 3 {
+					fail("bad descriptor %q", args[i+1])
+				}
+				roFDs = append(roFDs, fd)
 			}
 			i += 2
 		case "--":
@@ -96,12 +112,15 @@ parse:
 	}
 	if useFS {
 		// Unsupported kernels are tolerated (the seccomp layer below still
-		// applies); a kernel that has Landlock and rejects the ruleset is not.
-		if err := applyLandlock(ro, rw); err != nil && !errors.Is(err, errLandlockUnsupported) {
+		// applies) unless the deployment requires Landlock; a kernel that has
+		// Landlock and rejects the ruleset never is.
+		if err := applyLandlock(ro, roFDs, rw); err != nil && (strict || !errors.Is(err, errLandlockUnsupported)) {
 			fail("landlock: %v", err)
 		}
 	}
-	if err := applySeccomp(); err != nil {
+	// The process ID survives the execs to come (prlimit and the parser
+	// replace this image, they do not fork), so it is the parser's own.
+	if err := applySeccomp(os.Getpid()); err != nil {
 		fail("seccomp: %v", err)
 	}
 
@@ -125,6 +144,9 @@ var deniedSyscalls = []uintptr{
 	unix.SYS_PTRACE, unix.SYS_PROCESS_VM_READV, unix.SYS_PROCESS_VM_WRITEV,
 	unix.SYS_KCMP, unix.SYS_PIDFD_OPEN, unix.SYS_PIDFD_GETFD,
 	unix.SYS_PIDFD_SEND_SIGNAL, unix.SYS_KILL,
+	// tkill names a thread with no process to check it against; the C
+	// library signals its own threads with tgkill, which is filtered below.
+	unix.SYS_TKILL,
 	// Namespaces and mounts.
 	unix.SYS_UNSHARE, unix.SYS_SETNS, unix.SYS_MOUNT, unix.SYS_UMOUNT2,
 	unix.SYS_PIVOT_ROOT, unix.SYS_CHROOT,
@@ -143,10 +165,29 @@ var deniedSyscalls = []uintptr{
 	unix.SYS_DELETE_MODULE,
 }
 
-// Offsets into struct seccomp_data.
+// selfSignalSyscalls may only signal the parser's own process: their first
+// argument is the target thread group, and anything but the parser's own PID
+// is refused. The C library's raise() and abort(), and the Go runtime's
+// preemption of its own threads, use tgkill on the calling process; the same
+// call aimed at the worker (same UID) would kill it.
+var selfSignalSyscalls = []uintptr{
+	unix.SYS_TGKILL, unix.SYS_RT_SIGQUEUEINFO, unix.SYS_RT_TGSIGQUEUEINFO,
+}
+
+// cloneNamespaceFlags are the clone(2) flags that create namespaces. unshare(2)
+// is denied outright; this closes the same door on clone. (CLONE_NEWTIME is
+// left out: on clone, that bit is part of the exit signal, and only clone3,
+// which is refused, can ask for a time namespace.)
+const cloneNamespaceFlags = unix.CLONE_NEWNS | unix.CLONE_NEWCGROUP | unix.CLONE_NEWUTS |
+	unix.CLONE_NEWIPC | unix.CLONE_NEWUSER | unix.CLONE_NEWPID | unix.CLONE_NEWNET
+
+// Offsets into struct seccomp_data. arg0Low is the low half of the first
+// argument on these little-endian architectures; the kernel reads a PID and
+// clone's flags from those 32 bits alone, so they are all a rule must check.
 const (
 	seccompDataNr   = 0
 	seccompDataArch = 4
+	seccompArg0Low  = 16
 )
 
 func auditArch() (uint32, bool) {
@@ -159,15 +200,31 @@ func auditArch() (uint32, bool) {
 	return 0, false
 }
 
-func applySeccomp() error {
+// applySeccomp installs the filter on the calling thread. pid is the process
+// the filtered program will run as, the one target signals may have.
+func applySeccomp(pid int) error {
+	prog, err := seccompProgram(pid)
+	if err != nil {
+		return err
+	}
+	fprog := unix.SockFprog{Len: uint16(len(prog)), Filter: &prog[0]}
+	if _, _, errno := unix.RawSyscall6(unix.SYS_PRCTL, unix.PR_SET_SECCOMP,
+		unix.SECCOMP_MODE_FILTER, uintptr(unsafe.Pointer(&fprog)), 0, 0, 0); errno != 0 {
+		return errno
+	}
+	runtime.KeepAlive(prog)
+	return nil
+}
+
+func seccompProgram(pid int) ([]unix.SockFilter, error) {
 	arch, ok := auditArch()
 	if !ok {
-		return fmt.Errorf("no filter for GOARCH=%s", runtime.GOARCH)
+		return nil, fmt.Errorf("no filter for GOARCH=%s", runtime.GOARCH)
 	}
-	// Classic BPF jump offsets are 8 bits; this program only ever jumps one
-	// instruction, but its length field is 16.
-	if n := 2 * (len(deniedSyscalls) + len(archDeniedSyscalls)); n > 4000 {
-		return fmt.Errorf("filter too long (%d rules)", n)
+	// Classic BPF jump offsets are 8 bits; this program only ever jumps a few
+	// instructions, but its length field is 16.
+	if n := 2*(len(deniedSyscalls)+len(archDeniedSyscalls)) + 5*len(selfSignalSyscalls) + 16; n > 4000 {
+		return nil, fmt.Errorf("filter too long (%d instructions)", n)
 	}
 	stmt := func(code uint16, k uint32) unix.SockFilter {
 		return unix.SockFilter{Code: code, K: k}
@@ -176,6 +233,7 @@ func applySeccomp() error {
 		return unix.SockFilter{Code: code, Jt: jt, Jf: jf, K: k}
 	}
 	deny := stmt(unix.BPF_RET|unix.BPF_K, unix.SECCOMP_RET_ERRNO|uint32(unix.EPERM))
+	allow := stmt(unix.BPF_RET|unix.BPF_K, unix.SECCOMP_RET_ALLOW)
 
 	prog := []unix.SockFilter{
 		// A system call made through another ABI has different numbers, so
@@ -194,21 +252,38 @@ func applySeccomp() error {
 			deny,
 		)
 	}
+	// The rules that read an argument come first, each a block that ends in
+	// a return, so the accumulator still holds the call number for the plain
+	// deny list after them.
+	prog = append(prog,
+		// clone3 passes its flags in memory a filter cannot read. ENOSYS
+		// makes the C library fall back to clone, whose flags it can.
+		jump(unix.BPF_JMP|unix.BPF_JEQ|unix.BPF_K, unix.SYS_CLONE3, 0, 1),
+		stmt(unix.BPF_RET|unix.BPF_K, unix.SECCOMP_RET_ERRNO|uint32(unix.ENOSYS)),
+		// clone: refused when it asks for a new namespace.
+		jump(unix.BPF_JMP|unix.BPF_JEQ|unix.BPF_K, unix.SYS_CLONE, 0, 4),
+		stmt(unix.BPF_LD|unix.BPF_W|unix.BPF_ABS, seccompArg0Low),
+		jump(unix.BPF_JMP|unix.BPF_JSET|unix.BPF_K, cloneNamespaceFlags, 0, 1),
+		deny,
+		allow,
+	)
+	for _, nr := range selfSignalSyscalls {
+		prog = append(prog,
+			jump(unix.BPF_JMP|unix.BPF_JEQ|unix.BPF_K, uint32(nr), 0, 4),
+			stmt(unix.BPF_LD|unix.BPF_W|unix.BPF_ABS, seccompArg0Low),
+			jump(unix.BPF_JMP|unix.BPF_JEQ|unix.BPF_K, uint32(pid), 0, 1),
+			allow,
+			deny,
+		)
+	}
 	for _, nr := range append(append([]uintptr{}, deniedSyscalls...), archDeniedSyscalls...) {
 		prog = append(prog,
 			jump(unix.BPF_JMP|unix.BPF_JEQ|unix.BPF_K, uint32(nr), 0, 1),
 			deny,
 		)
 	}
-	prog = append(prog, stmt(unix.BPF_RET|unix.BPF_K, unix.SECCOMP_RET_ALLOW))
-
-	fprog := unix.SockFprog{Len: uint16(len(prog)), Filter: &prog[0]}
-	if _, _, errno := unix.RawSyscall6(unix.SYS_PRCTL, unix.PR_SET_SECCOMP,
-		unix.SECCOMP_MODE_FILTER, uintptr(unsafe.Pointer(&fprog)), 0, 0, 0); errno != 0 {
-		return errno
-	}
-	runtime.KeepAlive(prog)
-	return nil
+	prog = append(prog, allow)
+	return prog, nil
 }
 
 // ── Landlock ─────────────────────────────────────────────────────────────
@@ -260,7 +335,9 @@ func landlockABI() int {
 	return int(v)
 }
 
-func applyLandlock(readOnly, writable []string) error {
+// applyLandlock confines the filesystem to the system directories, readOnly
+// and the files open on readOnlyFDs (read-only), and writable.
+func applyLandlock(readOnly []string, readOnlyFDs []int, writable []string) error {
 	abi := landlockABI()
 	if abi < 1 {
 		return errLandlockUnsupported
@@ -299,6 +376,25 @@ func applyLandlock(readOnly, writable []string) error {
 	defer unix.Close(ruleset)
 
 	handled := attr.handledAccessFS
+	allowFD := func(fd int, name string, rights uint64) error {
+		var st unix.Stat_t
+		if err := unix.Fstat(fd, &st); err != nil {
+			return fmt.Errorf("stat %s: %w", name, err)
+		}
+		rights &= handled
+		if st.Mode&unix.S_IFMT != unix.S_IFDIR {
+			rights &= landlockFileRights
+		}
+		if rights == 0 {
+			return nil
+		}
+		rule := unix.LandlockPathBeneathAttr{Allowed_access: rights, Parent_fd: int32(fd)}
+		if _, _, errno := unix.Syscall6(unix.SYS_LANDLOCK_ADD_RULE, uintptr(ruleset),
+			unix.LANDLOCK_RULE_PATH_BENEATH, uintptr(unsafe.Pointer(&rule)), 0, 0, 0); errno != 0 {
+			return fmt.Errorf("add rule for %s: %w", name, errno)
+		}
+		return nil
+	}
 	allow := func(path string, rights uint64, mustExist bool) error {
 		pfd, err := unix.Open(path, unix.O_PATH|unix.O_CLOEXEC, 0)
 		if err != nil {
@@ -308,23 +404,7 @@ func applyLandlock(readOnly, writable []string) error {
 			return fmt.Errorf("open %s: %w", path, err)
 		}
 		defer unix.Close(pfd)
-		var st unix.Stat_t
-		if err := unix.Fstat(pfd, &st); err != nil {
-			return fmt.Errorf("stat %s: %w", path, err)
-		}
-		rights &= handled
-		if st.Mode&unix.S_IFMT != unix.S_IFDIR {
-			rights &= landlockFileRights
-		}
-		if rights == 0 {
-			return nil
-		}
-		rule := unix.LandlockPathBeneathAttr{Allowed_access: rights, Parent_fd: int32(pfd)}
-		if _, _, errno := unix.Syscall6(unix.SYS_LANDLOCK_ADD_RULE, uintptr(ruleset),
-			unix.LANDLOCK_RULE_PATH_BENEATH, uintptr(unsafe.Pointer(&rule)), 0, 0, 0); errno != 0 {
-			return fmt.Errorf("add rule for %s: %w", path, errno)
-		}
-		return nil
+		return allowFD(pfd, path, rights)
 	}
 
 	for _, p := range systemReadOnly {
@@ -338,6 +418,11 @@ func applyLandlock(readOnly, writable []string) error {
 	}
 	for _, p := range readOnly {
 		if err := allow(p, landlockRead, true); err != nil {
+			return err
+		}
+	}
+	for _, fd := range readOnlyFDs {
+		if err := allowFD(fd, "descriptor "+strconv.Itoa(fd), landlockRead); err != nil {
 			return err
 		}
 	}
@@ -357,8 +442,10 @@ func applyLandlock(readOnly, writable []string) error {
 
 // sandboxWrap returns the launcher command line that runs argv inside the
 // sandbox, or ok=false when the sandbox is switched off or this binary cannot
-// find itself.
-func sandboxWrap(mode sandboxMode, readOnly, writable []string, argv []string) (name string, args []string, ok bool) {
+// find itself. readOnlyFDs are the descriptors, as the launcher will number
+// them, of input files passed open rather than by name. strict makes the
+// launcher refuse to run argv without Landlock.
+func sandboxWrap(mode sandboxMode, readOnly []string, readOnlyFDs []int, writable []string, strict bool, argv []string) (name string, args []string, ok bool) {
 	if mode == sandboxOff {
 		return "", nil, false
 	}
@@ -369,9 +456,14 @@ func sandboxWrap(mode sandboxMode, readOnly, writable []string, argv []string) (
 	args = []string{sandboxArg}
 	if mode == sandboxNoFS {
 		args = append(args, "-nofs")
+	} else if strict {
+		args = append(args, "-strict")
 	}
 	for _, p := range readOnly {
 		args = append(args, "-ro", p)
+	}
+	for _, fd := range readOnlyFDs {
+		args = append(args, "-rofd", strconv.Itoa(fd))
 	}
 	for _, p := range writable {
 		args = append(args, "-rw", p)
@@ -414,4 +506,60 @@ func absPathArgs(args []string) []string {
 		}
 	}
 	return out
+}
+
+// firstPassedFD is the descriptor the first of exec.Cmd.ExtraFiles gets in the
+// child.
+const firstPassedFD = 3
+
+// inputsByDescriptor keeps the input files' names off the parser's command
+// line. Every process can read every other's /proc/<pid>/cmdline, so a
+// staged upload's unguessable name on a parser's command line is readable by
+// any other parser running beside it. Each argument naming an existing
+// regular file by absolute path (outside the writable directories, which are
+// made for this one call) is opened here and handed to the child as an open
+// descriptor, and the argument becomes /proc/self/fd/N, which the parser
+// opens like any path. The Landlock rule for it is made from the descriptor
+// too, so the name never appears on the launcher's command line either.
+//
+// It returns the rewritten arguments, the files to pass (in ExtraFiles
+// order), their descriptor numbers in the child, and the arguments that are
+// still to be allowed by path (directories, files under writable
+// directories). On failure the opened files are closed.
+func inputsByDescriptor(args, writable []string) (out []string, files []*os.File, fds []int, byPath []string, err error) {
+	out = append([]string(nil), args...)
+	for i, a := range args {
+		if !filepath.IsAbs(a) {
+			continue
+		}
+		fi, statErr := os.Stat(a)
+		if statErr != nil {
+			continue
+		}
+		if !fi.Mode().IsRegular() || underAny(a, writable) {
+			byPath = append(byPath, a)
+			continue
+		}
+		f, openErr := os.Open(a)
+		if openErr != nil {
+			for _, f := range files {
+				f.Close()
+			}
+			return nil, nil, nil, nil, openErr
+		}
+		fd := firstPassedFD + len(files)
+		files = append(files, f)
+		fds = append(fds, fd)
+		out[i] = "/proc/self/fd/" + strconv.Itoa(fd)
+	}
+	return out, files, fds, byPath, nil
+}
+
+func underAny(path string, dirs []string) bool {
+	for _, d := range dirs {
+		if rel, err := filepath.Rel(d, path); err == nil && rel != ".." && !strings.HasPrefix(rel, "../") {
+			return true
+		}
+	}
+	return false
 }

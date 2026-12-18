@@ -106,22 +106,54 @@ newer, on Linux or macOS (on Windows, in
 <summary>Quick Install</summary>
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Jumpst3r/amberglow/main/scripts/install.sh | sh
+curl -fsSL https://github.com/Jumpst3r/amberglow/releases/latest/download/install.sh | sh
 ```
 
-The installer can also download [dblp](https://dblp.org/)'s metadata for
+This runs the installer of the newest release. To check it before running it:
+
+```sh
+curl -fsSLO https://github.com/Jumpst3r/amberglow/releases/latest/download/install.sh
+curl -fsSLO https://github.com/Jumpst3r/amberglow/releases/latest/download/SHA256SUMS
+sha256sum --check --ignore-missing SHA256SUMS && sh install.sh
+```
+
+(On macOS, `shasum -a 256 --check --ignore-missing SHA256SUMS`.)
+
+The installer checks the files it downloads against the release's
+`SHA256SUMS`. It can also download [dblp](https://dblp.org/)'s metadata for
 offline lookups (see [`.example.env`](.example.env)).
 
 </details>
 
-Put [`docker-compose.yml`](docker-compose.yml) in a folder with a `.env` that
-names your models, start it, and open <http://localhost>:
+Put a release's `docker-compose.yml` in a folder with a `.env` that names your
+models, start it, and open <http://localhost>:
 
 ```sh
+curl -fsSLO https://github.com/Jumpst3r/amberglow/releases/latest/download/docker-compose.yml
 echo "OPENAI_API_KEY=sk-..." > .env
 docker compose up -d --wait
 docker compose logs setup   # the password
 ```
+
+It runs that release's images (`AMBERGLOW_VERSION` picks another).
+
+### Verify the images
+
+The images of every release after v0.2.0 are signed with
+[Sigstore](https://www.sigstore.dev/)
+by the release workflow of this repository, with no long-lived key. Check one
+with [cosign](https://docs.sigstore.dev/cosign/system_config/installation/)
+before you run it:
+
+```sh
+cosign verify ghcr.io/jumpst3r/amberglow-api:<version> \
+  --certificate-identity-regexp '^https://github\.com/Jumpst3r/amberglow/\.github/workflows/release\.yml@refs/heads/main$' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+The same works for `amberglow-worker`, `amberglow-gateway`,
+`amberglow-dblp-index` and `amberglow-frontend`. Verification fails for an image
+that this workflow did not sign, including any older release.
 
 ## Configure
 

@@ -169,6 +169,7 @@ function StorageSection({ usage }: { usage: StorageUsage | null }) {
                 aria-label="Storage used"
               >
                 <span className="settings-storage__fill settings-storage__fill--library" style={{ width: `${share(usage.library_bytes, usage)}%` }} />
+                <span className="settings-storage__fill settings-storage__fill--data" style={{ width: `${share(usage.data_bytes ?? 0, usage)}%` }} />
                 <span className="settings-storage__fill settings-storage__fill--pending" style={{ width: `${share(usage.pending_bytes, usage)}%` }} />
                 <span className="settings-storage__fill settings-storage__fill--trash" style={{ width: `${share(usage.trash_bytes, usage)}%` }} />
               </div>
@@ -179,6 +180,11 @@ function StorageSection({ usage }: { usage: StorageUsage | null }) {
                   <span className="settings-storage__amount">
                     {formatBytes(usage.library_bytes)} · {usage.document_count.toLocaleString()} {usage.document_count === 1 ? "paper" : "papers"}
                   </span>
+                </li>
+                <li>
+                  <span className="settings-storage__dot settings-storage__dot--data" aria-hidden="true" />
+                  Notes &amp; conversations
+                  <span className="settings-storage__amount">{formatBytes(usage.data_bytes ?? 0)}</span>
                 </li>
                 {usage.pending_bytes > 0 && (
                   <li>
@@ -194,6 +200,7 @@ function StorageSection({ usage }: { usage: StorageUsage | null }) {
                 </li>
               </ul>
             </div>
+            <PapersRow usage={usage} />
             {(usage.trash_bytes > 0 || confirmEmpty || flash?.at === "trash") && (
               <Row
                 label="Empty the trash"
@@ -225,4 +232,20 @@ function StorageSection({ usage }: { usage: StorageUsage | null }) {
       </Card>
     </Section>
   );
+}
+
+/** How many papers the account holds against its cap, and why a paper with
+ *  no PDF still takes space. */
+function PapersRow({ usage }: { usage: StorageUsage }) {
+  const held = usage.document_count + (usage.trash_document_count ?? 0);
+  const limit = usage.document_limit ?? 0;
+  const perPaper = usage.record_bytes_per_document ?? 0;
+  if (!limit && !perPaper) return null;
+  const label = limit
+    ? `${held.toLocaleString()} of ${limit.toLocaleString()} papers`
+    : `${held.toLocaleString()} ${held === 1 ? "paper" : "papers"}`;
+  const parts: string[] = [];
+  if (perPaper) parts.push(`Each paper counts ${formatBytes(perPaper)} for its record and search index, on top of its PDF.`);
+  if (limit) parts.push("Papers in the trash count until it is emptied.");
+  return <Row label={label} help={parts.join(" ")} />;
 }

@@ -140,7 +140,14 @@ func runRankingPass(req db.DiscoveryRankingRequest) {
 	// Out of AI credits, the pass waits for them rather than fail three
 	// times and give up: the page shows the feed in its own order and says
 	// why (pauseRankingForCredits). The lanes above cost no credits.
-	if fits, _ := aiusage.Fits(context.Background(), req.UserID, aiusage.LightReserveMicros()); !fits {
+	// An allowance that cannot be read is tried again later, like any
+	// other failed pass, rather than parked as used up.
+	fits, _, err := aiusage.Fits(context.Background(), req.UserID, aiusage.LightReserveMicros())
+	if err != nil {
+		retryRankingPass(req, err)
+		return
+	}
+	if !fits {
 		waitForCredits(req)
 		return
 	}
@@ -198,6 +205,7 @@ func runRankingPass(req db.DiscoveryRankingRequest) {
 		waitForCredits(req)
 		return
 	}
+	// ErrAICreditsUnavailable falls through to a retry with the other errors.
 	if err != nil {
 		retryRankingPass(req, err)
 		return

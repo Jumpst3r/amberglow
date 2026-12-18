@@ -121,6 +121,11 @@ type Metadata struct {
 	// fills it in from the file it extracted, whatever route the upload took,
 	// and it is stored on the document row as the owner's storage usage.
 	FileSizeBytes int64
+	// StorageReservation is the key of the storage the submitting route set
+	// aside for this job (db.ReserveStorage), which SubmitJob hands to the
+	// job; empty when the route reserved nothing, and SubmitJob records the
+	// job's footprint itself. Never stored with the job.
+	StorageReservation string
 	// AutoCollection asks the worker to choose an existing collection for
 	// the paper (autofile), because nobody is there to choose one: a
 	// quick-save from the extension, an MCP ingest, a URL import. It is
@@ -415,7 +420,10 @@ func processIndexing(job *jobs.Job, docItems []DocItem, artifactCandidates []Art
 		return nil
 	})
 	if err := eg.Wait(); err != nil {
-		if !errors.Is(err, aiusage.ErrAICreditsExhausted) {
+		// A refusal for an allowance that could not be read is treated
+		// the same way: the document waits, and the credits sweep indexes
+		// it once the allowance can be read again.
+		if !errors.Is(err, aiusage.ErrAICreditsExhausted) && !errors.Is(err, aiusage.ErrAICreditsUnavailable) {
 			return err
 		}
 		// The credits ran out partway (another job spent them meanwhile):

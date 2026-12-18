@@ -43,6 +43,7 @@ import (
 	"github.com/Jumpst3r/amberglow/backend/rerank"
 	"github.com/Jumpst3r/amberglow/backend/signup"
 	"github.com/Jumpst3r/amberglow/backend/user"
+	"github.com/Jumpst3r/amberglow/backend/workerauth"
 
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
@@ -53,6 +54,16 @@ func main() {
 	bootstrap.MustHaveEnv(append(bootstrap.CommonRequired,
 		"JWT_SECRET",
 	)...)
+	// A short JWT_SECRET is reported loudly rather than refused: production
+	// and installs configured by hand set their own, and its length is not
+	// known here, so refusing could stop a running site on upgrade. The
+	// compose setup generates 32 random bytes (backend/docker/secrets.sh).
+	if problem := middleware.JWTSecretProblem(); problem != "" {
+		logging.Errorf("SECURITY: %s", problem)
+	}
+	if problem := middleware.SessionMaxAgeProblem(); problem != "" {
+		logging.Errorf("%s", problem)
+	}
 
 	// Before anything stages a file: from here on every temp file this
 	// process makes lands in the unlistable staging root.
@@ -63,6 +74,17 @@ func main() {
 
 	shutdown := bootstrap.InitInfra(bootstrap.Options{JobEventsListener: true})
 	defer shutdown()
+	// Link tokens from before they were hashed: seal them and clear the
+	// plaintext (see db/link_tokens.go). Until then they still resolve.
+	logging.Go("db.SealLegacyLinkTokens", func() {
+		n, err := db.SealLegacyLinkTokens()
+		if err != nil {
+			logging.Errorf("link tokens: converting stored plaintext: %v", err)
+		}
+		if n > 0 {
+			logging.Infof("link tokens: %d stored as hashes, plaintext cleared", n)
+		}
+	})
 
 	auth.Init()
 	if !auth.SignInConfigured() {
@@ -425,18 +447,11 @@ func main() {
 		if doc.UserID == u.Email {
 			return doc
 		}
-		facts := authz.DocumentFacts{OwnerID: doc.UserID}
-		if col, err := db.GetCollectionForDocument(docID); err == nil && col != nil {
-			facts.CollectionOwnerID = col.OwnerID
-			// Resolved over the collection's ancestors, not just the
-			// collection itself: a share on a parent reaches every paper
-			// filed anywhere below it.
-			if perm, err := db.EffectiveMemberPermission(u.Email, col.ID); err == nil {
-				facts.MemberPermission = perm
-			}
-		}
+		// Everyone else goes through the lookup every document route shares:
+		// a share on any collection the paper is filed in, or on one above
+		// it, lets them read it.
 		subject := authz.Subject{UserID: u.Email, IsAdmin: u.Role == "admin"}
-		if !authz.DocumentAccess(subject, facts).CanRead() {
+		if !db.DocumentAccess(subject, docID).CanRead() {
 			return nil
 		}
 		return doc
@@ -697,6 +712,9 @@ func hardenAgainstParsers() {
 		logging.Errorf("PDF inspection unavailable: INGESTION_WORKER_URL is not set, so uploads, imports and paper chat will fail (set PDF_INSPECT_LOCAL=1 to parse in-process during development)")
 	default:
 		logging.Infof("PDF parsing: %s", mode)
+	}
+	if strings.HasPrefix(mode, "remote") {
+		workerauth.WarnIfUnset("api")
 	}
 	if strings.HasPrefix(mode, "in-process") {
 		if status := parserexec.SandboxStatus(); status != "seccomp+landlock" {

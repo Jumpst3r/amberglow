@@ -196,6 +196,12 @@ func runParseAndMatch(item db.RefImportQueueItem, row *db.JobRow, job *jobs.Job)
 		failAndCleanup(item, job, jobs.Public("no entries could be read from this file", nil))
 		return
 	}
+	// Checked before a row is written for any of them: one import is held to
+	// a number of entries, so a huge file cannot fill the database.
+	if err := db.CheckImportEntries(row.UserID, len(entries)); err != nil {
+		failAndCleanup(item, job, jobs.Public(err.Error(), nil))
+		return
+	}
 
 	job.SetExtra("total_items", len(entries))
 	job.SetExtra("stage", "matching")
@@ -396,12 +402,17 @@ func importEntry(e RefEntry, pdfsRoot string, autoFetch bool, userID, userName, 
 		pdfPath = resolveAttachment(pdfsRoot, e.AttachmentPath)
 	}
 	if pdfPath == "" && autoFetch {
-		if p := tryFetchPDF(e); p != "" {
+		if p := tryFetchPDF(e, userID); p != "" {
 			pdfPath = p
 			defer os.Remove(pdfPath)
 		}
 	}
 
+	// Every entry is a document row: it needs room under the document cap
+	// and for its record, whether or not a PDF follows.
+	if err := budget.ReserveDocument(); err != nil {
+		return "", err
+	}
 	// The row goes in first, with everything the file says about the paper,
 	// so it cites and exports at once, and the PDF is then ingested into this
 	// same row. Written after the PDF job was submitted, the metadata could
@@ -676,13 +687,14 @@ func deleteMatchedDocs(matchesRaw json.RawMessage, userID string) {
 // tryFetchPDF downloads an open-access PDF for the entry through the shared
 // fetcher the Discover page uses: arXiv when the entry names an arXiv id or
 // URL, otherwise Unpaywall by DOI. Returns the path to a temp file on success,
-// or "" when there is none to be had.
-func tryFetchPDF(e RefEntry) string {
+// or "" when there is none to be had. The hosts' budgets are shared between
+// accounts, so a long list takes turns with everyone else's downloads.
+func tryFetchPDF(e RefEntry, userID string) string {
 	id := e.ArxivID
 	if id == "" && strings.Contains(e.URL, "arxiv.org") {
 		id = arxivIDFromURL(e.URL)
 	}
-	path, _ := oafetch.Fetch(context.Background(), e.DOI, id, true)
+	path, _ := oafetch.Fetch(oafetch.ForRequester(context.Background(), userID), e.DOI, id, true)
 	return path
 }
 

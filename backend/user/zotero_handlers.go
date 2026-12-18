@@ -75,7 +75,7 @@ func importZoteroHandler(c *gin.Context) {
 	// refusing here: an export that does not even fit compressed will not fit
 	// unpacked, and catching it now saves an import that would stop partway.
 	// The worker re-checks the limit per paper as it dispatches them.
-	if !enforceStorageQuota(c, user.Email, file.Size) {
+	if !enforceStorageQuota(c, user.Email, file.Size, 1) {
 		return
 	}
 

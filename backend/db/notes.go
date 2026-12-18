@@ -21,6 +21,26 @@ func GetDocumentNotes(docID string) (yjsState []byte, markdown string, updatedBy
 	return
 }
 
+// MaxNoteBytes is the most one document's notes may grow to: the Yjs state
+// and the Markdown rendering together. Typed notes are far smaller; the cap
+// bounds what one paper's notes can take in storage. Notes saved larger
+// before the cap existed stay readable and can be saved again at their size
+// or smaller; only growth past the cap is refused.
+const MaxNoteBytes int64 = 2 << 20
+
+// DocumentNotesBytes is how large a document's stored notes are (Yjs state
+// and Markdown), 0 when it has none. Read without fetching the values.
+func DocumentNotesBytes(docID string) (int64, error) {
+	var n int64
+	err := DB.QueryRow(`
+		SELECT octet_length(yjs_state) + octet_length(markdown) FROM document_notes WHERE document_id = $1
+	`, docID).Scan(&n)
+	if err == sql.ErrNoRows {
+		return 0, nil
+	}
+	return n, err
+}
+
 // UpsertDocumentNotes inserts or updates the notes for a document.
 func UpsertDocumentNotes(docID, updatedBy string, yjsState []byte, markdown string) error {
 	_, err := DB.Exec(`

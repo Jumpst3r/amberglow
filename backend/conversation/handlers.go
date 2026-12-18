@@ -13,6 +13,7 @@ import (
 	"github.com/Jumpst3r/amberglow/backend/aiusage"
 	"github.com/Jumpst3r/amberglow/backend/db"
 	"github.com/Jumpst3r/amberglow/backend/logging"
+	"github.com/Jumpst3r/amberglow/backend/logsafe"
 	"github.com/Jumpst3r/amberglow/backend/middleware"
 	"github.com/Jumpst3r/amberglow/backend/rag"
 	"github.com/Jumpst3r/amberglow/backend/tracing"
@@ -179,20 +180,19 @@ func dedupeStrings(in []string) []string {
 // verifies the caller has at least read access. For collection scope it
 // returns the subtree filter to apply; otherwise the scope is empty.
 func ResolveSearchScope(callerEmail, docID, collectionID string) (searchUserID string, scope CollectionScope, err error) {
-	// Single-doc mode: look up the document's collection owner.
+	// Single-doc mode: the caller must be able to read the paper now, by the
+	// rules every document route uses (db.DocumentAccess: trashed papers
+	// refused, shares through any of its collections or their ancestors
+	// honoured), and the search runs as the paper's uploader, whose library
+	// its passages are indexed in. That is not always the owner of the
+	// collection it is filed in: a collaborator with write access uploads
+	// into someone else's collection.
 	if docID != "" {
-		col, err := db.GetCollectionForDocument(docID)
-		if err != nil {
-			return "", CollectionScope{}, fmt.Errorf("resolve collection for doc: %w", err)
+		owner, ok := db.ReadableDocumentOwner(callerEmail, docID)
+		if !ok {
+			return "", CollectionScope{}, fmt.Errorf("access denied")
 		}
-		if col != nil && col.OwnerID != callerEmail {
-			ok, err := db.UserHasCollectionAccess(callerEmail, col.ID, "read")
-			if err != nil || !ok {
-				return "", CollectionScope{}, fmt.Errorf("access denied")
-			}
-			return col.OwnerID, CollectionScope{}, nil
-		}
-		return callerEmail, CollectionScope{}, nil
+		return owner, CollectionScope{}, nil
 	}
 
 	// Collection-scoped mode: resolve the collection owner.
@@ -315,6 +315,9 @@ func streamHandler(c *gin.Context) {
 	searchUserID, scope, resolveErr := resolveSearchUserID(user.Email, &req)
 	if resolveErr != nil {
 		c.JSON(http.StatusForbidden, gin.H{"error": resolveErr.Error()})
+		return
+	}
+	if !conversationFits(c, user.Email) {
 		return
 	}
 
@@ -475,6 +478,9 @@ func streamHandler(c *gin.Context) {
 			body["error"], body["message"] = middleware.AICreditsExhaustedCode, db.AICreditsRefusalMessage(err)
 			body["resets_at"] = db.AICreditsResetAt()
 		}
+		if errors.Is(err, aiusage.ErrAICreditsUnavailable) {
+			body["error"], body["message"] = middleware.AICreditsUnavailableCode, db.AICreditsUnavailableMessage
+		}
 		errData, _ := json.Marshal(body)
 		emit(SSEEvent{Event: "error", Data: string(errData)})
 		return
@@ -516,6 +522,23 @@ func streamHandler(c *gin.Context) {
 	logging.Ctx(clientCtx).Infof("[conversation %s] stream complete, trace_id=%s, duration=%dms, stages=%s", id, result.TraceID, durationMs, timer.String())
 }
 
+// conversationFits refuses a new conversation, with the storage-limit
+// refusal, when the reader's account is over its storage limit: a saved
+// conversation is stored data that counts against it. A usage read that
+// fails lets the question through; one conversation is small.
+func conversationFits(c *gin.Context, userID string) bool {
+	err := db.CheckStorageHeadroom(userID, 0)
+	var limitErr *db.StorageLimitError
+	if errors.As(err, &limitErr) {
+		c.JSON(http.StatusRequestEntityTooLarge, limitErr.ResponseBody())
+		return false
+	}
+	if err != nil {
+		logging.Ctx(c.Request.Context()).Warnf("conversation: storage check for %s: %v", logsafe.User(userID), err)
+	}
+	return true
+}
+
 // sseHeartbeat is how often a quiet conversation stream sends a keep-alive
 // comment: well inside a typical proxy's 100 s idle-response limit.
 const sseHeartbeat = 20 * time.Second
@@ -538,6 +561,9 @@ func createHandler(c *gin.Context) {
 	searchUserID, scope, resolveErr := resolveSearchUserID(user.Email, &req)
 	if resolveErr != nil {
 		c.JSON(http.StatusForbidden, gin.H{"error": resolveErr.Error()})
+		return
+	}
+	if !conversationFits(c, user.Email) {
 		return
 	}
 	// Wake Qdrant while the pipeline rewrites and embeds the query.
@@ -574,6 +600,10 @@ func createHandler(c *gin.Context) {
 	if errors.Is(err, aiusage.ErrAICreditsExhausted) {
 		// Let in with credits left, then run out partway through.
 		c.JSON(http.StatusTooManyRequests, middleware.AICreditsRefusalBody(err))
+		return
+	}
+	if errors.Is(err, aiusage.ErrAICreditsUnavailable) {
+		c.JSON(http.StatusServiceUnavailable, middleware.AICreditsUnavailableBody())
 		return
 	}
 	if err != nil {

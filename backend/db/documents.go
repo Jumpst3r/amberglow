@@ -3,6 +3,7 @@ package db
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -170,16 +171,70 @@ type Document struct {
 
 // InsertDocument creates a new document row. If doc.ID is set it is used as the
 // primary key; otherwise the database generates a UUID.
+//
+// It enforces the owner's limits as the last line behind the checks the
+// ingest routes make first: a row that would take the owner past their
+// document cap (MaxDocumentsFor, live and trashed rows counted) is refused
+// with a *StorageLimitError, checked and inserted under a per-account lock
+// so parallel imports cannot overshoot it; and a row without a PDF (a
+// reference: no content hash, blob or size) is refused when the owner has no
+// room left for its record (DocumentRecordBytes). A row made by PDF
+// ingestion is not checked for bytes: its job's storage reservation holds
+// them already.
 func InsertDocument(doc *Document) error {
+	if doc.UserID != "" && doc.ContentHash == "" && doc.PDFBlobName == "" && doc.FileSizeBytes == 0 {
+		if err := CheckStorageHeadroom(doc.UserID, DocumentRecordBytes); err != nil {
+			var limitErr *StorageLimitError
+			if errors.As(err, &limitErr) {
+				return err
+			}
+			// An unreadable usage does not stop one row; the cap below
+			// still applies.
+		}
+	}
+	limit := MaxDocumentsFor(doc.UserID)
+	if doc.UserID == "" || limit <= 0 {
+		return insertDocumentRow(DB, doc)
+	}
+	tx, err := DB.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback() //nolint:errcheck // a no-op once committed
+	if _, err := tx.Exec(`SELECT pg_advisory_xact_lock(hashtext('documents:' || $1))`, doc.UserID); err != nil {
+		return err
+	}
+	n, err := countStoredDocuments(tx, doc.UserID)
+	if err != nil {
+		return err
+	}
+	if n >= limit {
+		return &StorageLimitError{Usage: UserStorage{DocumentCount: n, DocumentLimit: limit}, Documents: true}
+	}
+	if err := insertDocumentRow(tx, doc); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// countStoredDocuments counts every document row userID owns, trashed ones
+// included: the document cap counts the trash, which still holds its rows.
+func countStoredDocuments(q rowQuerier, userID string) (int, error) {
+	var n int
+	err := q.QueryRow(`SELECT COUNT(*) FROM documents WHERE user_id = $1`, userID).Scan(&n)
+	return n, err
+}
+
+func insertDocumentRow(q rowQuerier, doc *Document) error {
 	if doc.ID != "" {
-		return DB.QueryRow(`
+		return q.QueryRow(`
 			INSERT INTO documents (id, file_name, description, authors, version, user_name, user_id, page_count, chunk_count, processing_duration_ms, queue_duration_ms, extraction_duration_ms, fetch_duration_ms, parser_wait_ms, metadata_duration_ms, embedding_duration_ms, indexing_duration_ms, is_research_paper, collection, content_hash, pdf_blob_name, source_url, imported_via, file_size_bytes, import_state)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25)
 			RETURNING created_at, updated_at
 		`, doc.ID, doc.FileName, doc.Description, doc.Authors, doc.Version, doc.UserName, doc.UserID, doc.PageCount, doc.ChunkCount, doc.ProcessingDurationMs, doc.QueueDurationMs, doc.ExtractionDurationMs, doc.FetchDurationMs, doc.ParserWaitMs, doc.MetadataDurationMs, doc.EmbeddingDurationMs, doc.IndexingDurationMs, doc.IsResearchPaper, doc.Collection, doc.ContentHash, doc.PDFBlobName, doc.SourceURL, doc.ImportedVia, doc.FileSizeBytes, doc.ImportState,
 		).Scan(&doc.CreatedAt, &doc.UpdatedAt)
 	}
-	return DB.QueryRow(`
+	return q.QueryRow(`
 		INSERT INTO documents (file_name, description, authors, version, user_name, user_id, page_count, chunk_count, processing_duration_ms, queue_duration_ms, extraction_duration_ms, fetch_duration_ms, parser_wait_ms, metadata_duration_ms, embedding_duration_ms, indexing_duration_ms, is_research_paper, collection, content_hash, pdf_blob_name, source_url, imported_via, file_size_bytes, import_state)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24)
 		RETURNING id, created_at, updated_at

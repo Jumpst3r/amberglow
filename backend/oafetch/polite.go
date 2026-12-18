@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"golang.org/x/time/rate"
+
+	"github.com/Jumpst3r/amberglow/backend/fairshare"
 )
 
 // Every PDF this server downloads goes through Get, which paces requests per
@@ -23,6 +25,13 @@ import (
 // The limiters live in this process. With several backend instances each
 // paces itself, so the combined rate is the per-host rate times the instance
 // count.
+//
+// A host's budget is shared between accounts, not handed out first come,
+// first served: the requests waiting for a host take turns by account (see
+// ForRequester), so one account's thousand-entry .bib takes every other turn
+// at most while someone else is waiting, instead of the whole budget for
+// hours. The host's own rate is unchanged: the turns only decide who goes
+// next.
 
 // hostRates is how often each host may be asked for a PDF. arXiv asks
 // automated clients for no more than one request every three seconds;
@@ -56,7 +65,24 @@ var ErrBusy = errors.New("the open-access host is busy; try again shortly")
 var (
 	limitersMu sync.Mutex
 	limiters   = map[string]*rate.Limiter{}
+	// turns admits one waiter per host to its limiter at a time, chosen by
+	// account in turn.
+	turns = map[string]*fairshare.Gate{}
 )
+
+type requesterKey struct{}
+
+// ForRequester returns ctx carrying the account a download is made for. Get
+// shares each host's budget between the accounts waiting for it; requests
+// without one share a single turn.
+func ForRequester(ctx context.Context, userID string) context.Context {
+	return context.WithValue(ctx, requesterKey{}, userID)
+}
+
+func requester(ctx context.Context) string {
+	s, _ := ctx.Value(requesterKey{}).(string)
+	return s
+}
 
 // hostKey folds a host's aliases together so they share one limiter:
 // www.arxiv.org and export.arxiv.org are the same service as arxiv.org.
@@ -68,6 +94,40 @@ func hostKey(host string) string {
 		}
 	}
 	return h
+}
+
+func turnFor(host string) *fairshare.Gate {
+	key := hostKey(host)
+	limitersMu.Lock()
+	defer limitersMu.Unlock()
+	g, ok := turns[key]
+	if !ok {
+		g = fairshare.NewGate(1)
+		turns[key] = g
+	}
+	return g
+}
+
+// waitTurn waits until this request may go to host: first for its account's
+// turn among the requests waiting for the host, then for the host's rate.
+// Like rate.Limiter.Wait, it fails at once when the requests ahead of it
+// would outlast ctx's deadline.
+func waitTurn(ctx context.Context, host string) error {
+	lim, turn := limiterFor(host), turnFor(host)
+	if dl, ok := ctx.Deadline(); ok && lim.Limit() != rate.Inf {
+		if ahead := turn.Waiting(); ahead > 0 {
+			perTurn := time.Duration(float64(time.Second) / float64(lim.Limit()))
+			if time.Until(dl) < time.Duration(ahead)*perTurn {
+				return ErrBusy
+			}
+		}
+	}
+	release, err := turn.Acquire(ctx, requester(ctx))
+	if err != nil {
+		return err
+	}
+	defer release()
+	return lim.Wait(ctx)
 }
 
 func limiterFor(host string) *rate.Limiter {
@@ -86,7 +146,8 @@ func limiterFor(host string) *rate.Limiter {
 	return l
 }
 
-// Get downloads rawURL with client, waiting for the host's turn first and
+// Get downloads rawURL with client, waiting for the host's turn first (see
+// ForRequester for how turns are shared) and
 // retrying a 429 or 503 after the wait the host asked for (or an exponential
 // backoff when it named none). header is copied onto each attempt and may be
 // nil. The caller closes the returned body. A response other than 429/503 is
@@ -97,9 +158,8 @@ func Get(ctx context.Context, client *http.Client, rawURL string, header http.He
 	if err != nil {
 		return nil, err
 	}
-	lim := limiterFor(u.Hostname())
 	for attempt := 0; ; attempt++ {
-		if err := lim.Wait(ctx); err != nil {
+		if err := waitTurn(ctx, u.Hostname()); err != nil {
 			if ctx.Err() != nil && !errors.Is(ctx.Err(), context.DeadlineExceeded) {
 				return nil, ctx.Err()
 			}

@@ -40,6 +40,7 @@ func TestInsertReferenceWritesTheExport(t *testing.T) {
 		userID: user, userName: "Test", collectionName: "Imported",
 		keepCollections: true, importNotes: true,
 		collectionIDs: map[string]string{}, tagIDs: map[string]string{},
+		budget: db.NewStorageBudget(user),
 	}
 	docID, _, primaryPath, err := run.insertReference(items[0], "")
 	if err != nil {
@@ -130,6 +131,7 @@ func TestInsertReferenceRestoresSidecarHighlights(t *testing.T) {
 	run := &importRun{
 		userID: user, userName: "Test", importNotes: true, sidecar: sc,
 		collectionIDs: map[string]string{}, tagIDs: map[string]string{},
+		budget: db.NewStorageBudget(user),
 	}
 	it := Item{
 		ID:    "#item_" + oldID,
@@ -193,6 +195,7 @@ func TestImportedRowStaysHiddenUntilWhole(t *testing.T) {
 	run := &importRun{
 		userID: user, userName: "Test", collectionName: "Imported",
 		collectionIDs: map[string]string{}, tagIDs: map[string]string{},
+		budget: db.NewStorageBudget(user),
 	}
 
 	// Mid-import: inserted, not yet settled.
