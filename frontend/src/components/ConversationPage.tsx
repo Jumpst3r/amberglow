@@ -5,6 +5,7 @@ import { useBackDismiss } from "../hooks/useBackDismiss";
 import { useIsPhone } from "../hooks/useMediaQuery";
 import { useResizablePane } from "../hooks/useResizablePane";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { EMPTY_SCOPE } from "../lib/chatScope";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
@@ -776,7 +777,9 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
                 )}
               </div>
             )}
-            <Link to="/search" className="conv-bar__new" aria-label="New chat">
+            {/* A new chat starts from the whole library, not from whatever
+                this one was scoped to (App adopts a scope handed over). */}
+            <Link to="/search" state={{ scope: EMPTY_SCOPE }} className="conv-bar__new" aria-label="New chat">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <line x1="12" y1="5" x2="12" y2="19" />
                 <line x1="5" y1="12" x2="19" y2="12" />
