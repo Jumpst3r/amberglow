@@ -1499,6 +1499,27 @@
   color: var(--text-tertiary);
 }
 
+/* New papers that arrived while the pointer was on the map wait for it to
+   leave (PaperGraphCanvas); this says so and lets the reader take them now. */
+.paper-map__update {
+  position: absolute;
+  z-index: 2;
+  top: 0.5rem;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0.3rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg);
+  box-shadow: var(--shadow-sm);
+  font: inherit;
+  font-size: var(--fs-2xs);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.paper-map__update:hover { color: var(--text); }
+.paper-map__update:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
 /* Follows the pointer. `translate` keeps it off the cursor itself, and
    `pointer-events: none` keeps it from stealing the hover that created it;
    without that, the tooltip flickers as it chases the node out from under the
