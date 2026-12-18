@@ -3454,7 +3454,12 @@ func citationTrendsBulkHandler(c *gin.Context) {
 // A licence that does not allow it is 403 with code "license_restricted", the
 // licence, and the page the reader can get the paper from, so the client can
 // send the reader there.
-func respondNotImportable(c *gin.Context, err error) {
+//
+// When the licence cannot be checked right now (the source is down or busy),
+// the answer is 503 with code "license_unchecked" and, where the link names
+// one, the paper's DOI: the reader can still add it as a reference without
+// its PDF, or upload a PDF they have, instead of only waiting to try again.
+func respondNotImportable(c *gin.Context, link string, err error) {
 	var restricted *oafetch.RestrictedError
 	switch {
 	case errors.As(err, &restricted):
@@ -3468,7 +3473,14 @@ func respondNotImportable(c *gin.Context, err error) {
 	case errors.Is(err, oafetch.ErrLicenseLookup), errors.Is(err, oafetch.ErrBusy):
 		_ = c.Error(err)
 		c.Header("Retry-After", "10")
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "Couldn't check this paper's licence right now. Try again shortly."})
+		resp := gin.H{
+			"error": "Couldn't check this paper's licence right now, so its PDF can't be fetched yet.",
+			"code":  "license_unchecked",
+		}
+		if doi := linkDOI(link); doi != "" {
+			resp["doi"] = doi
+		}
+		c.JSON(http.StatusServiceUnavailable, resp)
 	default:
 		c.JSON(http.StatusBadRequest, gin.H{"error": "URL must be from a supported open-access source (" + oafetch.ImportHostsLabel + ")"})
 	}
@@ -3488,8 +3500,21 @@ func resolveUnpaywallHandler(c *gin.Context) {
 	if u := middleware.GetUser(c); u != nil {
 		requester = u.Email
 	}
+	// A DOI the library already holds needs no lookup at all.
+	if requester != "" {
+		if m, err := localDuplicate(requester, "", doi, "", ""); err != nil {
+			logging.Ctx(c.Request.Context()).Warnf("[resolve-unpaywall] duplicate check: %v", err)
+		} else if m != nil {
+			c.JSON(http.StatusOK, gin.H{
+				"is_duplicate": true,
+				"duplicate_of": m.FileName,
+				"document_id":  m.DocumentID,
+			})
+			return
+		}
+	}
 	fetchCtx := oafetch.ForRequester(c.Request.Context(), requester)
-	loc, err := oafetch.Resolve(fetchCtx, doi)
+	loc, err := resolveOA(fetchCtx, doi)
 	if err != nil {
 		_ = c.Error(err)
 		c.JSON(http.StatusBadGateway, gin.H{"error": err.Error()})
@@ -3507,11 +3532,13 @@ func resolveUnpaywallHandler(c *gin.Context) {
 		"license":       oafetch.NormalizeLicense(loc.License),
 	}
 	if loc.PDFURL != nil {
-		lic, err := oafetch.CheckImportable(fetchCtx, *loc.PDFURL)
+		lic, err := checkImportable(fetchCtx, *loc.PDFURL)
 		if lic.Source != "" {
 			resp["license"] = lic.ID
 		}
 		resp["server_import"] = err == nil
+		// Not a licence that forbids it: one that could not be read just now.
+		resp["license_unchecked"] = errors.Is(err, oafetch.ErrLicenseLookup) || errors.Is(err, oafetch.ErrBusy)
 	}
 	resp["license_label"] = oafetch.LicenseLabel(resp["license"].(string))
 	c.JSON(http.StatusOK, resp)
@@ -3563,9 +3590,23 @@ func importFromURLHandler(c *gin.Context) {
 	// it. Anything else is the reader's to bring in: saved with the browser
 	// extension from the paper's page, or as a file they downloaded.
 	// The hosts' budgets are shared between accounts (oafetch.ForRequester).
+	// A paper the library already has is said so first, from the library
+	// alone: before the licence lookup and the download, which can be slow
+	// or down, and which there is no point in making for it.
+	if m, err := localDuplicate(user.Email, body.URL, "", body.Description, body.Authors); err != nil {
+		logging.Ctx(c.Request.Context()).Warnf("[import-from-url] duplicate check: %v", err)
+	} else if m != nil {
+		c.JSON(http.StatusOK, gin.H{
+			"is_duplicate": true,
+			"duplicate_of": m.FileName,
+			"document_id":  m.DocumentID,
+		})
+		return
+	}
+
 	fetchCtx := oafetch.ForRequester(c.Request.Context(), user.Email)
-	if _, err := oafetch.CheckImportable(fetchCtx, body.URL); err != nil {
-		respondNotImportable(c, err)
+	if _, err := checkImportable(fetchCtx, body.URL); err != nil {
+		respondNotImportable(c, body.URL, err)
 		return
 	}
 
