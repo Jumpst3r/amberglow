@@ -704,7 +704,8 @@ export default function ConversationSidebar({ conversations, onDelete, onBulkDel
             the glow on its icon, without a fill competing with the mark. */}
         <button
           type="button"
-          className="sidebar-rail__new"
+          className={`sidebar-rail__new${section === "chats" ? " active" : ""}`}
+          aria-current={section === "chats" ? "true" : undefined}
           onClick={() => {
             // Asking also brings the past-chats list up beside the page.
             chooseSection("chats");
