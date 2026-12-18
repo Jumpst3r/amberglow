@@ -2320,7 +2320,12 @@
   padding: 1rem;
   background: var(--bg-subtle);
 }
+/* As wide as its page and no wider. A page is drawn at most 900 px wide, and
+   a slot stretched to a wider pane stretched the cited-passage outline with
+   it (the outline fills its page box), drawing it off to the right of the
+   text, and showed white paper beyond the page's edge. */
 .public-pdf-viewer .pdf-page-slot {
+  width: fit-content;
   margin: 0 auto 1rem;
   box-shadow: var(--shadow-md);
   background: white;
