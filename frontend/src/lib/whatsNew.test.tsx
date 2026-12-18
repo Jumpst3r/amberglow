@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, useNavigate } from "react-router-dom";
@@ -16,6 +16,10 @@ import {
   type WhatsNewEntry,
 } from "./whatsNew";
 import type { WhatsNew } from "../ext";
+
+// Test the core alone: a deployment's own whatsNew slot (src/hosted) would
+// otherwise stand in for the missing config below.
+vi.mock("../ext", () => ({ hosted: {} }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
