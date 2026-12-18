@@ -1186,157 +1186,266 @@
   cursor: default;
 }
 
-/* ── Author discover page ─────────────────────────────────────── */
+/* ── Author papers ────────────────────────────────────────────────
+   An author's papers take over the paper pane's column (or open as a page of
+   their own on /library/author/:name), so they are set in the paper pane's
+   language: its top strip with the verbs and close, a head of name and a
+   facts line, then one labelled list with the references sub-panel's
+   controls. Nothing here is drawn in a colour of its own. */
 
-.author-discover-page {
+.author-view {
+  --author-gutter: var(--doc-pane-gutter, 1.25rem);
+  --author-bg: var(--surface);
+  padding-bottom: 2.5rem;
+}
+
+/* A page of its own sits on the canvas, in a centred column. */
+.author-view--page {
+  --author-bg: var(--bg);
   max-width: 880px;
   margin: 0 auto;
-  padding: 1.5rem 1.5rem 3rem;
+  padding-top: 0.75rem;
 }
 
-/* Docked into the library's detail column (or the narrow slide-over), the panel
-   drops the standalone route's centered marketing layout and adopts the paper
-   detail pane's gutters, so swapping a paper for an author keeps the column's
-   rhythm instead of shifting everything down and inward. */
-.library-author-pane .author-discover-page {
-  max-width: none;
-  margin: 0;
-  padding: 0.875rem 1rem 2rem;
-}
-
-.author-discover-header {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.75rem;
-  margin-bottom: 1.125rem;
-  /* Pinned to the top of the scroll container so a slim title survives once the
-     results scroll, mirroring the paper detail pane's collapsing header. */
+/* The strip stays pinned while the list scrolls, and takes the name over once
+   the head has gone, the way the paper pane keeps its title in reach. */
+.author-view .doc-pane-navbar.author-view__bar {
   position: sticky;
   top: 0;
   z-index: 5;
-  background: var(--surface);
-  padding: 0.5rem 0 0.5rem;
+  padding: 0.375rem calc(var(--author-gutter) - 0.35rem) 0.375rem var(--author-gutter);
+  background: var(--author-bg);
   border-bottom: 1px solid transparent;
-  transition: padding var(--dur-3) var(--ease-out),
-    border-color var(--dur-2) ease;
+  transition: border-color var(--dur-2) ease;
 }
-
-.author-discover-title-block {
-  flex: 1;
-  min-width: 0;
-}
-
-.author-discover-close {
-  margin-top: -0.125rem;
-}
-
-.author-discover-title {
-  margin: 0;
-  font-size: var(--fs-lg);
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  color: var(--text-primary);
-  line-height: var(--lh-tight);
-  transition: font-size var(--dur-3) var(--ease-out);
-}
-
-.author-discover-meta {
-  margin-top: 0.25rem;
-  font-size: var(--fs-xs);
-  color: var(--text-tertiary);
-  overflow: hidden;
-  max-height: 3rem;
-  opacity: 1;
-  transition: max-height var(--dur-3) var(--ease-out), opacity var(--dur-2) ease,
-    margin-top var(--dur-3) var(--ease-out);
-}
-
-.author-discover-meta__link {
-  color: inherit;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-.author-discover-meta__link:hover { color: var(--text-secondary); }
-
-/* Said when the list is a name's, not a person's. */
-.author-discover-meta--note {
-  max-width: 34rem;
-  line-height: var(--lh-snug, 1.4);
-}
-
-/* Collapsed: tighten the bar, shrink the title to a single quiet line, and
-   fold the match-count meta away: the same trade the detail pane makes to
-   reclaim reading room. */
-.author-discover-page--head-collapsed .author-discover-header {
+.author-view--scrolled .doc-pane-navbar.author-view__bar {
   border-bottom-color: var(--border);
 }
-.author-discover-page--head-collapsed .author-discover-title {
-  font-size: var(--fs-sm);
-  line-height: var(--lh-tight);
+
+.author-view__bar-lead { flex: 1 1 auto; }
+
+.author-view__bar-title {
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.author-discover-page--head-collapsed .author-discover-meta {
-  max-height: 0;
-  margin-top: 0;
-  opacity: 0;
+.author-view__bar-title--name {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .author-discover-header,
-  .author-discover-title,
-  .author-discover-meta { transition: none; }
+.author-view .doc-pane-navbar__actions { gap: 0.375rem; }
+.author-view__verbs {
+  padding-right: 0.375rem;
+  margin-right: 0.125rem;
+  border-right: 1px solid var(--border);
+}
+/* The one verb keeps its word at every width: a bare "+" says nothing about
+   following. The paper pane's narrow-width rules that fold its verbs to
+   icons are overridden here, and so is the phone's full-row button. */
+.author-view .author-view__verbs { padding-block: 0; }
+.author-view .doc-pane-navbar__actions .author-view__follow {
+  flex: none;
+  width: auto;
+  min-height: var(--ctl-sm);
+  padding: 0 0.625rem;
+}
+.author-view .author-view__follow .doc-pane-toolbar-btn__label {
+  position: static;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  clip-path: none;
+}
+.author-view__follow:disabled { cursor: default; }
+
+.author-view__head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  padding: 0.25rem var(--author-gutter) 0.75rem;
+  min-width: 0;
+}
+
+.author-view__name { flex: none; }
+.author-view--page .author-view__name { font-size: var(--fs-xl); }
+
+.author-view__affiliation {
+  margin: 0.25rem 0 0;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-snug);
+  color: var(--text-secondary);
+}
+
+/* Said when the list is a name's, not a person's. */
+.author-view__note {
+  margin: 0.5rem 0 0;
+  max-width: 34rem;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-snug);
+  color: var(--text-tertiary);
+}
+
+.author-view__error {
+  margin: 0.375rem 0 0;
+  font-size: var(--fs-xs);
+  color: var(--danger);
+}
+
+.author-view__body {
+  padding: 0 var(--author-gutter);
+}
+
+/* "Papers" and the list's two controls share a line above the list, on the
+   hairline the paper pane draws under its head. */
+.author-view__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-top: 0.75rem;
+  margin-bottom: 0.375rem;
+  border-top: 1px solid var(--border);
+}
+.author-view__label { margin: 0; }
+.author-view__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+/* The rows keep their own inset, so the list steps out by it and the titles
+   line up with the name above. */
+.author-view .discover-ref-list {
+  width: auto;
+  margin-inline: -0.75rem;
+}
+
+/* The citation count is a fact about the paper, set like the year beside it
+   in the library list rather than as a chip. */
+.author-view .discover-ref-row__count {
+  padding: 0;
+  border: none;
+  background: none;
+  font-weight: 500;
+  color: var(--text-tertiary);
+}
+
+.author-view .discover-paginator { padding-top: 0.875rem; }
+
+/* Empty states read as a line of text under the toolbar, as in the
+   references sub-panel, not as a dashed card. */
+.author-view .discover-empty.author-view__empty {
+  max-width: none;
+  margin: 1.25rem 0;
+  padding: 0;
+  border: none;
+  background: none;
+  text-align: left;
+}
+
+.author-view__failed {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 0.75rem 0;
+  padding: 0.625rem 0.875rem;
+  border: 1px solid color-mix(in srgb, var(--danger) 30%, transparent);
+  border-radius: var(--radius-md);
+  background: var(--danger-muted);
+  color: var(--danger);
+  font-size: var(--fs-sm);
+}
+
+.author-view__retry {
+  flex: 0 0 auto;
+  min-height: var(--ctl-sm);
+  padding: 0 0.625rem;
+  border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--danger);
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background var(--dur-1);
+}
+.author-view__retry:hover {
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
 }
 
 /* The "Add to Library" action is quieted to an accent outline inside the author
    panel so the row list stays calm; it still fills on hover. The filled-muted
    treatment is reserved for the paper-discovery surface that shares the class. */
-.author-discover-page .discover-import-btn {
+.author-view .discover-import-btn {
   background: transparent;
 }
 
-.author-discover-error {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 0.75rem 1rem;
-  border: 1px solid color-mix(in srgb, var(--danger) 30%, transparent);
-  border-radius: var(--radius-sm);
-  background: var(--danger-muted);
-  color: var(--danger);
-  margin-bottom: 1rem;
-  font-size: var(--fs-sm);
+@media (prefers-reduced-motion: reduce) {
+  .author-view .doc-pane-navbar.author-view__bar { transition: none; }
 }
 
-.author-discover-error-retry {
-  flex: 0 0 auto;
-  padding: 0.25rem 0.75rem;
-  border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent);
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--danger);
-  font-family: var(--font-body);
-  font-size: var(--fs-sm);
-  font-weight: 500;
-  cursor: pointer;
-  transition: background var(--dur-1);
+/* Up to a tablet the discovery rows go full-bleed against the viewport; in
+   this column they keep to the column instead. */
+@media (max-width: 900px) {
+  .author-view .discover-ref-list {
+    width: auto;
+    margin-inline: -0.75rem;
+  }
+  .author-view .discover-ref-row {
+    padding-inline: 0.75rem;
+    border-radius: var(--radius-md);
+  }
+  .author-view .discover-paginator,
+  .author-view .discover-empty.author-view__empty {
+    margin-inline: 0;
+  }
 }
 
-.author-discover-error-retry:hover {
-  background: color-mix(in srgb, var(--danger) 12%, transparent);
+/* A phone: the strip is the sheet's bar (16-mobile-app.css styles it through
+   .doc-pane-navbar), and the rows run to the sheet's edges with their text on
+   the gutter. */
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  .author-view .doc-pane-navbar.author-view__bar {
+    padding: 0 0.25rem 0 var(--author-gutter);
+  }
+  .author-view .discover-ref-list {
+    margin-inline: calc(-1 * var(--author-gutter));
+  }
+  .author-view .discover-ref-row {
+    padding-inline: var(--author-gutter);
+    border-radius: 0;
+  }
+  .author-view .discover-ref-row + .discover-ref-row::before {
+    left: var(--author-gutter);
+  }
+  /* The profile links take a row of their own under the counts, as the
+     paper pane's do at this width. */
+  .author-view__facts .doc-pane-facts__links {
+    flex-basis: 100%;
+    margin-top: 0.375rem;
+  }
+  .author-view__toolbar .doc-refs-panel__select { flex: 1 1 0; }
+  .author-view__controls { flex: 1 1 100%; }
 }
 
 /* List, rows, pagination, loading, and empty states are shared with the
    paper-discovery surface (.discover-ref-list / ReferenceRow / Paginator /
-   .discover-loading / .discover-empty). The author page renders the same
-   components, so there is no author-specific list styling here. */
+   .discover-loading / .discover-empty). The author view renders the same
+   components and only adjusts them above, inside .author-view. */
 
 /* ── Discovery master-detail split ──────────────────────────────
    Selecting a paper opens a second pane with its OpenAlex metadata. Two
    surfaces share this scaffold:
-   - the author page (.author-discover-page): inert until a wide panel has a
+   - the author view (.author-view): inert until a wide panel has a
      selection, then the detail docks beside the list as a sticky column;
    - the phone's citation feed (.discover-page), where the scaffold is inert
      and the detail is a sheet. The desktop feed has its own workspace
@@ -1345,15 +1454,15 @@
    instead (DiscoverDetailPane, docked={false}). */
 .discover-split { display: contents; }
 
-.author-discover-page--split { max-width: 1180px; }
+.author-view--split { max-width: 1180px; }
 
-.author-discover-page--split .discover-split {
+.author-view--split .discover-split {
   display: flex;
   align-items: flex-start;
   gap: 1.5rem;
 }
 
-.author-discover-page--split .discover-split__main {
+.author-view--split .discover-split__main {
   flex: 1 1 auto;
   min-width: 0;
 }
@@ -1790,19 +1899,6 @@
   padding-top: 0.125rem;
 }
 
-/* ── Citation trends ─────────────────────────────────────────── */
-
-.doc-pane-citation-trends {
-  padding: 0.5rem 0 0.25rem;
-}
-
-.doc-pane-citation-source {
-  font-size: var(--fs-3xs);
-  font-family: var(--font-body);
-  color: var(--text-tertiary);
-  text-align: right;
-  margin-top: 0.25rem;
-}
 
 /* ── Skeleton loading ────────────────────────────────────────── */
 
@@ -2270,15 +2366,3 @@
   gap: 0.375rem;
 }
 
-/* Follow an identified author (AuthorDiscoverPanel). */
-.author-follow {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin-top: 0.5rem;
-}
-
-.author-follow__error {
-  font-size: var(--fs-xs);
-  color: var(--danger);
-}

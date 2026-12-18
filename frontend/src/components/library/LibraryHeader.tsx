@@ -634,7 +634,7 @@ export default function LibraryHeader({
               onMouseEnter={() => setSuggestIndex(i)}
               onClick={() => applySuggestion(s)}
             >
-              <span className="lib-suggest__kind">{s.kind === "collection" ? "collection:" : "tag:"}</span>
+              <span className="lib-suggest__kind">{s.kind === "collection" ? "Collection" : "Tag"}</span>
               {s.color && <span className="lib-facet__dot" style={{ background: s.color }} aria-hidden="true" />}
               <span className="lib-suggest__label">{s.label}</span>
               <span className="lib-suggest__hint" aria-hidden="true">Filter</span>

@@ -12,6 +12,7 @@ import {
 import { timeAgo } from "../../lib/timeAgo";
 import WorkspaceBootstrap from "../WorkspaceBootstrap";
 import SpinningMark from "../SpinningMark";
+import HolidayScene from "../HolidayScene";
 import QuestionCandidates from "../QuestionCandidates";
 import AskScopeSheet from "./AskScopeSheet";
 import { IconClose, IconDoc, IconFolder, IconLibrary, IconPeople, IconPlus } from "../chat/scopeIcons";
@@ -234,6 +235,7 @@ export default function AskScreen({
 
   return (
     <main className="ask-screen">
+      <HolidayScene compact />
       <div className="ask-screen__scroll">
         <header className="ask-screen__head">
           <SpinningMark className="ask-screen__mark" />

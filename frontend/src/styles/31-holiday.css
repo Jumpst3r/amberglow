@@ -1,0 +1,124 @@
+/* The winter-holiday decoration on the ask page (HolidayScene.tsx): Santa's
+   sleigh crossing now and then. Behind the content and never clickable. */
+
+.holiday-scene {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* ── Sleigh ────────────────────────────────────────────────── */
+/* One SVG over the whole scene; HolidaySleigh.tsx moves the team inside it. */
+.holiday-sky {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  opacity: 0.94;
+}
+
+:root.theme-dark .holiday-sky {
+  opacity: 0.88;
+}
+
+.holiday-sky {
+  --hs-fur: #93603f;
+  --hs-fur-dark: #6c4129;
+  --hs-fur-light: #c99c74;
+  --hs-fur-mid: #85553a;
+  --hs-leg: #6f462d;
+  --hs-leg-far: #563521;
+  --hs-antler: #cfa679;
+  --hs-red: #cc3530;
+  --hs-red-dark: #9d2522;
+  --hs-gold: #e2aa3c;
+  --hs-gold-dark: #9c6f1c;
+  --hs-white: #fbf8f2;
+  --hs-skin: #f2c4a2;
+  --hs-sack: #b58c58;
+  --hs-sack-dark: #8a6538;
+  --hs-green: #2f8053;
+  --hs-blue: #3e70b8;
+  --hs-ink: #2f2119;
+  --hs-strap: #b2312c;
+  --hs-trace: #6a4530;
+  --hs-spark: #f4c862;
+}
+
+:root.theme-dark .holiday-sky {
+  --hs-fur: #a8724e;
+  --hs-fur-dark: #7b4c31;
+  --hs-fur-light: #d4ac86;
+  --hs-fur-mid: #9a6646;
+  --hs-leg: #855639;
+  --hs-leg-far: #6a432b;
+  --hs-ink: #1c130e;
+  --hs-trace: #a98067;
+  --hs-spark: #fff0c2;
+}
+
+.holiday-sky .hs-fur { fill: var(--hs-fur); }
+.holiday-sky .hs-fur-dark { fill: var(--hs-fur-dark); }
+.holiday-sky .hs-fur-light { fill: var(--hs-fur-light); }
+.holiday-sky .hs-fur-mid { fill: var(--hs-fur-mid); }
+.holiday-sky .hs-red { fill: var(--hs-red); }
+.holiday-sky .hs-red-dark { fill: var(--hs-red-dark); }
+.holiday-sky .hs-gold { fill: var(--hs-gold); }
+.holiday-sky .hs-gold-dark { fill: var(--hs-gold-dark); }
+.holiday-sky .hs-white { fill: var(--hs-white); }
+/* White on the light page needs an edge to read: the pom, the trim. */
+:root:not(.theme-dark) .holiday-sky .hs-white { stroke: #d9d0c3; stroke-width: 0.45; }
+.holiday-sky .hs-skin { fill: var(--hs-skin); }
+.holiday-sky .hs-cheek { fill: #ec8d80; opacity: 0.7; }
+.holiday-sky .hs-nose-skin { fill: #e9a088; }
+.holiday-sky .hs-sack { fill: var(--hs-sack); }
+.holiday-sky .hs-green { fill: var(--hs-green); }
+.holiday-sky .hs-blue { fill: var(--hs-blue); }
+.holiday-sky .hs-belt { fill: var(--hs-ink); }
+.holiday-sky .hs-mitten { fill: var(--hs-ink); }
+.holiday-sky .hs-eye { fill: var(--hs-ink); }
+.holiday-sky .hs-nose { fill: var(--hs-ink); }
+.holiday-sky .hs-nose--lead { fill: #e8352b; }
+.holiday-sky .hs-sparks { fill: var(--hs-spark); }
+:root.theme-dark .holiday-sky .hs-sparks { filter: drop-shadow(0 0 1.5px rgba(255, 214, 120, 0.7)); }
+
+.holiday-sky .hs-leg path,
+.holiday-sky .hs-antler,
+.holiday-sky .hs-strap,
+.holiday-sky .hs-arm,
+.holiday-sky .hs-trace,
+.holiday-sky .hs-rein,
+.holiday-sky .hs-runner,
+.holiday-sky .hs-gold-line,
+.holiday-sky .hs-white-line,
+.holiday-sky .hs-sack-dark {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.holiday-sky .hs-leg { stroke: var(--hs-leg); }
+.holiday-sky .hs-leg--far { stroke: var(--hs-leg-far); }
+.holiday-sky .hs-thigh { stroke-width: 3.4; }
+.holiday-sky .hs-shin { stroke-width: 2; }
+.holiday-sky .hs-hoof { stroke: var(--hs-ink); stroke-width: 2.4; }
+.holiday-sky .hs-antler { stroke: var(--hs-antler); stroke-width: 1.5; }
+.holiday-sky .hs-strap { stroke: var(--hs-strap); stroke-width: 2.2; }
+.holiday-sky .hs-strap--thin { stroke-width: 1.5; }
+.holiday-sky .hs-arm { stroke: var(--hs-red); stroke-width: 3.8; }
+.holiday-sky .hs-trace { stroke: var(--hs-trace); stroke-width: 1.2; }
+.holiday-sky .hs-rein { stroke: var(--hs-trace); stroke-width: 0.7; opacity: 0.85; }
+.holiday-sky .hs-runner { stroke: var(--hs-gold); stroke-width: 2.2; }
+.holiday-sky .hs-gold-line { stroke: var(--hs-gold); stroke-width: 1.2; }
+.holiday-sky .hs-white-line { stroke: var(--hs-white); stroke-width: 1; }
+.holiday-sky .hs-sack-dark { stroke: var(--hs-sack-dark); stroke-width: 1.2; }
+
+/* ── Phone ─────────────────────────────────────────────────── */
+/* The phone's ask screen is fixed, so it is its own stacking context: one
+   step below its content puts the scene over its background only. */
+.ask-screen > .holiday-scene {
+  z-index: -1;
+}

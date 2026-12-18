@@ -55,8 +55,8 @@ describe("LibraryHeader search suggestions", () => {
     mount({ search: "the" });
     act(() => input().focus());
     expect(options().map((o) => o.textContent)).toEqual([
-      "collection:ThesisFilter",
-      "tag:thermodynamicsFilter",
+      "CollectionThesisFilter",
+      "TagthermodynamicsFilter",
     ]);
   });
 

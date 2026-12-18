@@ -61,13 +61,8 @@ interface DocMetaResponse {
   creators?: Creator[];
   artifacts?: DocumentArtifact[];
   artifacts_pending?: boolean;
-  license?: string;
-  license_label?: string;
-  license_url?: string;
-  license_permissive?: boolean;
 }
 const DocPaneNotes = lazy(() => import("./DocPaneNotes"));
-const CitationTrendChart = lazy(() => import("./CitationTrendChart"));
 
 interface DocumentDetailPaneProps {
   docId: string;
@@ -149,7 +144,6 @@ export default function DocumentDetailPane({
   const [creators, setCreators] = useState<Creator[]>([]);
   const [artifacts, setArtifacts] = useState<DocumentArtifact[]>([]);
   // The licence of the paper's open-access copy, when one is known.
-  const [license, setLicense] = useState<{ label: string; url: string; permissive: boolean } | null>(null);
 
   // Summary
   const [summary, setSummary] = useState("");
@@ -161,8 +155,6 @@ export default function DocumentDetailPane({
   const [citationsLoading, setCitationsLoading] = useState(false);
   const [citedBy, setCitedBy] = useState<CitedByPaper[]>([]);
   const [citedByLoading, setCitedByLoading] = useState(false);
-  const [citationTrends, setCitationTrends] = useState<{year: string; count: number}[]>([]);
-  const [citationTrendsOpen, setCitationTrendsOpen] = useState(false);
 
   // Delete
   const [confirmDeleteDocId, setConfirmDeleteDocId] = useState<string | null>(null);
@@ -216,7 +208,6 @@ export default function DocumentDetailPane({
     setSummary(""); setSummaryLoading(true);
     setCitations([]); setCitationsLoading(true);
     setCitedBy([]); setCitedByLoading(true);
-    setCitationTrends([]); setCitationTrendsOpen(false);
     setOverflowMenuOpen(false);
     setConfirmDeleteDocId(null);
     setRefetchModalOpen(false);
@@ -237,13 +228,10 @@ export default function DocumentDetailPane({
         setAbstract(data?.abstract ?? "");
         setCreators(Array.isArray(data?.creators) ? data.creators : []);
         setArtifacts(Array.isArray(data?.artifacts) ? data.artifacts : []);
-        setLicense(data?.license
-          ? { label: data.license_label || data.license, url: data.license_url || "", permissive: data.license_permissive === true }
-          : null);
         const pending = data?.artifacts_pending === true;
         if (pending) artifactPoll = setTimeout(() => loadMetadata(true), 8000);
       })
-      .catch(() => { if (!cancelled) { setAbstract(""); setCreators([]); setArtifacts([]); setLicense(null); } });
+      .catch(() => { if (!cancelled) { setAbstract(""); setCreators([]); setArtifacts([]); } });
     loadMetadata();
 
     getPrefetchable(`/api/user/documents/${docId}/bib`)
@@ -302,10 +290,6 @@ export default function DocumentDetailPane({
       .catch(() => setCitedBy([]))
       .finally(() => setCitedByLoading(false));
 
-    if (!web) getPrefetchable(`/api/user/documents/${docId}/citation-trends`)
-      .then((res) => res.json())
-      .then((data) => setCitationTrends(Array.isArray(data) ? data : []))
-      .catch(() => setCitationTrends([]));
     return () => { cancelled = true; if (artifactPoll) clearTimeout(artifactPoll); };
   }, [docId, reloadKey, workKindKey]);
 
@@ -549,8 +533,6 @@ export default function DocumentDetailPane({
     authFetch(`/api/user/documents/${docId}/cited-by`, { credentials: "include" })
       .then((res) => res.json()).then((data) => setCitedBy(Array.isArray(data) ? data : [])).catch(() => {})
       .finally(() => setCitedByLoading(false));
-    authFetch(`/api/user/documents/${docId}/citation-trends`, { credentials: "include" })
-      .then((res) => res.json()).then((data) => setCitationTrends(Array.isArray(data) ? data : [])).catch(() => {});
     onDocumentsChange();
   }, [docId, onDocumentsChange]);
 
@@ -1175,7 +1157,7 @@ export default function DocumentDetailPane({
                         </a>
                       </div>
                     )
-                  ) : (doc?.doi || doc?.dblp_rec || license || artifacts.length > 0 || (!sharedOwnerName && doc?.is_research_paper)) && (
+                  ) : (doc?.doi || doc?.dblp_rec || artifacts.length > 0 || (!sharedOwnerName && doc?.is_research_paper)) && (
                     <div className="doc-pane-meta-links doc-pane-facts__links">
                       {artifacts.length > 0 && (
                         <a
@@ -1203,17 +1185,6 @@ export default function DocumentDetailPane({
                       ) : !sharedOwnerName && doc?.is_research_paper ? (
                         <DocPaneEditBadge value="" label="DOI" placeholder="10.xxxx/yyyy" onSave={(v) => patchDocMeta("doi", v)} />
                       ) : null}
-                      {license && (() => {
-                        // The licence of the paper's open-access copy, which
-                        // decides whether a conversation citing it can be
-                        // shared publicly.
-                        const title = license.permissive
-                          ? `Licence: ${license.label}. Conversations citing it can be shared publicly.`
-                          : `Licence: ${license.label}. Conversations citing it can't be shared by public link.`;
-                        return license.url && /^https?:\/\//.test(license.url)
-                          ? <a className="doc-pane-meta-badge doc-pane-meta-badge--link" href={license.url} target="_blank" rel="noopener noreferrer" title={title}>{license.label}</a>
-                          : <span className="doc-pane-meta-badge" title={title}>{license.label}</span>;
-                      })()}
                       {doc?.dblp_rec && <a className="doc-pane-meta-badge doc-pane-meta-badge--link" href={`https://dblp.uni-trier.de/rec/${doc.dblp_rec}`} target="_blank" rel="noopener noreferrer" title="View on DBLP (computer science bibliography)">DBLP</a>}
                     </div>
                   )}
@@ -1453,25 +1424,6 @@ export default function DocumentDetailPane({
               </div>
             )}
 
-            {/* Citations per year */}
-            {citationTrends.length > 1 && (() => {
-              return (
-                <div className="doc-citations-section">
-                  <button className="doc-citations-toggle" onClick={() => setCitationTrendsOpen((o) => !o)} aria-expanded={citationTrendsOpen}>
-                    <svg className={`doc-citations-toggle__chevron${citationTrendsOpen ? " doc-citations-toggle__chevron--open" : ""}`} width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6" /></svg>
-                    Citations per year
-                  </button>
-                  {citationTrendsOpen && (
-                    <div className="doc-pane-citation-trends">
-                      <Suspense fallback={<div style={{ height: 80 }} />}>
-                        <CitationTrendChart data={citationTrends} />
-                      </Suspense>
-                      <div className="doc-pane-citation-source">Source: OpenCitations + OpenAlex</div>
-                    </div>
-                  )}
-                </div>
-              );
-            })()}
             </div>{/* .doc-summary-layout__main */}
             </div>{/* .doc-summary-layout */}
           </div>

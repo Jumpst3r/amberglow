@@ -1127,75 +1127,6 @@ body:has(.lib-next) .profile-nudge-banner {
 .lib-card-list--compact .lib-card__meta { font-size: var(--fs-2xs); }
 .lib-card-list--compact .lib-card__tags { display: none; }
 
-/* ── Author discovery: breadcrumb + toolbar ──────────────────── */
-.author-discover-crumbs {
-  display: flex;
-  align-items: center;
-  gap: 0.375rem;
-  margin-bottom: 0.625rem;
-  font-size: var(--fs-xs);
-  color: var(--text-tertiary);
-}
-.author-discover-crumb {
-  color: var(--text-tertiary);
-  text-decoration: none;
-}
-.author-discover-crumb--link {
-  padding: 0;
-  border: none;
-  background: none;
-  font: inherit;
-  cursor: pointer;
-}
-a.author-discover-crumb:hover,
-.author-discover-crumb--link:hover { color: var(--accent-text); text-decoration: underline; }
-.author-discover-crumb--current { color: var(--text-secondary); }
-.author-discover-crumb__sep { color: var(--border); }
-
-.author-discover-toolbar {
-  margin: 0.75rem 0 1rem;
-}
-.author-discover-sort {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  font-size: var(--fs-xs);
-  color: var(--text-secondary);
-}
-.author-discover-sort__label {
-  color: var(--text-tertiary);
-  font-family: var(--font-body);
-  font-size: var(--fs-2xs);
-  font-weight: 600;
-}
-.author-discover-sort select {
-  appearance: none;
-  -webkit-appearance: none;
-  padding: 0.25rem 1.625rem 0.25rem 0.625rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background-color: transparent;
-  /* Custom chevron so it reads like the library's themed controls, not a raw
-     OS dropdown. Stroke uses currentColor via a static muted hue. */
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 0.5rem center;
-  color: var(--text-secondary);
-  font-family: var(--font-body);
-  font-size: var(--fs-xs);
-  font-weight: 500;
-  cursor: pointer;
-  transition: border-color var(--dur-1), color var(--dur-1);
-}
-.author-discover-sort select:hover {
-  border-color: var(--text-tertiary);
-  color: var(--text-primary);
-}
-.author-discover-sort select:focus-visible {
-  outline: none;
-  border-color: var(--accent);
-}
-
 /* ── Skeleton placeholders ───────────────────────────────────── */
 .lib-card--skeleton,
 .discover-ref-row--skeleton {
@@ -1690,3 +1621,49 @@ a.author-discover-crumb:hover,
   .autofile-notice__actions { margin-left: auto; }
 }
 
+
+/* Auto-filing is news, not a warning: a quiet frame in the surface's own
+   colours, without the duplicate notice's accent border. */
+.dup-notice.autofile-notice {
+  align-items: center;
+  padding: 0.5rem 0.625rem;
+  border: 1px solid var(--border);
+  border-left-width: 1px;
+  background: var(--bg-subtle);
+}
+
+.autofile-notice .dup-notice__icon {
+  margin-top: 0;
+  color: var(--text-tertiary);
+}
+
+.autofile-notice .dup-notice__title {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.autofile-notice .dup-notice__text {
+  font-size: var(--fs-xs);
+}
+
+.autofile-notice__close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+
+.autofile-notice__close:hover:not(:disabled),
+.autofile-notice__close:focus-visible {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--text);
+  outline: none;
+}

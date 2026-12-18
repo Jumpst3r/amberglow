@@ -141,6 +141,11 @@
   outline-offset: -2px;
 }
 
+/* Escape just closed this pick's pane (see quietRowFocusRing). */
+.lib-card.lib-pick[data-quiet-focus]:focus-visible {
+  outline: none;
+}
+
 /* Titles stay in the text colour and weight of any other row: the teal is
    for provenance, and a whole line of it would be harder to read. */
 .lib-pick__title {

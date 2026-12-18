@@ -157,6 +157,17 @@ function BulkDeleteButton({ count, onDelete }: { count: number; onDelete: () => 
 
 // ── LibraryPage ───────────────────────────────────────────────
 
+/** Escape closes the paper a click opened. The clicked row still holds focus,
+ *  and the key press would make the browser light its keyboard ring, a box
+ *  the click never drew. Hide the ring on that row until it loses focus; the
+ *  arrow keys move focus on and the next row rings as usual. */
+function quietRowFocusRing() {
+  const el = document.activeElement;
+  if (!(el instanceof HTMLElement) || !el.classList.contains("lib-card")) return;
+  el.dataset.quietFocus = "";
+  el.addEventListener("blur", () => { delete el.dataset.quietFocus; }, { once: true });
+}
+
 export default function LibraryPage({ documents, collections, collectionDetails = [], sharedCollections = [], onDocumentsChange, onCollectionsChange, isLoading = false, loadError = "", onRetryLoad, routeDocId = null, conversationCount = null }: LibraryPageProps) {
   const jobs = useJobs();
   const navigate = useNavigate();
@@ -1484,11 +1495,11 @@ export default function LibraryPage({ documents, collections, collectionDetails 
         // The full-screen reader owns Escape while it is open.
         if (document.querySelector(".pdf-reading-overlay")) return;
         if (authorView) { e.preventDefault(); closeAuthor(); return; }
-        if (pickView) { e.preventDefault(); closePick(); return; }
+        if (pickView) { e.preventDefault(); quietRowFocusRing(); closePick(); return; }
         // Escape always leaves multi-select mode, including the pinned empty
         // state entered from the toolbar.
         if (bulkMode) { e.preventDefault(); exitBulkMode(); return; }
-        if (selectedDocId) { e.preventDefault(); closeDetail(); return; }
+        if (selectedDocId) { e.preventDefault(); quietRowFocusRing(); closeDetail(); return; }
         if (focusedDocId) { e.preventDefault(); setFocusedDocId(null); return; }
         return;
       }
@@ -1823,7 +1834,7 @@ export default function LibraryPage({ documents, collections, collectionDetails 
           onImported={libraryPicks.noteImported}
           onDismiss={dismissPick}
           onOpenInDiscover={openPickInDiscover}
-          onMenu={(pos, pick) => setPickMenu({ ...pos, pick })}
+          onMenu={(pos, pick) => setPickMenu((cur) => (cur?.pick?.doi === pick.doi ? null : { ...pos, pick }))}
           onOpenAuthor={openAuthor}
         />
       </ErrorBoundary>
@@ -2058,7 +2069,7 @@ export default function LibraryPage({ documents, collections, collectionDetails 
             autoLoadMore={!hasSearchSections}
             onCardClick={handleCardClick}
             onCardDoubleClick={openDetailInPdf}
-            onCardContextMenu={(e, id) => { if (!lockedDocIds.has(id)) setCtxMenu({ x: e.clientX, y: e.clientY, docId: id }); }}
+            onCardContextMenu={(e, id, toggle) => { if (!lockedDocIds.has(id)) setCtxMenu((cur) => (toggle && cur?.docId === id ? null : { x: e.clientX, y: e.clientY, docId: id })); }}
             onCardLongPress={handleCardLongPress}
             onUploadClick={() => openUploadModal("pdf")}
             onImportZoteroClick={() => openUploadModal("zotero")}

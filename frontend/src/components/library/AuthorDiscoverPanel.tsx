@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { FormEvent } from "react";
 import { authFetch } from "../../lib/authFetch";
 import { ReferenceRow, Paginator } from "./discoveryPrimitives";
 import { RefRowSkeletonList } from "./Skeletons";
 import DiscoverDetailPane from "./DiscoverDetailPane";
 import { usePaperEnrichment } from "../../hooks/usePaperEnrichment";
 import { useFollowedAuthors } from "../../hooks/useFollowedAuthors";
-import { IconX } from "./icons";
+import { IconCheck, IconPlus, IconX } from "./icons";
 
 interface CrossrefWork {
   doi: string;
@@ -49,7 +48,8 @@ interface Props {
    * The paper the name was clicked on. A name is shared by many people — a
    * common one by thousands — and the paper is what says which of them is
    * meant: the list is then that paper's author's works, not the name's.
-   * Absent for a name typed into the lookup box, which is all there is to go on.
+   * Absent for a deep link that names no paper, where the name is all there
+   * is to go on.
    */
   paperDoi?: string;
   documents: { doi: string }[];
@@ -58,7 +58,13 @@ interface Props {
   onChangeAuthor: (name: string, doi?: string) => void;
   /** Dismiss the panel (return to the library list / previous view). */
   onClose: () => void;
+  /** Rendered as a page of its own (the `/library/author/:name` route) rather
+   *  than in the library's detail column: it then sits on the page's canvas
+   *  instead of the pane's surface. */
+  standalone?: boolean;
 }
+
+type SortMode = "relevance" | "year" | "title";
 
 /**
  * Author discovery as a self-contained panel, with its own data fetching and
@@ -66,7 +72,7 @@ interface Props {
  * paper, and the standalone route wraps it for deep links. Navigation is
  * delegated to callbacks so it has no opinion on routing.
  */
-export default function AuthorDiscoverPanel({ author, paperDoi, documents, onChangeAuthor, onClose }: Props) {
+export default function AuthorDiscoverPanel({ author, paperDoi, documents, onChangeAuthor, onClose, standalone = false }: Props) {
   const [items, setItems] = useState<CrossrefWork[]>([]);
   // Who the name turned out to be, once the first page says. Later pages send
   // the id back, so they are pages of the same person.
@@ -84,9 +90,10 @@ export default function AuthorDiscoverPanel({ author, paperDoi, documents, onCha
   // act on the current page of results — enough to triage what's loaded.
   // (No "most cited" sort: citation counts are part of the lazily-fetched
   // OpenAlex metadata, so they aren't available across the list.)
-  const [sortMode, setSortMode] = useState<"relevance" | "year" | "title">("relevance");
+  const [sortMode, setSortMode] = useState<SortMode>("relevance");
   const [hideInLibrary, setHideInLibrary] = useState(false);
-  const [lookupInput, setLookupInput] = useState("");
+  // A follow or unfollow the server refused, said under the name.
+  const [followError, setFollowError] = useState<string | null>(null);
 
   // Master-detail: selecting a paper opens a second pane with its OpenAlex
   // metadata (abstract, citations, topics). Wide containers show the pane docked
@@ -98,9 +105,9 @@ export default function AuthorDiscoverPanel({ author, paperDoi, documents, onCha
   // DOI so reopening it is instant and doesn't ask OpenAlex again.
   const { enrich, fetchEnrichment, loading: enrichLoading, error: enrichError } = usePaperEnrichment(selectedDoi);
 
-  // The large title block folds to a slim pinned header once the results
-  // scroll, matching the paper detail pane it replaces. Hysteresis (48/16)
-  // keeps it from flickering at the threshold.
+  // Once the results scroll, the name moves up into the pinned top strip so
+  // the reader still knows whose papers these are. Hysteresis (48/16) keeps
+  // it from flickering at the threshold.
   const rootRef = useRef<HTMLDivElement>(null);
   const [headerCollapsed, setHeaderCollapsed] = useState(false);
 
@@ -153,15 +160,6 @@ export default function AuthorDiscoverPanel({ author, paperDoi, documents, onCha
     return e ? { ...base, ...e } : base;
   }, [items, selectedDoi, enrich]);
 
-  const submitLookup = useCallback(
-    (e: FormEvent) => {
-      e.preventDefault();
-      const next = lookupInput.trim();
-      if (next && next !== author) onChangeAuthor(next);
-    },
-    [lookupInput, author, onChangeAuthor]
-  );
-
   const load = useCallback(async (nextPage: number) => {
     if (!author) return;
     setLoading(true);
@@ -200,7 +198,6 @@ export default function AuthorDiscoverPanel({ author, paperDoi, documents, onCha
     setItems([]);
     setTotal(0);
     setPage(0);
-    setLookupInput("");
     identityRef.current = null;
     setIdentity(null);
     load(0);
@@ -243,7 +240,7 @@ export default function AuthorDiscoverPanel({ author, paperDoi, documents, onCha
   }, []);
 
   // Escape closes the panel, matching the paper detail pane it replaces. Ignore
-  // it while typing in the lookup field so Esc there just clears focus intent.
+  // it while a text field has focus, where Esc belongs to the field.
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
@@ -256,201 +253,199 @@ export default function AuthorDiscoverPanel({ author, paperDoi, documents, onCha
     return () => document.removeEventListener("keydown", handler);
   }, [onClose, selectedDoi]);
 
+  const Heading = standalone ? "h1" : "h2";
+
+  // What the list is: one person's papers, or every Crossref author who shares
+  // the name. Said once the first page lands.
+  const facts: string[] = [];
+  if (!loading && total > 0) {
+    facts.push(identity
+      ? `${total.toLocaleString()} paper${total === 1 ? "" : "s"}`
+      : `${total.toLocaleString()} Crossref result${total === 1 ? "" : "s"} for this name`);
+  }
+  if (!loading && inLibraryOnPage > 0) facts.push(`${inLibraryOnPage} already in your library`);
+
+  const renderDetail = (work: CrossrefWork, docked: boolean) => (
+    <DiscoverDetailPane
+      work={work}
+      inLibrary={!!work.doi && libraryDOIs.has(work.doi.toLowerCase())}
+      imported={!!work.doi && imported.has(work.doi.toLowerCase())}
+      onImported={handleImported}
+      onChangeAuthor={onChangeAuthor}
+      onClose={() => setSelectedDoi(null)}
+      enrichLoading={enrichLoading}
+      enrichError={enrichError}
+      onRetryEnrich={() => selectedDoi && fetchEnrichment(selectedDoi)}
+      docked={docked}
+    />
+  );
+
   return (
-    <>
-    <div className={`author-discover-page${headerCollapsed ? " author-discover-page--head-collapsed" : ""}${selectedWork && wide ? " author-discover-page--split" : ""}`} ref={rootRef}>
+    <div
+      className={`author-view${standalone ? " author-view--page" : ""}${headerCollapsed ? " author-view--scrolled" : ""}${selectedWork && wide ? " author-view--split" : ""}`}
+      ref={rootRef}
+    >
       <div className="discover-split">
       <div className="discover-split__main">
-      <nav className="author-discover-crumbs" aria-label="Breadcrumb">
-        <button type="button" className="author-discover-crumb author-discover-crumb--link" onClick={onClose}>Library</button>
-        <span className="author-discover-crumb__sep" aria-hidden="true">›</span>
-        <span className="author-discover-crumb">Authors</span>
-        <span className="author-discover-crumb__sep" aria-hidden="true">›</span>
-        <span className="author-discover-crumb author-discover-crumb--current">{author}</span>
-      </nav>
-      <div className="author-discover-header">
-        <div className="author-discover-title-block">
-          <h1 className="author-discover-title">{author}</h1>
-          {!loading && total > 0 && identity && (
-            <div className="author-discover-meta" aria-live="polite">
-              {total.toLocaleString()} paper{total === 1 ? "" : "s"} by this author
-              {identity.affiliation && ` · ${identity.affiliation}`}
-              {identity.orcid && (
-                <> · <a className="author-discover-meta__link" href={`https://orcid.org/${identity.orcid}`} target="_blank" rel="noopener noreferrer">ORCID</a></>
-              )}
-              {inLibraryOnPage > 0 && ` · ${inLibraryOnPage} already in your library`}
-            </div>
-          )}
+      {/* The paper pane's top strip: what the pane is on the left (the name,
+          once the head has scrolled away), its verbs and close on the right. */}
+      <div className="doc-pane-navbar author-view__bar">
+        <div className="doc-pane-navbar__nav author-view__bar-lead">
+          <span className={`author-view__bar-title${headerCollapsed ? " author-view__bar-title--name" : ""}`}>
+            {headerCollapsed ? author : "Author"}
+          </span>
+        </div>
+        <div className="doc-pane-navbar__actions">
           {!loading && identity && (
-            <FollowButton identity={identity} />
-          )}
-          {!loading && total > 0 && !identity && (
-            <div className="author-discover-meta" aria-live="polite">
-              {total.toLocaleString()} Crossref result{total === 1 ? "" : "s"} for this name
-              {inLibraryOnPage > 0 && ` · ${inLibraryOnPage} already in your library`}
+            <div className="doc-pane-toolbar author-view__verbs">
+              <FollowButton identity={identity} onError={setFollowError} />
             </div>
           )}
-          {/* A name search cannot tell people apart; say so, and say why it
-              came to that when a paper was there to go on. */}
-          {!loading && total > 0 && !identity && (
-            <div className="author-discover-meta author-discover-meta--note">
-              {paperDoi
-                ? "Couldn't identify this paper's author; showing everyone with this name."
-                : "Showing everyone with this name. Open an author from a paper to narrow it."}
-            </div>
-          )}
-        </div>
-        <button
-          type="button"
-          className="doc-pane-close-btn icon-btn author-discover-close"
-          onClick={onClose}
-          title="Close (Esc)"
-          aria-label="Close author papers"
-        >
-          <IconX />
-        </button>
-      </div>
-
-      {!loading && items.length > 0 && (
-        <div className="lib-filterbar lib-filterbar--top author-discover-toolbar">
-          <form className="lib-searchbar__input-wrap lib-searchbar__input-wrap--signature" onSubmit={submitLookup}>
-            <span className="lib-searchbar__icon">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
-            </span>
-            <input
-              className="lib-searchbar__input"
-              type="search"
-              placeholder="Look up another author…"
-              value={lookupInput}
-              onChange={(e) => setLookupInput(e.target.value)}
-              aria-label="Look up papers by a different author"
-            />
-          </form>
-
-          <div className="lib-actions">
-            <label className="author-discover-sort">
-              <span className="author-discover-sort__label">Sort</span>
-              <select
-                value={sortMode}
-                onChange={(e) => setSortMode(e.target.value as "relevance" | "year" | "title")}
-                aria-label="Sort papers"
-              >
-                <option value="relevance">{identity ? "Most cited" : "Relevance"}</option>
-                <option value="year">Newest first</option>
-                <option value="title">Title A–Z</option>
-              </select>
-            </label>
-
-            <button
-              type="button"
-              role="switch"
-              aria-checked={hideInLibrary}
-              className={`lib-select-toggle${hideInLibrary ? " lib-select-toggle--on" : ""}`}
-              onClick={() => setHideInLibrary((v) => !v)}
-              disabled={inLibraryOnPage === 0}
-              title={inLibraryOnPage === 0 ? "None of these are in your library yet" : "Hide papers already in your library"}
-            >
-              {hideInLibrary ? "Showing new only" : "Hide in library"}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {error && (
-        <div className="author-discover-error" role="alert">
-          <span>{error}</span>
           <button
             type="button"
-            className="author-discover-error-retry"
-            onClick={() => load(page)}
+            className="doc-pane-close-btn icon-btn"
+            onClick={onClose}
+            title="Close (Esc)"
+            aria-label="Close author papers"
           >
-            Try again
+            <IconX />
           </button>
         </div>
-      )}
+      </div>
 
-      {loading ? (
-        <RefRowSkeletonList count={6} />
-      ) : items.length === 0 && !error ? (
-        <div className="discover-empty">
-          <p>No papers found for "{author}".</p>
-          <p className="discover-empty-hint">
-            {identity
-              ? "No other works with a DOI are recorded for this author."
-              : "Crossref has no works with this exact name as an author. Try a different spelling or check the author's profile."}
-          </p>
-        </div>
-      ) : hideInLibrary && visibleItems.length === 0 ? (
-        <div className="discover-empty">
-          <p>Every paper on this page is already in your library.</p>
-          <p className="discover-empty-hint">Turn off “Showing new only” to see them, or page through for more.</p>
-        </div>
-      ) : (
-        <>
-          <div className="discover-ref-list">
-            {visibleItems.map((w, i) => {
-              const doiKey = w.doi ? w.doi.toLowerCase() : "";
-              const inLibrary = !!doiKey && libraryDOIs.has(doiKey);
-              const justImported = !!doiKey && imported.has(doiKey);
-              const authorsStr = w.authors ? w.authors.join(", ") : "";
-              return (
-                <ReferenceRow
-                  key={`${w.doi || i}-${i}`}
-                  title={w.title}
-                  authors={authorsStr}
-                  doi={w.doi || undefined}
-                  citedByCount={identity ? w.cited_by_count : undefined}
-                  citedByTitle={w.cited_by_count != null ? `Cited ${w.cited_by_count.toLocaleString()} time${w.cited_by_count === 1 ? "" : "s"}` : undefined}
-                  year={w.year ? String(w.year) : undefined}
-                  venue={w.venue || undefined}
-                  imported={justImported}
-                  inLibrary={inLibrary}
-                  onAuthorClick={onChangeAuthor}
-                  onSelect={w.doi ? () => setSelectedDoi(w.doi) : undefined}
-                  selected={!!w.doi && selectedDoi === w.doi}
-                />
-              );
-            })}
+      {/* Who: name, affiliation, then a facts line set like the paper pane's
+          (counts on the left, the profiles it links to on the right). */}
+      <header className="author-view__head">
+        <Heading className="discover-detail-title author-view__name">{author}</Heading>
+        {identity?.affiliation && (
+          <p className="author-view__affiliation">{identity.affiliation}</p>
+        )}
+        {(facts.length > 0 || identity) && (
+          <div className="doc-pane-facts author-view__facts" aria-live="polite">
+            {facts.map((f, i) => (
+              <span className="doc-pane-facts__item" key={f}>
+                {i > 0 && <span className="doc-pane-facts__sep" aria-hidden="true">·</span>}
+                {f}
+              </span>
+            ))}
+            {identity && (
+              <div className="doc-pane-meta-links doc-pane-facts__links">
+                {identity.orcid && (
+                  <a className="doc-pane-meta-badge doc-pane-meta-badge--link" href={`https://orcid.org/${identity.orcid}`} target="_blank" rel="noopener noreferrer" title={identity.orcid}>ORCID</a>
+                )}
+                <a className="doc-pane-meta-badge doc-pane-meta-badge--link" href={`https://openalex.org/${encodeURIComponent(identity.id)}`} target="_blank" rel="noopener noreferrer" title="This author's OpenAlex profile">OpenAlex</a>
+              </div>
+            )}
           </div>
-          <Paginator page={page} total={total} perPage={perPage} onPage={load} />
-        </>
-      )}
+        )}
+        {/* A name search cannot tell people apart; say so, and say why it
+            came to that when a paper was there to go on. */}
+        {!loading && total > 0 && !identity && (
+          <p className="author-view__note">
+            {paperDoi
+              ? "Couldn't identify this paper's author, so this lists everyone with this name."
+              : "This lists everyone with this name. Open an author from a paper to narrow it to one person."}
+          </p>
+        )}
+        {followError && <p className="author-view__error" role="alert">{followError}</p>}
+      </header>
+
+      <section className="author-view__body" aria-label={`Papers by ${author}`}>
+        {!loading && items.length > 0 && (
+          <div className="author-view__toolbar">
+            <h3 className="discover-detail-label author-view__label">Papers</h3>
+            <div className="author-view__controls">
+              <label className="doc-refs-panel__select">
+                <span className="doc-refs-panel__select-label">Sort</span>
+                <select
+                  value={sortMode}
+                  onChange={(e) => setSortMode(e.target.value as SortMode)}
+                  aria-label="Sort papers"
+                >
+                  <option value="relevance">{identity ? "Most cited" : "Relevance"}</option>
+                  <option value="year">Newest first</option>
+                  <option value="title">Title A–Z</option>
+                </select>
+              </label>
+              <label className="doc-refs-panel__select">
+                <span className="doc-refs-panel__select-label">In library</span>
+                <select
+                  value={hideInLibrary ? "hide" : "show"}
+                  onChange={(e) => setHideInLibrary(e.target.value === "hide")}
+                  aria-label="Show or hide papers already in your library"
+                  disabled={inLibraryOnPage === 0}
+                  title={inLibraryOnPage === 0 ? "None of these are in your library yet" : undefined}
+                >
+                  <option value="show">Shown</option>
+                  <option value="hide">Hidden</option>
+                </select>
+              </label>
+            </div>
+          </div>
+        )}
+
+        {error && (
+          <div className="author-view__failed" role="alert">
+            <span>{error}</span>
+            <button type="button" className="author-view__retry" onClick={() => load(page)}>
+              Try again
+            </button>
+          </div>
+        )}
+
+        {loading ? (
+          <RefRowSkeletonList count={6} />
+        ) : items.length === 0 && !error ? (
+          <div className="discover-empty author-view__empty">
+            <p>No papers found for “{author}”.</p>
+            <p className="discover-empty-hint">
+              {identity
+                ? "No other works with a DOI are recorded for this author."
+                : "Crossref has no works with this exact name as an author. Try a different spelling or check the author's profile."}
+            </p>
+          </div>
+        ) : hideInLibrary && visibleItems.length === 0 ? (
+          <div className="discover-empty author-view__empty">
+            <p>Every paper on this page is already in your library.</p>
+            <p className="discover-empty-hint">Set “In library” to Shown to see them, or page through for more.</p>
+          </div>
+        ) : (
+          <>
+            <div className="discover-ref-list">
+              {visibleItems.map((w, i) => {
+                const doiKey = w.doi ? w.doi.toLowerCase() : "";
+                return (
+                  <ReferenceRow
+                    key={`${w.doi || i}-${i}`}
+                    title={w.title}
+                    authors={w.authors ? w.authors.join(", ") : ""}
+                    doi={w.doi || undefined}
+                    citedByCount={identity ? w.cited_by_count : undefined}
+                    citedByTitle={w.cited_by_count != null ? `Cited ${w.cited_by_count.toLocaleString()} time${w.cited_by_count === 1 ? "" : "s"}` : undefined}
+                    year={w.year ? String(w.year) : undefined}
+                    venue={w.venue || undefined}
+                    imported={!!doiKey && imported.has(doiKey)}
+                    inLibrary={!!doiKey && libraryDOIs.has(doiKey)}
+                    onAuthorClick={onChangeAuthor}
+                    onSelect={w.doi ? () => setSelectedDoi(w.doi) : undefined}
+                    selected={!!w.doi && selectedDoi === w.doi}
+                  />
+                );
+              })}
+            </div>
+            <Paginator page={page} total={total} perPage={perPage} onPage={load} />
+          </>
+        )}
+      </section>
       </div>{/* .discover-split__main */}
 
       {selectedWork && wide && (
-        <div className="discover-split__detail">
-          <DiscoverDetailPane
-            work={selectedWork}
-            inLibrary={!!selectedWork.doi && libraryDOIs.has(selectedWork.doi.toLowerCase())}
-            imported={!!selectedWork.doi && imported.has(selectedWork.doi.toLowerCase())}
-            onImported={handleImported}
-            onChangeAuthor={onChangeAuthor}
-            onClose={() => setSelectedDoi(null)}
-            enrichLoading={enrichLoading}
-            enrichError={enrichError}
-            onRetryEnrich={() => selectedDoi && fetchEnrichment(selectedDoi)}
-            docked
-          />
-        </div>
+        <div className="discover-split__detail">{renderDetail(selectedWork, true)}</div>
       )}
       </div>{/* .discover-split */}
 
-      {selectedWork && !wide && (
-        <DiscoverDetailPane
-          work={selectedWork}
-          inLibrary={!!selectedWork.doi && libraryDOIs.has(selectedWork.doi.toLowerCase())}
-          imported={!!selectedWork.doi && imported.has(selectedWork.doi.toLowerCase())}
-          onImported={handleImported}
-          onChangeAuthor={onChangeAuthor}
-          onClose={() => setSelectedDoi(null)}
-          enrichLoading={enrichLoading}
-          enrichError={enrichError}
-          onRetryEnrich={() => selectedDoi && fetchEnrichment(selectedDoi)}
-          docked={false}
-        />
-      )}
+      {selectedWork && !wide && renderDetail(selectedWork, false)}
     </div>
-    </>
   );
 }
 
@@ -459,41 +454,38 @@ export default function AuthorDiscoverPanel({ author, paperDoi, documents, onCha
  * of each collection holding their work, and the inbox when they appear. Only
  * offered for an OpenAlex profile, since a bare name can be several people.
  */
-function FollowButton({ identity }: { identity: AuthorIdentity }) {
+function FollowButton({ identity, onError }: { identity: AuthorIdentity; onError: (message: string | null) => void }) {
   const { authors, loading, follow, unfollow } = useFollowedAuthors();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const following = authors.some((a) => a.author_id === identity.id);
 
   const toggle = async () => {
     setBusy(true);
-    setError(null);
+    onError(null);
     try {
       if (following) await unfollow(identity.id);
       else await follow({ author_id: identity.id, name: identity.name, affiliation: identity.affiliation });
     } catch (e) {
-      setError(e instanceof Error ? e.message : following ? "Couldn't unfollow. Try again." : "Couldn't follow. Try again.");
+      onError(e instanceof Error ? e.message : following ? "Couldn't unfollow. Try again." : "Couldn't follow. Try again.");
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <div className="author-follow">
-      <button
-        type="button"
-        role="switch"
-        aria-checked={following}
-        className={`lib-facet__trigger author-follow__btn${following ? " lib-facet__trigger--active" : ""}`}
-        disabled={loading || busy}
-        onClick={() => void toggle()}
-        title={following
-          ? "Stop following: their new papers will no longer reach your discovery feeds"
-          : "Follow: their new papers reach the discovery feed of each collection holding their work"}
-      >
-        <span className="lib-facet__label">{following ? "Following" : "Follow"}</span>
-      </button>
-      {error && <span className="author-follow__error" role="alert">{error}</span>}
-    </div>
+    <button
+      type="button"
+      role="switch"
+      aria-checked={following}
+      className={`doc-pane-toolbar-btn author-view__follow${following ? " doc-pane-toolbar-btn--active" : ""}`}
+      disabled={loading || busy}
+      onClick={() => void toggle()}
+      title={following
+        ? "Stop following: their new papers will no longer reach your discovery feeds"
+        : "Follow: their new papers reach the discovery feed of each collection holding their work"}
+    >
+      {following ? <IconCheck /> : <IconPlus />}
+      <span className="doc-pane-toolbar-btn__label">{following ? "Following" : "Follow"}</span>
+    </button>
   );
 }

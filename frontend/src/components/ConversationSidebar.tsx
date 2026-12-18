@@ -10,6 +10,7 @@ import ThemeToggle from "./ThemeToggle";
 import NotificationInbox from "./NotificationInbox";
 import ModelIndicator from "./ModelIndicator";
 import CollectionTree from "./library/CollectionTree";
+import { IconSearch, IconX } from "./library/icons";
 import SidebarDiscoverPanel from "./library/SidebarDiscoverPanel";
 import { useUserEvents } from "../lib/userEvents";
 import SidebarWatchesPanel from "./watches/SidebarWatchesPanel";
@@ -958,26 +959,22 @@ export default function ConversationSidebar({ conversations, onDelete, onBulkDel
               {/* Search input — only when the list is long enough to warrant it */}
               {conversations.length >= 8 && (
                 <div className="sidebar-search-row">
-                  <div className="sidebar-search-input-wrap">
-                    <svg className="sidebar-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <circle cx="11" cy="11" r="8" />
-                      <line x1="21" y1="21" x2="16.65" y2="16.65" />
-                    </svg>
+                  {/* The library's search field, at the sidebar's width. */}
+                  <div className="lib-searchbar__input-wrap lib-searchbar__input-wrap--signature sidebar-search-input-wrap">
+                    <span className="lib-searchbar__icon" aria-hidden="true"><IconSearch /></span>
                     <input
                       ref={searchRef}
-                      className="sidebar-search-input"
-                      type="text"
+                      className="lib-searchbar__input"
+                      type="search"
                       placeholder="Search chats…"
+                      aria-label="Search chats"
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
                       onKeyDown={(e) => { if (e.key === "Escape") setSearchQuery(""); }}
                     />
                     {searchQuery && (
-                      <button className="sidebar-search-clear" onClick={() => setSearchQuery("")} title="Clear search">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                          <line x1="18" y1="6" x2="6" y2="18" />
-                          <line x1="6" y1="6" x2="18" y2="18" />
-                        </svg>
+                      <button type="button" className="lib-searchbar__clear" onClick={() => setSearchQuery("")} title="Clear search" aria-label="Clear search">
+                        <IconX />
                       </button>
                     )}
                   </div>

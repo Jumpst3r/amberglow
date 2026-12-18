@@ -108,6 +108,13 @@
   padding-right: var(--dsc-detail-w);
 }
 
+/* The table gives way in step with the sheet sliding in. */
+@media (prefers-reduced-motion: no-preference) {
+  .dsc-list {
+    transition: padding-right var(--dur-2) var(--ease-out);
+  }
+}
+
 /* The scope line: which collection this is, pinned over the heads. */
 .dsc-scope {
   position: sticky;

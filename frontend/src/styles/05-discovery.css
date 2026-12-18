@@ -1587,3 +1587,15 @@
 .library-unified--table.library-unified--split.library-unified--detail-open .library-list-col {
   --lib-gutter-end: 0.5rem;
 }
+
+/* The list gives way to the sheet as the sheet slides, in step with it both
+   ways, rather than jumping to its new width before the sheet arrives. Not
+   while the sheet's edge is dragged: there the list follows the pointer. */
+@media (prefers-reduced-motion: no-preference) {
+  .library-unified--table.library-unified--split .library-list-col {
+    transition: padding-right var(--dur-2) var(--ease-out);
+  }
+  .library-unified--table.library-unified--split .library-body:has(.library-resizer:active) .library-list-col {
+    transition: none;
+  }
+}

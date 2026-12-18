@@ -2475,7 +2475,7 @@ button.lib-export-menu__item:disabled:not([aria-busy="true"]) {
 
 .lib-suggest__kind {
   flex-shrink: 0;
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-body);
   font-size: var(--fs-xs);
   color: var(--text-tertiary);
 }
