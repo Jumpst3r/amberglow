@@ -105,6 +105,10 @@ func createExtensionTokenHandler(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create token"})
 		return
 	}
+	if !middleware.SameGeneration(c, user, tokenVersion) {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "session has been revoked", "code": "session_revoked"})
+		return
+	}
 
 	raw := make([]byte, 32)
 	if _, err := rand.Read(raw); err != nil {

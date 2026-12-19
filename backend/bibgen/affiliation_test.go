@@ -2,7 +2,9 @@ package bibgen
 
 import (
 	"reflect"
+	"strings"
 	"testing"
+	"time"
 )
 
 func names(authors []Author) []string {
@@ -42,5 +44,27 @@ func TestParseAuthorsDropsAffiliations(t *testing.T) {
 		if got := names(ParseAuthors(c.raw)); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("ParseAuthors(%q) = %v, want %v", c.raw, got, c.want)
 		}
+	}
+}
+
+func TestStripParenthesisedAffiliationsKeepsOneSpaceAndScales(t *testing.T) {
+	for in, want := range map[string]string{
+		"Louis Jannett (Ruhr University Bochum)":                  "Louis Jannett",
+		"Ann Lee (Ruhr University Bochum) (Heilbronn University)": "Ann Lee",
+		"Ann Lee (ed.) (Ruhr University Bochum) and Bo Chen":      "Ann Lee (ed.) and Bo Chen",
+		"no groups here":       "no groups here",
+		"unclosed (University": "unclosed (University",
+	} {
+		if got := stripParenthesisedAffiliations(in); got != want {
+			t.Errorf("stripParenthesisedAffiliations(%q) = %q, want %q", in, got, want)
+		}
+	}
+
+	// Thousands of groups, removed and kept, in well under a second.
+	long := strings.Repeat("A B (University of X) (x) ", 20000)
+	start := time.Now()
+	stripParenthesisedAffiliations(long)
+	if d := time.Since(start); d > 2*time.Second {
+		t.Fatalf("%d bytes took %s", len(long), d)
 	}
 }

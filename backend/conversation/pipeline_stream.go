@@ -50,9 +50,7 @@ func RunPipelineStream(ctx context.Context, id, query, userID string, scope Coll
 		attribute.Bool("rag.self_critique", selfCritique),
 	)
 
-	spanHex := rootSpan.SpanContext().SpanID().String()
-	traceUUID := fmt.Sprintf("00000000-0000-0000-%s-%s",
-		spanHex[0:4], spanHex[4:16])
+	traceUUID := langsmithRunID(ctx, rootSpan)
 
 	decision := &guardDecision{ch: routeRequestAsync(ctx, query, routeScope{Collection: !scope.Empty(), FollowUp: hist.isFollowUp()})}
 
@@ -445,8 +443,7 @@ func RunPipelineSingleDocStream(ctx context.Context, id, query, userID, docID st
 		attribute.Bool("rag.self_critique", selfCritique),
 	)
 
-	spanHex := rootSpan.SpanContext().SpanID().String()
-	traceUUID := fmt.Sprintf("00000000-0000-0000-%s-%s", spanHex[0:4], spanHex[4:16])
+	traceUUID := langsmithRunID(ctx, rootSpan)
 
 	decisionCh := routeRequestAsync(ctx, query, routeScope{SingleDoc: true, FollowUp: hist.isFollowUp()})
 

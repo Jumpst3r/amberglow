@@ -480,6 +480,12 @@ func processIndexing(job *jobs.Job, docItems []DocItem, artifactCandidates []Art
 			meta.Collection = auto.suggestion.Path
 		}
 	}
+	if meta.CollectionID != "" && !db.MayFileInto(meta.UserID, meta.CollectionID) {
+		// The uploader has lost write access since the upload was accepted
+		// (a retry, or a job that waited): the paper stays theirs, unfiled.
+		logging.Ctx(usageCtx).Infof("[job %s] no longer allowed to file into collection %s; keeping the paper unfiled", job.ID(), meta.CollectionID)
+		meta.CollectionID = ""
+	}
 	collectionID := meta.CollectionID
 	if collectionID == "" && auto.file {
 		collectionID = auto.suggestion.ID
@@ -722,7 +728,7 @@ func processIndexing(job *jobs.Job, docItems []DocItem, artifactCandidates []Art
 
 		// Sync collection_id on the new document.
 		if meta.CollectionID != "" {
-			// Shared collection: ID already resolved and access-checked by handler.
+			// Shared collection: access checked again above, at filing time.
 			_ = db.SyncDocumentCollectionID(meta.DocID, meta.CollectionID)
 			// Log activity for the shared collection.
 			docName := meta.Description

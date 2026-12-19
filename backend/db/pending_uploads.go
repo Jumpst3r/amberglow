@@ -53,16 +53,26 @@ RETURNING token, user_id, file_name, content_hash, blob_name, file_path, page_co
 	return &p, nil
 }
 
-// PurgeStalePendingUploads deletes pending uploads older than maxAge.
-// Returns the number of rows removed.
-func PurgeStalePendingUploads(maxAge time.Duration) (int, error) {
-	res, err := DB.Exec(
-		`DELETE FROM pending_uploads WHERE created_at < NOW() - $1::interval`,
+// PurgeStalePendingUploads deletes pending uploads older than maxAge and
+// returns their staged PDFs, for the caller to delete: once the row is gone
+// they count against no one's storage, and nothing else removes them.
+func PurgeStalePendingUploads(maxAge time.Duration) ([]StagedFile, error) {
+	rows, err := DB.Query(
+		`DELETE FROM pending_uploads WHERE created_at < NOW() - $1::interval
+		 RETURNING blob_name, file_path`,
 		maxAge.String(),
 	)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	n, _ := res.RowsAffected()
-	return int(n), nil
+	defer rows.Close()
+	var out []StagedFile
+	for rows.Next() {
+		var f StagedFile
+		if err := rows.Scan(&f.BlobName, &f.FilePath); err != nil {
+			return nil, err
+		}
+		out = append(out, f)
+	}
+	return out, rows.Err()
 }

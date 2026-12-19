@@ -181,9 +181,18 @@ function authorLabel(item: CslItem | undefined): string {
 
 // A narrative citation in a numeric style: citeproc's composite mode prints
 // nothing useful there, so the authors are written out before the number.
-function narrativeFallback(cluster: CitationCluster, normal: string): string {
+// In HTML the names are escaped: they are joined to citeproc's output after
+// it was sanitised, so a name holding markup would otherwise reach the
+// document as markup.
+function narrativeFallback(cluster: CitationCluster, normal: string, format: "text" | "html"): string {
   const authors = cluster.items.map((r) => authorLabel(items.get(r.id))).filter(Boolean);
-  return authors.length ? `${authors.join("; ")} ${normal}` : normal;
+  if (!authors.length) return normal;
+  const label = authors.join("; ");
+  return `${format === "html" ? escapeHtml(label) : label} ${normal}`;
+}
+
+function escapeHtml(s: string): string {
+  return s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 }
 
 function renderClusters(se: StyleEngine, clusters: CitationCluster[], format: "text" | "html") {
@@ -233,8 +242,8 @@ export async function renderDocument(
   if (se.numeric && known.some((c) => c.mode === "narrative")) {
     for (const c of known) {
       if (c.mode !== "narrative") continue;
-      citations[c.id] = narrativeFallback(c, citations[c.id]);
-      citationsHtml[c.id] = narrativeFallback(c, citationsHtml[c.id]);
+      citations[c.id] = narrativeFallback(c, citations[c.id], "text");
+      citationsHtml[c.id] = narrativeFallback(c, citationsHtml[c.id], "html");
     }
   }
 

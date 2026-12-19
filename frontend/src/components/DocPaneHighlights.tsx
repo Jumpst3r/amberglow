@@ -13,6 +13,7 @@ import {
   deleteHighlight,
 } from "../lib/highlights";
 import { getCachedUserEmail } from "../lib/currentUser";
+import { toCsv } from "../lib/csv";
 import { downloadText } from "../lib/download";
 import { downloadPdfWithAnnotations } from "../lib/pdfAnnotations/download";
 import AnnoMenu from "./pdf/AnnoMenu";
@@ -298,10 +299,11 @@ export default function DocPaneHighlights({
       downloadText(JSON.stringify(sorted, null, 2), `highlights-${docId}.json`, "application/json");
       return;
     }
-    const escape = (s: string) => `"${(s ?? "").replace(/"/g, '""')}"`;
+    // Quotes and notes are collaborators' text: toCsv keeps a cell that
+    // starts like a formula from running as one in a spreadsheet.
     const headers = ["id", "page_number", "color", "style", "selected_text", "note", "context_before", "context_after", "user_name", "created_at"];
-    const rows = sorted.map((h) => [h.id, h.page_number, h.color, h.style, h.selected_text, h.note, h.context_before, h.context_after, h.user_name ?? "", h.created_at].map((v) => escape(String(v))).join(","));
-    downloadText([headers.join(","), ...rows].join("\n"), `highlights-${docId}.csv`, "text/csv;charset=utf-8");
+    const rows = sorted.map((h) => [h.id, h.page_number, h.color, h.style, h.selected_text, h.note, h.context_before, h.context_after, h.user_name ?? "", h.created_at]);
+    downloadText(toCsv(headers, rows), `highlights-${docId}.csv`, "text/csv;charset=utf-8");
   }
 
   function copyQuote(hl: Highlight) {

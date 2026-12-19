@@ -35,6 +35,9 @@ func TestEveryDocumentsReadIsGuardedAgainstTrash(t *testing.T) {
 
 		// Admin console aggregates where a trashed paper still counts.
 		"TopStorageUsers": "trashed PDFs count against storage until purged",
+		// Keeps a failed job's staged upload that a paper's PDF became; a
+		// trashed paper still restores with it.
+		"PurgeFailedJobs": "a trashed paper's PDF is still in use",
 
 		// Single-row lookups by primary key. Every route that reaches these
 		// goes through an access check that already rejects a trashed

@@ -143,7 +143,10 @@ export function makePageRenderer({
     const pendingRange = hasPending && draft ? pendingPageItems!.get(itemIndex) : undefined;
     const searching = isSearchHit || isSearchActive;
 
-    if (userRanges.length === 0 && !pendingRange && !searching && !isChunk) return str;
+    // The return value becomes the span's HTML, and the text is the PDF's,
+    // which another member may have shared: escape it here too, not only in
+    // the marked pieces below.
+    if (userRanges.length === 0 && !pendingRange && !searching && !isChunk) return escapeHtml(str);
 
     const layers: MarkLayer[] = [];
     const saved = userRanges.map((u) => u.range);

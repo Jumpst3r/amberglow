@@ -8,8 +8,9 @@
 //   - Open: the upstream is considered unhealthy. Allow reports false for the
 //     cooldown window, so callers fail fast without touching the network.
 //   - Half-open: once the cooldown elapses, a single trial call is permitted
-//     (further calls are rejected until it reports back). Its success closes the
-//     breaker; its failure re-opens it for another cooldown.
+//     (further calls are rejected until it reports back, or for a cooldown if
+//     it never does). Its success closes the breaker; its failure re-opens it
+//     for another cooldown.
 //
 // Each upstream client owns its own Breaker, shared across all goroutines that
 // use that client's DefaultClient.
@@ -41,6 +42,8 @@ type Breaker struct {
 	name      string
 	trips     int
 	lastTrip  time.Time
+	// probeAt is when the half-open trial call was let through.
+	probeAt time.Time
 
 	// now is the clock, overridable in tests.
 	now func() time.Time
@@ -76,10 +79,18 @@ func (b *Breaker) Allow() bool {
 		}
 		// Cooldown elapsed: promote to half-open and let this single caller probe.
 		b.state = halfOpen
+		b.probeAt = b.now()
 		return true
 	case halfOpen:
-		// A probe is already in flight; make others wait for its result.
-		return false
+		// A probe is already in flight; make others wait for its result. A
+		// probe that has not reported within a cooldown never will (its
+		// caller returned on a cancelled context or some other early exit),
+		// and without this the breaker would refuse every call for good.
+		if b.now().Sub(b.probeAt) < b.cooldown {
+			return false
+		}
+		b.probeAt = b.now()
+		return true
 	default: // closed
 		return true
 	}

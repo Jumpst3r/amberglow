@@ -111,3 +111,30 @@ func TestThresholdFloor(t *testing.T) {
 		t.Fatal("threshold below 1 should behave as 1 and open after one failure")
 	}
 }
+
+// A trial call that never reports back (its caller gave up on a cancelled
+// context) must not leave the breaker refusing every call for good.
+func TestUnreportedProbeIsReplacedAfterACooldown(t *testing.T) {
+	now := time.Unix(0, 0)
+	b := New(1, 30*time.Second)
+	withClock(b, &now)
+
+	b.Failure()
+	now = now.Add(30 * time.Second)
+	if !b.Allow() {
+		t.Fatal("no trial call after the cooldown")
+	}
+	// The probe never calls Success or Failure.
+	now = now.Add(29 * time.Second)
+	if b.Allow() {
+		t.Fatal("a second trial call while the first may still report")
+	}
+	now = now.Add(time.Second)
+	if !b.Allow() {
+		t.Fatal("breaker stuck half-open after its probe went silent")
+	}
+	b.Success()
+	if !b.Allow() {
+		t.Fatal("breaker not closed after the new probe succeeded")
+	}
+}

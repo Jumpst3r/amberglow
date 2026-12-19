@@ -1,6 +1,9 @@
 package db
 
-import "time"
+import (
+	"database/sql"
+	"time"
+)
 
 // ZoteroImportQueueItem represents a row in the zotero_import_queue table.
 type ZoteroImportQueueItem struct {
@@ -24,40 +27,21 @@ func EnqueueZoteroImport(jobID, blobName, filePath string) error {
 	return err
 }
 
-// ClaimZoteroImportBatch atomically claims up to batchSize unclaimed items
-// using SELECT FOR UPDATE SKIP LOCKED so multiple worker replicas can pull
-// without double-processing.
-//
-// Imports are taken in the order they were queued. An account has at most one
-// running import of a kind (idx_jobs_one_running_per_user_type), so queue
-// order takes the accounts in turn; ordering by the random job id, as before,
-// let a later import overtake an earlier one indefinitely.
+// ClaimZoteroImportBatch claims up to batchSize unclaimed, unheld imports for
+// claimedBy (see claimImports for the order they are taken in).
 func ClaimZoteroImportBatch(batchSize int, claimedBy string) ([]ZoteroImportQueueItem, error) {
-	rows, err := DB.Query(`
-		UPDATE zotero_import_queue
-		SET claimed_at = NOW(), claimed_by = $2
-		WHERE job_id IN (
-			SELECT job_id FROM zotero_import_queue
-			WHERE claimed_at IS NULL AND NOT held
-			ORDER BY enqueued_at, job_id
-			LIMIT $1
-			FOR UPDATE SKIP LOCKED
-		)
-		RETURNING job_id, blob_name, file_path, stale_claims
-	`, batchSize, claimedBy)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
 	var items []ZoteroImportQueueItem
-	for rows.Next() {
-		var item ZoteroImportQueueItem
-		if err := rows.Scan(&item.JobID, &item.BlobName, &item.FilePath, &item.StaleClaims); err != nil {
-			return nil, err
-		}
-		items = append(items, item)
-	}
-	return items, rows.Err()
+	err := claimImports("zotero_import_queue", batchSize, claimedBy,
+		"u.job_id, u.blob_name, u.file_path, u.stale_claims",
+		func(rows *sql.Rows) error {
+			var item ZoteroImportQueueItem
+			if err := rows.Scan(&item.JobID, &item.BlobName, &item.FilePath, &item.StaleClaims); err != nil {
+				return err
+			}
+			items = append(items, item)
+			return nil
+		})
+	return items, err
 }
 
 // DeleteZoteroImportItem removes a completed or cancelled item from the queue.

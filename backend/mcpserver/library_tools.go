@@ -85,7 +85,7 @@ func registerSearchLibrary(server *mcp.Server) {
 		for i, h := range hits {
 			hitIDs[i] = h.ID
 		}
-		tags, err := db.ListTagsForDocuments(hitIDs)
+		tags, err := db.ListTagsForDocuments(user.Email, hitIDs)
 		if err != nil {
 			logging.Ctx(ctx).Errorf("mcp search_library: tags: %v", err)
 		}
@@ -175,7 +175,7 @@ func registerSetTags(server *mcp.Server) {
 			return errResult(err.Error()), nil, nil
 		}
 
-		current, err := db.ListTagsForDocument(doc.ID)
+		current, err := db.ListTagsForDocument(user.Email, doc.ID)
 		if err != nil {
 			logging.Ctx(ctx).Errorf("mcp set_tags: ListTagsForDocument: %v", err)
 			return errResult("failed to read the document's tags"), nil, nil

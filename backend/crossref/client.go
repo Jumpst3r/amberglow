@@ -19,6 +19,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"golang.org/x/time/rate"
 
@@ -124,10 +125,16 @@ func (c *Client) get(ctx context.Context, u string) ([]byte, error) {
 	return c.getWithRetry(ctx, u, 0)
 }
 
+// maxRetryAfter is the longest Retry-After a request waits out before it
+// retries.
+const maxRetryAfter = 2 * time.Minute
+
 func (c *Client) getWithRetry(ctx context.Context, u string, retries int) ([]byte, error) {
 	// Fail fast while the breaker is open so we stop hammering an endpoint that
-	// is consistently erroring. Checked before each (re)try.
-	if !c.breaker.Allow() {
+	// is consistently erroring. Checked once per call: a retry after a 429 or
+	// 503 goes on with the same decision, as asking again would refuse a
+	// half-open breaker's own trial call.
+	if retries == 0 && !c.breaker.Allow() {
 		return nil, fmt.Errorf("crossref: circuit open, skipping request to avoid hammering upstream")
 	}
 
@@ -167,6 +174,14 @@ func (c *Client) getWithRetry(ctx context.Context, u string, retries int) ([]byt
 				wait = time.Duration(secs) * time.Second
 			}
 		}
+		// A wait longer than maxRetryAfter is not sat out: it would hold the
+		// caller (a worker shared by every account) for as long as the host
+		// asked, however long that is.
+		if wait > maxRetryAfter {
+			c.breaker.Failure()
+			io.Copy(io.Discard, resp.Body) //nolint:errcheck
+			return nil, fmt.Errorf("%s: status %d, asked to wait %v; giving up", "crossref", resp.StatusCode, wait)
+		}
 		logging.Ctx(ctx).Infof("crossref: status %d, waiting %v before retry (%d/%d)", resp.StatusCode, wait, retries+1, maxRetries)
 		io.Copy(io.Discard, resp.Body) //nolint:errcheck
 		resp.Body.Close()
@@ -179,7 +194,16 @@ func (c *Client) getWithRetry(ctx context.Context, u string, retries int) ([]byt
 	}
 
 	if resp.StatusCode != http.StatusOK {
-		c.breaker.Failure()
+		// The breaker is shared by every account's lookups, and the DOIs in
+		// them are whatever users typed. A refusal of the request itself (400,
+		// 410, 414, 422 …) is a healthy round-trip like the 404 above, or one
+		// user's odd DOIs would open it and stop everyone's lookups. Server
+		// errors and refusals of us (401, 403) still count against Crossref.
+		if requestRefused(resp.StatusCode) {
+			c.breaker.Success()
+		} else {
+			c.breaker.Failure()
+		}
 		return nil, fmt.Errorf("crossref: GET %s: unexpected status %d", u, resp.StatusCode)
 	}
 
@@ -374,4 +398,34 @@ func (c *Client) SearchBibliographic(ctx context.Context, citation string, rows 
 		items = append(items, rw.normalize())
 	}
 	return items, nil
+}
+
+// requestRefused reports whether status is Crossref refusing the request
+// itself, not failing or refusing us.
+func requestRefused(status int) bool {
+	return status >= 400 && status < 500 &&
+		status != http.StatusUnauthorized && status != http.StatusForbidden &&
+		status != http.StatusTooManyRequests
+}
+
+// maxDOIBytes bounds a DOI sent to Crossref; registered DOIs are far shorter.
+const maxDOIBytes = 300
+
+// plausibleDOI reports whether doi has a DOI's shape (10.<registrant>/<suffix>,
+// no spaces or control characters, of a bounded length), so a lookup that
+// cannot succeed is not sent at all.
+func plausibleDOI(doi string) bool {
+	if len(doi) > maxDOIBytes || !strings.HasPrefix(doi, "10.") {
+		return false
+	}
+	slash := strings.IndexByte(doi, '/')
+	if slash <= len("10.") || slash == len(doi)-1 {
+		return false
+	}
+	for _, r := range doi {
+		if r <= ' ' || r == 0x7f || unicode.IsSpace(r) || unicode.IsControl(r) {
+			return false
+		}
+	}
+	return true
 }

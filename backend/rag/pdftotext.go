@@ -1,7 +1,6 @@
 package rag
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"github.com/Jumpst3r/amberglow/backend/jobs"
@@ -59,10 +58,17 @@ func runPdftotextWatched(path string, watch io.Writer, extra ...string) (string,
 		return "", err
 	}
 	defer cancelCmd()
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout = io.MultiWriter(&stdout, watch)
-	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
+	// Capped as parserexec.Output caps it: the output is held here, in the
+	// worker's memory.
+	stdout := &parserexec.CappedBuffer{Max: parserexec.DefaultStdoutBytes, Stop: true, OnOver: cancel}
+	stderr := &parserexec.CappedBuffer{Max: 64 << 10}
+	cmd.Stdout = io.MultiWriter(stdout, watch)
+	cmd.Stderr = stderr
+	err = cmd.Run()
+	if stdout.Over {
+		return "", fmt.Errorf("pdftotext: %w", parserexec.ErrOutputTooLarge)
+	}
+	if err != nil {
 		return "", fmt.Errorf("pdftotext: %w (stderr: %s)", err, strings.TrimSpace(stderr.String()))
 	}
 	return stdout.String(), nil

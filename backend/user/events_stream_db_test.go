@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 
 	"github.com/Jumpst3r/amberglow/backend/db"
 	"github.com/Jumpst3r/amberglow/backend/jobevents"
@@ -256,5 +257,75 @@ func TestAbandonedZoteroJobReachesStream(t *testing.T) {
 	// rowToJob reads an abandoned row as failed, which ends the card.
 	if j, _ := got.data["job"].(map[string]any); j == nil || j["stage"] != "failed" {
 		t.Fatalf("job payload = %v", got.data)
+	}
+}
+
+// An open stream checks its session again and ends once the session would
+// no longer be let in: signed out everywhere, or past the token's expiry.
+func TestEventStreamEndsWithTheSession(t *testing.T) {
+	initStreamTest(t)
+	prev := streamRecheckPeriod
+	streamRecheckPeriod = 50 * time.Millisecond
+	t.Cleanup(func() { streamRecheckPeriod = prev })
+
+	const userID = "events-stream-session@example.com"
+	if _, err := db.DB.Exec(`INSERT INTO users (user_id, username, status) VALUES ($1, $1, $2) ON CONFLICT DO NOTHING`, userID, db.UserStatusApproved); err != nil {
+		t.Fatalf("seeding user: %v", err)
+	}
+	t.Cleanup(func() { _, _ = db.DB.Exec(`DELETE FROM users WHERE user_id = $1`, userID) })
+	tv, err := db.GetTokenVersion(userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// open serves the stream with the given claims and returns a channel that
+	// closes when the server ends it.
+	open := func(claims *middleware.UserClaims) <-chan struct{} {
+		gin.SetMode(gin.TestMode)
+		g := gin.New()
+		g.Use(func(c *gin.Context) { c.Set("user", claims); c.Next() })
+		g.GET("/events", eventsStreamHandler)
+		srv := httptest.NewServer(g)
+		ctx, cancel := context.WithCancel(context.Background())
+		t.Cleanup(func() { cancel(); srv.Close() })
+		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+"/events", nil)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatalf("opening stream: %v", err)
+		}
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			defer res.Body.Close()
+			sc := bufio.NewScanner(res.Body)
+			sc.Buffer(make([]byte, 1<<20), 1<<20)
+			for sc.Scan() {
+			}
+		}()
+		return done
+	}
+	ended := func(done <-chan struct{}, within time.Duration) bool {
+		select {
+		case <-done:
+			return true
+		case <-time.After(within):
+			return false
+		}
+	}
+
+	live := open(&middleware.UserClaims{Email: userID, TokenVersion: tv})
+	if ended(live, 300*time.Millisecond) {
+		t.Fatal("a stream on a current session ended")
+	}
+	expiring := &middleware.UserClaims{Email: userID, TokenVersion: tv}
+	expiring.ExpiresAt = jwt.NewNumericDate(time.Now().Add(200 * time.Millisecond))
+	if !ended(open(expiring), 3*time.Second) {
+		t.Error("the stream outlived its session token")
+	}
+	if err := db.BumpTokenVersion(userID); err != nil {
+		t.Fatal(err)
+	}
+	if !ended(live, 3*time.Second) {
+		t.Error("the stream outlived a sign-out everywhere")
 	}
 }

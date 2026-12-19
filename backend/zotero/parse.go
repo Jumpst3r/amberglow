@@ -126,6 +126,15 @@ const (
 // would pass maxTreeBytes.
 var ErrRDFTooLarge = errors.New("the Zotero export is too large to import in one go")
 
+// maxTreeDepth bounds how deeply elements may nest. A Zotero export nests a
+// dozen levels; the walkers over the tree recurse, and a deep enough tree
+// would overflow the stack and take the worker process down with it.
+const maxTreeDepth = 256
+
+// ErrRDFTooDeep is returned for an export whose elements nest past
+// maxTreeDepth, which no Zotero export does.
+var ErrRDFTooDeep = errors.New("the Zotero export nests too deeply to be a Zotero RDF export")
+
 // Per-node and per-attribute overheads used to estimate a tree's memory: the
 // structs themselves, slice headers and growth, and allocator rounding.
 const (
@@ -184,6 +193,9 @@ func decodeTree(r io.Reader, maxInput, maxTree int64) (node, error) {
 				root, haveRoot = n, true
 				stack = append(stack, &root)
 				continue
+			}
+			if len(stack) >= maxTreeDepth {
+				return node{}, ErrRDFTooDeep
 			}
 			parent := stack[len(stack)-1]
 			parent.Children = append(parent.Children, n)

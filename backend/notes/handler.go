@@ -216,10 +216,16 @@ func wsHandler(hub *Hub) gin.HandlerFunc {
 			c.JSON(http.StatusForbidden, gin.H{"error": "write access required"})
 			return
 		}
+		if !hub.reserve(u.Email) {
+			logging.Ctx(c.Request.Context()).Infof("notes: ws refused – %s has too many notes sockets open", logsafe.User(u.Email))
+			c.JSON(http.StatusTooManyRequests, gin.H{"error": "too many notes open at once; close some and try again"})
+			return
+		}
 		logging.Ctx(c.Request.Context()).Infof("notes: ws upgrading for %s on doc %s", logsafe.User(u.Email), docID)
 
 		conn, err := upgrader.Upgrade(c.Writer, c.Request, nil)
 		if err != nil {
+			hub.release(u.Email)
 			logging.Ctx(c.Request.Context()).Errorf("notes: ws upgrade error for %s: %v", docID, err)
 			return
 		}
@@ -235,6 +241,12 @@ func wsHandler(hub *Hub) gin.HandlerFunc {
 			userName:     u.Name,
 			tokenVersion: u.TokenVersion,
 			send:         make(chan []byte, 256),
+		}
+		if u.ExpiresAt != nil {
+			client.expiresAt = u.ExpiresAt.Time
+		}
+		if start := u.SessionStart(); !start.IsZero() {
+			client.sessionEnd = start.Add(middleware.SessionMaxAge())
 		}
 
 		hub.Join(client)

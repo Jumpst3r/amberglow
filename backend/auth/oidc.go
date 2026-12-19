@@ -14,6 +14,7 @@ import (
 
 	"github.com/Jumpst3r/amberglow/backend/db"
 	"github.com/Jumpst3r/amberglow/backend/logging"
+	"github.com/Jumpst3r/amberglow/backend/middleware"
 )
 
 // A generic OpenID Connect provider turns an install multi-user: Keycloak,
@@ -150,15 +151,7 @@ func (p *oidcProvider) identityFromIDToken(ctx context.Context, rawID, nonce str
 }
 
 // adminEmails is ADMIN_EMAILS: verified addresses whose accounts are admins.
-func adminEmails() []string {
-	var out []string
-	for _, e := range strings.Split(os.Getenv("ADMIN_EMAILS"), ",") {
-		if e = db.NormalizeEmail(strings.TrimSpace(e)); e != "" {
-			out = append(out, e)
-		}
-	}
-	return out
-}
+func adminEmails() []string { return middleware.AdminEmailList() }
 
 // isAdminEmail reports whether a sign-in's verified address is listed in
 // ADMIN_EMAILS. An unverified address never counts: anyone can type one.

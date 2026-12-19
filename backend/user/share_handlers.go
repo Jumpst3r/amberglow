@@ -419,8 +419,8 @@ func removeMemberHandler(c *gin.Context) {
 		return
 	}
 
-	if err := db.RemoveCollectionMember(collectionID, memberUID); err != nil {
-		logging.Ctx(c.Request.Context()).Errorf("share: RemoveCollectionMember error: %v", err)
+	if err := db.RemoveCollectionMemberByOwner(collectionID, memberUID); err != nil {
+		logging.Ctx(c.Request.Context()).Errorf("share: RemoveCollectionMemberByOwner error: %v", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to remove member"})
 		return
 	}
@@ -465,7 +465,27 @@ func acceptShareHandler(c *gin.Context) {
 		c.JSON(http.StatusConflict, gin.H{"error": "you already own this collection"})
 		return
 	}
+	// A suspended owner's links admit no one, as if revoked; lifting the
+	// suspension brings them back.
+	if off, err := db.SharesSwitchedOff(col.OwnerID); err != nil {
+		logging.Ctx(c.Request.Context()).Errorf("share: SharesSwitchedOff error: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to join collection"})
+		return
+	} else if off {
+		c.JSON(http.StatusGone, gin.H{"error": "this share link is no longer available"})
+		return
+	}
 
+	// The owner removed this account after the link was made: the link they
+	// came in through must not let them straight back in. A newer link does.
+	if removed, err := db.RemovedSince(sl.CollectionID, u.Email, sl.CreatedAt); err != nil {
+		logging.Ctx(c.Request.Context()).Errorf("share: RemovedSince error: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to join collection"})
+		return
+	} else if removed {
+		c.JSON(http.StatusForbidden, gin.H{"error": "the owner removed you from this collection; ask them for a new link", "code": "removed_by_owner"})
+		return
+	}
 	if err := db.AddCollectionMember(sl.CollectionID, u.Email, sl.Permission, sl.ID); err != nil {
 		logging.Ctx(c.Request.Context()).Errorf("share: AddCollectionMember error: %v", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to join collection"})

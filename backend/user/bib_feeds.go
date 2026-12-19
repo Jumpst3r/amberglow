@@ -131,6 +131,18 @@ func getBibFeedHandler(c *gin.Context) {
 // same call makes the first link and rotates a leaked one.
 func createBibFeedHandler(c *gin.Context) {
 	user := middleware.GetUser(c)
+	// "Revoke every token" deletes feed links; a session it revoked must not
+	// make a new one while Auth's cached check still lets it through.
+	tokenVersion, err := db.GetTokenVersion(user.Email)
+	if err != nil {
+		logging.Ctx(c.Request.Context()).Errorf("bibFeed create: token version: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create link"})
+		return
+	}
+	if !middleware.SameGeneration(c, user, tokenVersion) {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "session has been revoked", "code": "session_revoked"})
+		return
+	}
 	scope, ok := resolveFeedScope(c, user.Email)
 	if !ok {
 		return

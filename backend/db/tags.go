@@ -185,15 +185,18 @@ func ListTagsByUserID(userID string) ([]Tag, error) {
 	return tags, rows.Err()
 }
 
-// ListTagsForDocument returns all tags assigned to a specific document.
-func ListTagsForDocument(docID string) ([]Tag, error) {
+// ListTagsForDocument returns the tags viewer assigned to a document.
+//
+// Tags are private: only viewer's own are listed. A paper is tagged by its
+// owner alone, so a collaborator reading a shared paper sees none of them.
+func ListTagsForDocument(viewer, docID string) ([]Tag, error) {
 	rows, err := DB.Query(`
 		SELECT t.id, t.user_id, t.name, t.color, t.created_at
 		FROM tags t
 		JOIN document_tags dt ON dt.tag_id = t.id
-		WHERE dt.document_id = $1
+		WHERE dt.document_id = $1 AND t.user_id = $2
 		ORDER BY t.name
-	`, docID)
+	`, docID, viewer)
 	if err != nil {
 		return nil, err
 	}
@@ -239,7 +242,9 @@ func DeleteTag(userID, tagID string) error {
 // The ids go in as one array parameter rather than one $n placeholder each,
 // which would give every library size its own query text and fail past
 // Postgres's 65,535-parameter limit.
-func ListTagsForDocuments(docIDs []string) (map[string][]Tag, error) {
+//
+// Only viewer's own tags are listed, as for ListTagsForDocument.
+func ListTagsForDocuments(viewer string, docIDs []string) (map[string][]Tag, error) {
 	if len(docIDs) == 0 {
 		return nil, nil
 	}
@@ -247,9 +252,9 @@ func ListTagsForDocuments(docIDs []string) (map[string][]Tag, error) {
 		SELECT dt.document_id, t.id, t.user_id, t.name, t.color, t.created_at
 		FROM document_tags dt
 		JOIN tags t ON t.id = dt.tag_id
-		WHERE dt.document_id = ANY($1)
+		WHERE dt.document_id = ANY($1) AND t.user_id = $2
 		ORDER BY t.name
-	`, pq.Array(docIDs))
+	`, pq.Array(docIDs), viewer)
 	if err != nil {
 		return nil, err
 	}

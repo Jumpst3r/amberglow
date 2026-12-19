@@ -2,6 +2,7 @@ package user
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -127,7 +128,12 @@ func followAuthorHandler(c *gin.Context) {
 	}
 	// A follow is of a person, not for a collection: their new work reaches
 	// the feeds of whichever collections hold their papers, and this page.
-	if err := db.FollowAuthor(user.Email, req.AuthorID, req.Name, req.Affiliation, nil); err != nil {
+	err = db.FollowAuthorUpTo(user.Email, req.AuthorID, req.Name, req.Affiliation, nil, maxFollowedAuthors)
+	if errors.Is(err, db.ErrFollowLimit) {
+		c.JSON(http.StatusConflict, gin.H{"error": fmt.Sprintf("you can follow up to %d authors", maxFollowedAuthors)})
+		return
+	}
+	if err != nil {
 		logging.Ctx(c.Request.Context()).Errorf("[discovery-authors] following for %s: %v", logsafe.User(user.Email), err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to follow"})
 		return

@@ -60,7 +60,7 @@ func TestInsertReferenceWritesTheExport(t *testing.T) {
 	if doc.HasPDF != nil && *doc.HasPDF {
 		t.Error("a reference should have no PDF")
 	}
-	tags, _ := db.ListTagsForDocument(docID)
+	tags, _ := db.ListTagsForDocument(doc.UserID, docID)
 	if len(tags) != 1 || tags[0].Name != "reading-group" {
 		t.Errorf("tags: %+v", tags)
 	}

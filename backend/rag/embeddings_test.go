@@ -3,6 +3,7 @@ package rag
 import (
 	"context"
 	"encoding/json"
+	"github.com/Jumpst3r/amberglow/backend/aiusage"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -302,4 +303,53 @@ func useTestEmbeddings(t *testing.T, base string) {
 		Authorize:   func(r *http.Request) { r.Header.Set("Authorization", "Bearer test-key") },
 	}
 	t.Cleanup(aiprovider.SetForTest(&aiprovider.Config{Embeddings: api, EmbeddingModel: "test-model", EmbeddingDimensions: 3072}))
+}
+
+// A response with no usage report is still recorded, estimated from what was
+// sent, so it draws on the account's AI credits like any other.
+func TestEmbeddingWithoutUsageIsRecordedAsEstimate(t *testing.T) {
+	for _, withUsage := range []bool{false, true} {
+		handler := func(w http.ResponseWriter, r *http.Request) {
+			var req embeddingRequest
+			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+			resp := embeddingResponse{}
+			for range req.Input {
+				resp.Data = append(resp.Data, struct {
+					Embedding []float32 `json:"embedding"`
+				}{Embedding: []float32{0.1}})
+			}
+			out, _ := json.Marshal(resp)
+			if withUsage {
+				var m map[string]any
+				_ = json.Unmarshal(out, &m)
+				m["usage"] = map[string]int{"prompt_tokens": 7, "total_tokens": 7}
+				out, _ = json.Marshal(m)
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write(out)
+		}
+		srv := httptest.NewServer(http.HandlerFunc(handler))
+		useTestEmbeddings(t, srv.URL)
+		embeddingSem = nil
+		embeddingSemOnce = sync.Once{}
+		embeddingClient = srv.Client()
+
+		ctx, tally := aiusage.WithTally(context.Background())
+		text := strings.Repeat("word ", 400)
+		if _, err := EmbedTextsCtx(ctx, []string{text}); err != nil {
+			t.Fatal(err)
+		}
+		srv.Close()
+		got := tally.Snapshot()
+		want := aiusage.EstimateTokens(len(text))
+		if withUsage {
+			want = 7
+		}
+		if got.Calls != 1 || got.InputTokens != want {
+			t.Errorf("usage reported %v: recorded %d calls, %d input tokens; want 1 call, %d", withUsage, got.Calls, got.InputTokens, want)
+		}
+	}
 }

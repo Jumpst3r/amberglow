@@ -70,6 +70,22 @@ func GetUserStatus(userID string) (string, error) {
 	return status, nil
 }
 
+// SharesSwitchedOff reports whether userID's share links must stop serving:
+// an admin has suspended (or rejected) the account. The links themselves are
+// left as they are, so lifting a suspension brings them back. An account
+// without a users row is not switched off: deleting an account removes its
+// links, and nothing else is known about it.
+func SharesSwitchedOff(userID string) (bool, error) {
+	status, err := GetUserStatus(userID)
+	if errors.Is(err, ErrUserNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return status == UserStatusSuspended || status == UserStatusRejected, nil
+}
+
 // GetTokenVersion returns the current token generation counter for a user.
 // It is embedded in issued JWTs and compared on validation; a mismatch means
 // the token was issued before a session revocation and must be rejected.
@@ -300,6 +316,7 @@ func DeleteUserAccount(userID string) error {
 		`DELETE FROM conversations WHERE user_email = $1`,
 		// Remove membership in collections owned by others.
 		`DELETE FROM collection_members WHERE user_id = $1`,
+		`DELETE FROM collection_member_removals WHERE user_id = $1`,
 		// Tags cascade to document_tags.
 		`DELETE FROM tags WHERE user_id = $1`,
 		// Documents cascade to document_citations, citing_papers,

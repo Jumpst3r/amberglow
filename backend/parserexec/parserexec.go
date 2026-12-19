@@ -74,6 +74,13 @@ type Limits struct {
 	OutputBytes int64
 	// OpenFiles caps RLIMIT_NOFILE.
 	OpenFiles int
+	// StdoutBytes caps how much of the tool's stdout Output and
+	// OutputWithLimits collect; zero means DefaultStdoutBytes. The output is
+	// held in the worker's own memory, where RLIMIT_AS on the child does not
+	// reach, and a small crafted PDF can make pdftotext or qpdf print
+	// gigabytes. Past the cap the child is stopped and the call fails with
+	// ErrOutputTooLarge.
+	StdoutBytes int64
 	// WritableDirs are the directories the tool may create and write files
 	// in. Everything else is read-only or invisible to it (see the sandbox
 	// notes on Command), so a tool that writes an output file needs its
@@ -331,6 +338,60 @@ func Command(ctx context.Context, limits Limits, bin string, args ...string) (*e
 	return cmd, func() { cancel(); closePassed() }, nil
 }
 
+// DefaultStdoutBytes is the stdout cap of a call that sets none: far above
+// the text of any real document (a thousand-page book is a few MB; its
+// -bbox-layout XML some tens of MB), and well below what would endanger the
+// worker.
+const DefaultStdoutBytes = 256 << 20
+
+// stderrBytes is how much of a tool's stderr is kept for the error message.
+// The rest is dropped; stderr is only ever diagnostic.
+const stderrBytes = 64 << 10
+
+// ErrOutputTooLarge is returned when a tool's output passes its cap.
+var ErrOutputTooLarge = errors.New("output too large")
+
+// CappedBuffer collects at most Max bytes. Past that it either fails the
+// write, setting Over and calling OnOver (Stop true), or drops the excess
+// (Stop false).
+//
+// It holds its bytes.Buffer in a field rather than embedding it: embedded,
+// the buffer's ReadFrom would be promoted, and io.Copy (which exec uses to
+// fill a writer) would call it and never go through Write and its cap.
+type CappedBuffer struct {
+	buf    bytes.Buffer
+	Max    int64
+	Stop   bool
+	OnOver func()
+	Over   bool
+}
+
+func (b *CappedBuffer) Write(p []byte) (int, error) {
+	room := b.Max - int64(b.buf.Len())
+	if int64(len(p)) <= room {
+		return b.buf.Write(p)
+	}
+	if room > 0 {
+		b.buf.Write(p[:room])
+	}
+	if !b.Stop {
+		return len(p), nil
+	}
+	if !b.Over {
+		b.Over = true
+		if b.OnOver != nil {
+			b.OnOver()
+		}
+	}
+	return 0, ErrOutputTooLarge
+}
+
+// Bytes returns what was collected.
+func (b *CappedBuffer) Bytes() []byte { return b.buf.Bytes() }
+
+// String returns what was collected.
+func (b *CappedBuffer) String() string { return b.buf.String() }
+
 // Output runs the tool and returns its stdout. Any stderr is folded into the
 // error, which is what every current caller wants: stdout is the payload,
 // stderr is only interesting when the run failed.
@@ -340,16 +401,26 @@ func Output(ctx context.Context, bin string, args ...string) ([]byte, error) {
 
 // OutputWithLimits is Output with non-default rlimits.
 func OutputWithLimits(ctx context.Context, limits Limits, bin string, args ...string) ([]byte, error) {
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
 	cmd, cancel, err := Command(ctx, limits, bin, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer cancel()
 
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
+	stdout := &CappedBuffer{Max: limits.StdoutBytes, Stop: true, OnOver: stop}
+	if stdout.Max <= 0 {
+		stdout.Max = DefaultStdoutBytes
+	}
+	stderr := &CappedBuffer{Max: stderrBytes}
+	cmd.Stdout = stdout
+	cmd.Stderr = stderr
+	err = cmd.Run()
+	if stdout.Over {
+		return nil, fmt.Errorf("%s: %w (more than %d bytes)", bin, ErrOutputTooLarge, stdout.Max)
+	}
+	if err != nil {
 		return stdout.Bytes(), fmt.Errorf("%s: %w (stderr: %s)", bin, err, strings.TrimSpace(stderr.String()))
 	}
 	return stdout.Bytes(), nil
@@ -367,9 +438,10 @@ func Run(ctx context.Context, limits Limits, bin string, args ...string) ([]byte
 	}
 	defer cancel()
 
-	var combined bytes.Buffer
-	cmd.Stdout = &combined
-	cmd.Stderr = &combined
+	// Diagnostics only (the result is a file): keep the first part.
+	combined := &CappedBuffer{Max: stderrBytes}
+	cmd.Stdout = combined
+	cmd.Stderr = combined
 	err = cmd.Run()
 	return combined.Bytes(), err
 }

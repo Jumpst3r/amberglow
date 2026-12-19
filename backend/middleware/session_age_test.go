@@ -181,3 +181,52 @@ func TestAuthRefusesSessionPastMaxAge(t *testing.T) {
 		t.Fatal("a session past its maximum age authenticated")
 	}
 }
+
+// A token minted from a session for another audience (an MCP token) keeps
+// the session's sign-in time and expires no later than the session may last.
+func TestSessionBoundTokenEndsWithTheSession(t *testing.T) {
+	t.Setenv("JWT_SECRET", sessionTestSecret)
+	t.Setenv("SESSION_MAX_AGE_DAYS", "30")
+	week := 7 * 24 * time.Hour
+	now := time.Now()
+
+	// A fresh session: the full week.
+	fresh := now.Add(-time.Hour)
+	sess := signClaims(t, sessionClaims(fresh, &fresh))
+	tok, ttl, err := MintSessionBoundJWT(sess, MCPAudience, "user", "approved", 1, week)
+	if err != nil || ttl != week {
+		t.Fatalf("fresh session: ttl %v, %v; want %v", ttl, err, week)
+	}
+	mcp, err := ParseJWT(tok, MCPAudience)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !mcp.AuthTime.Equal(fresh.Truncate(time.Second)) {
+		t.Errorf("auth_time = %v; want the session's %v", mcp.AuthTime, fresh)
+	}
+
+	// A session with two days left: two days, not seven.
+	old := now.Add(-28 * 24 * time.Hour)
+	sess = signClaims(t, sessionClaims(now.Add(-time.Hour), &old))
+	tok, ttl, err = MintSessionBoundJWT(sess, MCPAudience, "user", "approved", 1, week)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ttl > 2*24*time.Hour || ttl < 2*24*time.Hour-time.Minute {
+		t.Errorf("ttl = %v; want about two days", ttl)
+	}
+	mcp, err = ParseJWT(tok, MCPAudience)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if limit := old.Add(30 * 24 * time.Hour); mcp.ExpiresAt.After(limit.Add(time.Second)) {
+		t.Errorf("expires %v, after the session's end %v", mcp.ExpiresAt, limit)
+	}
+
+	// A session at its maximum age mints nothing.
+	ancient := now.Add(-31 * 24 * time.Hour)
+	sess = signClaims(t, sessionClaims(now.Add(-time.Hour), &ancient))
+	if _, _, err := MintSessionBoundJWT(sess, MCPAudience, "user", "approved", 1, week); !errors.Is(err, ErrSessionTooOld) {
+		t.Errorf("session past its maximum age: %v; want ErrSessionTooOld", err)
+	}
+}

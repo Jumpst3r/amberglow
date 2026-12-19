@@ -19,8 +19,15 @@ const KNOWN: [RegExp, string][] = [
 ];
 
 // An acronym token: two or more capitals, optionally mixed with lower case or
-// digits ("CCS", "ASIACCS", "EuroS&P", "USENIX", "NeurIPS").
-const ACRONYM = String.raw`[A-Z][A-Za-z&]*[A-Z][A-Za-z&\d]*`;
+// digits ("CCS", "ASIACCS", "EuroS&P", "USENIX", "NeurIPS"). The run before
+// the second capital takes no capitals, so the two runs cannot trade
+// characters: overlapping, they backtracked in cubic time on a crafted venue
+// ("A&A&A&…") and froze the tab of everyone shown it.
+const ACRONYM = String.raw`[A-Z][a-z&]*[A-Z][A-Za-z&\d]*`;
+// How much of a venue the patterns look at. A short form sits at the start
+// ("CCS '22: …", "Proceedings of USENIX 2019"); the full venue is returned
+// untouched when none is found.
+const SCAN_CHARS = 300;
 // "CCS '22", "ASIACCS '12", "CRYPTO 2019".
 const ACRONYM_YEAR = new RegExp(String.raw`\b(${ACRONYM})\s*(?:'\d{2}|\d{4})\b`);
 // "CCS '22: ACM SIGSAC Conference …" — the part before the colon is the short form.
@@ -44,18 +51,19 @@ export function shortVenueLabel(venue: string, taxonomy: AcademicVenue[] = []): 
     }
   }
 
-  const lead = LEADING_LABEL.exec(v);
+  const head = v.slice(0, SCAN_CHARS);
+  const lead = LEADING_LABEL.exec(head);
   if (lead) {
     const label = lead[1].trim();
     const acr = ACRONYM_YEAR.exec(label);
     return acr ? acr[1] : label;
   }
 
-  const acr = ACRONYM_YEAR.exec(v);
+  const acr = ACRONYM_YEAR.exec(head);
   if (acr && !/^(IEEE|ACM|IACR|LNCS)$/.test(acr[1])) return acr[1];
 
   for (const [re, short] of KNOWN) {
-    if (re.test(v)) return short;
+    if (re.test(head)) return short;
   }
   return v;
 }

@@ -157,6 +157,15 @@ describe("renderCitedDocument", () => {
     expect((await renderCitedDocument([preprint], clusters, "ieee")).citations.n).toBe("Hu and Shen [1]");
   });
 
+  it("escapes the names it writes before a number in HTML", async () => {
+    const crafted: CslItem = { ...preprint, author: [{ family: '<a href="https://evil.example">Hu</a><img src=x>' }] };
+    const clusters = [{ id: "n", items: [{ id: "hu2021lora" }], mode: "narrative" as const }];
+    const out = await renderCitedDocument([crafted], clusters, "ieee");
+    expect(out.citationsHtml.n).not.toMatch(/<a |<img/);
+    expect(out.citationsHtml.n).toContain("&#60;a href=");
+    expect(out.citations.n).toBe('<a href="https://evil.example">Hu</a><img src=x> [1]');
+  });
+
   it("renders in the document's language", async () => {
     const out = await renderCitedDocument(
       [preprint],

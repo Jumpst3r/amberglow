@@ -145,6 +145,24 @@ func (c *UserClaims) SessionStart() time.Time {
 	return time.Time{}
 }
 
+// LiveUntil is when these session claims stop being accepted: the token's
+// expiry or the end of its session's SessionMaxAge, whichever comes first.
+// Zero when neither is known. A long-lived connection opened with them
+// (a stream, a socket) should end then; the client reconnects with its
+// renewed cookie.
+func (c *UserClaims) LiveUntil() time.Time {
+	var until time.Time
+	if c.ExpiresAt != nil {
+		until = c.ExpiresAt.Time
+	}
+	if start := c.SessionStart(); !start.IsZero() {
+		if end := start.Add(SessionMaxAge()); until.IsZero() || end.Before(until) {
+			until = end
+		}
+	}
+	return until
+}
+
 // ErrSessionTooOld refuses to renew a session that has reached SessionMaxAge.
 var ErrSessionTooOld = errors.New("session has reached its maximum age; sign in again")
 
@@ -173,6 +191,25 @@ func RenewSessionJWT(old *UserClaims, role, status string, tokenVersion int) (st
 	return tok, ttl, err
 }
 
+// MintSessionBoundJWT mints a token for another audience from a session: it
+// keeps the session's sign-in time and expires within maxTTL, and no later
+// than the session's own SessionMaxAge, so it cannot outlive the session it
+// came from. A session already that old gets ErrSessionTooOld. It returns the
+// token and its lifetime.
+func MintSessionBoundJWT(session *UserClaims, audience, role, status string, tokenVersion int, maxTTL time.Duration) (string, time.Duration, error) {
+	start := session.SessionStart()
+	now := time.Now()
+	if !sessionWithinMaxAge(start, now) {
+		return "", 0, ErrSessionTooOld
+	}
+	ttl := maxTTL
+	if left := start.Add(SessionMaxAge()).Sub(now); left < ttl {
+		ttl = left
+	}
+	tok, err := mintJWT(audience, session.Name, session.Email, session.AvatarURL, role, status, tokenVersion, start, now, ttl)
+	return tok, ttl, err
+}
+
 const userClaimsKey = "user"
 
 // ExtensionAuth describes a request authenticated by a browser-extension token
@@ -196,6 +233,22 @@ func GetExtensionAuth(c *gin.Context) *ExtensionAuth {
 		return nil
 	}
 	return ext
+}
+
+// SameGeneration reports whether the credential of this request still
+// belongs to the account's current token generation, given the token_version
+// just read from the database (uncached). A route that mints a new credential
+// or renews a session must check it: Auth compares the token against a
+// per-replica cache (db.GetStatusAndTokenVersionCached), so for a few seconds
+// after a revocation on another replica a revoked token still passes Auth,
+// and a route that copied the current version into a new credential would
+// carry it across the revocation. An extension key is resolved against the
+// row with no cache (db.LookupExtensionToken), so it is current.
+func SameGeneration(c *gin.Context, user *UserClaims, dbVersion int) bool {
+	if GetExtensionAuth(c) != nil {
+		return true
+	}
+	return user != nil && user.TokenVersion == dbVersion
 }
 
 // Auth is a middleware that extracts and validates the JWT from the auth_token cookie.
@@ -348,25 +401,57 @@ func JWTSecretProblem() string {
 		"Changing it signs everyone out once.", n, MinJWTSecretBytes)
 }
 
-// granted holds accounts that are admins whatever ADMIN_USERS says: the
-// single user of a password install, accounts whose verified email is listed
-// in ADMIN_EMAILS.
+// granted holds the accounts that are admins whatever ADMIN_USERS says, for
+// the life of the process: the single user of a password install. Accounts
+// that are admins by a sign-in identity or a verified address are resolved
+// from the database on each check instead (ResolveRole), so that unlinking
+// the identity, losing the address or deleting the account ends it.
+//
+// briefly holds the accounts a sign-in just showed to be admins, until the
+// database lookups, cached for adminIdentityTTL, see them too: an account
+// being created is an admin before its identity row exists.
 var (
 	grantedMu sync.RWMutex
 	granted   = map[string]bool{}
+	briefly   = map[string]time.Time{}
 )
 
-// GrantAdmin makes an account an admin for the life of the process.
+// GrantAdmin makes an account an admin for the life of the process. Only for
+// an account no sign-in identity stands behind: the password install's owner.
 func GrantAdmin(userID string) {
 	grantedMu.Lock()
 	granted[userID] = true
 	grantedMu.Unlock()
 }
 
+// GrantAdminBriefly makes an account an admin for adminIdentityTTL, for a
+// sign-in by an identity or a verified address that ADMIN_USERS or
+// ADMIN_EMAILS lists. It also drops the cached lookups, so they see the
+// sign-in's identity row as soon as it is written.
+func GrantAdminBriefly(userID string) {
+	grantedMu.Lock()
+	briefly[userID] = time.Now().Add(adminIdentityTTL)
+	grantedMu.Unlock()
+	ForgetAdminLookups()
+}
+
+// ForgetAdmin ends a brief grant to userID and drops the cached lookups,
+// when its account is deleted or one of its identities unlinked.
+func ForgetAdmin(userID string) {
+	grantedMu.Lock()
+	delete(briefly, userID)
+	grantedMu.Unlock()
+	ForgetAdminLookups()
+}
+
 func isGranted(userID string) bool {
 	grantedMu.RLock()
 	defer grantedMu.RUnlock()
-	return granted[userID]
+	if granted[userID] {
+		return true
+	}
+	until, ok := briefly[userID]
+	return ok && time.Now().Before(until)
 }
 
 func init() {

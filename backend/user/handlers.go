@@ -483,9 +483,13 @@ func extractMetadataHandler(c *gin.Context) {
 	// reopening the PDF.
 	pageCount := inspected.PageCount
 
-	// Persist the pending record. Purge stale records (older than 30 min)
-	// as a side effect.
-	_, _ = db.PurgeStalePendingUploads(30 * time.Minute)
+	// Persist the pending record. Purge stale records (older than 30 min),
+	// and the PDFs they staged, as a side effect.
+	if stale, err := db.PurgeStalePendingUploads(30 * time.Minute); err != nil {
+		logging.Ctx(c.Request.Context()).Errorf("user extractMetadata: purge stale uploads: %v", err)
+	} else if len(stale) > 0 {
+		go rag.RemoveStagedFiles("pending-uploads", stale)
+	}
 	if err := db.InsertPendingUpload(db.PendingUpload{
 		Token:       token,
 		UserID:      user.Email,
@@ -619,18 +623,9 @@ func confirmUploadHandler(c *gin.Context) {
 		return
 	}
 
-	pending, err := db.GetAndDeletePendingUpload(body.Token, user.Email)
-	if err != nil {
-		logging.Ctx(c.Request.Context()).Errorf("user confirmUpload: GetAndDeletePendingUpload: %v", err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
-		return
-	}
-	if pending == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "token not found or already used"})
-		return
-	}
-
 	// If uploading to a shared collection (by ID), verify write access.
+	// Checked before the pending upload is taken, so a refusal leaves it
+	// staged for another try rather than orphaning its PDF.
 	var resolvedCollectionID string
 	if body.CollectionID != "" {
 		ok, err := db.UserHasCollectionAccess(user.Email, body.CollectionID, "write")
@@ -644,6 +639,17 @@ func confirmUploadHandler(c *gin.Context) {
 			return
 		}
 		resolvedCollectionID = col.ID
+	}
+
+	pending, err := db.GetAndDeletePendingUpload(body.Token, user.Email)
+	if err != nil {
+		logging.Ctx(c.Request.Context()).Errorf("user confirmUpload: GetAndDeletePendingUpload: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+		return
+	}
+	if pending == nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "token not found or already used"})
+		return
 	}
 
 	// The pending blob name (or local file path) is the canonical PDF for
@@ -697,6 +703,9 @@ func confirmUploadHandler(c *gin.Context) {
 	jobID, err := rag.SubmitJob(pending.FilePath, meta)
 	if err != nil {
 		_ = c.Error(err)
+		// The pending row is gone and no job took the PDF: nothing else
+		// would ever delete it.
+		rag.RemoveStagedFiles("confirm-upload", []db.StagedFile{{BlobName: pending.BlobName, FilePath: pending.FilePath}})
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create processing job"})
 		return
 	}
@@ -797,12 +806,22 @@ func serveUserEvents(c *gin.Context, legacy bool) {
 	// notice a dead connection.
 	heartbeat := time.NewTicker(25 * time.Second)
 	defer heartbeat.Stop()
+	// The session is checked at the door only; a stream can stay open for
+	// days, so it is checked again every so often and ends once the session
+	// would no longer be let in.
+	liveUntil := u.LiveUntil()
+	recheck := time.NewTicker(streamRecheckPeriod)
+	defer recheck.Stop()
 
 	ctx := c.Request.Context()
 	for {
 		select {
 		case <-ctx.Done():
 			return
+		case <-recheck.C:
+			if !streamSessionValid(u, liveUntil) {
+				return
+			}
 		case <-sub.Resync:
 			if !sendSnapshot(true) {
 				return
@@ -824,6 +843,22 @@ func serveUserEvents(c *gin.Context, legacy bool) {
 			send("ping", gin.H{})
 		}
 	}
+}
+
+// streamRecheckPeriod is how often an open events stream checks its session
+// again. A variable so tests can shorten it.
+var streamRecheckPeriod = 30 * time.Second
+
+// streamSessionValid reports whether the session an events stream opened
+// with would still be let in, as middleware.Auth and ApprovedRequired decide
+// on each request: not past liveUntil, the account approved and on the same
+// token generation (cached for a few seconds per process).
+var streamSessionValid = func(u *middleware.UserClaims, liveUntil time.Time) bool {
+	if !liveUntil.IsZero() && time.Now().After(liveUntil) {
+		return false
+	}
+	status, tv, err := db.GetStatusAndTokenVersionCached(u.Email)
+	return err == nil && status == db.UserStatusApproved && tv == u.TokenVersion
 }
 
 // userEventsSnapshot is everything a fresh stream needs to be current. It
@@ -1182,7 +1217,7 @@ func documentsHandler(c *gin.Context) {
 	for i, d := range docs {
 		docIDs[i] = d.ID
 	}
-	tagMap, err := db.ListTagsForDocuments(docIDs)
+	tagMap, err := db.ListTagsForDocuments(user.Email, docIDs)
 	if err != nil {
 		logging.Ctx(c.Request.Context()).Errorf("user documents: ListTagsForDocuments error: %v", err)
 	}
@@ -3896,6 +3931,10 @@ func updateDocumentMetadataHandler(c *gin.Context) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid creators list"})
 			return
 		}
+		if !db.CreatorsFit(creators) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "the creators list is too long"})
+			return
+		}
 		for _, cr := range creators {
 			if cr.Role != "" && !db.ValidCreatorRole(cr.Role) {
 				c.JSON(http.StatusBadRequest, gin.H{"error": "unknown creator role " + cr.Role})
@@ -3948,6 +3987,10 @@ func updateDocumentMetadataHandler(c *gin.Context) {
 			return
 		}
 		body[k] = sv
+	}
+	if k := db.TooLongDocumentField(body); k != "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "field " + k + " is too long"})
+		return
 	}
 
 	// Editing the collection through the metadata form files the paper the
@@ -4316,7 +4359,7 @@ func getDocumentTagsHandler(c *gin.Context) {
 		return
 	}
 
-	tags, err := db.ListTagsForDocument(id)
+	tags, err := db.ListTagsForDocument(user.Email, id)
 	if err != nil {
 		logging.Ctx(c.Request.Context()).Errorf("user getDocumentTags: error: %v", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list tags"})
@@ -4578,6 +4621,7 @@ func DeleteAccount(userID string) error {
 		return errors.New("failed to delete account")
 	}
 
+	middleware.ForgetAdmin(userID)
 	logging.Infof("deleteAccount: account %s deleted successfully", logsafe.User(userID))
 	return nil
 }

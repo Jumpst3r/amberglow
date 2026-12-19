@@ -54,8 +54,9 @@ func listHighlightsHandler(c *gin.Context) {
 		// The owner sees only their own highlights.
 		highlights, err = db.ListHighlightsByDocument(docID, u.Email)
 	} else {
-		// Shared access: show all users' highlights.
-		highlights, err = db.ListHighlightsByDocumentAllUsers(docID)
+		// Shared access: their own highlights and those of the people they
+		// share a collection holding this paper with.
+		highlights, err = db.ListSharedHighlights(docID, u.Email)
 	}
 	if err != nil {
 		logging.Ctx(c.Request.Context()).Errorf("list highlights: %v", err)

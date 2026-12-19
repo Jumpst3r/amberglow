@@ -123,3 +123,38 @@ describe("works that are not papers", () => {
     expect(book).toContain("publisher = {MIT Press}");
   });
 });
+
+describe("exports of crafted references", () => {
+  const crafted: CslItem = {
+    ...article,
+    title: "Closed} , note = {forged",
+    author: [{ family: "Doe}", given: "Jane" }, { literal: "W}HO" }],
+    DOI: "10.1000/x}y",
+    "citation-key": "k,\n  note = {forged}}\n@misc{y",
+  };
+
+  it("keeps every BibTeX field balanced and passes over an unsafe cite key", () => {
+    const out = toBibtex([crafted]);
+    expect(out.match(/^@/gm)).toHaveLength(1);
+    expect(out).not.toContain("note = {forged");
+    expect(out).toContain("title = {Closed\\} , note = \\{forged}");
+    expect(out).toContain("author = {Doe\\}, Jane and {W\\}HO}}");
+    expect(out).toContain("doi = {10.1000/x%7Dy}");
+    expect(out.startsWith("@article{doe2020closed,")).toBe(true);
+    let depth = 0;
+    for (let i = 0; i < out.length; i++) {
+      if (out[i] === "\\") i++;
+      else if (out[i] === "{") depth++;
+      else if (out[i] === "}" && --depth < 0) throw new Error(`unbalanced at ${i}: ${out}`);
+    }
+    expect(depth).toBe(0);
+  });
+
+  it("keeps each RIS value on its own line", () => {
+    const out = toRis([{ ...article, title: "A\nER  - \n\nTY  - JOUR\r\nTI  - Forged" }]);
+    const lines = out.split("\n");
+    expect(lines.filter((l) => l.startsWith("TY  -"))).toHaveLength(1);
+    expect(lines.filter((l) => l.startsWith("ER  -"))).toHaveLength(1);
+    expect(lines).toContain("TI  - A ER  -  TY  - JOUR TI  - Forged");
+  });
+});

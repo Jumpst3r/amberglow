@@ -28,12 +28,19 @@ var recheckPeriod = 30 * time.Second
 
 // stillAllowed reports whether c's user may keep the socket open: the session
 // is still valid the way middleware.Auth validates one on every request (the
-// account exists, is approved and is on the same token generation), and the
+// token has not expired, the session is within its maximum age, the account
+// exists, is approved and is on the same token generation), and the
 // user still has write access to the document. The session state is cached
 // for a few seconds per process (db.GetStatusAndTokenVersionCached), so the
 // cost is one access query per socket per recheckPeriod. A variable so tests
 // can replace it.
 var stillAllowed = func(c *Client) bool {
+	// The cookie the socket opened with, and the session it belongs to, end
+	// at fixed times; the client reconnects with its renewed cookie.
+	if now := time.Now(); !c.expiresAt.IsZero() && now.After(c.expiresAt) ||
+		!c.sessionEnd.IsZero() && now.After(c.sessionEnd) {
+		return false
+	}
 	status, tv, err := db.GetStatusAndTokenVersionCached(c.userID)
 	if err != nil || tv != c.tokenVersion || status != db.UserStatusApproved {
 		return false
@@ -51,7 +58,12 @@ type Client struct {
 	// tokenVersion is the session's token generation at the upgrade
 	// (middleware.UserClaims.TokenVersion), re-checked by stillAllowed.
 	tokenVersion int
-	send         chan []byte
+	// expiresAt is when the session token the socket opened with expires, and
+	// sessionEnd when its session reaches middleware.SessionMaxAge; zero when
+	// unknown. stillAllowed closes the socket after either.
+	expiresAt  time.Time
+	sessionEnd time.Time
+	send       chan []byte
 }
 
 // Room holds the set of active clients for a document.
@@ -64,11 +76,52 @@ type Room struct {
 type Hub struct {
 	rooms map[string]*Room
 	mu    sync.RWMutex
+
+	// Open sockets, per account and in all, bounded by maxSocketsPerUser and
+	// maxSocketsTotal: each holds a connection, two goroutines and a send
+	// buffer for as long as its client answers pings.
+	openMu    sync.Mutex
+	open      map[string]int
+	openTotal int
+}
+
+// Bounds on open notes sockets. A person has one per paper open in a tab;
+// these are far past that, and far below what would endanger the process.
+var (
+	maxSocketsPerUser = 32
+	maxSocketsTotal   = 10000
+)
+
+// reserve takes a socket slot for userID, or reports false when the account
+// or the process has none left. A slot taken is given back with release.
+func (h *Hub) reserve(userID string) bool {
+	h.openMu.Lock()
+	defer h.openMu.Unlock()
+	if h.open[userID] >= maxSocketsPerUser || h.openTotal >= maxSocketsTotal {
+		return false
+	}
+	h.open[userID]++
+	h.openTotal++
+	return true
+}
+
+// release gives back a slot reserve took.
+func (h *Hub) release(userID string) {
+	h.openMu.Lock()
+	defer h.openMu.Unlock()
+	if h.open[userID] <= 1 {
+		delete(h.open, userID)
+	} else {
+		h.open[userID]--
+	}
+	if h.openTotal > 0 {
+		h.openTotal--
+	}
 }
 
 // NewHub creates a new Hub.
 func NewHub() *Hub {
-	return &Hub{rooms: make(map[string]*Room)}
+	return &Hub{rooms: make(map[string]*Room), open: make(map[string]int)}
 }
 
 // Join adds a client to its room, creating the room if needed.
@@ -143,6 +196,7 @@ func (c *Client) readPump() {
 	defer func() {
 		c.hub.Leave(c)
 		c.conn.Close()
+		c.hub.release(c.userID)
 	}()
 	c.conn.SetReadLimit(maxMsgSize)
 	c.conn.SetReadDeadline(time.Now().Add(pongWait))

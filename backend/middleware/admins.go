@@ -124,14 +124,78 @@ func adminIdentityAccount(provider, subject string) string {
 
 // forgetAdminIdentities drops the cache, for tests.
 func forgetAdminIdentities() {
+	ForgetAdminLookups()
+}
+
+// ForgetAdminLookups drops this replica's cached admin lookups (identity
+// entries and ADMIN_EMAILS accounts), after a change to the identity rows
+// they read: a sign-in, an unlinked identity, a deleted account. Other
+// replicas see the change within adminIdentityTTL.
+func ForgetAdminLookups() {
 	adminIdentityMu.Lock()
 	adminIdentityCache = map[string]resolvedIdentity{}
+	adminEmailCache = adminEmailAccountsCache{}
 	adminIdentityMu.Unlock()
 }
 
+// AdminEmailsEnv lists verified addresses whose accounts are admins,
+// comma-separated (multi-user installs with a generic OIDC provider).
+const AdminEmailsEnv = "ADMIN_EMAILS"
+
+// AdminEmailList parses ADMIN_EMAILS, normalized as stored addresses are.
+func AdminEmailList() []string {
+	var out []string
+	for _, e := range strings.Split(os.Getenv(AdminEmailsEnv), ",") {
+		if e = db.NormalizeEmail(strings.TrimSpace(e)); e != "" {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+type adminEmailAccountsCache struct {
+	key   string
+	ids   map[string]bool
+	until time.Time
+}
+
+var adminEmailCache adminEmailAccountsCache
+
+// adminEmailAccounts is the set of accounts that ADMIN_EMAILS makes admins:
+// those with a sign-in identity whose verified address is listed, as the
+// identity reported it at a sign-in within the session lifetime. Empty when
+// the database cannot say (fail closed).
+func adminEmailAccounts() map[string]bool {
+	emails := AdminEmailList()
+	if len(emails) == 0 || db.DB == nil {
+		return nil
+	}
+	key := strings.Join(emails, ",")
+	now := time.Now()
+	adminIdentityMu.Lock()
+	if c := adminEmailCache; c.key == key && now.Before(c.until) {
+		adminIdentityMu.Unlock()
+		return c.ids
+	}
+	adminIdentityMu.Unlock()
+	ids, err := db.UsersWithVerifiedEmail(emails, now.Add(-SessionMaxAge()))
+	if err != nil {
+		return nil
+	}
+	set := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		set[id] = true
+	}
+	adminIdentityMu.Lock()
+	adminEmailCache = adminEmailAccountsCache{key: key, ids: set, until: now.Add(adminIdentityTTL)}
+	adminIdentityMu.Unlock()
+	return set
+}
+
 // ResolveRole returns "admin" for an account ADMIN_USERS lists (by its key,
-// or by one of its sign-in identities) or that GrantAdmin made one, and
-// "user" otherwise. With neither, no one is an admin.
+// or by one of its sign-in identities), one whose verified address
+// ADMIN_EMAILS lists, or one GrantAdmin made an admin, and "user" otherwise.
+// With none of them, no one is an admin.
 func ResolveRole(userID string) string {
 	if strings.TrimSpace(userID) == "" {
 		return "user"
@@ -147,6 +211,9 @@ func ResolveRole(userID string) string {
 		} else if e.UserID == userID {
 			return "admin"
 		}
+	}
+	if adminEmailAccounts()[userID] {
+		return "admin"
 	}
 	return "user"
 }
@@ -167,7 +234,15 @@ func AdminUsernames() []string {
 	for id := range granted {
 		add(id)
 	}
+	for id, until := range briefly {
+		if time.Now().Before(until) {
+			add(id)
+		}
+	}
 	grantedMu.RUnlock()
+	for id := range adminEmailAccounts() {
+		add(id)
+	}
 	for _, e := range AdminEntries() {
 		if e.IsIdentity() {
 			add(adminIdentityAccount(e.Provider, e.Subject))

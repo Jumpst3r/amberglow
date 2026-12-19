@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"unicode/utf8"
 
@@ -328,7 +329,7 @@ func (r *renderer) paragraph(runs []run, size, indent float64, quote bool, marke
 					if err := r.setFont(font, size); err != nil {
 						return err
 					}
-					ww, _ = r.pdf.MeasureTextWidth(w)
+					ww = r.measureCapped(w)
 				}
 				line = append(line, piece{text: w, font: font, width: ww, space: space})
 				lineW += extra + ww
@@ -348,25 +349,48 @@ func (r *renderer) paragraph(runs []run, size, indent float64, quote bool, marke
 // fit returns the longest prefix of w (in whole runes) that fits avail
 // points in the current font, and the rest. With force, at least one rune is
 // returned even when none fits, so a caller breaking a word always advances.
+// It measures only prefixes up to what fits (or maxLineBytes), never the
+// whole of a long word, which would make breaking one quadratic in its
+// length.
 func (r *renderer) fit(w string, avail float64, force bool) (string, string) {
-	if wd, _ := r.pdf.MeasureTextWidth(w); wd <= avail {
-		return w, ""
-	}
 	end := 0
+	cut := func() (string, string) {
+		if end == 0 && force && w != "" {
+			_, n := utf8.DecodeRuneInString(w)
+			end = n
+		}
+		return w[:end], w[end:]
+	}
 	for i := range w {
 		if i == 0 {
 			continue
 		}
+		if i > maxLineBytes {
+			return cut()
+		}
 		if wd, _ := r.pdf.MeasureTextWidth(w[:i]); wd > avail {
-			break
+			return cut()
 		}
 		end = i
 	}
-	if end == 0 && force && w != "" {
-		_, n := utf8.DecodeRuneInString(w)
-		end = n
+	if wd := r.measureCapped(w); wd <= avail {
+		return w, ""
 	}
-	return w[:end], w[end:]
+	return cut()
+}
+
+// maxLineBytes is more text than any line holds: at the smallest size used,
+// a column fits a few hundred characters.
+const maxLineBytes = 4096
+
+// measureCapped is w's width, or +Inf for text longer than maxLineBytes,
+// which cannot fit a line and is not worth measuring.
+func (r *renderer) measureCapped(w string) float64 {
+	if len(w) > maxLineBytes {
+		return math.Inf(1)
+	}
+	wd, _ := r.pdf.MeasureTextWidth(w)
+	return wd
 }
 
 // code prints preformatted text line by line in the monospace font, breaking
@@ -387,7 +411,7 @@ func (r *renderer) code(runs []run, indent float64) error {
 		ln = strings.TrimRight(ln, " ")
 		for {
 			head, rest := ln, ""
-			if w, _ := r.pdf.MeasureTextWidth(ln); w > width {
+			if r.measureCapped(ln) > width {
 				head, rest = r.fit(ln, width, true)
 			}
 			if err := r.space(lineH); err != nil {

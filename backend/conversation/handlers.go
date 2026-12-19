@@ -34,7 +34,8 @@ func RegisterRoutes(r *gin.RouterGroup, rateLimiter gin.HandlerFunc) {
 	r.PATCH("/conversation/:id", renameHandler)
 	r.DELETE("/conversation/:id", deleteHandler)
 	r.DELETE("/conversations", bulkDeleteHandler)
-	r.POST("/conversation/:id/feedback", feedbackHandler)
+	// Each rating may call LangSmith with the operator's key.
+	r.POST("/conversation/:id/feedback", middleware.RateLimiter(middleware.WriteLimit()), feedbackHandler)
 	r.POST("/conversation/:id/cancel", cancelHandler)
 }
 
@@ -814,14 +815,18 @@ func feedbackHandler(c *gin.Context) {
 		logging.Ctx(c.Request.Context()).Errorf("[conversation %s] storing feedback: %v", id, err)
 	}
 
-	if conv.TraceID == "" {
+	// Only the operator's own activity goes to LangSmith (package tracing):
+	// answers stored before that rule reached their trace ids may carry one
+	// for an account that is not an admin, so it is checked again here.
+	exported := tracing.ExportAllowed(tracing.WithExportAccounts(c.Request.Context(), user.Email, conv.UserEmail))
+	if conv.TraceID == "" || !exported {
 		// Nothing to forward to; the rating is stored.
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})
 		return
 	}
 
 	logging.Ctx(c.Request.Context()).Infof("[conversation %s] submitting feedback to LangSmith (trace_id=%s, score=%s)", id, conv.TraceID, req.Score)
-	if err := sendLangSmithFeedback(c.Request.Context(), conv.TraceID, "user_feedback_overall", numericScore, req.Score); err != nil {
+	if err := sendFeedback(c.Request.Context(), conv.TraceID, "user_feedback_overall", numericScore, req.Score); err != nil {
 		logging.Ctx(c.Request.Context()).Errorf("[conversation %s] failed to send overall feedback to LangSmith: %v", id, err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to submit feedback"})
 		return
@@ -838,6 +843,9 @@ var ratingCategories = []langsmith.FeedbackCreateSchemaFeedbackConfigCategoryPar
 	{Value: langsmith.F(0.25), Label: langsmith.F("Poor")},
 	{Value: langsmith.F(0.0), Label: langsmith.F("Bad")},
 }
+
+// sendFeedback sends a rating to LangSmith; a variable so tests send none.
+var sendFeedback = sendLangSmithFeedback
 
 func sendLangSmithFeedback(ctx context.Context, traceID string, key string, score float64, value string) error {
 	client := langsmith.NewClient()

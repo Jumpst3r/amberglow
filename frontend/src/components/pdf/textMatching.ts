@@ -86,13 +86,26 @@ function buildPageCompressed(items: TextItem[]): PageCompressed {
  * is the raw index just past the character that produces compressed char `to - 1`.
  */
 function rawSpan(str: string, from: number, to: number): [number, number] {
-  let start = -1;
-  for (let r = 1; r <= str.length; r++) {
-    const len = compress(str.slice(0, r)).length;
-    if (start === -1 && len > from) start = r - 1;
-    if (len >= to) return [Math.max(0, start), r];
-  }
-  return [Math.max(0, start), str.length];
+  // A prefix's compressed length only grows as the prefix does, so each edge
+  // is found by binary search: compressing every prefix in turn was
+  // quadratic, and one long text run in a crafted PDF froze the tab.
+  const firstPrefix = (atLeast: number): number => {
+    let lo = 1;
+    let hi = str.length;
+    let found = -1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (compress(str.slice(0, mid)).length >= atLeast) {
+        found = mid;
+        hi = mid - 1;
+      } else lo = mid + 1;
+    }
+    return found;
+  };
+  const end = firstPrefix(to);
+  const startPrefix = firstPrefix(from + 1);
+  const start = startPrefix === -1 || (end !== -1 && startPrefix > end) ? 0 : startPrefix - 1;
+  return [start, end === -1 ? str.length : end];
 }
 
 /**

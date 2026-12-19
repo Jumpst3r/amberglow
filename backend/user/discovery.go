@@ -78,6 +78,10 @@ const (
 	// feedbackTitleLimit bounds the title stored with a verdict, which only
 	// names the paper in the undo list.
 	feedbackTitleLimit = 300
+	// feedbackDOILimit and feedbackCollectionLimit bound what one feedback
+	// row stores (bytes).
+	feedbackDOILimit        = 300
+	feedbackCollectionLimit = 4096
 )
 
 // discoveryCollection is one collection as the picker shows it. It reports
@@ -851,6 +855,12 @@ func discoveryFeedbackHandler(c *gin.Context) {
 	state := db.DiscoveryVerdict(strings.TrimSpace(req.State))
 	if doi == "" || !db.ValidDiscoveryVerdict(state) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "collection, doi and state are required"})
+		return
+	}
+	// Both are stored and logged as given; no DOI or collection path comes
+	// near these lengths.
+	if len(doi) > feedbackDOILimit || len(*req.Collection) > feedbackCollectionLimit {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "doi or collection is too long"})
 		return
 	}
 
