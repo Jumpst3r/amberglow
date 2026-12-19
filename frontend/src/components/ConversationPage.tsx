@@ -26,7 +26,7 @@ import { renderCitedAnswer, renderMarkdownAnswer } from "./conversation/AnswerRe
 import AnswerLink, { MODEL_MARKDOWN_DISALLOWED } from "./conversation/AnswerLink";
 import ReferenceList from "./conversation/ReferenceList";
 import CopyAnswerButton from "./conversation/CopyAnswerButton";
-import { PublicShareBar, PublicShareCta, PublicShareUnavailable } from "./conversation/PublicShareChrome";
+import { PublicFollowUpBar, PublicShareBar, PublicShareCta, PublicShareUnavailable, SharedPapers } from "./conversation/PublicShareChrome";
 import CitationHoverCard from "./conversation/CitationHoverCard";
 import AnswerOutline from "./conversation/AnswerOutline";
 import { useQuestionInView } from "./conversation/useQuestionInView";
@@ -822,6 +822,10 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
           <h1>{displayQuery}</h1>
         </div>
 
+        {readOnly && !hasError && (
+          <SharedPapers citedItems={shareSourceItems} sources={activeSources} onOpen={handleOpenPdf} />
+        )}
+
         {/* The first answer's warning; a follow-up shows its own above it. */}
         {stream.warning && !warningDismissed && (
           <PipelineWarning message={stream.warning} onDismiss={() => setWarningDismissed(true)} />
@@ -836,7 +840,8 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
           />
         ) : (
           <div className="conversation-answer">
-            {isFinalized && hasCitations && refsHintVisible && (
+            {/* A shared answer says this in one quiet line under it instead. */}
+            {!readOnly && isFinalized && hasCitations && refsHintVisible && (
               <div className="refs-hint" role="status" aria-live="polite">
                 <span>
                   {/* Two readings of the same instruction; the pointer media
@@ -893,6 +898,13 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
                 <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatexLazy]} disallowedElements={MODEL_MARKDOWN_DISALLOWED} components={{ a: AnswerLink }}>{preprocessMath(data.answer)}</ReactMarkdown>
               ) : null}
             </div>
+
+            {readOnly && hasCitations && (
+              <p className="share-refs-note">
+                <span className="pointer-verb">Click</span><span className="touch-verb">Tap</span>
+                {" "}a reference number to open the paper at the quoted passage.
+              </p>
+            )}
 
             {/* The answer's own sources, directly under it. */}
             {hasReferences && (
@@ -982,6 +994,13 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
                 </button>
               </div>
             )}
+          </div>
+        )}
+        {/* A signed-out reader can start a follow-up; sending it asks them
+            to sign up, as the answer is someone else's. */}
+        {readOnly && !signedIn && !hasError && (
+          <div className="followup-dock followup-dock--public">
+            <PublicFollowUpBar />
           </div>
         )}
         <CitationHoverCard rootRef={contentRef} />
