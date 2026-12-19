@@ -30,16 +30,6 @@
   </picture></a>
 </p>
 
-<p align="center"><sub>
-  The recording shows pages and passages of papers under CC BY:
-  <a href="https://arxiv.org/abs/2109.00373">Memory Based Video Scene Parsing</a> (Jin, Yu, Su, Yuan and Wang),
-  <a href="https://arxiv.org/abs/2402.19250">Feature Boosting with Efficient Attention for Scene Parsing</a> (Bawa, Sharma and Cuzzolin),
-  <a href="https://arxiv.org/abs/2203.16168">FLOAT</a> (Singh, Gupta, Shenoy and Sarvadevabhatla), all
-  <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, and
-  <a href="https://arxiv.org/abs/1411.4101">Deep Deconvolutional Networks for Scene Parsing</a> (Mohan),
-  <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>.
-</sub></p>
-
 ## What it does
 
 <table>
@@ -190,3 +180,9 @@ Amberglow is free software under the [GNU AGPL v3](LICENSE): if you run a
 modified version as a service, its users are entitled to its source. The
 browser extension ([`extension/`](extension/)) is under the
 [MIT license](extension/LICENSE).
+
+<sub>The recording at the top shows pages of
+<a href="https://arxiv.org/abs/2109.00373"><i>Memory Based Video Scene Parsing</i></a>
+by Zhenchao Jin, Dongdong Yu, Kai Su, Zehuan Yuan and Changhu Wang
+(arXiv:2109.00373), under
+<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</sub>
