@@ -23,10 +23,22 @@
 
 <p align="center">
   <a href="https://amberglow.app"><picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset=".github/assets/hero-static.webp">
-    <img src=".github/assets/hero.webp" alt="The Amberglow library switching between light and dark themes: a sidebar of nested collections, and a list of fifteen papers with their authors, venue, year and collection." width="100%">
+    <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset=".github/assets/hero-static-dark.webp">
+    <source media="(prefers-reduced-motion: reduce)" srcset=".github/assets/hero-static-light.webp">
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/hero-dark.webp">
+    <img src=".github/assets/hero-light.webp" alt="Asking a collection a question in Amberglow: the question is typed, the answer cites its sources, and clicking a citation opens the paper's PDF beside it at the cited passage, then a second citation scrolls the PDF to page 3." width="100%">
   </picture></a>
 </p>
+
+<p align="center"><sub>
+  The recording shows pages and passages of papers under CC BY:
+  <a href="https://arxiv.org/abs/2109.00373">Memory Based Video Scene Parsing</a> (Jin, Yu, Su, Yuan and Wang),
+  <a href="https://arxiv.org/abs/2402.19250">Feature Boosting with Efficient Attention for Scene Parsing</a> (Bawa, Sharma and Cuzzolin),
+  <a href="https://arxiv.org/abs/2203.16168">FLOAT</a> (Singh, Gupta, Shenoy and Sarvadevabhatla), all
+  <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, and
+  <a href="https://arxiv.org/abs/1411.4101">Deep Deconvolutional Networks for Scene Parsing</a> (Mohan),
+  <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>.
+</sub></p>
 
 ## What it does
 
