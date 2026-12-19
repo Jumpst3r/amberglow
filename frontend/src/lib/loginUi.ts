@@ -48,6 +48,58 @@ export function asInviteStatus(value: unknown): InviteStatus {
   return value === "live" || value === "expired" ? value : "none";
 }
 
+/** The sign-in page's heading and lead, and whether to add that the same
+ *  buttons sign an existing account in. */
+export interface ChooserCopy {
+  title: string;
+  body: string;
+  existingHint: boolean;
+}
+
+/**
+ * What the sign-in page says. It is one page for new and returning people,
+ * but a link from a sign-up button (`?intent=signup`) speaks to someone
+ * creating an account, unless this browser has signed in before (it most
+ * likely has one) or a stranger cannot sign up here: invite-only without a
+ * live invite, or an invite that has expired.
+ */
+export function chooserCopy(o: {
+  inviteStatus: InviteStatus;
+  signupMode: "approval" | "invite" | "open";
+  signupIntent: boolean;
+  returning: boolean;
+  /** The providers, as "GitHub or Google". */
+  names: string;
+  approvalNote?: string;
+  signupNote?: string;
+}): ChooserCopy {
+  if (o.inviteStatus === "live") {
+    return {
+      title: "You’re invited",
+      body: `Your invite skips the review: you’re in as soon as you sign in with ${o.names}.`,
+      existingHint: false,
+    };
+  }
+  const approvalNote = o.approvalNote ?? "New accounts are reviewed by an administrator before they can be used.";
+  const signingUp =
+    o.signupIntent && !o.returning && o.signupMode !== "invite" && o.inviteStatus !== "expired";
+  if (signingUp) {
+    const notes = [o.signupMode === "approval" ? approvalNote : null, o.signupNote ?? null].filter(Boolean);
+    return {
+      title: o.signupMode === "approval" ? "Request access" : "Create your account",
+      body: [`Continue with ${o.names} to create your account.`, ...notes].join(" "),
+      existingHint: true,
+    };
+  }
+  const note =
+    o.signupMode === "approval" ? approvalNote : o.signupMode === "invite" ? "New accounts need an invite link from an administrator." : null;
+  return {
+    title: o.signupMode === "approval" ? "Sign in or request access" : "Sign in",
+    body: [`Continue with ${o.names}.`, note].filter(Boolean).join(" "),
+    existingHint: false,
+  };
+}
+
 const SIGN_IN_ERRORS: Record<string, { title: string; body: string }> = {
   auth_failed: {
     title: "Sign-in didn’t complete",

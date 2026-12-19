@@ -6,12 +6,21 @@ const LOGIN_URL = "/api/auth/login";
 
 /** A sign-in link that moves to the sign-in page in place (lib/loginTransition)
  *  on a plain click, and is an ordinary link to the server for anything else:
- *  a new tab, a copied address, no JavaScript. */
-export function LoginLink({ className, children }: { className: string; children: ReactNode }) {
+ *  a new tab, a copied address, no JavaScript. A sign-up button passes
+ *  intent="signup", and the page then greets a new account. */
+export function LoginLink({ className, children, intent }: {
+  className: string;
+  children: ReactNode;
+  intent?: "signup";
+}) {
   const navigate = useNavigate();
   // An invite link lands on this page with ?invite=…; keep it for sign-in.
   const invite = new URLSearchParams(useLocation().search).get("invite");
-  const suffix = invite ? `?invite=${encodeURIComponent(invite)}` : "";
+  const query = new URLSearchParams();
+  if (invite) query.set("invite", invite);
+  if (intent) query.set("intent", intent);
+  const qs = query.toString();
+  const suffix = qs ? `?${qs}` : "";
   const onClick = (e: MouseEvent<HTMLAnchorElement>) => {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();

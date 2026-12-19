@@ -28,23 +28,27 @@ afterEach(() => {
   host = null;
 });
 
-function buttonText(): string {
+function button(): HTMLAnchorElement | null {
   host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
   act(() => root!.render(<MemoryRouter><PublicShareBar signedIn={false} /></MemoryRouter>));
-  return host.querySelector(".share-btn--primary")?.textContent ?? "";
+  return host.querySelector<HTMLAnchorElement>(".share-btn--primary");
 }
 
 describe("PublicShareBar", () => {
-  it("offers the deployment's sign-up where anyone can join", () => {
+  it("offers the deployment's sign-up where anyone can join, and says so to the sign-in page", () => {
     mode.value = "open";
-    expect(buttonText()).toBe("Try for free");
+    const b = button();
+    expect(b?.textContent).toBe("Try for free");
+    expect(b?.getAttribute("href")).toBe("/api/auth/login?intent=signup");
   });
 
   it("only offers to sign in where new accounts need an invite", () => {
     mode.value = "invite";
-    expect(buttonText()).toBe("Sign in");
+    const b = button();
+    expect(b?.textContent).toBe("Sign in");
+    expect(b?.getAttribute("href")).toBe("/api/auth/login");
   });
 });
 

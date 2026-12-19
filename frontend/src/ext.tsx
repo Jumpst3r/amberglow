@@ -105,6 +105,10 @@ export interface HostedApp {
   ShareLanding?: ComponentType;
   /** What the sign-in page tells someone new about the approval queue. */
   loginApprovalNote?: string;
+  /** A line the sign-in page adds for someone who came from a sign-up
+   *  button (`?intent=signup`), after "Continue with … to create your
+   *  account." (and the approval note, under approval signup). */
+  signupNote?: string;
   /** What the approval wait screen says about the review. */
   pendingReview?: ReactNode;
   /**

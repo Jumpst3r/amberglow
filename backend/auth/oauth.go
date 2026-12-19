@@ -203,6 +203,11 @@ func loginQuery(c *gin.Context) url.Values {
 	if inv := c.Query("invite"); inv != "" {
 		q.Set("invite", inv)
 	}
+	// A sign-up button's link: the page words itself for a new account. Any
+	// other value is dropped, so the page only ever sees the one it knows.
+	if c.Query("intent") == "signup" {
+		q.Set("intent", "signup")
+	}
 	return q
 }
 

@@ -533,6 +533,18 @@ func TestLoginEntryForwardsToChooser(t *testing.T) {
 		t.Errorf("entry redirected to %s; want /login with invite and redirect kept", loc)
 	}
 
+	// A sign-up button's intent reaches the page; an unknown one does not.
+	w = e.do(newBrowser(), http.MethodGet, "/api/auth/login?intent=signup")
+	loc, _ = url.Parse(w.Header().Get("Location"))
+	if loc.Path != "/login" || loc.Query().Get("intent") != "signup" {
+		t.Errorf("sign-up entry redirected to %s; want /login with intent=signup", loc)
+	}
+	w = e.do(newBrowser(), http.MethodGet, "/api/auth/login?intent=other")
+	loc, _ = url.Parse(w.Header().Get("Location"))
+	if loc.Query().Has("intent") {
+		t.Errorf("unknown intent redirected to %s; want it dropped", loc)
+	}
+
 	// A bare invite link lands on the home page, keeping the invite.
 	w = e.do(newBrowser(), http.MethodGet, "/api/auth/login?invite=abc")
 	loc, _ = url.Parse(w.Header().Get("Location"))
