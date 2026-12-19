@@ -84,9 +84,9 @@ func Init() {
 	middleware.SingleUser = len(providers) == 0
 	if len(providers) == 0 {
 		initPassword()
+		revokeOnPasswordChange()
 		return
 	}
-	grantAdminEmails()
 	checkAdminUsers()
 }
 
@@ -125,31 +125,15 @@ func checkAdminUsers() {
 	}
 }
 
-// grantAdminEmails makes the accounts whose verified address is in
-// ADMIN_EMAILS admins, so the grant outlives a restart; new sign-ins are
-// granted as they arrive (see grantIfAdmin).
-func grantAdminEmails() {
-	emails := adminEmails()
-	if len(emails) == 0 || db.DB == nil {
-		return
-	}
-	ids, err := db.UsersWithVerifiedEmail(emails)
-	if err != nil {
-		logging.Errorf("auth: looking up ADMIN_EMAILS accounts: %v", err)
-		return
-	}
-	for _, id := range ids {
-		middleware.GrantAdmin(id)
-	}
-}
-
-// grantIfAdmin makes userID an admin when this sign-in's verified address is
-// in ADMIN_EMAILS, or ADMIN_USERS lists its identity (provider:subject). The
-// latter also resolves through the database on every replica; granting here
-// covers an admin's account in the moment it is created.
+// grantIfAdmin makes userID an admin for the moment when this sign-in's
+// verified address is in ADMIN_EMAILS, or ADMIN_USERS lists its identity
+// (provider:subject). Both resolve through the database on every check;
+// the brief grant covers an admin's account while it is being created,
+// before its identity row exists, and ends on its own, so an identity
+// unlinked or an address lost later stops making the account an admin.
 func grantIfAdmin(userID string, ident *ProviderIdentity) {
 	if isAdminEmail(ident) || middleware.IsAdminIdentity(ident.Provider, ident.Subject) {
-		middleware.GrantAdmin(userID)
+		middleware.GrantAdminBriefly(userID)
 	}
 }
 

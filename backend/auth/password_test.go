@@ -2,11 +2,13 @@ package auth
 
 import (
 	"encoding/json"
+	"github.com/Jumpst3r/amberglow/backend/db"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Jumpst3r/amberglow/backend/middleware"
 )
@@ -77,6 +79,58 @@ func TestPasswordSignIn(t *testing.T) {
 	}
 	if got := e.me(b); got != OwnerID {
 		t.Errorf("signed in as %q; want %q", got, OwnerID)
+	}
+}
+
+// Strangers' wrong passwords shut the sign-in, but not for a browser the
+// owner has signed in from before: it carries a device cookie and spends from
+// a budget of its own.
+func TestPasswordKnownDeviceNotLockedOut(t *testing.T) {
+	e := newFlowEnv(t)
+	providers = nil
+	t.Setenv("AMBERGLOW_PASSWORD", "s3cret")
+	initPassword()
+	oldShared, oldKnown := passwordFailures, knownDeviceFailures
+	passwordFailures, knownDeviceFailures = &loginBackoff{now: time.Now}, &loginBackoff{now: time.Now}
+	t.Cleanup(func() { passwordDigest = nil; passwordFailures, knownDeviceFailures = oldShared, oldKnown })
+	e.track(OwnerID)
+
+	owner := newBrowser()
+	if w := e.post(owner, "/api/auth/password", `{"password":"s3cret"}`); w.Code != http.StatusOK {
+		t.Fatalf("first sign-in: %d %s", w.Code, w.Body)
+	}
+	if owner.cookies[passwordDeviceCookie] == "" {
+		t.Fatal("no device cookie after a password sign-in")
+	}
+	delete(owner.cookies, "auth_token")
+
+	// Strangers spend the shared budget.
+	for range passwordFreeFailures + 10 {
+		passwordFailures.fail()
+	}
+	stranger := newBrowser()
+	if w := e.post(stranger, "/api/auth/password", `{"password":"s3cret"}`); w.Code != http.StatusTooManyRequests {
+		t.Fatalf("stranger while shut: %d; want 429", w.Code)
+	}
+	forged := newBrowser()
+	forged.cookies[passwordDeviceCookie] = "AAAAAAAAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+	if w := e.post(forged, "/api/auth/password", `{"password":"s3cret"}`); w.Code != http.StatusTooManyRequests {
+		t.Fatalf("forged device cookie while shut: %d; want 429", w.Code)
+	}
+	// The per-address limit in front is not under test: every request here
+	// comes from the same address.
+	if _, err := db.DB.Exec(`DELETE FROM rate_limit_buckets WHERE bucket_key LIKE 'auth.password|%'`); err != nil {
+		t.Fatal(err)
+	}
+	if w := e.post(owner, "/api/auth/password", `{"password":"s3cret"}`); w.Code != http.StatusOK {
+		t.Fatalf("known device while shut: %d %s; want 200", w.Code, w.Body)
+	}
+
+	// A new password forgets every device.
+	t.Setenv("AMBERGLOW_PASSWORD", "n3w-secret")
+	initPassword()
+	if w := e.post(owner, "/api/auth/password", `{"password":"n3w-secret"}`); w.Code != http.StatusTooManyRequests {
+		t.Fatalf("device cookie from the old password while shut: %d; want 429", w.Code)
 	}
 }
 

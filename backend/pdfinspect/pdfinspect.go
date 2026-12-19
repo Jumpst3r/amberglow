@@ -243,7 +243,9 @@ func inspectFile(ctx context.Context, path string, pages int, lastPage bool) Res
 	defer cancel()
 	pageCount, info := parserexec.PDFInfo(ctx, path)
 	res := Result{PageCount: pageCount, Info: info}
-	out, err := parserexec.Output(ctx, "pdftotext", "-f", "1", "-l", strconv.Itoa(pages), path, "-")
+	// No more than the response can carry back.
+	textLimits := parserexec.Limits{StdoutBytes: maxResponseBytes / 2}
+	out, err := parserexec.OutputWithLimits(ctx, textLimits, "pdftotext", "-f", "1", "-l", strconv.Itoa(pages), path, "-")
 	if err != nil {
 		res.TextError = "pdftotext: " + err.Error()
 		return res
@@ -252,7 +254,7 @@ func inspectFile(ctx context.Context, path string, pages int, lastPage bool) Res
 	if lastPage && pageCount > pages {
 		n := strconv.Itoa(pageCount)
 		// Best effort: the first pages are what callers depend on.
-		if last, err := parserexec.Output(ctx, "pdftotext", "-f", n, "-l", n, path, "-"); err == nil {
+		if last, err := parserexec.OutputWithLimits(ctx, textLimits, "pdftotext", "-f", n, "-l", n, path, "-"); err == nil {
 			res.LastPage = string(last)
 		}
 	}

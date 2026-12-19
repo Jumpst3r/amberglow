@@ -14,6 +14,7 @@ import (
 	"github.com/Jumpst3r/amberglow/backend/db"
 	"github.com/Jumpst3r/amberglow/backend/llm"
 	"github.com/Jumpst3r/amberglow/backend/logging"
+	"github.com/Jumpst3r/amberglow/backend/logsafe"
 	"github.com/Jumpst3r/amberglow/backend/rag"
 )
 
@@ -769,7 +770,9 @@ func verifyCitationsCount(answer *CitedAnswer, sources []Source, neighbors map[s
 				// leaves no trace in the answer itself — the sentence it
 				// backed survives, merely uncited. Log it so the failure is
 				// greppable rather than only a span counter.
-				logging.Warnf("[verify_citations] dropped unverifiable quote for [Source %d]: %q", ref.SourceIndex, truncateForLog(ref.Quote, 160))
+				// The quote is the user's paper or the answer about it: only a
+				// reference to it goes in the log, which more people can read.
+				logging.Warnf("[verify_citations] dropped unverifiable quote for [Source %d] (quote %s, %d bytes)", ref.SourceIndex, logsafe.Ref(ref.Quote), len(ref.Quote))
 				continue
 			}
 			if !strings.Contains(haystacks[srcIdx], normalizeForMatch(ref.Quote)) {
@@ -864,16 +867,6 @@ func normalizeCiteMarkers(md string, refs []AnswerReference) (string, markerFix)
 		return fmt.Sprintf("{cite:%d}", bySource[n])
 	})
 	return md, fix
-}
-
-// truncateForLog shortens a string to at most n runes for a log line, so a
-// long quote cannot dominate the output.
-func truncateForLog(s string, n int) string {
-	r := []rune(s)
-	if len(r) <= n {
-		return s
-	}
-	return string(r[:n]) + "…"
 }
 
 // numberToken matches a numeric literal as it would appear in scientific

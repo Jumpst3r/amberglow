@@ -33,33 +33,20 @@ func EnqueueRefImport(jobID, blobName, filePath, pdfsBlob, pdfsPath string) erro
 }
 
 // ClaimRefImportBatch claims up to batchSize unclaimed, unheld reference-list
-// imports, in the order they were queued (see ClaimZoteroImportBatch).
+// imports for claimedBy (see claimImports for the order they are taken in).
 func ClaimRefImportBatch(batchSize int, claimedBy string) ([]RefImportQueueItem, error) {
-	rows, err := DB.Query(`
-		UPDATE refimport_queue
-		SET claimed_at = NOW(), claimed_by = $2
-		WHERE job_id IN (
-			SELECT job_id FROM refimport_queue
-			WHERE claimed_at IS NULL AND NOT held
-			ORDER BY enqueued_at, job_id
-			LIMIT $1
-			FOR UPDATE SKIP LOCKED
-		)
-		RETURNING job_id, blob_name, file_path, pdfs_blob, pdfs_path, stale_claims
-	`, batchSize, claimedBy)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
 	var items []RefImportQueueItem
-	for rows.Next() {
-		var it RefImportQueueItem
-		if err := rows.Scan(&it.JobID, &it.BlobName, &it.FilePath, &it.PDFsBlob, &it.PDFsPath, &it.StaleClaims); err != nil {
-			return nil, err
-		}
-		items = append(items, it)
-	}
-	return items, rows.Err()
+	err := claimImports("refimport_queue", batchSize, claimedBy,
+		"u.job_id, u.blob_name, u.file_path, u.pdfs_blob, u.pdfs_path, u.stale_claims",
+		func(rows *sql.Rows) error {
+			var it RefImportQueueItem
+			if err := rows.Scan(&it.JobID, &it.BlobName, &it.FilePath, &it.PDFsBlob, &it.PDFsPath, &it.StaleClaims); err != nil {
+				return err
+			}
+			items = append(items, it)
+			return nil
+		})
+	return items, err
 }
 
 func DeleteRefImportItem(jobID string) error {

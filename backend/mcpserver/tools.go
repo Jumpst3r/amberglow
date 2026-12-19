@@ -158,7 +158,7 @@ func registerListDocuments(server *mcp.Server) {
 			scope = fmt.Sprintf("collection %q (including its sub-collections)", path)
 		}
 
-		tags, err := db.ListTagsForDocuments(documentIDs(docs))
+		tags, err := db.ListTagsForDocuments(user.Email, documentIDs(docs))
 		if err != nil {
 			logging.Ctx(ctx).Errorf("mcp list_documents: tags: %v", err)
 			return errResult("failed to load tags"), nil, nil
@@ -275,7 +275,7 @@ func registerQueryRAG(server *mcp.Server) {
 			sources, err = conversation.RunPipelineChunksOnly(usageCtx, args.Query, searchUserID, scope)
 		}
 		if err != nil {
-			return errResult("query failed: " + err.Error()), nil, nil
+			return errResult(queryFailure(ctx, err)), nil, nil
 		}
 
 		if len(sources) == 0 {
@@ -478,6 +478,20 @@ func textResult(text string) *mcp.CallToolResult {
 	return &mcp.CallToolResult{
 		Content: []mcp.Content{&mcp.TextContent{Text: text}},
 	}
+}
+
+// queryFailure is what an agent is told when retrieval fails. The error
+// itself goes to the log: an embedding or rerank refusal carries the model
+// provider's response body, which is the operator's business, not the agent's.
+func queryFailure(ctx context.Context, err error) string {
+	switch {
+	case errors.Is(err, aiusage.ErrAICreditsExhausted):
+		return "query failed: " + db.AICreditsRefusalMessage(err)
+	case errors.Is(err, aiusage.ErrAICreditsUnavailable):
+		return "query failed: " + db.AICreditsUnavailableMessage
+	}
+	logging.Ctx(ctx).Errorf("mcp query_rag: %v", err)
+	return "query failed: the search could not be run just now; try again shortly"
 }
 
 func errResult(msg string) *mcp.CallToolResult {

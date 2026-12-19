@@ -204,7 +204,7 @@ func main() {
 	api.GET("/avatar", middleware.RateLimiter(middleware.AvatarLimit()), avatarproxy.Handler)
 
 	// Public endpoint: share link preview (no sensitive data, no auth required).
-	api.GET("/share/preview/:token", func(c *gin.Context) {
+	api.GET("/share/preview/:token", middleware.RateLimiter(middleware.PublicShareLimit()), func(c *gin.Context) {
 		token := c.Param("token")
 		sl, err := db.GetShareLinkByToken(token)
 		if err != nil || sl == nil {
@@ -222,6 +222,9 @@ func main() {
 		col, err := db.GetCollectionByID(sl.CollectionID)
 		if err != nil || col == nil {
 			c.JSON(http.StatusNotFound, gin.H{"error": "collection not found"})
+			return
+		}
+		if !ownerSharing(c, col.OwnerID) {
 			return
 		}
 		docCount, _ := db.CountDocumentsByCollectionID(sl.CollectionID)
@@ -352,9 +355,16 @@ func main() {
 	// :idx. Streams a low-res PNG pre-rendered by the ingestion worker. Returns
 	// 404 when the share is gone or no thumbnail exists yet, so the landing page
 	// falls back to its metadata facsimile. :idx must match the preview ordering.
-	api.GET("/share/preview/:token/thumb/:idx", func(c *gin.Context) {
+	api.GET("/share/preview/:token/thumb/:idx", middleware.RateLimiter(middleware.PublicShareLimit()), func(c *gin.Context) {
 		sl, err := db.GetShareLinkByToken(c.Param("token"))
 		if err != nil || sl == nil || !sl.IsLive() {
+			c.Status(http.StatusNotFound)
+			return
+		}
+		if col, err := db.GetCollectionByID(sl.CollectionID); err != nil || col == nil {
+			c.Status(http.StatusNotFound)
+			return
+		} else if off, err := db.SharesSwitchedOff(col.OwnerID); err != nil || off {
 			c.Status(http.StatusNotFound)
 			return
 		}
@@ -632,8 +642,10 @@ func main() {
 	// Public health check for liveness/readiness probes; no auth.
 	r.GET("/healthz", func(c *gin.Context) {
 		if err := db.DB.PingContext(c.Request.Context()); err != nil {
+			// The driver's error names the database host and user: it goes
+			// to the log (c.Error), not to whoever asked.
 			_ = c.Error(err)
-			c.JSON(http.StatusServiceUnavailable, gin.H{"status": "unhealthy", "error": err.Error()})
+			c.JSON(http.StatusServiceUnavailable, gin.H{"status": "unhealthy"})
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})
@@ -752,6 +764,21 @@ const shareViewerHeader = "X-Share-Viewer"
 // liveConversationShare resolves and validates a public conversation token.
 // Errors intentionally collapse to the same not-found response so a revoked
 // or expired token cannot be used to probe conversation existence.
+// ownerSharing answers 410, as for a revoked link, and reports false when the
+// collection owner's share links are switched off (db.SharesSwitchedOff).
+func ownerSharing(c *gin.Context, ownerID string) bool {
+	off, err := db.SharesSwitchedOff(ownerID)
+	if err != nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "share link unavailable"})
+		return false
+	}
+	if off {
+		c.JSON(http.StatusGone, gin.H{"error": "this share link is no longer available"})
+		return false
+	}
+	return true
+}
+
 func liveConversationShare(c *gin.Context) (*db.ConversationShareLink, *db.Conversation, bool) {
 	link, err := db.GetConversationShareLinkByToken(c.Param("token"))
 	if err != nil || link == nil || !link.IsLive() {
@@ -760,6 +787,13 @@ func liveConversationShare(c *gin.Context) (*db.ConversationShareLink, *db.Conve
 	}
 	conv, err := db.GetConversation(link.ConversationID)
 	if err != nil || conv == nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "conversation share not found"})
+		return nil, nil, false
+	}
+	if off, err := db.SharesSwitchedOff(link.CreatedBy); err != nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "conversation share unavailable"})
+		return nil, nil, false
+	} else if off {
 		c.JSON(http.StatusNotFound, gin.H{"error": "conversation share not found"})
 		return nil, nil, false
 	}

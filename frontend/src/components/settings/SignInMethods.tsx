@@ -83,7 +83,9 @@ export default function SignInMethods() {
     if (linked && isSignInProvider(linked)) {
       setNotice({ kind: "ok", text: `${PROVIDER_LABEL[linked]} is connected. You can sign in with it from now on.` });
     } else if (linkError) {
-      setNotice({ kind: "error", text: LINK_MESSAGES[linkError] ?? LINK_MESSAGES.provider });
+      // The code comes from the address bar: only the object's own keys are
+      // messages ("__proto__" or "constructor" would render an object).
+      setNotice({ kind: "error", text: Object.hasOwn(LINK_MESSAGES, linkError) ? LINK_MESSAGES[linkError] : LINK_MESSAGES.provider });
     }
     params.delete("linked");
     params.delete("link_error");

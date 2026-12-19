@@ -102,6 +102,11 @@ func TestNewAccountForAdminIdentity(t *testing.T) {
 	if got == "" || middleware.ResolveRole(got) != "admin" {
 		t.Errorf("admin identity's new account %q has role %q; want admin", got, middleware.ResolveRole(got))
 	}
+	// Without the sign-in's brief grant, the identity row still makes it one.
+	middleware.ForgetAdmin(got)
+	if middleware.ResolveRole(got) != "admin" {
+		t.Errorf("admin identity's account %q is not an admin once the sign-in's grant is gone", got)
+	}
 }
 
 // One address creates at most SIGNUP_DAILY_LIMIT_PER_IP new accounts a day;

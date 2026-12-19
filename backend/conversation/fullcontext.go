@@ -234,8 +234,7 @@ func RunPipelineFullContextStream(ctx context.Context, id, query, userID string,
 		attribute.Int("rag.full_context.pages", pages),
 		attribute.Bool("rag.self_critique", selfCritique),
 	)
-	spanHex := rootSpan.SpanContext().SpanID().String()
-	traceUUID := fmt.Sprintf("00000000-0000-0000-%s-%s", spanHex[0:4], spanHex[4:16])
+	traceUUID := langsmithRunID(ctx, rootSpan)
 
 	// Load the papers first: if that fails nothing has been shown yet, and
 	// the caller can run retrieval instead without the reader seeing a restart.

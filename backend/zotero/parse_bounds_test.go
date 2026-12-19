@@ -75,3 +75,16 @@ func TestParseReportsTooLarge(t *testing.T) {
 		t.Fatal("a tiny export was refused as too large")
 	}
 }
+
+func TestDecodeTreeRefusesATreeNestedTooDeeply(t *testing.T) {
+	nest := func(depth int) string {
+		return `<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">` +
+			strings.Repeat("<a>", depth) + strings.Repeat("</a>", depth) + `</rdf:RDF>`
+	}
+	if _, err := decodeTree(strings.NewReader(nest(maxTreeDepth*100)), maxRDFBytes, maxTreeBytes); !errors.Is(err, ErrRDFTooDeep) {
+		t.Fatalf("err = %v, want ErrRDFTooDeep", err)
+	}
+	if _, err := decodeTree(strings.NewReader(nest(maxTreeDepth-1)), maxRDFBytes, maxTreeBytes); err != nil {
+		t.Fatalf("a tree just inside the limit: %v", err)
+	}
+}

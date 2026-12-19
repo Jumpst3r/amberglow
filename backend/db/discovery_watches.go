@@ -65,6 +65,43 @@ func CreateDiscoveryWatch(userID, collection, query string) (*DiscoveryWatch, er
 	return &w, nil
 }
 
+// ErrWatchLimit means the reader already keeps as many watches as allowed.
+var ErrWatchLimit = errors.New("too many topic watches")
+
+// CreateDiscoveryWatchUpTo saves a new watch unless the reader already keeps
+// max of them (ErrWatchLimit). The count and the insert run under a lock on
+// the reader, so requests sent together cannot each find room for one more.
+func CreateDiscoveryWatchUpTo(userID, collection, query string, max int) (*DiscoveryWatch, error) {
+	tx, err := DB.Begin()
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback() //nolint:errcheck
+	if _, err := tx.Exec(`SELECT pg_advisory_xact_lock(hashtext('discovery_watches:' || $1))`, userID); err != nil {
+		return nil, err
+	}
+	var n int
+	if err := tx.QueryRow(`SELECT COUNT(*) FROM discovery_watches WHERE user_id = $1`, userID).Scan(&n); err != nil {
+		return nil, err
+	}
+	if n >= max {
+		return nil, ErrWatchLimit
+	}
+	w, err := scanWatch(tx.QueryRow(`
+		INSERT INTO discovery_watches AS w (user_id, collection, query) VALUES ($1, $2, $3)
+		RETURNING `+watchColumns, userID, collection, query))
+	if IsUniqueViolation(err) {
+		return nil, ErrWatchExists
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return &w, nil
+}
+
 // CountDiscoveryWatches is how many watches a reader keeps.
 func CountDiscoveryWatches(userID string) (int, error) {
 	var n int

@@ -350,10 +350,14 @@ func FromDocument(d db.Document) Reference {
 	// The stored key wins: it is what the user's LaTeX already cites. Before
 	// one is assigned, an imported entry's key is kept so existing \cite
 	// commands keep resolving, and only a paper with neither gets a new one.
+	// A key that is not safe to write into a .bib file (one set before keys
+	// were checked, or through a path that does not check them) is passed
+	// over: a brace or comma in it would end the entry's header and let the
+	// rest of the key write fields or entries of its own.
 	switch {
-	case strings.TrimSpace(d.CitationKey) != "":
+	case ValidCitationKey(strings.TrimSpace(d.CitationKey)):
 		r.Key = strings.TrimSpace(d.CitationKey)
-	case cached.key != "":
+	case ValidCitationKey(cached.key):
 		r.Key = cached.key
 	default:
 		r.Key = BuildKey(r.credit(), r.Year, r.Title)
@@ -738,7 +742,7 @@ func BuildKey(authors []Author, year, title string) string {
 			break
 		}
 	}
-	key := surname + strings.TrimSpace(year) + word
+	key := surname + asciiWord(year) + word
 	if key == "" {
 		return "untitled"
 	}

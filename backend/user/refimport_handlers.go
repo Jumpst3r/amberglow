@@ -90,35 +90,13 @@ func importRefsHandler(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to prepare staging directory"})
 		return
 	}
-	stagedPath := filepath.Join(uploadDir, importToken+ext)
-	if err := saveUpload(file, stagedPath, maxRefImportBytes); err != nil {
-		// The underlying error names host paths and filesystem state, which
-		// belongs in the log and not in a response body.
-		logging.Ctx(c.Request.Context()).Errorf("import-refs: staging %s failed: %v", importToken, err)
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error": "failed to stage the uploaded file",
-			"code":  "upload_staging_failed",
-		})
-		return
+	// The optional companion PDFs zip is checked before anything is staged,
+	// so a refusal leaves nothing behind.
+	pdfFile, err := c.FormFile("pdfs")
+	if err != nil {
+		pdfFile = nil
 	}
-
-	blobName := ""
-	filePathForWorker := stagedPath
-	if blob.Enabled() {
-		blobName = "refimport-" + importToken + ext
-		if uploadErr := blob.UploadFromFile(blobName, stagedPath); uploadErr != nil {
-			logging.Ctx(c.Request.Context()).Warnf("import-refs: blob upload failed for %q: %v; falling back to local file", file.Filename, uploadErr)
-			blobName = ""
-		} else {
-			os.Remove(stagedPath)
-			filePathForWorker = ""
-		}
-	}
-
-	// Optional: companion PDFs zip.
-	pdfsBlob := ""
-	pdfsPathForWorker := ""
-	if pdfFile, err := c.FormFile("pdfs"); err == nil && pdfFile != nil {
+	if pdfFile != nil {
 		if pdfFile.Size > maxRefImportPDFsBytes {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "pdfs archive exceeds 768 MB limit"})
 			return
@@ -134,7 +112,62 @@ func importRefsHandler(c *gin.Context) {
 		if !enforceStorageQuota(c, user.Email, pdfFile.Size, 1) {
 			return
 		}
+	}
+
+	// Whatever is staged belongs to the queued import, which deletes it when
+	// done. Until the import is queued, any way out deletes it here: nothing
+	// else would ever find it.
+	queued := false
+	var stagedBlobs, stagedFiles []string
+	defer func() {
+		if queued {
+			return
+		}
+		for _, b := range stagedBlobs {
+			if err := blob.DeletePDF(b); err != nil {
+				logging.Ctx(c.Request.Context()).Warnf("import-refs: removing staged blob %s: %v", b, err)
+			}
+		}
+		for _, p := range stagedFiles {
+			if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
+				logging.Ctx(c.Request.Context()).Warnf("import-refs: removing staged file: %v", err)
+			}
+		}
+	}()
+
+	stagedPath := filepath.Join(uploadDir, importToken+ext)
+	stagedFiles = append(stagedFiles, stagedPath)
+	if err := saveUpload(file, stagedPath, maxRefImportBytes); err != nil {
+		// The underlying error names host paths and filesystem state, which
+		// belongs in the log and not in a response body.
+		logging.Ctx(c.Request.Context()).Errorf("import-refs: staging %s failed: %v", importToken, err)
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": "failed to stage the uploaded file",
+			"code":  "upload_staging_failed",
+		})
+		return
+	}
+
+	blobName := ""
+	filePathForWorker := stagedPath
+	if blob.Enabled() {
+		blobName = "refimport-" + importToken + ext
+		stagedBlobs = append(stagedBlobs, blobName)
+		if uploadErr := blob.UploadFromFile(blobName, stagedPath); uploadErr != nil {
+			logging.Ctx(c.Request.Context()).Warnf("import-refs: blob upload failed for %q: %v; falling back to local file", file.Filename, uploadErr)
+			blobName = ""
+		} else {
+			os.Remove(stagedPath)
+			filePathForWorker = ""
+		}
+	}
+
+	// Optional: companion PDFs zip, checked above.
+	pdfsBlob := ""
+	pdfsPathForWorker := ""
+	if pdfFile != nil {
 		pdfsStaged := filepath.Join(uploadDir, importToken+"-pdfs.zip")
+		stagedFiles = append(stagedFiles, pdfsStaged)
 		if err := saveUpload(pdfFile, pdfsStaged, maxRefImportPDFsBytes); err != nil {
 			logging.Ctx(c.Request.Context()).Errorf("import-refs: staging pdfs zip %s failed: %v", importToken, err)
 			c.JSON(http.StatusInternalServerError, gin.H{
@@ -146,6 +179,7 @@ func importRefsHandler(c *gin.Context) {
 		pdfsPathForWorker = pdfsStaged
 		if blob.Enabled() {
 			pdfsBlob = "refimport-pdfs-" + importToken + ".zip"
+			stagedBlobs = append(stagedBlobs, pdfsBlob)
 			if upErr := blob.UploadFromFile(pdfsBlob, pdfsStaged); upErr != nil {
 				logging.Ctx(c.Request.Context()).Errorf("import-refs: pdfs blob upload failed: %v", upErr)
 				pdfsBlob = ""
@@ -175,12 +209,6 @@ func importRefsHandler(c *gin.Context) {
 		"errors":        []string{},
 	})
 	if job == nil {
-		if blobName != "" {
-			_ = blob.DeletePDF(blobName)
-		}
-		if filePathForWorker != "" {
-			_ = os.Remove(filePathForWorker)
-		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create import job"})
 		return
 	}
@@ -188,15 +216,10 @@ func importRefsHandler(c *gin.Context) {
 	if err := db.EnqueueRefImport(job.ID(), blobName, filePathForWorker, pdfsBlob, pdfsPathForWorker); err != nil {
 		logging.Ctx(c.Request.Context()).Errorf("import-refs: enqueue work item: %v", err)
 		job.Fail(err)
-		if blobName != "" {
-			_ = blob.DeletePDF(blobName)
-		}
-		if filePathForWorker != "" {
-			_ = os.Remove(filePathForWorker)
-		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to queue import"})
 		return
 	}
+	queued = true
 	workerwake.Notify()
 
 	logging.Ctx(c.Request.Context()).Infof("import-refs: queued job %s for %q (user=%s, blob=%t, pdfs=%t)",

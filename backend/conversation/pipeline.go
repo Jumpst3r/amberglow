@@ -202,11 +202,7 @@ func RunPipeline(ctx context.Context, id, query, userID string, scope Collection
 	)
 
 	// Compute the LangSmith trace UUID early so it's available for feedback.
-	// LangSmith derives run IDs from OTel span IDs (8 bytes), zero-padding the
-	// upper 8 bytes to form a UUID: 00000000-0000-0000-{span_id[0:4]}-{span_id[4:12]}
-	spanHex := rootSpan.SpanContext().SpanID().String()
-	traceUUID := fmt.Sprintf("00000000-0000-0000-%s-%s",
-		spanHex[0:4], spanHex[4:16])
+	traceUUID := langsmithRunID(ctx, rootSpan)
 
 	// Route the user's original request, overlapping rewrite and search.
 	// User-controlled history or a contextualizer rewrite must not authorize a
@@ -305,6 +301,21 @@ func RunPipeline(ctx context.Context, id, query, userID string, scope Collection
 		Sources:          sources,
 		TraceID:          traceUUID,
 	}, nil
+}
+
+// langsmithRunID is the LangSmith run id of the answer traced by root, which
+// is how a later rating finds it; "" when the answer was not exported (an
+// account involved is not an admin, see tracing.ExportAllowed), so no
+// rating is sent for it either. LangSmith derives run ids from OTel span ids
+// (8 bytes), zero-padding the upper 8 bytes to form a UUID:
+// 00000000-0000-0000-{span_id[0:4]}-{span_id[4:12]}.
+func langsmithRunID(ctx context.Context, root oteltrace.Span) string {
+	sc := root.SpanContext()
+	if !tracing.ExportAllowed(ctx) || !sc.IsValid() {
+		return ""
+	}
+	spanHex := sc.SpanID().String()
+	return fmt.Sprintf("00000000-0000-0000-%s-%s", spanHex[0:4], spanHex[4:16])
 }
 
 // rewriteQuery returns numQueryVariants distinct search queries derived from the user's
@@ -1266,8 +1277,7 @@ func RunPipelineSingleDoc(ctx context.Context, id, query, userID, docID string, 
 		attribute.String("rag.doc_id", docID),
 	)
 
-	spanHex := rootSpan.SpanContext().SpanID().String()
-	traceUUID := fmt.Sprintf("00000000-0000-0000-%s-%s", spanHex[0:4], spanHex[4:16])
+	traceUUID := langsmithRunID(ctx, rootSpan)
 
 	decisionCh := routeRequestAsync(ctx, query, routeScope{SingleDoc: true, FollowUp: hist.isFollowUp()})
 

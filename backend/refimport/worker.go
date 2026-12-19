@@ -41,18 +41,25 @@ var running sync.Once
 func StartWorker() {
 	running.Do(func() {
 		logging.Infof("[refimport-worker] starting")
-		logging.GoForever("refimport.pollLoop", func() { pollLoop() })
+		for slot := range importSlots {
+			logging.GoForever("refimport.pollLoop", func() { pollLoop(slot) })
+		}
 		logging.GoForever("refimport.maintenanceLoop", func() { maintenanceLoop() })
 	})
 }
 
-func pollLoop() {
+// importSlots is how many imports one worker process runs at once. An account
+// has one import running at a time (db.ClaimRefImportBatch), so a long one
+// holds one slot and other accounts' imports run in the rest.
+const importSlots = 2
+
+func pollLoop(slot int) {
 	host, _ := os.Hostname()
 	if host == "" {
 		host = "worker"
 	}
 	pid := strconv.Itoa(os.Getpid())
-	claimID := host + "-" + pid + "-refimport"
+	claimID := host + "-" + pid + "-refimport-" + strconv.Itoa(slot)
 
 	for {
 		items, err := db.ClaimRefImportBatch(1, claimID)
@@ -575,6 +582,12 @@ const (
 // row so the user sees the entry in their library; the standard pipeline
 // is skipped because there is nothing to chunk.
 func importEntry(e RefEntry, pdfsRoot string, autoFetch bool, userID, userName, collectionName, collectionID string, budget *db.StorageBudget) (string, pdfOutcome, error) {
+	// The import can outlive the importer's write access to the collection
+	// it was started in (a review can wait indefinitely): what it adds after
+	// that stays in their own library, unfiled.
+	if collectionID != "" && !db.MayFileInto(userID, collectionID) {
+		collectionID, collectionName = "", ""
+	}
 	pdfPath := ""
 	outcome := pdfNone
 	if e.AttachmentPath != "" && pdfsRoot != "" {
@@ -1008,7 +1021,10 @@ func stagePDFsArchive(item db.RefImportQueueItem, _ map[string]any) (string, fun
 		}
 		return "", nil, err
 	}
-	cleanups = append(cleanups, func() { os.RemoveAll(dest) })
+	cleanups = append(cleanups, func() {
+		forgetAttachments(dest)
+		os.RemoveAll(dest)
+	})
 	return dest, func() {
 		for _, c := range cleanups {
 			c()
@@ -1051,20 +1067,59 @@ func resolveAttachment(root, rel string) string {
 			return p
 		}
 	}
-	// Walk for a basename match — handles the common case where Mendeley
+	// Look for a basename match — handles the common case where Mendeley
 	// records absolute paths the worker cannot reproduce.
-	target := filepath.Base(rel)
-	var found string
-	_ = filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
-		if err != nil || info == nil || info.IsDir() {
+	return attachmentsIn(root).find(root, filepath.Base(rel))
+}
+
+// attachmentIndex maps the lower-cased names of the files in a staged PDF
+// archive to their paths, the first in walk order for a repeated name. It is
+// built once per archive, the first time an entry's attachment is not where
+// its path says: walking the archive for every entry instead took time in
+// the number of entries times the number of files.
+type attachmentIndex struct {
+	once   sync.Once
+	byName map[string]string
+}
+
+var (
+	attachmentIndexesMu sync.Mutex
+	attachmentIndexes   = map[string]*attachmentIndex{}
+)
+
+func attachmentsIn(root string) *attachmentIndex {
+	attachmentIndexesMu.Lock()
+	defer attachmentIndexesMu.Unlock()
+	ix, ok := attachmentIndexes[root]
+	if !ok {
+		ix = &attachmentIndex{}
+		attachmentIndexes[root] = ix
+	}
+	return ix
+}
+
+// forgetAttachments drops root's index once its archive is removed.
+func forgetAttachments(root string) {
+	attachmentIndexesMu.Lock()
+	delete(attachmentIndexes, root)
+	attachmentIndexesMu.Unlock()
+}
+
+func (ix *attachmentIndex) find(root, name string) string {
+	ix.once.Do(func() {
+		ix.byName = map[string]string{}
+		_ = filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
+			if err != nil || info == nil || info.IsDir() {
+				return nil
+			}
+			key := strings.ToLower(info.Name())
+			if _, seen := ix.byName[key]; !seen {
+				ix.byName[key] = path
+			}
 			return nil
-		}
-		if strings.EqualFold(info.Name(), target) && found == "" {
-			found = path
-		}
-		return nil
+		})
 	})
-	return found
+	return ix.byName[strings.ToLower(name)]
 }
 
 func strFromExtra(extra map[string]any, key string) string {

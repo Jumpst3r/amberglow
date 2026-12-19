@@ -4,7 +4,9 @@ import (
 	"context"
 	"net/http"
 	"strings"
+	"time"
 
+	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/Jumpst3r/amberglow/backend/db"
@@ -15,6 +17,10 @@ import (
 type contextKey string
 
 const userClaimsCtxKey contextKey = "mcp_user"
+
+// sessionIdleTimeout closes an MCP session nobody has used for this long. A
+// client whose session is gone gets 404 and starts a new one.
+const sessionIdleTimeout = time.Hour
 
 // Handler returns an http.Handler that serves the MCP Streamable HTTP endpoint
 // with JWT bearer token authentication.
@@ -31,10 +37,33 @@ func Handler() http.Handler {
 
 	mcpHandler := mcp.NewStreamableHTTPHandler(
 		func(r *http.Request) *mcp.Server { return server },
-		nil,
+		&mcp.StreamableHTTPOptions{SessionTimeout: sessionIdleTimeout},
 	)
 
-	return jwtAuthMiddleware(mcpHandler)
+	return jwtAuthMiddleware(bindSessionUser(mcpHandler))
+}
+
+// bindSessionUser tells the SDK which account the request is authenticated
+// as. The SDK records it when a session is created and refuses any later
+// request on that session from another account ("session user mismatch").
+// Without it a session stays usable with any valid token, and its tools keep
+// running as the account that opened it: the SDK runs every call of a session
+// on the context of the request that created it, so userFromContext returns
+// that account. jwtAuthMiddleware has already checked the token and put its
+// claims in the context; this only hands them to the SDK.
+func bindSessionUser(next http.Handler) http.Handler {
+	verify := func(ctx context.Context, _ string, _ *http.Request) (*auth.TokenInfo, error) {
+		claims := userFromContext(ctx)
+		if claims == nil || claims.Email == "" {
+			return nil, auth.ErrInvalidToken
+		}
+		info := &auth.TokenInfo{UserID: claims.Email}
+		if claims.ExpiresAt != nil {
+			info.Expiration = claims.ExpiresAt.Time
+		}
+		return info, nil
+	}
+	return auth.RequireBearerToken(verify, &auth.RequireBearerTokenOptions{AllowMissingExpiration: true})(next)
 }
 
 // jwtAuthMiddleware validates the Authorization: Bearer <jwt> header and

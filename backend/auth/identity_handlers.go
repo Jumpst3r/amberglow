@@ -10,6 +10,7 @@ import (
 	"github.com/Jumpst3r/amberglow/backend/db"
 	"github.com/Jumpst3r/amberglow/backend/logging"
 	"github.com/Jumpst3r/amberglow/backend/logsafe"
+	"github.com/Jumpst3r/amberglow/backend/middleware"
 	"github.com/Jumpst3r/amberglow/backend/secevent"
 )
 
@@ -66,6 +67,8 @@ func unlinkIdentityHandler(c *gin.Context) {
 		logging.Ctx(c.Request.Context()).Errorf("auth: unlinking %s for %q: %v", c.Param("provider"), logsafe.User(user.Email), err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to remove sign-in method"})
 	default:
+		// The identity may be what made the account an admin.
+		middleware.ForgetAdmin(user.Email)
 		secevent.Record(c, secevent.Event{Type: secevent.IdentityRemoved, Subject: user.Email, Provider: c.Param("provider")})
 		c.Status(http.StatusNoContent)
 	}

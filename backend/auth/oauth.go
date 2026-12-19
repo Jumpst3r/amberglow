@@ -53,6 +53,16 @@ func safeRedirectPath(path string) string {
 	if len(path) > 512 {
 		return ""
 	}
+	// Browsers drop tabs and newlines from a URL before reading it, so
+	// "/\t/evil.example" arrives as "//evil.example", another site.
+	for i := 0; i < len(path); i++ {
+		if path[i] < 0x20 || path[i] == 0x7f {
+			return ""
+		}
+	}
+	if u, err := url.Parse(path); err != nil || u.Scheme != "" || u.Host != "" {
+		return ""
+	}
 	return path
 }
 
@@ -956,6 +966,9 @@ func meHandler(c *gin.Context) {
 // tokenHandler returns a fresh long-lived JWT for MCP server authentication.
 // The caller must already be authenticated (via cookie). The token it returns
 // belongs to a different audience from the cookie (middleware.MCPAudience).
+// mcpTokenTTL is the longest an MCP token lasts.
+const mcpTokenTTL = 7 * 24 * time.Hour
+
 func tokenHandler(c *gin.Context) {
 	// A browser session only: no other credential may mint tokens.
 	user := sessionUser(c)
@@ -974,20 +987,31 @@ func tokenHandler(c *gin.Context) {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "not authenticated"})
 		return
 	}
+	if !middleware.SameGeneration(c, user, tokenVersion) {
+		setSessionCookie(c, "")
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "session has been revoked", "code": "session_revoked"})
+		return
+	}
 	if status != db.UserStatusApproved {
 		c.JSON(http.StatusForbidden, gin.H{"error": "account pending approval", "code": "pending_approval"})
 		return
 	}
 	// Minted for the MCP audience and without a role: the token opens /mcp and
 	// nothing else. It is not accepted as a session cookie, so it cannot reach
-	// the REST API or the admin console, and it cannot mint its successor.
-	token, err := middleware.MintJWT(middleware.MCPAudience, user.Name, user.Email, user.AvatarURL, "user", status, tokenVersion, 7*24*time.Hour)
+	// the REST API or the admin console, and it cannot mint its successor. It
+	// lasts seven days, but no longer than the session that asked for it may
+	// (SessionMaxAge from its sign-in).
+	token, ttl, err := middleware.MintSessionBoundJWT(user, middleware.MCPAudience, "user", status, tokenVersion, mcpTokenTTL)
+	if errors.Is(err, middleware.ErrSessionTooOld) {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "session has reached its maximum age; sign in again", "code": "session_expired"})
+		return
+	}
 	if err != nil {
 		_ = c.Error(err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to mint token"})
 		return
 	}
-	secevent.Record(c, secevent.Event{Type: secevent.MCPTokenIssued, Subject: user.Email, Detail: map[string]any{"ttl_days": 7}})
+	secevent.Record(c, secevent.Event{Type: secevent.MCPTokenIssued, Subject: user.Email, Detail: map[string]any{"ttl_hours": int(ttl / time.Hour)}})
 	c.JSON(http.StatusOK, gin.H{"token": token})
 }
 
@@ -1011,6 +1035,14 @@ func refreshStatusHandler(c *gin.Context) {
 	if err != nil {
 		_ = c.Error(err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to fetch user status"})
+		return
+	}
+
+	// A session revoked since Auth's cached check must not come out of
+	// this with a cookie on the new generation.
+	if !middleware.SameGeneration(c, user, tokenVersion) {
+		setSessionCookie(c, "")
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "session has been revoked", "code": "session_revoked"})
 		return
 	}
 

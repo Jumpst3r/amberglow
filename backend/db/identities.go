@@ -525,12 +525,15 @@ func DeletePendingLink(token string) {
 }
 
 // UsersWithVerifiedEmail returns the accounts with a sign-in identity whose
-// verified address is one of emails (already normalized).
-func UsersWithVerifiedEmail(emails []string) ([]string, error) {
+// verified address is one of emails (already normalized), as that identity
+// last reported it at a sign-in since since. An address is only as current
+// as the identity's last sign-in: the provider may have given it to someone
+// else since, so an old one does not count.
+func UsersWithVerifiedEmail(emails []string, since time.Time) ([]string, error) {
 	rows, err := DB.Query(`
 		SELECT DISTINCT user_id FROM user_identities
-		WHERE email_verified AND email = ANY($1)
-	`, pq.Array(emails))
+		WHERE email_verified AND email = ANY($1) AND last_login_at >= $2
+	`, pq.Array(emails), since)
 	if err != nil {
 		return nil, err
 	}

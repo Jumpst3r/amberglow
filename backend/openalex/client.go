@@ -18,6 +18,7 @@ package openalex
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -150,10 +151,16 @@ func (c *Client) get(ctx context.Context, u string) ([]byte, error) {
 	return c.getWithRetry(ctx, u, 0)
 }
 
+// maxRetryAfter is the longest Retry-After a request waits out before it
+// retries.
+const maxRetryAfter = 2 * time.Minute
+
 func (c *Client) getWithRetry(ctx context.Context, u string, retries int) ([]byte, error) {
 	// Fail fast while the breaker is open so we stop hammering an endpoint that
-	// is consistently erroring. Checked before each (re)try.
-	if !c.breaker.Allow() {
+	// is consistently erroring. Checked once per call: a retry after a 429 or
+	// 503 goes on with the same decision, as asking again would refuse a
+	// half-open breaker's own trial call.
+	if retries == 0 && !c.breaker.Allow() {
 		return nil, fmt.Errorf("openalex: circuit open, skipping request to avoid hammering upstream")
 	}
 
@@ -173,6 +180,12 @@ func (c *Client) getWithRetry(ctx context.Context, u string, retries int) ([]byt
 	resp, err := c.http.Do(req)
 	if err != nil {
 		c.breaker.Failure()
+		// The *url.Error names the URL it was given, api_key and all: keep
+		// only what went wrong.
+		var ue *url.Error
+		if errors.As(err, &ue) {
+			err = ue.Err
+		}
 		return nil, fmt.Errorf("openalex: GET %s: %w", u, err)
 	}
 	defer resp.Body.Close()
@@ -192,6 +205,14 @@ func (c *Client) getWithRetry(ctx context.Context, u string, retries int) ([]byt
 			if secs, parseErr := strconv.Atoi(ra); parseErr == nil && secs > 0 {
 				wait = time.Duration(secs) * time.Second
 			}
+		}
+		// A wait longer than maxRetryAfter is not sat out: it would hold the
+		// caller (a worker shared by every account) for as long as the host
+		// asked, however long that is.
+		if wait > maxRetryAfter {
+			c.breaker.Failure()
+			io.Copy(io.Discard, resp.Body) //nolint:errcheck
+			return nil, fmt.Errorf("%s: status %d, asked to wait %v; giving up", "openalex", resp.StatusCode, wait)
 		}
 		logging.Ctx(ctx).Infof("openalex: status %d, waiting %v before retry (%d/%d)", resp.StatusCode, wait, retries+1, maxRetries)
 		io.Copy(io.Discard, resp.Body) //nolint:errcheck

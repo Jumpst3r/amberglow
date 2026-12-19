@@ -424,6 +424,11 @@
   color: var(--text-secondary);
   margin-top: 0.5rem;
 }
+.share-accept__note {
+  font-style: italic;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .share-accept__icon {
   margin-bottom: 1rem;
   color: var(--text-secondary);

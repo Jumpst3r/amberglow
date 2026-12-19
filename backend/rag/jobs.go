@@ -417,10 +417,11 @@ func maintenanceWorker() {
 			}()
 		}
 
-		if n, err := db.PurgeFailedJobs(15 * time.Minute); err != nil {
+		if n, staged, err := db.PurgeFailedJobs(15 * time.Minute); err != nil {
 			logging.Errorf("[maintenance] purge failed jobs: %v", err)
 		} else if n > 0 {
-			logging.Infof("[maintenance] purged %d failed job(s)", n)
+			RemoveStagedFiles("maintenance", staged)
+			logging.Infof("[maintenance] purged %d failed job(s) and %d staged upload(s)", n, len(staged))
 		}
 
 		// Roll up RAG query metrics into the daily aggregate table once per hour
@@ -1245,4 +1246,22 @@ func stringsFromExtra(extra map[string]any, key string) []string {
 		return out
 	}
 	return nil
+}
+
+// RemoveStagedFiles deletes uploads staged for jobs or confirmations that no
+// longer exist (db.PurgeFailedJobs, db.PurgeStalePendingUploads), best-effort:
+// one that is already gone is not an error. who names the caller in the log.
+func RemoveStagedFiles(who string, files []db.StagedFile) {
+	for _, f := range files {
+		if f.BlobName != "" {
+			if err := blob.DeletePDF(f.BlobName); err != nil {
+				logging.Errorf("[%s] delete staged blob %s: %v", who, f.BlobName, err)
+			}
+		}
+		if f.FilePath != "" {
+			if err := os.Remove(f.FilePath); err != nil && !os.IsNotExist(err) {
+				logging.Errorf("[%s] delete staged file %s: %v", who, f.FilePath, err)
+			}
+		}
+	}
 }

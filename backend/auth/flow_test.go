@@ -115,7 +115,7 @@ func newFlowEnv(t *testing.T) *flowEnv {
 	}
 	// Every test signs in from the same test address: start each with a
 	// fresh sign-in budget.
-	if _, err := db.DB.Exec(`DELETE FROM rate_limit_buckets WHERE bucket_key LIKE 'auth.signin|%'`); err != nil {
+	if _, err := db.DB.Exec(`DELETE FROM rate_limit_buckets WHERE bucket_key LIKE 'auth.signin|%' OR bucket_key LIKE 'auth.password|%'`); err != nil {
 		t.Fatalf("resetting the sign-in budget: %v", err)
 	}
 	t.Setenv("JWT_SECRET", "test-secret")

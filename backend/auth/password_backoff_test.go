@@ -80,3 +80,49 @@ func TestPasswordSignInSharedBackoff(t *testing.T) {
 		t.Fatalf("while shut: %d (Retry-After %q); want 429 with Retry-After", w.Code, w.Header().Get("Retry-After"))
 	}
 }
+
+// Once the free failures are spent, only one attempt is compared at a time:
+// a burst of attempts cannot all be admitted before the first one fails.
+func TestPasswordAttemptsAdmittedOneAtATime(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	b := &loginBackoff{now: func() time.Time { return now }}
+
+	// While failures are free, attempts may be compared side by side, but no
+	// more of them than there are free failures left.
+	for i := 0; i < passwordFreeFailures; i++ {
+		if d := b.begin(); d != 0 {
+			t.Fatalf("attempt %d of a fresh budget: wait %s", i+1, d)
+		}
+	}
+	if d := b.begin(); d == 0 {
+		t.Fatal("an attempt beyond the free failures was admitted while they were all in flight")
+	}
+	for i := 0; i < passwordFreeFailures; i++ {
+		b.end(false)
+	}
+	if b.pending != 0 || b.failures != passwordFreeFailures {
+		t.Fatalf("pending %d, failures %d", b.pending, b.failures)
+	}
+
+	// The free failures are spent: one attempt at a time.
+	if d := b.begin(); d != 0 {
+		t.Fatalf("first attempt after the free failures: wait %s", d)
+	}
+	for range 5 {
+		if d := b.begin(); d == 0 {
+			t.Fatal("a second attempt was admitted while one was being compared")
+		}
+	}
+	b.end(false)
+	if d := b.begin(); d != time.Second {
+		t.Fatalf("after the failure: wait %s; want 1s", d)
+	}
+	now = now.Add(time.Second)
+	if d := b.begin(); d != 0 {
+		t.Fatalf("after the backoff: wait %s", d)
+	}
+	b.end(true)
+	if b.pending != 0 || b.failures != 0 {
+		t.Fatalf("after a success: pending %d, failures %d", b.pending, b.failures)
+	}
+}

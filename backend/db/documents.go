@@ -330,6 +330,11 @@ func ListDocumentsWithVersion(userID string) ([]Document, LibraryVersion, error)
 	if err := AttachDocumentCollections(docs); err != nil {
 		return nil, version, err
 	}
+	// Papers others filed into userID's collections keep their own
+	// collections private.
+	if err := ScopeDocumentCollections(userID, docs); err != nil {
+		return nil, version, err
+	}
 	return docs, version, nil
 }
 
@@ -838,6 +843,62 @@ func FindDocumentBySourceURLAndUser(sourceURL, userID string) (*Document, error)
 
 // UpdateDocumentFields updates any subset of description, authors, version by UUID.
 // Column names are resolved from a fixed map — user-supplied keys never appear in SQL.
+// documentFieldMaxBytes bounds what an edit may write into each field. Every
+// one is far past a real value (an author list of thousands of names fits),
+// and short enough that the text processing run over these fields on every
+// render and export stays cheap, for the owner and for whoever the paper is
+// shared with.
+var documentFieldMaxBytes = map[string]int{
+	"description":  4 << 10,
+	"authors":      256 << 10,
+	"abstract":     64 << 10,
+	"venue":        1 << 10,
+	"publisher":    1 << 10,
+	"collection":   4 << 10,
+	"source_url":   8 << 10,
+	"doi":          256,
+	"version":      256,
+	"pub_year":     64,
+	"volume":       256,
+	"number":       256,
+	"pages":        256,
+	"access_date":  64,
+	"pub_date":     64,
+	"citation_key": 256,
+}
+
+// MaxCreatorsPerDocument and maxCreatorNameBytes bound a hand-edited creator
+// list the same way.
+const (
+	MaxCreatorsPerDocument = 10000
+	maxCreatorNameBytes    = 1 << 10
+)
+
+// TooLongDocumentField returns a field of fields whose value is past what an
+// edit may write into it, or "" when every one fits. Fields it does not know
+// are left to the writer, which ignores them.
+func TooLongDocumentField(fields map[string]string) string {
+	for k, v := range fields {
+		if max, ok := documentFieldMaxBytes[k]; ok && len(v) > max {
+			return k
+		}
+	}
+	return ""
+}
+
+// CreatorsFit reports whether a hand-edited creator list is within bounds.
+func CreatorsFit(creators []Creator) bool {
+	if len(creators) > MaxCreatorsPerDocument {
+		return false
+	}
+	for _, c := range creators {
+		if len(c.Family) > maxCreatorNameBytes || len(c.Given) > maxCreatorNameBytes || len(c.Literal) > maxCreatorNameBytes {
+			return false
+		}
+	}
+	return true
+}
+
 func UpdateDocumentFields(id string, fields map[string]string) error {
 	// Map from request field names to verified SQL column names.
 	columnMap := map[string]string{

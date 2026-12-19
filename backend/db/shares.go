@@ -229,6 +229,39 @@ func AddCollectionMember(collectionID, userID, permission, shareLinkID string) e
 	return err
 }
 
+// RemoveCollectionMemberByOwner removes a member at the owner's request and
+// records the removal, so a share link made before it no longer admits them
+// (RemovedSince). A member who leaves on their own uses RemoveCollectionMember.
+func RemoveCollectionMemberByOwner(collectionID, userID string) error {
+	tx, err := DB.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.Exec(`DELETE FROM collection_members WHERE collection_id = $1 AND user_id = $2`, collectionID, userID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`
+		INSERT INTO collection_member_removals (collection_id, user_id, removed_at)
+		VALUES ($1, $2, NOW())
+		ON CONFLICT (collection_id, user_id) DO UPDATE SET removed_at = NOW()
+	`, collectionID, userID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// RemovedSince reports whether the owner removed userID from the collection
+// at or after t, the creation time of the share link they present.
+func RemovedSince(collectionID, userID string, t time.Time) (bool, error) {
+	var removed bool
+	err := DB.QueryRow(`
+		SELECT EXISTS (SELECT 1 FROM collection_member_removals
+		               WHERE collection_id = $1 AND user_id = $2 AND removed_at >= $3)
+	`, collectionID, userID, t).Scan(&removed)
+	return removed, err
+}
+
 // RemoveCollectionMember removes a user from a collection.
 func RemoveCollectionMember(collectionID, userID string) error {
 	_, err := DB.Exec(`

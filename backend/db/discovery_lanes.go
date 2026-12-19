@@ -3,6 +3,7 @@ package db
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"strings"
 	"time"
 
@@ -353,6 +354,46 @@ func FollowAuthor(userID, authorID, name, affiliation string, collection *string
 		    collection  = EXCLUDED.collection
 	`, userID, authorID, name, affiliation, collection)
 	return err
+}
+
+// ErrFollowLimit means the reader already follows as many authors as allowed.
+var ErrFollowLimit = errors.New("too many followed authors")
+
+// FollowAuthorUpTo is FollowAuthor for a reader who may follow at most max
+// authors: a new follow past that is refused with ErrFollowLimit, while one
+// already followed is refreshed as before. The count and the insert run
+// under a lock on the reader, so requests sent together cannot each find
+// room for one more.
+func FollowAuthorUpTo(userID, authorID, name, affiliation string, collection *string, max int) error {
+	tx, err := DB.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback() //nolint:errcheck
+	if _, err := tx.Exec(`SELECT pg_advisory_xact_lock(hashtext('followed_authors:' || $1))`, userID); err != nil {
+		return err
+	}
+	var followed bool
+	var n int
+	if err := tx.QueryRow(`
+		SELECT COALESCE(bool_or(author_id = $2), false), COUNT(*)
+		FROM followed_authors WHERE user_id = $1`, userID, authorID).Scan(&followed, &n); err != nil {
+		return err
+	}
+	if !followed && n >= max {
+		return ErrFollowLimit
+	}
+	if _, err := tx.Exec(`
+		INSERT INTO followed_authors (user_id, author_id, name, affiliation, collection)
+		VALUES ($1, $2, $3, $4, $5)
+		ON CONFLICT (user_id, author_id) DO UPDATE
+		SET name        = CASE WHEN EXCLUDED.name <> '' THEN EXCLUDED.name ELSE followed_authors.name END,
+		    affiliation = CASE WHEN EXCLUDED.affiliation <> '' THEN EXCLUDED.affiliation ELSE followed_authors.affiliation END,
+		    collection  = EXCLUDED.collection
+	`, userID, authorID, name, affiliation, collection); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // UnfollowAuthor stops following an author, reporting whether they were

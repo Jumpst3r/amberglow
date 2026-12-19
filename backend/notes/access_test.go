@@ -142,6 +142,22 @@ func TestStillAllowedRechecksSessionAndAccess(t *testing.T) {
 		t.Fatal("socket on the current token version refused")
 	}
 
+	// The token the socket opened with has expired, or the session has
+	// reached its maximum age.
+	c.expiresAt = time.Now().Add(-time.Second)
+	if stillAllowed(c) {
+		t.Error("socket kept after its session token expired")
+	}
+	c.expiresAt = time.Now().Add(time.Hour)
+	c.sessionEnd = time.Now().Add(-time.Second)
+	if stillAllowed(c) {
+		t.Error("socket kept after its session reached its maximum age")
+	}
+	c.sessionEnd = time.Now().Add(time.Hour)
+	if !stillAllowed(c) {
+		t.Fatal("socket within its token's and session's lifetime refused")
+	}
+
 	// Removed from the collection.
 	if _, err := db.DB.Exec(`DELETE FROM collection_members WHERE user_id = $1`, notesWriter); err != nil {
 		t.Fatal(err)
