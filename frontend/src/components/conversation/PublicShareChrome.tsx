@@ -25,16 +25,18 @@ function formatAsked(iso?: string): string | null {
 /** What the sign-in button offers: the deployment's sign-up wording ("Try
  *  for free"), except where new accounts need an invite, where a stranger
  *  can only sign in. The sign-up wording holds while the mode is asked, as
- *  that is what most deployments show. */
-function useSignInLabel(): string {
+ *  that is what most deployments show. A sign-up button tells the sign-in
+ *  page so, which then greets a new account. */
+function useSignInButton(): { label: string; intent?: "signup" } {
   const mode = useSignupMode();
-  return mode === "invite" ? "Sign in" : hosted.signUpLabel ?? "Sign in";
+  if (mode === "invite" || !hosted.signUpLabel) return { label: "Sign in" };
+  return { label: hosted.signUpLabel, intent: "signup" };
 }
 
 /** The slim bar above a shared answer. */
 export function PublicShareBar({ signedIn, createdAt }: { signedIn: boolean; createdAt?: string }) {
   const asked = formatAsked(createdAt);
-  const signInLabel = useSignInLabel();
+  const signIn = useSignInButton();
   return (
     <header className="share-bar">
       <Link to="/" className="share-bar__brand" aria-label="Amberglow home">
@@ -51,7 +53,7 @@ export function PublicShareBar({ signedIn, createdAt }: { signedIn: boolean; cre
         {signedIn ? (
           <Link to="/search" className="share-btn share-btn--primary">Open Amberglow</Link>
         ) : (
-          <LoginLink className="share-btn share-btn--primary">{signInLabel}</LoginLink>
+          <LoginLink className="share-btn share-btn--primary" intent={signIn.intent}>{signIn.label}</LoginLink>
         )}
       </span>
     </header>
@@ -114,7 +116,7 @@ export function SharedPapers({ citedItems, sources, onOpen }: {
 /** Closes a shared answer for a signed-out reader: what made it, and how to
  *  get one. Only where there is a public site to send them to. */
 export function PublicShareCta({ paperCount }: { paperCount: number }) {
-  const signInLabel = useSignInLabel();
+  const signIn = useSignInButton();
   if (!hosted.Landing) return null;
   return (
     <aside className="share-cta" aria-labelledby="share-cta-title">
@@ -128,7 +130,7 @@ export function PublicShareCta({ paperCount }: { paperCount: number }) {
           Upload your PDFs and every answer cites the paper and page, opened at the passage.
         </p>
         <div className="share-cta__actions">
-          <LoginLink className="share-btn share-btn--primary">{signInLabel}</LoginLink>
+          <LoginLink className="share-btn share-btn--primary" intent={signIn.intent}>{signIn.label}</LoginLink>
           <Link to="/" className="share-btn">How it works</Link>
         </div>
       </div>
@@ -179,7 +181,7 @@ export function PublicFollowUpBar() {
 
 /** A share link that no longer opens: expired, revoked, or mistyped. */
 export function PublicShareUnavailable({ message, signedIn }: { message?: string | null; signedIn: boolean }) {
-  const signInLabel = useSignInLabel();
+  const signIn = useSignInButton();
   return (
     <div className="conversation-page">
       <div className="conversation-error share-unavailable">
@@ -190,7 +192,7 @@ export function PublicShareUnavailable({ message, signedIn }: { message?: string
           {signedIn ? (
             <Link className="conversation-error__btn" to="/search">Start a new search</Link>
           ) : (
-            <LoginLink className="conversation-error__btn">{signInLabel}</LoginLink>
+            <LoginLink className="conversation-error__btn" intent={signIn.intent}>{signIn.label}</LoginLink>
           )}
           {hosted.Landing && (
             <Link className="conversation-error__btn conversation-error__btn--secondary" to="/">What is Amberglow?</Link>

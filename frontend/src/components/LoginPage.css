@@ -305,6 +305,15 @@
   margin: 0.25rem 0 0;
 }
 
+/* A quiet aside under the buttons, such as the sign-up page's word to
+   people who already have an account. */
+.auth-card__hint {
+  margin: 0.25rem 0 0;
+  font-size: var(--fs-sm);
+  color: var(--text-tertiary);
+  text-wrap: balance;
+}
+
 .auth-card__link {
   align-self: center;
   padding: 0;

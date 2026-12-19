@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asInviteStatus, inAppBrowser, orderProviders, signInError } from "./loginUi";
+import { asInviteStatus, chooserCopy, inAppBrowser, orderProviders, signInError } from "./loginUi";
 
 const UA = {
   safari:
@@ -74,5 +74,47 @@ describe("signInError", () => {
     expect(signInError("cancelled", true).title).toBe("Sign-in was cancelled");
     expect(signInError("signup_limited", false).body).not.toMatch(/default browser/);
     expect(signInError("toString", false).title).toBe("Sign-in didn’t complete");
+  });
+});
+
+describe("chooserCopy", () => {
+  const base = {
+    inviteStatus: "none" as const,
+    signupMode: "open" as const,
+    signupIntent: false,
+    returning: false,
+    names: "GitHub or Google",
+  };
+
+  it("says sign in without a sign-up intent", () => {
+    expect(chooserCopy(base)).toEqual({ title: "Sign in", body: "Continue with GitHub or Google.", existingHint: false });
+    expect(chooserCopy({ ...base, signupMode: "approval" }).title).toBe("Sign in or request access");
+  });
+
+  it("greets a new account from a sign-up button, with the deployment's note", () => {
+    expect(chooserCopy({ ...base, signupIntent: true, signupNote: "Free during the beta." })).toEqual({
+      title: "Create your account",
+      body: "Continue with GitHub or Google to create your account. Free during the beta.",
+      existingHint: true,
+    });
+  });
+
+  it("asks for access under approval signup, keeping the approval note", () => {
+    const c = chooserCopy({ ...base, signupMode: "approval", signupIntent: true, approvalNote: "Reviewed weekly." });
+    expect(c.title).toBe("Request access");
+    expect(c.body).toBe("Continue with GitHub or Google to create your account. Reviewed weekly.");
+  });
+
+  it("keeps sign-in wording for a browser that has signed in before", () => {
+    expect(chooserCopy({ ...base, signupIntent: true, returning: true }).title).toBe("Sign in");
+  });
+
+  it("keeps sign-in wording where a stranger cannot sign up", () => {
+    expect(chooserCopy({ ...base, signupMode: "invite", signupIntent: true }).title).toBe("Sign in");
+    expect(chooserCopy({ ...base, inviteStatus: "expired", signupIntent: true }).title).toBe("Sign in");
+  });
+
+  it("lets a live invite win", () => {
+    expect(chooserCopy({ ...base, inviteStatus: "live", signupIntent: true }).title).toBe("You’re invited");
   });
 });
