@@ -680,6 +680,20 @@ body.session-expired > *:not(.session-veil):not(script):not(style) {
   margin-bottom: 0;
   outline: none;
 }
+/* A veil the reader may leave (a follow-up on a shared answer). */
+.session-veil__dismiss {
+  display: block;
+  margin: 0.75rem auto 0;
+  padding: 0.5rem 0.75rem;
+  font: inherit;
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+  background: none;
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.session-veil__dismiss:hover { color: var(--text); }
 @keyframes session-veil-in {
   from { opacity: 0; }
 }

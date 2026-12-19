@@ -1,8 +1,12 @@
+import { useState, type FormEvent } from "react";
 import { hosted } from "../../ext";
+import SessionExpiredModal from "../SessionExpiredModal";
 import { Link } from "react-router-dom";
 import BrandMark from "../BrandMark";
 import { LoginLink } from "../LoginLink";
 import { useSignupMode } from "../../hooks/useSignInProviders";
+
+import type { CitationItem, Source } from "../../types/conversation";
 
 /* The frame around a conversation opened from a share link
    (/share/conversation/:token): whose page this is, that it is read-only,
@@ -40,7 +44,7 @@ export function PublicShareBar({ signedIn, createdAt }: { signedIn: boolean; cre
       <span className="share-bar__meta">
         <span className="share-bar__badge">Shared answer</span>
         <span className="share-bar__detail">
-          Read-only{asked && <> · Asked <time dateTime={createdAt}>{asked}</time></>}
+          {asked && <>Asked <time dateTime={createdAt}>{asked}</time></>}
         </span>
       </span>
       <span className="share-bar__actions">
@@ -51,6 +55,59 @@ export function PublicShareBar({ signedIn, createdAt }: { signedIn: boolean; cre
         )}
       </span>
     </header>
+  );
+}
+
+/** How many papers the strip names before it points to the references. */
+const SHARED_PAPERS_SHOWN = 4;
+
+/** Under a shared answer's question: the papers it was written from, so a
+ *  reader sees the evidence before reading the answer. The full list, with
+ *  every quoted passage, stays closed under the answer (ReferenceList). A
+ *  paper opens at the first passage the answer cites from it. */
+export function SharedPapers({ citedItems, sources, onOpen }: {
+  citedItems: CitationItem[];
+  sources: Source[];
+  onOpen: (docId: string, page: number, quote: string) => void;
+}) {
+  const papers = new Map<string, { source: Source; item: CitationItem }>();
+  for (const item of citedItems) {
+    const source = sources[item.sourceIndex - 1];
+    if (!source?.doc_id || papers.has(source.doc_id)) continue;
+    papers.set(source.doc_id, { source, item });
+  }
+  if (papers.size === 0) return null;
+  const all = [...papers.values()];
+  const shown = all.slice(0, SHARED_PAPERS_SHOWN);
+  const more = all.length - shown.length;
+  return (
+    <section className="shared-papers" aria-labelledby="shared-papers-label">
+      <p id="shared-papers-label" className="shared-papers__label">
+        From {all.length} paper{all.length === 1 ? "" : "s"}
+      </p>
+      <ul className="shared-papers__list">
+        {shown.map(({ source, item }) => {
+          const title = source.description || source.file_name || "Untitled paper";
+          const meta = [source.authors, source.venue].filter(Boolean).join(" · ");
+          return (
+            <li key={source.doc_id}>
+              <button
+                type="button"
+                className="shared-papers__item"
+                onClick={() => onOpen(source.doc_id, source.page, item.verbatimQuote)}
+                title={title}
+              >
+                <span className="shared-papers__title">{title}</span>
+                {meta && <span className="shared-papers__meta">{meta}</span>}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {more > 0 && (
+        <p className="shared-papers__more">and {more} more, listed under the answer</p>
+      )}
+    </section>
   );
 }
 
@@ -76,6 +133,47 @@ export function PublicShareCta({ paperCount }: { paperCount: number }) {
         </div>
       </div>
     </aside>
+  );
+}
+
+/** The follow-up composer under a shared answer, for a signed-out reader. A
+ *  shared answer is someone else's and cannot be continued, so sending opens
+ *  the sign-in card over the blurred page (SessionExpiredModal), to ask it
+ *  of a library of one's own. */
+export function PublicFollowUpBar() {
+  const [query, setQuery] = useState("");
+  const [signIn, setSignIn] = useState(false);
+  const mode = useSignupMode();
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (query.trim()) setSignIn(true);
+  };
+  return (
+    <>
+      <form className="followup-bar" onSubmit={handleSubmit}>
+        <input
+          type="text"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Ask a follow-up question…"
+          aria-label="Ask a follow-up question"
+        />
+        <button type="submit" aria-label="Send" disabled={!query.trim()}>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <line x1="22" y1="2" x2="11" y2="13" />
+            <polygon points="22 2 15 22 11 13 2 9 22 2" />
+          </svg>
+        </button>
+      </form>
+      <SessionExpiredModal
+        open={signIn}
+        title="Sign in to ask a follow-up"
+        description={mode === "invite"
+          ? "This answer is from someone else's library. Sign in and ask it of your own papers."
+          : "This answer is from someone else's library. Sign in or create an account, and ask it of your own papers."}
+        onClose={() => setSignIn(false)}
+      />
+    </>
   );
 }
 
