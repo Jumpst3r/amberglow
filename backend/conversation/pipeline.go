@@ -559,32 +559,23 @@ func multiQuerySearchFiltered(ctx context.Context, queries []string, userID stri
 				return nil // non-fatal: continue with other variants
 			}
 
-			// Source-level spans contain full passage text. They are useful for
-			// retrieval debugging but expensive enough to sample separately from
-			// the aggregate pipeline trace.
+			// Source-level detail contains full passage text. It is useful for
+			// retrieval debugging but expensive enough to sample separately
+			// from the aggregate pipeline trace. One table on the variant's
+			// span, not a span per result: a trace stays readable.
 			if tracing.RAGDetailTracing(qCtx) {
+				var tbl strings.Builder
 				for j, r := range results {
-					_, chunkSpan := tracer.Start(qCtx, fmt.Sprintf("rag.chunk[%d]", j+1))
-					chunkSpan.SetAttributes(
-						tracing.LLMContentAttr(ctx, "gen_ai.prompt", fmt.Sprintf(
-							"[%s | p.%d | §%s]\n\n%s",
-							r.FileName, r.Page, r.SectionHeading, r.Text,
-						)),
-						tracing.LLMContentAttr(ctx, "gen_ai.completion", fmt.Sprintf(
-							"text=%.4f  heading=%.4f  sparse=%.4f  heading_sparse=%.4f  fused_rrf=%.6f",
-							r.TextScore, r.HeadingScore, r.SparseScore, r.HeadingSparseScore, r.Score,
-						)),
-						attribute.Float64("rag.score.text", float64(r.TextScore)),
-						attribute.Float64("rag.score.heading", float64(r.HeadingScore)),
-						attribute.Float64("rag.score.sparse", float64(r.SparseScore)),
-						attribute.Float64("rag.score.heading_sparse", float64(r.HeadingSparseScore)),
-						attribute.Float64("rag.score.fused_rrf", float64(r.Score)),
-						tracing.SensitiveAttr(ctx, "rag.file", r.FileName),
-						attribute.Int("rag.page", r.Page),
-						tracing.SensitiveAttr(ctx, "rag.section_heading", r.SectionHeading),
-					)
-					chunkSpan.End()
+					if j == traceDetailRows {
+						fmt.Fprintf(&tbl, "… %d more\n", len(results)-j)
+						break
+					}
+					fmt.Fprintf(&tbl, "%d. [%s | p.%d | §%s] text=%.4f heading=%.4f sparse=%.4f heading_sparse=%.4f fused_rrf=%.6f\n   %s\n",
+						j+1, r.FileName, r.Page, r.SectionHeading,
+						r.TextScore, r.HeadingScore, r.SparseScore, r.HeadingSparseScore, r.Score,
+						traceSnippet(r.Text))
 				}
+				qSpan.SetAttributes(tracing.LLMContentAttr(ctx, "gen_ai.completion", tbl.String()))
 			}
 
 			qSpan.SetAttributes(
@@ -688,7 +679,10 @@ func multiQuerySearchFiltered(ctx context.Context, queries []string, userID stri
 	for i, sc := range scoredList {
 		survivors[i] = chunkMap[sc.key].result
 	}
+	_, hSpan := tracer.Start(ctx, "rag.hydrate")
+	hSpan.SetAttributes(attribute.Int("rag.hydrate.chunks", len(survivors)))
 	hydrated, err := rag.HydrateSearchResults(ctx, survivors)
+	hSpan.End()
 	if err != nil {
 		span.SetStatus(codes.Error, err.Error())
 		return nil, err
@@ -912,7 +906,7 @@ func rerankSources(ctx context.Context, query string, sources []Source, topK, ex
 	// Map reranker results back to Source structs, preserving all metadata.
 	reranked := make([]Source, 0, len(results))
 	var fileNames []string
-	for rank, r := range results {
+	for _, r := range results {
 		if r.Index < 0 || r.Index >= len(sources) {
 			continue
 		}
@@ -920,25 +914,19 @@ func rerankSources(ctx context.Context, query string, sources []Source, topK, ex
 		s.Score = float32(r.RelevanceScore)
 		reranked = append(reranked, s)
 
-		if tracing.RAGDetailTracing(ctx) {
-			// Child span per reranked result for sampled LangSmith visibility.
-			_, resultSpan := tracer.Start(ctx, fmt.Sprintf("rag.rerank.result[%d]", rank+1))
-			resultSpan.SetAttributes(
-				tracing.LLMContentAttr(ctx, "gen_ai.prompt", fmt.Sprintf(
-					"[%s | p.%d | §%s]\n\n%s",
-					s.FileName, s.Page, s.SectionHeading, s.Text,
-				)),
-				tracing.LLMContentAttr(ctx, "gen_ai.completion", fmt.Sprintf("relevance=%.6f", r.RelevanceScore)),
-				attribute.Float64("rag.rerank.relevance_score", r.RelevanceScore),
-				tracing.SensitiveAttr(ctx, "rag.file", s.FileName),
-				attribute.Int("rag.page", s.Page),
-				tracing.SensitiveAttr(ctx, "rag.section_heading", s.SectionHeading),
-			)
-			resultSpan.End()
-		}
-
 		fileNames = append(fileNames, fmt.Sprintf("%s (p.%d, §%s, relevance=%.6f)",
 			s.FileName, s.Page, s.SectionHeading, r.RelevanceScore))
+	}
+
+	if tracing.RAGDetailTracing(ctx) {
+		// The ranking as one table on the rerank span (see
+		// multiQuerySearchFiltered).
+		var tbl strings.Builder
+		for rank, s := range reranked {
+			fmt.Fprintf(&tbl, "%d. [%s | p.%d | §%s] relevance=%.6f\n   %s\n",
+				rank+1, s.FileName, s.Page, s.SectionHeading, s.Score, traceSnippet(s.Text))
+		}
+		span.SetAttributes(tracing.LLMContentAttr(ctx, "rag.rerank.ranking", tbl.String()))
 	}
 
 	if metrics != nil {
@@ -1466,4 +1454,17 @@ func persistRAGMetrics(m *pipelineMetrics, userID, conversationID, pipeline stri
 	if err := db.InsertRAGQueryMetric(row); err != nil {
 		logging.Errorf("[rag_metrics] insert failed: %v", err)
 	}
+}
+
+// traceDetailRows is how many retrieval results a variant's detail table
+// lists; the rest are counted.
+const traceDetailRows = 30
+
+// traceSnippet is the start of a passage, on one line, for a detail table.
+func traceSnippet(text string) string {
+	text = strings.Join(strings.Fields(text), " ")
+	if r := []rune(text); len(r) > 240 {
+		return string(r[:240]) + "…"
+	}
+	return text
 }

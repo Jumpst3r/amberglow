@@ -1,10 +1,10 @@
 {
   "manifest_version": 3,
   "name": "Amberglow Importer",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Save the PDF or web page you are reading to your Amberglow library in one click, using your own browser access.",
   "minimum_chrome_version": "116",
-  "permissions": ["activeTab", "scripting", "storage", "contextMenus"],
+  "permissions": ["activeTab", "scripting", "storage", "contextMenus", "identity"],
   "optional_host_permissions": ["https://*/*"],
   "action": {
     "default_title": "Save to Amberglow",
@@ -26,7 +26,7 @@
   },
   "background": {
     "service_worker": "background.js",
-    "scripts": ["shared.js", "background.js"]
+    "scripts": ["shared.js", "oauth.js", "background.js"]
   },
   "browser_specific_settings": {
     "gecko": {

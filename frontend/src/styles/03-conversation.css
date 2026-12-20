@@ -1543,6 +1543,33 @@
   letter-spacing: 0;
 }
 
+/* "Add all N to library": beside Expand quotes, on the right. */
+.reference-add-all {
+  margin-left: auto;
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+  color: var(--accent-text, var(--accent));
+  cursor: pointer;
+  padding: 0.25rem 0.5rem;
+  transition: background var(--dur-1), color var(--dur-1);
+  white-space: nowrap;
+}
+
+.reference-add-all:hover {
+  background: var(--bg-subtle);
+}
+
+.reference-add-all:focus-visible,
+.research-trail__toggle:focus-visible,
+.research-deeper:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
 .reference-expand-all {
   font-family: var(--font-body);
   font-size: var(--fs-xs);
@@ -4150,6 +4177,149 @@
 .public-chrome .share-bar__brand,
 .public-chrome .share-bar__actions {
   display: none;
+}
+
+/* How a researched answer was put together (ResearchTrail): one line under
+   the references that opens onto the steps, as the rail showed them live. */
+.research-trail {
+  max-width: var(--answer-measure, 68ch);
+  margin-top: 0.75rem;
+}
+
+.research-trail__toggle {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin: 0 0 0 -0.375rem;
+  padding: 0.25rem 0.5rem 0.25rem 0.375rem;
+  background: none;
+  border: none;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+  text-align: left;
+  transition: color var(--dur-1), background var(--dur-1);
+}
+
+.research-trail__toggle:hover {
+  color: var(--text);
+  background: var(--bg-subtle);
+}
+
+.research-trail__chevron {
+  width: 0.75rem;
+  height: 0.75rem;
+  align-self: center;
+  transition: transform var(--dur-2, 0.2s) var(--ease-out);
+}
+
+.research-trail__toggle--open .research-trail__chevron {
+  transform: rotate(90deg);
+}
+
+.research-trail__title {
+  font-weight: 600;
+}
+
+.research-trail__summary {
+  font-variant-numeric: tabular-nums;
+}
+
+.research-trail__body {
+  margin-top: 0.5rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-subtle);
+}
+
+.research-trail__reason {
+  margin: 0 0 0.75rem;
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+}
+
+.research-trail__steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.research-trail__label {
+  margin: 0;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text);
+  line-height: var(--lh-tight);
+}
+
+.research-trail__result {
+  margin: 0.125rem 0 0;
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+}
+
+.research-trail__step--failed .research-trail__result,
+.research-trail__step--skipped .research-trail__result {
+  font-style: italic;
+}
+
+.research-trail .timeline__paper {
+  animation: none;
+}
+
+/* Research deeper: under the latest answer, before the rating. */
+.research-deeper {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  height: 1.875rem;
+  padding: 0 0.625rem;
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text-secondary);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: border-color var(--dur-1), background var(--dur-1), color var(--dur-1);
+}
+
+.research-deeper:hover {
+  color: var(--text);
+  border-color: var(--text-tertiary);
+  background: var(--surface-hover);
+}
+
+/* ── Replaced answer text (useSmoothAnswer) ──────────────────
+   A streamed part that fails its quote check, or whose checked copy
+   differs, is not swapped under the reader: what goes fades out, what
+   replaces it fades in. */
+@keyframes answerFadeOut {
+  from { opacity: 1; filter: blur(0); }
+  to { opacity: 0; filter: blur(2px); }
+}
+@keyframes answerFadeIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.structured-answer > .answer-fade { animation: none; }
+.answer-fade__out {
+  animation: answerFadeOut 200ms var(--ease-out) forwards;
+  pointer-events: none;
+}
+.answer-fade__in {
+  animation: answerFadeIn 260ms var(--ease-out) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .answer-fade__out, .answer-fade__in { animation: none; }
 }
 
 /* ── Shared answer: the page a stranger reads ─────────────────

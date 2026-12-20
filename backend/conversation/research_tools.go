@@ -86,6 +86,48 @@ func (t *liveResearchTools) searchLibrary(ctx context.Context, query string, fil
 	return r.sources, nil
 }
 
+// readPaperShape sizes a read of one paper: no per-paper cap (it is one
+// paper), and enough candidates that the passages not yet gathered remain
+// once those already held are set aside.
+var readPaperShape = retrievalShape{topK: readPaperPassages, perDoc: readPaperPassages, candidates: 40}
+
+// readPaperPassages is how many new passages one read of a paper adds.
+const readPaperPassages = 5
+
+func (t *liveResearchTools) readPaper(ctx context.Context, query, docID string, exclude map[string]bool) ([]Source, error) {
+	ids := libraryDocIDs([]string{docID})
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	f, ok := withinFocus(t.scope.Filter(), ids)
+	if !ok {
+		return nil, nil
+	}
+	shape := readPaperShape
+	shape.topK = min(readPaperPassages+len(exclude), shape.candidates)
+	shape.perDoc = shape.topK
+	r, err := searchAndRerank(ctx, []string{query}, query, t.userID, f, shape, searchOptions{}, false, nil)
+	if err != nil {
+		return nil, err
+	}
+	return unread(r.sources, exclude, readPaperPassages), nil
+}
+
+// unread keeps up to n of found that exclude does not hold, in order.
+func unread(found []Source, exclude map[string]bool, n int) []Source {
+	var out []Source
+	for _, s := range found {
+		if exclude[sourceKey(s)] {
+			continue
+		}
+		out = append(out, s)
+		if len(out) == n {
+			break
+		}
+	}
+	return out
+}
+
 func (t *liveResearchTools) searchExternal(ctx context.Context, query string, yearFrom, yearTo int) (externalFind, error) {
 	yearFrom, yearTo = plausibleYear(yearFrom), plausibleYear(yearTo)
 	limit := externalSearchHits

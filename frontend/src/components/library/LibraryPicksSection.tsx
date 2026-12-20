@@ -6,6 +6,7 @@ import { LANE_LABELS, LANE_TAGS, itemLane } from "../../lib/discovery";
 import { pickKey, pickNavId, pickShelfLabel, type LibraryPick } from "../../lib/libraryPicks";
 import { LIBRARY_COLUMNS, type ColumnId } from "../../lib/libraryColumns";
 import type { AcademicVenue } from "../../types/library";
+import { usePickSlots, type PickSlot } from "../../hooks/usePickSlots";
 
 /** What the list tells the strip about how it is laid out. */
 export interface PinnedContext {
@@ -47,6 +48,8 @@ interface Props {
   scoped: boolean;
   /** The picks are still on their way: hold this many placeholder rows. */
   loadingCount?: number;
+  /** Which shelf's picks these are: a new shelf's are drawn without motion. */
+  shelfKey?: string;
 }
 
 /** Discover's compass, so the strip names where its rows come from. */
@@ -83,9 +86,10 @@ const menuAt = (e: React.MouseEvent<HTMLElement>) => {
  */
 export default function LibraryPicksSection({
   ctx, picks, queued, selectedId, collapsed, onToggleCollapsed, onOpen, onAdd, onDismiss, onMenu,
-  onSeeAll, onSeen, onOpenAuthor, taxonomyVenues, scoped, loadingCount = 0,
+  onSeeAll, onSeen, onOpenAuthor, taxonomyVenues, scoped, loadingCount = 0, shelfKey = "",
 }: Props) {
   const sectionRef = useRef<HTMLDivElement | null>(null);
+  const slots = usePickSlots(picks, shelfKey);
   const picksRef = useRef(picks);
   picksRef.current = picks;
   const onSeenRef = useRef(onSeen);
@@ -112,8 +116,8 @@ export default function LibraryPicksSection({
     return () => { io.disconnect(); if (timer !== null) window.clearTimeout(timer); };
   }, [shownKey]);
 
-  const loading = picks.length === 0 && loadingCount > 0;
-  if (picks.length === 0 && !loading) return null;
+  const loading = picks.length === 0 && slots.length === 0 && loadingCount > 0;
+  if (slots.length === 0 && !loading) return null;
   const { isTable, isPhone, shows, cursorId } = ctx;
 
   const header = (
@@ -174,8 +178,10 @@ export default function LibraryPicksSection({
     );
   }
 
-  function renderPick(pick: LibraryPick) {
+  function renderPick({ pick, motion }: PickSlot) {
     const id = pickNavId(pick.doi);
+    const leaving = motion === "leave";
+    const motionClass = motion === "stay" ? "" : ` lib-pick--${motion}`;
     const isQueued = queued.has(pickKey(pick));
     const isSelected = selectedId === id;
     const isFocused = !isSelected && cursorId === id;
@@ -223,10 +229,12 @@ export default function LibraryPicksSection({
     const row = (
       <div
         key={id}
-        data-pick-id={id}
-        data-doc-id={id}
-        className={`lib-card lib-pick${isSelected ? " lib-card--selected" : ""}${isFocused ? " lib-card--focused" : ""}${isQueued ? " lib-pick--queued" : ""}${isPhone && !isTable ? " lib-card--phone" : ""}`}
-        tabIndex={cursorId === id ? 0 : -1}
+        data-pick-id={leaving ? undefined : id}
+        data-doc-id={leaving ? undefined : id}
+        className={`lib-card lib-pick${isSelected ? " lib-card--selected" : ""}${isFocused ? " lib-card--focused" : ""}${isQueued ? " lib-pick--queued" : ""}${isPhone && !isTable ? " lib-card--phone" : ""}${ctx.swipeEnabled && !isQueued ? "" : motionClass}`}
+        tabIndex={leaving ? -1 : cursorId === id ? 0 : -1}
+        aria-hidden={leaving || undefined}
+        inert={leaving || undefined}
         role="button"
         aria-label={`Discovery pick: ${title}`}
         onClick={(e) => {
@@ -344,7 +352,7 @@ export default function LibraryPicksSection({
     // add it (a full swipe commits, as flagging a paper does), pull left to
     // turn it down. Both trays are real buttons for anyone who reaches them.
     return (
-      <div key={id} className="lib-card-swipe-shell lib-pick-swipe" data-swipe-row-id={id} data-swipe-leading="true">
+      <div key={id} className={`lib-card-swipe-shell lib-pick-swipe${motionClass}`} data-swipe-row-id={leaving ? undefined : id} data-swipe-leading="true" aria-hidden={leaving || undefined} inert={leaving || undefined}>
         <div className="lib-card-swipe-track">
           <div className="lib-card-swipe-actions lib-card-swipe-actions--leading lib-pick-swipe__add" aria-hidden="true">
             <button
@@ -383,7 +391,7 @@ export default function LibraryPicksSection({
       {header}
       {!collapsed && (loading
         ? Array.from({ length: loadingCount }, (_, i) => renderSkeleton(i))
-        : picks.map(renderPick))}
+        : slots.map(renderPick))}
     </div>
   );
 }

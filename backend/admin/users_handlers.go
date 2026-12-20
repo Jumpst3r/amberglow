@@ -238,8 +238,15 @@ func revokeUserSessionsHandler(c *gin.Context) {
 		stateError(c, "revoke bibliography links", err)
 		return
 	}
-	audit(c, "user.revoke_sessions", id, map[string]any{"extension_tokens": ext, "bib_feeds": feeds})
-	c.JSON(http.StatusOK, gin.H{"status": "revoked", "extension_tokens_revoked": ext, "bib_feeds_revoked": feeds})
+	// Connected MCP apps are already stopped by the bumped generation;
+	// deleting them keeps the account's settings from listing them.
+	apps, err := db.DeleteMCPOAuthGrantsForUser(id)
+	if err != nil {
+		stateError(c, "disconnect MCP apps", err)
+		return
+	}
+	audit(c, "user.revoke_sessions", id, map[string]any{"extension_tokens": ext, "bib_feeds": feeds, "mcp_apps": apps})
+	c.JSON(http.StatusOK, gin.H{"status": "revoked", "extension_tokens_revoked": ext, "bib_feeds_revoked": feeds, "mcp_apps_revoked": apps})
 }
 
 func setUserLimitsHandler(c *gin.Context) {

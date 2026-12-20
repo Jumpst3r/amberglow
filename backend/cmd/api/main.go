@@ -31,6 +31,7 @@ import (
 	"github.com/Jumpst3r/amberglow/backend/libraryassistant"
 	"github.com/Jumpst3r/amberglow/backend/llm"
 	"github.com/Jumpst3r/amberglow/backend/logging"
+	"github.com/Jumpst3r/amberglow/backend/mcpauth"
 	"github.com/Jumpst3r/amberglow/backend/mcpserver"
 	"github.com/Jumpst3r/amberglow/backend/middleware"
 	"github.com/Jumpst3r/amberglow/backend/modelcheck"
@@ -179,6 +180,12 @@ func main() {
 			}
 			return middleware.OriginAllowed(origin, allowedOrigins)
 		},
+		// MCP clients that run in a browser (an inspector, a web agent) call
+		// the OAuth discovery, registration and token endpoints from their
+		// own origin. None of those reads the session cookie.
+		AllowOriginWithContextFunc: func(c *gin.Context, _ string) bool {
+			return mcpauth.PublicPath(c.Request.URL.Path)
+		},
 		AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
 		AllowHeaders:     []string{"Content-Type", "Authorization", shareViewerHeader},
 		ExposeHeaders:    []string{middleware.RequestIDHeader, bibgen.HeaderCitationBasis},
@@ -194,12 +201,18 @@ func main() {
 	// MCP server endpoint (bearer-token auth handled by the handler).
 	// upload_document carries a PDF as base64 inside one JSON-RPC message;
 	// anything larger than that tool accepts is refused before it is read.
-	r.Any("/mcp", middleware.MaxBody(mcpserver.MaxRequestBytes), gin.WrapH(mcpserver.Handler()))
+	// mcpauth.Challenge lets a 401 name the OAuth metadata that leads an MCP
+	// client to sign-in; RegisterWellKnown serves that metadata.
+	r.Any("/mcp", middleware.MaxBody(mcpserver.MaxRequestBytes), mcpauth.Challenge(), gin.WrapH(mcpserver.Handler()))
+	mcpauth.RegisterWellKnown(r)
 
 	api := r.Group("/api")
 	// Per-route request counts, error rates and latency for the console.
 	api.Use(reqstats.Middleware())
 	auth.RegisterRoutes(api)
+	// OAuth for MCP clients: registration, authorization, tokens, and the
+	// connected apps in settings.
+	mcpauth.RegisterRoutes(api)
 	// Public: share pages show their owner's avatar to signed-out visitors.
 	api.GET("/avatar", middleware.RateLimiter(middleware.AvatarLimit()), avatarproxy.Handler)
 

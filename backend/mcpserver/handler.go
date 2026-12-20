@@ -11,6 +11,7 @@ import (
 
 	"github.com/Jumpst3r/amberglow/backend/db"
 	"github.com/Jumpst3r/amberglow/backend/ext"
+	"github.com/Jumpst3r/amberglow/backend/mcpauth"
 	"github.com/Jumpst3r/amberglow/backend/middleware"
 )
 
@@ -72,6 +73,9 @@ func jwtAuthMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		authHeader := r.Header.Get("Authorization")
 		if !strings.HasPrefix(authHeader, "Bearer ") {
+			// The challenge names the resource metadata, which leads an
+			// MCP client to sign-in in the browser (package mcpauth).
+			mcpauth.WWWAuthenticate(w, r, false)
 			http.Error(w, `{"error":"missing or invalid Authorization header"}`, http.StatusUnauthorized)
 			return
 		}
@@ -81,7 +85,10 @@ func jwtAuthMiddleware(next http.Handler) http.Handler {
 		// here, and an MCP token is not accepted as a session (middleware.Auth).
 		claims, err := middleware.ParseJWT(tokenStr, middleware.MCPAudience)
 		if err != nil {
-			http.Error(w, `{"error":"invalid or expired token"}`, http.StatusUnauthorized)
+			// invalid_token: an OAuth client refreshes its token or signs in
+			// again; a token pasted by hand has run out and needs replacing.
+			mcpauth.WWWAuthenticate(w, r, true)
+			http.Error(w, `{"error":"invalid or expired token","hint":"`+expiredHint+`"}`, http.StatusUnauthorized)
 			return
 		}
 		// An agent never acts as a deployment admin, whatever the account is.
@@ -98,12 +105,24 @@ func jwtAuthMiddleware(next http.Handler) http.Handler {
 		if err != nil {
 			// Fail closed for these long-lived tokens: without a confirmed
 			// current status/version we don't grant access.
+			mcpauth.WWWAuthenticate(w, r, true)
 			http.Error(w, `{"error":"invalid or expired token"}`, http.StatusUnauthorized)
 			return
 		}
 		if tokenVersion != claims.TokenVersion {
-			http.Error(w, `{"error":"token has been revoked"}`, http.StatusUnauthorized)
+			mcpauth.WWWAuthenticate(w, r, true)
+			http.Error(w, `{"error":"token has been revoked","hint":"`+expiredHint+`"}`, http.StatusUnauthorized)
 			return
+		}
+		// A token issued to an app the person approved in the browser ends
+		// when they disconnect that app, not an hour later.
+		if grantID, ok := mcpauth.GrantOfToken(claims.ID); ok {
+			active, err := db.MCPOAuthGrantActive(grantID, claims.Email)
+			if err != nil || !active {
+				mcpauth.WWWAuthenticate(w, r, true)
+				http.Error(w, `{"error":"this app was disconnected; sign in again"}`, http.StatusUnauthorized)
+				return
+			}
 		}
 		if status != db.UserStatusApproved {
 			http.Error(w, `{"error":"account pending approval"}`, http.StatusForbidden)
@@ -123,6 +142,10 @@ func jwtAuthMiddleware(next http.Handler) http.Handler {
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
+
+// expiredHint tells whoever reads a 401 (an agent relays it to the person)
+// what to do about it.
+const expiredHint = "Reconnect the amberglow MCP server in your agent to sign in again, or generate a new token on the app's MCP server page."
 
 // userFromContext extracts the authenticated user claims from the request context.
 func userFromContext(ctx context.Context) *middleware.UserClaims {

@@ -110,6 +110,8 @@ export interface DocHost {
   readonly supportsLinks?: boolean;
   /** Whether citations can go in footnotes (note styles). */
   readonly supportsNotes?: boolean;
+  /** Why footnote styles are hidden, where supportsNotes is false. */
+  readonly notesHint?: string;
   /** Gives the citations at these reading-order positions new cluster ids:
    *  a citation copied and pasted arrives with its original's id. */
   renameCitations?(renames: { index: number; id: string }[]): Promise<void>;

@@ -292,6 +292,16 @@ func FromDocument(d db.Document) Reference {
 	venue := or(pick(d.Venue, "journal", "booktitle"), csl.ContainerTitle)
 	r.Type = entryType(d.VenueType, or(cached.entryType, flexString(entryTypeFromCSL(string(csl.Type)))), venue)
 	r.Venue = or(pick(d.Venue, venueField(r.Type), "journal", "booktitle"), csl.ContainerTitle)
+	// The DOI's own record names the venue as its publisher does
+	// ("Proceedings of the AAAI Conference on Artificial Intelligence"),
+	// where DBLP's booktitle can list co-located events, a place and dates
+	// ("…, AAAI 2022, …, IAAI 2022, … Virtual Event, February 22 - March 1,
+	// 2022") and its journal names are abbreviated. It wins over every
+	// venue but the owner's.
+	if v := strings.TrimSpace(string(csl.ContainerTitle)); v != "" && !csl.isPreprint() &&
+		d.FieldSources["venue"] != db.FieldSourceUser && normalizeDOI(string(csl.DOI)) == r.DOI {
+		r.Venue = v
+	}
 	// Structured creators are exact. Without them, the upstream record's name
 	// list is next best, and the author string is a heuristic re-parse that
 	// only stands in for documents neither has reached.

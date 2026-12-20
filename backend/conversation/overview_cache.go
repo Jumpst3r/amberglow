@@ -4,7 +4,10 @@ import (
 	"context"
 	"sync"
 
+	"go.opentelemetry.io/otel/attribute"
+
 	"github.com/Jumpst3r/amberglow/backend/db"
+	"github.com/Jumpst3r/amberglow/backend/tracing"
 )
 
 // overviewCache remembers the document overviews one request has already
@@ -48,7 +51,10 @@ func documentOverviews(ctx context.Context, ids []string) (map[string]db.Documen
 	c.mu.Unlock()
 
 	if len(todo) > 0 {
+		_, span := tracing.Tracer().Start(ctx, "rag.overviews")
+		span.SetAttributes(attribute.Int("rag.overviews.docs", len(todo)))
 		fetched, err := db.GetDocumentOverviews(todo)
+		span.End()
 		if err != nil {
 			return nil, err
 		}

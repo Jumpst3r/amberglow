@@ -219,6 +219,7 @@ func RunPipelineFullContextStream(ctx context.Context, id, query, userID string,
 	ctx, rootSpan := tracer.Start(ctx, "rag.full_context_pipeline")
 	ctx = tracing.WithRAGDetailSampling(ctx)
 	defer rootSpan.End()
+	emit = traceFirstText(rootSpan, emit)
 
 	docIDs := make([]string, len(docs))
 	pages := 0
@@ -236,8 +237,12 @@ func RunPipelineFullContextStream(ctx context.Context, id, query, userID string,
 	)
 	traceUUID := langsmithRunID(ctx, rootSpan)
 
-	// Load the papers first: if that fails nothing has been shown yet, and
-	// the caller can run retrieval instead without the reader seeing a restart.
+	// The guard reads the question while the papers load: a first question
+	// has no plan, so the answer waits on nothing else.
+	decisionCh := routeRequestAsync(ctx, query, routeScope{SingleDoc: len(docs) == 1, FollowUp: hist.isFollowUp()})
+
+	// Load the papers before anything is shown: if that fails, the caller
+	// can run retrieval instead without the reader seeing a restart.
 	sources, err := loadFullContextSources(ctx, userID, docs)
 	if err != nil {
 		logging.Ctx(ctx).Warnf("[conversation %s] full-text load failed, falling back to retrieval: %v", id, err)
@@ -246,7 +251,6 @@ func RunPipelineFullContextStream(ctx context.Context, id, query, userID string,
 	}
 
 	statsFrom(ctx).recordFullContext(len(docs))
-	decisionCh := routeRequestAsync(ctx, query, routeScope{SingleDoc: len(docs) == 1, FollowUp: hist.isFollowUp()})
 
 	// Nothing is retrieved here, so a first question needs no plan. A
 	// follow-up is planned for its standalone reading and its relation to
@@ -295,6 +299,7 @@ func RunPipelineFullContextStream(ctx context.Context, id, query, userID string,
 
 	var answer *CitedAnswer
 	var emitterJSON string // the raw first-pass answer, for a grounding repair
+	var pending *pendingText
 	if selfCritique {
 		draftJSON, derr := generateDraftAnswer(ctx, messages, answerModel)
 		if derr != nil {
@@ -328,9 +333,13 @@ func RunPipelineFullContextStream(ctx context.Context, id, query, userID string,
 			llm.WithResponseFormat(citedAnswerSchema),
 			llm.WithReasoningEffort(answerEffort(ctx)),
 		)
-		// Buffered, as in the retrieval pipelines: nothing is shown until the
-		// quotes have been verified.
-		emitter := &StructuredStreamEmitter{}
+		// Shown as it is written, provisionally (pendingText): the verified
+		// answer replaces it once the whole of it has been checked below.
+		// Parts cannot be released one at a time here, since their source
+		// numbers refer to every passage of the papers and are renumbered to
+		// the cited ones only at the end.
+		pending = &pendingText{emit: emit}
+		emitter := &StructuredStreamEmitter{OnTLDR: pending.tldr, OnMarkdownDelta: pending.delta}
 		var streamErr error
 		for delta := range deltaCh {
 			if delta.Err != nil {
@@ -341,8 +350,10 @@ func RunPipelineFullContextStream(ctx context.Context, id, query, userID string,
 				break
 			}
 			emitter.Write(delta.Content)
+			pending.flush()
 		}
 		if streamErr != nil {
+			pending.reset("answer")
 			rootSpan.SetStatus(codes.Error, streamErr.Error())
 			return nil, streamErr
 		}
@@ -350,6 +361,7 @@ func RunPipelineFullContextStream(ctx context.Context, id, query, userID string,
 		var perr error
 		answer, perr = emitter.ParsedAnswer()
 		if perr != nil {
+			pending.reset("answer")
 			rootSpan.SetStatus(codes.Error, "failed to parse structured answer")
 			return nil, fmt.Errorf("parse structured answer: %w", perr)
 		}
@@ -360,6 +372,10 @@ func RunPipelineFullContextStream(ctx context.Context, id, query, userID string,
 	stats.recordCitations(counts)
 	verifyNumericClaims(answer, sources, nil, rootSpan)
 	if ok, grounding := groundAnswerCounts(answer); !ok {
+		// The draft failed: take it back before a repair, or the refusal.
+		if pending != nil {
+			pending.reset("answer")
+		}
 		recordGroundingCounts(ctx, rootSpan, grounding)
 		var repaired *CitedAnswer
 		if !selfCritique {

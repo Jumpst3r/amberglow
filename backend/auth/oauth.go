@@ -109,6 +109,11 @@ func frontendURL() string {
 	return strings.TrimRight(validFrontendURL(), "/")
 }
 
+// FrontendURL is the app's base URL without a trailing slash ("" when the
+// app is served from the API's own origin), where the browser is sent after
+// a flow that ends in the app.
+func FrontendURL() string { return frontendURL() }
+
 // validFrontendURL returns the configured FRONTEND_URL after validating it is
 // a same-origin or relative path. Falls back to "/" if the value looks unsafe.
 func validFrontendURL() string {
@@ -1104,9 +1109,18 @@ func revokeTokensHandler(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to revoke bibliography links"})
 		return
 	}
-	secevent.Record(c, secevent.Event{Type: secevent.SessionsRevoked, Subject: user.Email, Detail: map[string]any{"extension_keys": extRevoked, "bib_feeds": feedsRevoked}})
+	// Connected MCP apps are pinned to the generation just bumped, so they
+	// are already stopped; deleting them keeps settings from listing them.
+	appsRevoked, err := db.DeleteMCPOAuthGrantsForUser(user.Email)
+	if err != nil {
+		logging.Ctx(c.Request.Context()).Errorf("auth: disconnect MCP apps failed for %q: %v", logsafe.User(user.Email), err)
+		secevent.Record(c, secevent.Event{Type: secevent.SessionsRevoked, Outcome: secevent.Failure, Subject: user.Email, Reason: "mcp_apps"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to disconnect MCP apps"})
+		return
+	}
+	secevent.Record(c, secevent.Event{Type: secevent.SessionsRevoked, Subject: user.Email, Detail: map[string]any{"extension_keys": extRevoked, "bib_feeds": feedsRevoked, "mcp_apps": appsRevoked}})
 	setSessionCookie(c, "")
-	c.JSON(http.StatusOK, gin.H{"status": "revoked", "extension_tokens_revoked": extRevoked, "bib_feeds_revoked": feedsRevoked})
+	c.JSON(http.StatusOK, gin.H{"status": "revoked", "extension_tokens_revoked": extRevoked, "bib_feeds_revoked": feedsRevoked, "mcp_apps_revoked": appsRevoked})
 }
 
 // browserBinding returns this browser's sign-in binding: a random value kept

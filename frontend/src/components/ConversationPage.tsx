@@ -38,6 +38,8 @@ import { AI_CREDITS_EXHAUSTED } from "../lib/aiCredits";
 import { CompletedFollowUp, ActiveFollowUp } from "./conversation/FollowUpSection";
 import { ConversationSkeleton, FollowUpBar, PipelineWarning } from "./conversation/ConversationHelpers";
 import StoppedPanel from "./conversation/StoppedPanel";
+import ResearchTrail, { ResearchDeeperButton } from "./conversation/ResearchTrail";
+import type { OpenTarget } from "./conversation/ActivityTimeline";
 import { useAnswerParsing } from "../hooks/useAnswerParsing";
 import { usePreloadCitedPdfs } from "../hooks/usePreloadCitedPdfs";
 import { polishQuery } from "../utils/polishQuery";
@@ -50,7 +52,7 @@ import {
   type ConversationShareLink,
   type RestrictedSource,
 } from "../lib/conversationSharing";
-import { getConversation } from "../lib/conversationCache";
+import { forgetConversation, getConversation } from "../lib/conversationCache";
 import { displayTitle } from "../lib/sourceDisplay";
 import { ActivityTimeline, type ShortlistPaper } from "./conversation/ActivityTimeline";
 import { isExternalDocId, openExternalSource } from "../lib/externalSource";
@@ -87,6 +89,10 @@ const SOURCE_PANE_MIN_W = 360;
 const ANSWER_MIN_W = 520;
 
 // ── Main component ──────────────────────────────────────────
+// The follow-up Research deeper sends: the planner reads it against the
+// answer before it, so the question researched is that answer's own.
+const RESEARCH_DEEPER_QUERY = "Research this further";
+
 export default function ConversationPage({ onNewConversation, shareToken, signedIn = true }: { onNewConversation?: () => void; shareToken?: string; signedIn?: boolean }) {
   // Re-render with KaTeX once an answer with math has loaded it (lib/lazyKatex).
   useKatexReady();
@@ -138,6 +144,9 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
   const [stopped, setStopped] = useState(false);
   const [editing, setEditing] = useState(false);
   const [followUpQuery, setFollowUpQuery] = useState<string | null>(null);
+  // The follow-up asks for research whatever its first search finds (Research
+  // deeper); a typed follow-up does not.
+  const [followUpResearch, setFollowUpResearch] = useState(false);
   // Stop on a follow-up keeps its question on the page, as it does for the
   // first question.
   const [fuStopped, setFuStopped] = useState(false);
@@ -223,6 +232,7 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
     pendingCollectionId,
     conversationSelfCritique,
     conversationDocIds,
+    followUpResearch,
   );
 
   // A follow-up shows no summary box, so its answer starts with the body: the
@@ -252,9 +262,10 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
   // paper from the previous answer would otherwise hide what this one is
   // drawing on. Every paper in the timeline opens again with one click.
   const { retry: retryFollowUp, cancel: cancelFollowUp } = followUpStream;
-  const askFollowUp = useCallback((q: string) => {
+  const askFollowUp = useCallback((q: string, research = false) => {
     setActivePdf(null);
     setFuStopped(false);
+    setFollowUpResearch(research);
     // The same question again (after Stop) is a retry; state alone would not
     // restart the stream.
     if (q === followUpQuery) retryFollowUp();
@@ -268,6 +279,9 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
     setFuStopped(false);
     retryFollowUp();
   }, [retryFollowUp]);
+  // A typed follow-up never carries Research deeper's flag over.
+  const askTypedFollowUp = useCallback((q: string) => askFollowUp(q), [askFollowUp]);
+  const researchDeeper = useCallback(() => askFollowUp(RESEARCH_DEEPER_QUERY, true), [askFollowUp]);
 
   // Bring a new follow-up into view, and keep following it while its answer
   // is written until the question reaches the top of the column. The reader
@@ -326,13 +340,15 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
     fuNavigatedRef.current = true;
     const d = followUpStream.finalData;
     const warning = followUpStream.warning;
+    // A cached copy of the thread no longer holds all of it.
+    if (id) forgetConversation(id);
     startTransition(() => {
       setCompletedFollowUps((prev) => [...prev, d as unknown as ConversationData]);
       if (warning && d.id) setFuWarnings((prev) => ({ ...prev, [d.id]: warning }));
       setFollowUpQuery(null);
     });
     onNewConversationRef.current?.();
-  }, [followUpStream.finalData, followUpStream.warning]);
+  }, [followUpStream.finalData, followUpStream.warning, id]);
 
   // ── In-progress tracking ───────────────────────────────────
   // The sidebar lists a question from the moment it is sent. If the reader
@@ -387,6 +403,12 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
       if (cancelled) return;
       if (d) {
         setData(d);
+        // The follow-ups saved under it come back with it: a reload shows
+        // the whole thread, not only its first answer.
+        if (d.follow_ups?.length) {
+          const saved = d.follow_ups;
+          setCompletedFollowUps((prev) => (prev.length ? prev : saved));
+        }
         setStillWriting(false);
         setLoading(false);
         return;
@@ -523,6 +545,19 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
   // The rail shows the timeline while an answer is written (desktop); the
   // loading panel then leaves its own copy of the steps and papers out.
   const railShowsTimeline = showTwoColumn && !activePdf && (mainLive || fuLive);
+
+  // A paper from a research step, live in the rail or in a saved trail. An
+  // outside paper is labelled as opening its page, and the step knows little
+  // else about it.
+  const openTimelineTarget = useCallback((t: OpenTarget) => {
+    if (isExternalDocId(t.docId)) openExternalSource({ doc_id: t.docId, url: t.url ?? externalLinks.current.get(t.docId) });
+    else openSource({ docId: t.docId, page: t.page, highlightText: "" });
+  }, [openSource]);
+
+  // Research deeper is for chats searched across papers: a paper chat reads
+  // its one paper, and research does not run there.
+  const canResearchDeeper = !readOnly && !conversationDocId && !fuBusy
+    && (data?.stats?.pipeline === undefined || data.stats.pipeline === "multi_doc");
 
   // The open paper's identity, from whichever answer cited it.
   const activeSourceInfo = useMemo<Source | undefined>(() => {
@@ -874,6 +909,8 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
                 <LivePipelineStatus
                   stages={stream.stages}
                   onStop={handleStopGenerating}
+                  onAnswerNow={stream.answerNow}
+                  answerNowSent={stream.answerNowSent}
                   sources={stream.sources}
                   startedAt={stream.startedAt}
                   critiqueIteration={stream.critiqueIteration}
@@ -893,6 +930,7 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
                   handleCiteClick,
                   streamingAnswer,
                   activePdf,
+                  streamingAnswer ? stream.answerFade : null,
                 )
               ) : data?.answer ? (
                 <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatexLazy]} disallowedElements={MODEL_MARKDOWN_DISALLOWED} components={{ a: AnswerLink }}>{preprocessMath(data.answer)}</ReactMarkdown>
@@ -920,7 +958,14 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
             {readOnly && !signedIn && <PublicShareCta paperCount={sharedPaperCount} />}
 
             {!readOnly && isFinalized && (
+              <ResearchTrail stats={data?.stats} onOpen={openTimelineTarget} />
+            )}
+
+            {!readOnly && isFinalized && (
               <div className="answer-footer">
+                {canResearchDeeper && completedFollowUps.length === 0 && !fuActive && (
+                  <ResearchDeeperButton researched={!!data?.stats?.research_trigger} onClick={researchDeeper} />
+                )}
                 <FeedbackForm conversationId={id || data?.id || ""} />
                 <NerdStats
                   stats={data?.stats}
@@ -942,6 +987,8 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
             warning={fuWarnings[fu.id]}
             activePdf={activePdf}
             onCiteClick={(docId, page, highlightText) => openSource({ docId, page, highlightText })}
+            onOpenStepPaper={openTimelineTarget}
+            onResearchDeeper={canResearchDeeper && i === completedFollowUps.length - 1 && !fuActive ? researchDeeper : undefined}
           />
         ))}
 
@@ -952,6 +999,7 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
             ref={activeFollowUpRef}
             query={followUpQuery!}
             markdownChunks={followUpStream.markdownChunks}
+            fade={followUpStream.answerFade}
             markdownText={fuMarkdownText}
             sources={fuSources}
             displayNumberMap={fuDisplayNumberMap}
@@ -971,9 +1019,11 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
             foundInRail={railShowsTimeline}
             stopped={fuStopped}
             onStop={stopFollowUp}
+            onAnswerNow={followUpStream.answerNow}
+            answerNowSent={followUpStream.answerNowSent}
             onRetry={retryFollowUp}
             onAskAgain={askFollowUpAgain}
-            onSubmitEdit={askFollowUp}
+            onSubmitEdit={askTypedFollowUp}
           />
         )}
 
@@ -981,7 +1031,7 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
         {!readOnly && !hasError && (isFinalized || completedFollowUps.length > 0 || streamingAnswer || showOverlay) && (
           <div className="followup-dock">
             {!fuBusy && (isFinalized || completedFollowUps.length > 0) ? (
-              <FollowUpBar onSubmit={askFollowUp} />
+              <FollowUpBar onSubmit={askTypedFollowUp} />
             ) : (
               <div className="followup-bar followup-bar--disabled" aria-disabled="true">
                 <input type="text" placeholder="Ask a follow-up question…" disabled aria-describedby="followup-wait-note" />
@@ -1075,12 +1125,7 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
                 researchReason={liveStream.researchReason}
                 shortlist={shortlist}
                 critiqueIteration={liveStream.critiqueIteration}
-                onOpen={(t) => {
-                  // A research step's outside paper is labelled as opening
-                  // its page, and the timeline knows little else about it.
-                  if (isExternalDocId(t.docId)) openExternalSource({ doc_id: t.docId, url: t.url ?? externalLinks.current.get(t.docId) });
-                  else openSource({ docId: t.docId, page: t.page, highlightText: "" });
-                }}
+                onOpen={openTimelineTarget}
               />
             ) : (
               <div className="pdf-placeholder">

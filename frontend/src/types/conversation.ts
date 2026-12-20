@@ -1,3 +1,4 @@
+import type { AgentStep } from "../hooks/useStreamingConversation";
 import type { ReactNode } from "react";
 
 export interface PendingQuery {
@@ -82,9 +83,12 @@ export interface CitedAnswer {
 export interface AnswerStats {
   pipeline?: "multi_doc" | "single_doc" | "full_context";
   /** Why the answer was researched before it was written; absent when it was not. */
-  research_trigger?: "deepen" | "beyond_library" | "thin_evidence" | "no_evidence";
+  research_trigger?: "deepen" | "beyond_library" | "thin_evidence" | "no_evidence" | "requested";
   research_actions?: number;
   research_stop?: string;
+  /** How it was researched, step by step, as shown while it was written
+   *  (absent on answers that were not researched, and on older ones). */
+  research_steps?: AgentStep[];
   external_papers?: number;
   query_variants?: string[];
   candidates?: number;
@@ -121,6 +125,9 @@ export interface ConversationData {
   stats?: AnswerStats;
   /** When the question was asked; sent with a shared conversation. */
   created_at?: string;
+  /** The follow-ups saved under this conversation, oldest first: sent with
+   *  the reader's own conversation, not with a shared one. */
+  follow_ups?: ConversationData[];
 }
 
 export interface ActivePdf {

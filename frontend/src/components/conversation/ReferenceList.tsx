@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useCallback, useId, useState } from "react";
 import type { Source, CitationItem, ActivePdf } from "../../types/conversation";
 import ExternalPaperActions from "./ExternalPaperActions";
 
@@ -50,6 +50,20 @@ export default function ReferenceList({
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
   const [open, setOpen] = useState(!readOnly);
   const [copiedNum, setCopiedNum] = useState<number | null>(null);
+  // "Add all": raised once to start every outside paper's own add button.
+  const [addAll, setAddAll] = useState(0);
+  // After "Add all", the papers with no PDF the server can fetch wait for
+  // "Add without PDF"; "Add the rest without PDF" does that for all of them.
+  const [waiting, setWaiting] = useState<Set<string>>(new Set());
+  const [addRest, setAddRest] = useState(0);
+  const onNeedsChoice = useCallback((doi: string, isWaiting: boolean) => {
+    setWaiting((prev) => {
+      if (prev.has(doi) === isWaiting) return prev;
+      const next = new Set(prev);
+      if (isWaiting) next.add(doi); else next.delete(doi);
+      return next;
+    });
+  }, []);
   const listId = useId();
 
   const groups = new Map<string, { source: Source; items: CitationItem[] }>();
@@ -63,6 +77,9 @@ export default function ReferenceList({
   if (shownCount === 0) return null;
 
   const withQuotes = citedItems.filter((i) => i.verbatimQuote.trim());
+  // The outside papers, in list order, for "Add all" (each adds through its
+  // own button, which then shows how its add went).
+  const outsideOrder = [...groups.values()].filter((g) => g.source.external).map((g) => g.source.doc_id);
   const allExpanded = withQuotes.length > 0 && withQuotes.every((i) => expanded.has(i.displayNum));
   const toggleAll = () => {
     setExpanded(allExpanded ? new Set() : new Set(withQuotes.map((i) => i.displayNum)));
@@ -83,6 +100,27 @@ export default function ReferenceList({
           </svg>
           References <span className="reference-count">{shownCount}</span>
         </button>
+        {/* Once pressed it goes: each paper's own button shows how its add went. */}
+        {!readOnly && open && outsideOrder.length > 1 && addAll === 0 && (
+          <button
+            type="button"
+            className="reference-add-all"
+            onClick={() => setAddAll(1)}
+            title="Add every paper below that is not in your library yet. Each is fetched with its open-access PDF where there is one."
+          >
+            Add all {outsideOrder.length} to library
+          </button>
+        )}
+        {!readOnly && open && addAll > 0 && addRest === 0 && waiting.size > 0 && (
+          <button
+            type="button"
+            className="reference-add-all"
+            onClick={() => setAddRest(1)}
+            title="These have no open-access PDF Amberglow can download. Add them with their details now and attach a PDF later."
+          >
+            Add the other {waiting.size} without PDF
+          </button>
+        )}
         {!readOnly && open && withQuotes.length > 1 && (
           <button type="button" className="reference-expand-all" onClick={toggleAll}>
             {allExpanded ? "Collapse quotes" : "Expand quotes"}
@@ -99,7 +137,16 @@ export default function ReferenceList({
               <div className="reference-group__label" title={source.description || source.file_name}>
                 <span className="reference-group__title">{source.description || source.file_name}</span>
                 {source.authors && <span className="reference-group__authors">{source.authors}</span>}
-                {source.external && <ExternalPaperActions source={source} readOnly={readOnly} />}
+                {source.external && (
+                  <ExternalPaperActions
+                    source={source}
+                    readOnly={readOnly}
+                    addAll={addAll}
+                    addAllDelayMs={Math.max(0, outsideOrder.indexOf(source.doc_id)) * 400}
+                    addRestWithoutPdf={addRest}
+                    onNeedsChoice={onNeedsChoice}
+                  />
+                )}
               </div>
               {items.map((item) => {
                 const quote = item.verbatimQuote.trim();

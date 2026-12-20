@@ -413,3 +413,55 @@ export async function unlinkDocument(host: DocHost): Promise<void> {
   await host.unlinkCitations();
   await host.saveData({ ...emptyData(), style: data.style, locale: data.locale });
 }
+
+// ── Previewing a citation in place ─────────────────────────────────────
+// A citation alone is numbered from 1 and is never "ibid."; in the document
+// it is numbered where it stands. The preview renders it among the
+// document's citations, as the next sync will.
+
+/** The document's citations, read once for the previews of one edit. */
+export interface PreviewContext {
+  data: StoredData;
+  marks: CitationMark[];
+}
+
+export async function previewContext(host: DocHost): Promise<PreviewContext> {
+  const [data, marks] = await Promise.all([host.loadData(), host.listCitations()]);
+  return { data: data ?? emptyData(), marks };
+}
+
+/**
+ * The text the citation `clusterId` would have with `input`, among the
+ * document's other citations; a new citation (`clusterId` null) is placed
+ * after them, where only its own papers' numbers can be off.
+ */
+export async function previewCitation(
+  context: PreviewContext,
+  clusterId: string | null,
+  input: CitationInput,
+  items: Record<string, CslItem>,
+  style: DocumentStyleId,
+  locale: CitationLocale,
+): Promise<string | null> {
+  const id = clusterId ?? "preview";
+  const data: StoredData = {
+    ...context.data,
+    items: { ...context.data.items, ...items },
+    clusters: { ...context.data.clusters, [id]: input.docIds },
+    options: { ...context.data.options },
+  };
+  setOptions(data, id, optionsOf(input));
+  const note = styleKind(style) === "note";
+  const lastNote = Math.max(0, ...context.marks.map((m) => m.note ?? 0));
+  const marks = clusterId && context.marks.some((m) => m.id === clusterId)
+    ? context.marks
+    : [...context.marks, { id, note: note ? lastNote + 1 : undefined }];
+  const clusters = marks
+    .filter((m) => data.clusters[m.id]?.length)
+    .map((m) => toCluster(data, note && m.note === undefined ? { ...m, note: 1 } : m))
+    .map((c) => ({ ...c, items: c.items.filter((r) => data.items[r.id]) }))
+    .filter((c) => c.items.length > 0);
+  const cited = [...new Set(clusters.flatMap((c) => c.items.map((r) => r.id)))];
+  const rendered = await renderCitedDocument(cited.map((docId) => data.items[docId]), clusters, style, { locale });
+  return rendered.citations[id] ?? null;
+}

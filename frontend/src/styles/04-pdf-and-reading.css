@@ -698,6 +698,40 @@
   outline-offset: 2px;
 }
 
+/* Answer now: ends research and writes the answer from what it found.
+   The way forward, so it leads Stop in weight. */
+.conv-stream__answer-now {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  height: 2rem;
+  padding: 0 0.75rem;
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: border-color var(--dur-1), background var(--dur-1), color var(--dur-1);
+}
+
+.conv-stream__answer-now:hover:not(:disabled) {
+  border-color: var(--text-tertiary);
+  background: var(--surface-hover);
+}
+
+.conv-stream__answer-now:disabled {
+  color: var(--text-tertiary);
+  cursor: default;
+}
+
+.conv-stream__answer-now:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
 /* What retrieval found, shown while the answer is written. */
 .conv-stream__found {
   margin-top: 0.25rem;

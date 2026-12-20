@@ -81,6 +81,27 @@ function notesSupported(): boolean {
   }
 }
 
+/** Set once this Word refused to put a citation in a footnote: footnote
+ *  styles are then hidden, as where the API is missing. */
+let notesRefused = false;
+
+/** For tests: forget that Word refused footnotes. */
+export function resetNotesRefused() {
+  notesRefused = false;
+}
+
+export const NOTES_REFUSED =
+  "This version of Word can't put citations in footnotes, so the style was not changed. Choose another style, or open the document in the Word app for Windows or Mac to use a footnote style.";
+
+export const NOTES_REFUSED_INSERT =
+  "This version of Word can't put citations in footnotes, so nothing was inserted. Choose another style in Preferences, or open the document in the Word app for Windows or Mac.";
+
+/** Whether Word refused an operation as unavailable here, rather than failing it. */
+function isRefusal(err: unknown): boolean {
+  const code = (err as { code?: string } | null)?.code;
+  return code === "NotAllowed" || code === "ApiNotFound" || code === "NotImplemented" || code === "AccessDenied";
+}
+
 function clusterOf(cc: Word.ContentControl): string | null {
   return cc.tag?.startsWith(CITE_TAG) ? cc.tag.slice(CITE_TAG.length) : null;
 }
@@ -199,6 +220,29 @@ function makeCitation(range: Word.Range, clusterId: string): Word.ContentControl
   return cc;
 }
 
+/**
+ * Whether a citation needs a space in front: it follows a word, a number or
+ * closing punctuation ("install(Doe, 2020)" reads as a typo). A superscript
+ * citation sits against the word, as its styles want.
+ */
+export function needsSpaceBefore(prev: string, html?: string): boolean {
+  if (html && /^\s*<sup\b/i.test(html)) return false;
+  return /[\p{L}\p{N})\].,;:!?'"’”]/u.test(prev);
+}
+
+/** The character before a point in the text, "" at a paragraph's start or
+ *  where Word cannot say. Caret spacers do not count. */
+async function charBefore(ctx: Word.RequestContext, at: Word.Range): Promise<string> {
+  try {
+    const before = at.paragraphs.getFirst().getRange(Word.RangeLocation.start).expandTo(at);
+    before.load("text");
+    await ctx.sync();
+    return (before.text ?? "").split(CARET_SPACER).join("").slice(-1);
+  } catch {
+    return "";
+  }
+}
+
 /** Zero-width space: invisible text on either side of a new citation, for
  *  the caret to stand on without being inside the locked control. */
 export const CARET_SPACER = "​";
@@ -214,7 +258,7 @@ const CURSOR_IN_BIBLIOGRAPHY = "The cursor is in the bibliography. Click in the 
  * would be erased by the next rewrite, so that is refused. `inNote` when the
  * cursor is in a footnote or endnote, where Word cannot add another.
  */
-async function insertionPoint(ctx: Word.RequestContext): Promise<{ at: Word.Range; inNote: boolean }> {
+async function insertionPoint(ctx: Word.RequestContext): Promise<{ at: Word.Range; inNote: boolean; inText?: boolean }> {
   const selection = ctx.document.getSelection();
   const parent = selection.parentContentControlOrNullObject;
   parent.load("tag");
@@ -222,7 +266,7 @@ async function insertionPoint(ctx: Word.RequestContext): Promise<{ at: Word.Rang
   body?.load("type");
   await ctx.sync();
   const inNote = body?.type === "Footnote" || body?.type === "Endnote";
-  if (parent.isNullObject) return { at: selection.getRange(Word.RangeLocation.end), inNote };
+  if (parent.isNullObject) return { at: selection.getRange(Word.RangeLocation.end), inNote, inText: true };
   if (parent.tag === BIB_TAG) throw new Error(CURSOR_IN_BIBLIOGRAPHY);
   if (clusterOf(parent)) return { at: parent.getRange(Word.RangeLocation.after), inNote };
   return { at: selection.getRange(Word.RangeLocation.end), inNote };
@@ -278,11 +322,43 @@ export function resetBibliographyStyle() {
   bibliographyStyleRefused = false;
 }
 
+/**
+ * An entry's HTML as inline content. citeproc wraps each entry in a div
+ * (class csl-entry), and a numbered style's label and text in divs of their
+ * own; a div inside a <p> is not HTML, so a parser closes the <p> before it
+ * and Word gets empty paragraphs between the entries, which it then merges
+ * or drops, and the indents set on them land nowhere. The divs become spans,
+ * a space between neighbours ("[1] Alpha.").
+ */
+export function inlineEntryHtml(html: string): string {
+  const t = document.createElement("template");
+  t.innerHTML = html;
+  for (const div of Array.from(t.content.querySelectorAll("div"))) {
+    const span = document.createElement("span");
+    span.append(...Array.from(div.childNodes));
+    if (div.nextSibling) span.append(" ");
+    div.replaceWith(span);
+  }
+  return t.innerHTML.trim();
+}
+
 function bibliographyHtml(b: Bibliography): string {
   // citeproc's HTML is already sanitised to a handful of inline tags.
-  const entries = b.html.length ? b.html : b.text.map(escapeHtml);
+  const entries = b.html.length ? b.html.map(inlineEntryHtml) : b.text.map(escapeHtml);
   if (entries.length === 0) return "<p>(No citations yet.)</p>";
   return entries.map((e) => `<p>${e}</p>`).join("");
+}
+
+const HANGING_INDENT = 36;
+const ENTRY_SPACE_AFTER = 6;
+
+/** Whether the entries are laid out as writeBibliography lays them out. */
+function entriesLaidOut(entries: Word.Paragraph[], hanging: boolean): boolean {
+  const near = (a: number, b: number) => Math.abs((a ?? 0) - b) < 0.5;
+  const indent = hanging ? HANGING_INDENT : 0;
+  return entries
+    .filter((p) => (p.text ?? "").trim() !== "")
+    .every((p) => near(p.leftIndent, indent) && near(p.firstLineIndent, -indent) && near(p.spaceAfter, ENTRY_SPACE_AFTER));
 }
 
 /** Whether two texts match once whitespace (Word's paragraph marks) is ignored. */
@@ -311,7 +387,13 @@ export const wordHost: DocHost = {
   name: "word",
 
   get supportsNotes() {
-    return notesSupported();
+    return notesSupported() && !notesRefused;
+  },
+
+  get notesHint() {
+    return notesRefused
+      ? "This version of Word can't put citations in footnotes. Open the document in the Word app for Windows or Mac to use a footnote style."
+      : "Footnote styles need Word 2021, Microsoft 365 or Word on the web.";
   },
 
   get supportsLinks() {
@@ -352,18 +434,28 @@ export const wordHost: DocHost = {
 
   insertCitation(clusterId, text, opts) {
     return Word.run(async (ctx) => {
-      const { at, inNote } = await insertionPoint(ctx);
+      const { at, inNote, inText } = await insertionPoint(ctx);
       // In a footnote already, the citation goes in it at the cursor.
       if (opts?.note && !inNote) {
-        const footnote = at.insertFootnote("");
-        const range = footnote.body.paragraphs.getFirst().getRange(Word.RangeLocation.start);
-        // The note opens with the citation: a spacer in front keeps a caret
-        // there out of it (see below).
-        const lead = range.insertText(CARET_SPACER, Word.InsertLocation.after);
-        const cc = makeCitation(lead.insertText(text.text, Word.InsertLocation.after), clusterId);
-        await keepFormatting(ctx, cc, text);
-        footnote.reference.getRange(Word.RangeLocation.after).select();
+        try {
+          const footnote = at.insertFootnote("");
+          const range = footnote.body.paragraphs.getFirst().getRange(Word.RangeLocation.start);
+          // The note opens with the citation: a spacer in front keeps a caret
+          // there out of it (see below).
+          const lead = range.insertText(CARET_SPACER, Word.InsertLocation.after);
+          const cc = makeCitation(lead.insertText(text.text, Word.InsertLocation.after), clusterId);
+          await keepFormatting(ctx, cc, text);
+          footnote.reference.getRange(Word.RangeLocation.after).select();
+          await ctx.sync();
+        } catch (err) {
+          if (!isRefusal(err)) throw err;
+          notesRefused = true;
+          throw new Error(NOTES_REFUSED_INSERT);
+        }
       } else {
+        const start = inText && needsSpaceBefore(await charBefore(ctx, at), text.html)
+          ? at.insertText(" ", Word.InsertLocation.after)
+          : at;
         // The caret must end up outside the locked control, or every
         // keystroke is refused. Neither the point "after" the control nor
         // text inserted "after" it will do: at the end of a paragraph Word
@@ -374,7 +466,7 @@ export const wordHost: DocHost = {
         // The opening edge is the same trap: at the start of a paragraph,
         // or arriving with the arrow keys, a caret right before the control
         // is inside it. So another such character goes in front.
-        const lead = at.insertText(CARET_SPACER, Word.InsertLocation.after);
+        const lead = start.insertText(CARET_SPACER, Word.InsertLocation.after);
         const cited = lead.insertText(text.text, Word.InsertLocation.after);
         const spacer = cited.insertText(CARET_SPACER, Word.InsertLocation.after);
         const cc = makeCitation(cited, clusterId);
@@ -455,7 +547,14 @@ export const wordHost: DocHost = {
       // Unchanged text is left alone: rewriting and restyling every entry
       // is the slowest step of an insert, and most inserts cite a paper the
       // bibliography already lists.
-      if (cc && !opts?.force && sameText(cc.text, [opts?.heading ?? "", ...bibliography.text].join(""))) return true;
+      // A bibliography an earlier version wrote without its indents is
+      // rewritten once, though its text is the same.
+      if (cc && !opts?.force && sameText(cc.text, [opts?.heading ?? "", ...bibliography.text].join(""))) {
+        const current = cc.paragraphs;
+        current.load("items/text,items/leftIndent,items/firstLineIndent,items/spaceAfter");
+        await ctx.sync();
+        if (entriesLaidOut(current.items.slice(opts?.heading ? 1 : 0), bibliography.hangingIndent)) return true;
+      }
       if (!cc) {
         if (!create) return false;
         const selection = ctx.document.getSelection();
@@ -480,9 +579,9 @@ export const wordHost: DocHost = {
       await styleEntries(ctx, entries);
       if (opts?.heading) paragraphs.items[0].styleBuiltIn = "Heading1";
       entries.forEach((p) => {
-        p.leftIndent = bibliography.hangingIndent ? 36 : 0;
-        p.firstLineIndent = bibliography.hangingIndent ? -36 : 0;
-        p.spaceAfter = 6;
+        p.leftIndent = bibliography.hangingIndent ? HANGING_INDENT : 0;
+        p.firstLineIndent = bibliography.hangingIndent ? -HANGING_INDENT : 0;
+        p.spaceAfter = ENTRY_SPACE_AFTER;
       });
       if (opts?.links && linksSupported()) bookmarkEntries(entries, bibliography);
       cc.cannotEdit = true;
@@ -506,14 +605,34 @@ export const wordHost: DocHost = {
     return Word.run(async (ctx) => {
       const all = await findCitations(ctx, "items/tag,items/text", false);
       if (toNotes) {
-        for (const c of all.filter((c) => !c.footnote)) {
-          const footnote = c.cc.getRange(Word.RangeLocation.whole).insertFootnote("");
-          const start = footnote.body.paragraphs.getFirst().getRange(Word.RangeLocation.start);
-          makeCitation(start.insertText(c.cc.text, Word.InsertLocation.after), c.id);
+        // Each citation is unlocked before its footnote goes in: Word on the
+        // web refuses (NotAllowed) a footnote at the edge of a locked
+        // control. The mark goes after the control, which is then removed.
+        const toNote = (c: FoundCitation) => {
           c.cc.cannotEdit = false;
           c.cc.cannotDelete = false;
+          const footnote = c.cc.getRange(Word.RangeLocation.after).insertFootnote("");
+          const start = footnote.body.paragraphs.getFirst().getRange(Word.RangeLocation.start);
+          makeCitation(start.insertText(c.cc.text, Word.InsertLocation.after), c.id);
           c.cc.delete(false);
+        };
+        const inText = all.filter((c) => !c.footnote);
+        if (inText.length === 0) return;
+        // The first goes alone: a Word that cannot do it at all fails it
+        // with the document untouched, not half its citations in notes.
+        toNote(inText[0]);
+        try {
+          await ctx.sync();
+        } catch (err) {
+          if (!isRefusal(err)) throw err;
+          notesRefused = true;
+          // Put the lock back, in case Word unlocked it before refusing.
+          inText[0].cc.cannotEdit = true;
+          inText[0].cc.cannotDelete = false;
+          await ctx.sync().catch(() => {});
+          throw new Error(NOTES_REFUSED);
         }
+        inText.slice(1).forEach(toNote);
       } else {
         // Each footnote that holds citations goes back into the text at its
         // mark, one citation after another.

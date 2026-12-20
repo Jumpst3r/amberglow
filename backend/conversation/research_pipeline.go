@@ -7,10 +7,12 @@ import (
 	"os"
 	"sort"
 	"strings"
+	"sync"
 
 	"go.opentelemetry.io/otel/attribute"
 	oteltrace "go.opentelemetry.io/otel/trace"
 
+	"github.com/Jumpst3r/amberglow/backend/aiusage"
 	"github.com/Jumpst3r/amberglow/backend/logging"
 	"github.com/Jumpst3r/amberglow/backend/rerank"
 )
@@ -37,6 +39,13 @@ type researchSettings struct {
 	// lookup reads it (on first use).
 	openAlex bool
 	lookup   func() bool
+	// requested is set when the reader asked for this question to be
+	// researched (Research deeper): it runs whatever the plan and the first
+	// search say, and may look outside even a collection-scoped chat.
+	requested bool
+	// stop, when closed, ends research early and answers from what it
+	// gathered (Answer now).
+	stop <-chan struct{}
 }
 
 func (rs researchSettings) allowsOpenAlex() bool {
@@ -59,14 +68,23 @@ const (
 	triggerBeyond       = "beyond_library"
 	triggerThinEvidence = "thin_evidence"
 	triggerNoEvidence   = "no_evidence"
+	triggerRequested    = "requested"
 )
 
 // researchDecision returns why this question should be researched ("" when
 // it should not) and whether research may look outside the library.
 func researchDecision(plan queryPlan, ret retrieval, evidence evidenceLevel, scope CollectionScope, rs researchSettings) (trigger string, external bool) {
-	// A reworked answer reuses its passages, and a degraded rerank has no
-	// scores for research to rank against: neither is worth researching.
-	if !rs.enabled || ret.reused || ret.degraded {
+	// A degraded rerank has no scores for research to rank against.
+	if !rs.enabled || ret.degraded {
+		return "", false
+	}
+	// Asked for, it starts from whatever the first search found, reused
+	// passages included, and looks outside wherever the reader allows it.
+	if rs.requested {
+		return triggerRequested, rs.allowsOpenAlex()
+	}
+	// A reworked answer reuses its passages: not worth researching unasked.
+	if ret.reused {
 		return "", false
 	}
 	external = (scope.Empty() || plan.research == researchBeyond) && rs.allowsOpenAlex()
@@ -93,6 +111,8 @@ func researchFirstStepResult(trigger, found string) string {
 		return found + ", not enough to answer well"
 	case triggerBeyond:
 		return found + "; the question reaches beyond your library"
+	case triggerRequested:
+		return found + "; researching further, as you asked"
 	default:
 		return found + "; the question needs more than one search"
 	}
@@ -109,15 +129,51 @@ type researchRun struct {
 	first agentStep
 	// seed is an OpenAlex search started before the planner asked for it.
 	seed *pendingAction
+
+	// log is every step as last reported, kept for the saved answer
+	// (AnswerStats.ResearchSteps) so the reader can see afterwards how it
+	// was researched.
+	mu  sync.Mutex
+	log map[int]agentStep
 }
 
 func newResearchRun(question, userID string, scope CollectionScope, emit func(SSEEvent)) *researchRun {
-	return &researchRun{
+	r := &researchRun{
 		question: question,
 		tools:    newLiveResearchTools(userID, scope, question),
 		steps:    &stepCounter{},
-		onStep:   agentStepEmitter(emit),
 	}
+	r.onStep = r.recording(agentStepEmitter(emit))
+	return r
+}
+
+// recording wraps a step reporter so every step's last report is kept.
+func (r *researchRun) recording(report func(agentStep)) func(agentStep) {
+	return func(s agentStep) {
+		r.mu.Lock()
+		if r.log == nil {
+			r.log = map[int]agentStep{}
+		}
+		r.log[s.Step] = s
+		r.mu.Unlock()
+		report(s)
+	}
+}
+
+// trail is the steps reported, in step order, without those skipped as not
+// needed (a seed research did not use).
+func (r *researchRun) trail() []agentStep {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := make([]agentStep, 0, len(r.log))
+	for _, s := range r.log {
+		if s.Status == "skipped" && s.Result == "Not needed" {
+			continue
+		}
+		out = append(out, s)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Step < out[j].Step })
+	return out
 }
 
 // startFirstSearch reports the first library search as running.
@@ -163,14 +219,30 @@ func (r *researchRun) startSeed(ctx context.Context, plan queryPlan) {
 	if r.seed != nil {
 		return
 	}
-	query := plan.searchQuery
-	if strings.TrimSpace(query) == "" {
-		query = r.question
+	query := seedQuery(plan)
+	if query == "" {
+		return // the planner chooses its own search, if any
 	}
 	a := researchAction{Action: actSearchExternal, Query: query, YearFrom: plan.filter.YearFrom, YearTo: plan.filter.YearTo}
 	a, _ = normalizeAction(a)
 	step := agentStep{Step: r.steps.next(), Action: a.Action, Label: actionLabel(a, "")}
-	r.seed = startAction(ctx, r.tools, r.question, a, nil, step, r.onStep)
+	r.seed = startAction(ctx, r.tools, r.question, a, nil, nil, step, r.onStep)
+}
+
+// seedQuery is what the early OpenAlex search looks for: the plan's first
+// keyword query, or "" when the plan has none (no early search then). OpenAlex
+// ranks works by the words they share with the search, so a whole question
+// ("which of the previously cited papers also…") finds papers that happen to
+// share its filler words; the planner's keyword variants name the subject.
+// And search terms, not the reader's question as asked, are what the privacy
+// policy says OpenAlex receives.
+func seedQuery(plan queryPlan) string {
+	for _, q := range plan.queries {
+		if q = strings.TrimSpace(q); q != "" && !sameQuery(q, plan.searchQuery) {
+			return q
+		}
+	}
+	return ""
 }
 
 // skipSeed reports a seed as not needed when research does not run after all.
@@ -199,7 +271,7 @@ func seedEarly(plan queryPlan, rs researchSettings) bool {
 //
 // SSE: a "research" stage (with the trigger as its reason) around the loop,
 // "agent_step" events, then "rerank" again for the final ranking.
-func researchFurther(ctx context.Context, id string, scope CollectionScope, hist answerHistory, plan queryPlan, first retrieval, trigger string, external bool, run *researchRun, emit func(SSEEvent)) (sources []Source, degraded bool) {
+func researchFurther(ctx context.Context, id string, scope CollectionScope, hist answerHistory, plan queryPlan, first retrieval, trigger string, external bool, rs researchSettings, run *researchRun, emit func(SSEEvent)) (sources []Source, degraded bool) {
 	span := oteltrace.SpanFromContext(ctx)
 	span.SetAttributes(
 		attribute.Bool("rag.research", true),
@@ -210,12 +282,30 @@ func researchFurther(ctx context.Context, id string, scope CollectionScope, hist
 
 	// Too little in the library: look outside at once rather than after the
 	// planner's first decision.
-	if external && (trigger == triggerThinEvidence || trigger == triggerNoEvidence || trigger == triggerBeyond) {
+	if external && (trigger == triggerThinEvidence || trigger == triggerNoEvidence || trigger == triggerBeyond || trigger == triggerRequested) {
 		run.startSeed(ctx, plan)
 	}
 
 	st := newResearchState(run.question)
 	obs, _, _ := libraryObservation(st, first.sources)
+	// A follow-up continues an answer that may rest on papers from outside
+	// the library: "which of these…" asks about them, and only their
+	// abstracts, saved with that answer, hold them. They join the evidence
+	// as found, so the planner sees them and need not search them up again.
+	if prior := hist.priorExternalSources(); len(prior) > 0 && !first.reused {
+		before := len(st.sources)
+		if labels := st.carryOver(prior); len(labels) > 0 {
+			st.steps = append(st.steps, researchStep{
+				action:      researchAction{Action: actCarriedOver},
+				observation: "papers from outside the library the previous answer cited, with their abstracts (all there is of them): " + strings.Join(labels, ", ") + "; searching for them again finds nothing new",
+			})
+			run.onStep(agentStep{
+				Step: run.steps.next(), Action: actCarriedOver, Label: "Kept the papers from the previous answer",
+				Status: "done", Result: fmt.Sprintf("%d paper%s outside your library", len(labels), plural(len(labels))),
+				Papers: st.stepPapers(st.sources[before:], labels),
+			})
+		}
+	}
 	// The first search was reranked against this same question, except a
 	// comparison's per-item searches.
 	if !first.reused && plan.intent != intentCompare && sameQuery(plan.searchQuery, run.question) {
@@ -234,6 +324,7 @@ func researchFurther(ctx context.Context, id string, scope CollectionScope, hist
 		tools:         run.tools,
 		onStep:        run.onStep,
 		steps:         run.steps,
+		stop:          rs.stop,
 	}
 	if run.seed != nil {
 		loop.seeds = []*pendingAction{run.seed}
@@ -252,9 +343,25 @@ func researchFurther(ctx context.Context, id string, scope CollectionScope, hist
 	}
 	stats := statsFrom(ctx)
 	stats.recordResearch(trigger, actions, stop, sources)
+	stats.recordResearchSteps(run.trail())
 	span.SetAttributes(attribute.Int("rag.research.final_sources", len(sources)))
 	return sources, degraded
 }
+
+// researchReserveMicros is what an allowance needs left for a researched
+// answer: the answer's own reserve, and the planner's rounds and the
+// searches' reranking on top (a generous count of light-model calls).
+func researchReserveMicros() int64 {
+	return aiusage.AnswerReserveMicros() + researchReserveLightCalls*aiusage.LightReserveMicros()
+}
+
+// researchReserveLightCalls is the light-model calls research is budgeted
+// as: the planner's rounds, with room for the rest of what it runs.
+const researchReserveLightCalls = 2 * maxResearchRounds
+
+// researchCreditsMessage is the reader's warning when research was skipped
+// for want of credits.
+const researchCreditsMessage = "Your AI credits are running low, so this answer comes from a single search of your library instead of deeper research."
 
 func emitResearchStage(emit func(SSEEvent), status, reason string) {
 	data, _ := json.Marshal(map[string]string{"stage": "research", "status": status, "reason": reason})
@@ -317,7 +424,33 @@ func selectResearchSources(ctx context.Context, question string, pool []Source, 
 		sort.SliceStable(ranked, func(i, j int) bool { return ranked[i].Score > ranked[j].Score })
 	}
 	ranked = demoteNoiseSections(ranked)
+	if !degraded {
+		ranked = relevantFloor(ranked)
+	}
 	return diversifyTopK(ranked, researchTopK, researchPerDoc), degraded
+}
+
+// researchFloor is the reranker score a passage needs to reach a researched
+// answer's context, once there are enough that clear it. Research gathers
+// widely (several searches, citations, outside abstracts) and the context
+// would otherwise fill up to researchTopK with whatever scored least badly:
+// passages from papers beside the point, read by the writer as evidence.
+const researchFloor = minimumPartialEvidenceScore
+
+// researchFloorMin is how many passages the floor always leaves, so a
+// question with little relevant evidence still has its best few.
+const researchFloorMin = 4
+
+// relevantFloor drops the passages below researchFloor from ranked, past its
+// first researchFloorMin, keeping the order.
+func relevantFloor(ranked []Source) []Source {
+	out := make([]Source, 0, len(ranked))
+	for i, s := range ranked {
+		if i < researchFloorMin || s.Score >= researchFloor {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 func agentStepEmitter(emit func(SSEEvent)) func(agentStep) {

@@ -57,4 +57,24 @@ describe("MetadataLookups", () => {
     expect(JSON.parse(init.body)).toEqual({ disable_opencitations: true, disable_crossref: true, disable_openalex: true });
     expect(sw(el, "All metadata lookups").getAttribute("aria-checked")).toBe("false");
   });
+
+  it("turns off only answers' OpenAlex searches with its own switch", async () => {
+    const el = await mount(prefs({}));
+    const research = sw(el, "Search outside your library when answering");
+    expect(research.getAttribute("aria-checked")).toBe("true");
+    await act(async () => research.click());
+    const [, init] = authFetch.mock.calls.find(([, i]) => i?.method === "PATCH")!;
+    expect(JSON.parse(init.body)).toEqual({ disable_research_openalex: true });
+    expect(sw(el, "Search outside your library when answering").getAttribute("aria-checked")).toBe("false");
+    expect(sw(el, "OpenAlex").getAttribute("aria-checked")).toBe("true");
+    expect(el.textContent).toContain("never send search terms to OpenAlex");
+  });
+
+  it("leaves the answers switch off and locked while OpenAlex is off", async () => {
+    const el = await mount(prefs({ disable_openalex: true }));
+    const research = sw(el, "Search outside your library when answering");
+    expect(research.getAttribute("aria-checked")).toBe("false");
+    expect(research.disabled).toBe(true);
+    expect(el.textContent).toContain("OpenAlex is off above");
+  });
 });

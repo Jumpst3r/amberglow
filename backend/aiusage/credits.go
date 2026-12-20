@@ -252,6 +252,22 @@ func Fits(ctx context.Context, userID string, reserveMicros int64) (ok bool, lef
 	return committed+reserveMicros <= limit && committed < limit, left, nil
 }
 
+// Affords reports whether the account calls under ctx are charged to still
+// has reserveMicros left: always for calls no allowance bounds, never when
+// the allowance cannot be read. It lets a caller choose a cheaper path before
+// starting, where Hold would refuse partway.
+func Affords(ctx context.Context, reserveMicros int64) bool {
+	userID, _, limited, err := limitFor(ctx)
+	if err != nil {
+		return false
+	}
+	if !limited {
+		return true
+	}
+	ok, _, err := Fits(ctx, userID, reserveMicros)
+	return err == nil && ok
+}
+
 var unattributedWarned sync.Map
 
 // warnUnattributed logs, once per call site, a model call made with no

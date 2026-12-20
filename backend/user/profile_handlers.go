@@ -115,6 +115,8 @@ type integrationPatch struct {
 	DisableDBLP          *bool `json:"disable_dblp"`
 	DisableCrossref      *bool `json:"disable_crossref"`
 	DisableOpenAlex      *bool `json:"disable_openalex"`
+	// DisableResearchOpenAlex keeps answers' research inside the library.
+	DisableResearchOpenAlex *bool `json:"disable_research_openalex"`
 }
 
 func getIntegrationsHandler(c *gin.Context) {
@@ -165,6 +167,9 @@ func patchIntegrationsHandler(c *gin.Context) {
 	}
 	if patch.DisableOpenAlex != nil {
 		current.DisableOpenAlex = *patch.DisableOpenAlex
+	}
+	if patch.DisableResearchOpenAlex != nil {
+		current.DisableResearchOpenAlex = *patch.DisableResearchOpenAlex
 	}
 	if err := db.SetIntegrationPrefs(u.Email, current); err != nil {
 		_ = c.Error(err)

@@ -333,6 +333,9 @@ func DeleteUserAccount(userID string) error {
 		// Browser-extension keys. Deleted explicitly as well as by their ON
 		// DELETE CASCADE, because these are the rows that authenticate.
 		`DELETE FROM extension_tokens WHERE user_id = $1`,
+		// Connected MCP apps (their refresh tokens cascade), likewise.
+		`DELETE FROM mcp_oauth_grants WHERE user_id = $1`,
+		`DELETE FROM mcp_oauth_requests WHERE user_id = $1`,
 		// Direct notifications and the per-day activity history. Left behind,
 		// a re-joining user would inherit their predecessor's inbox and
 		// retention curve.

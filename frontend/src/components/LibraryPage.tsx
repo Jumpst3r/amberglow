@@ -62,7 +62,7 @@ import { PAPER_DRAG_TYPE, filingsOf, isUnfiled, scopeFromSearch, searchWithScope
 import BottomStack from "./BottomStack";
 import { useTaxonomyVenues } from "../lib/taxonomyVenues";
 import { useLibraryPicks } from "../hooks/useLibraryPicks";
-import { discoverFeedUrl, isPickNavId, pickDoiFromNavId, pickKey, pickNavId, pickScope, pickShelfLabel, picksHeldIn, type LibraryPick } from "../lib/libraryPicks";
+import { discoverFeedUrl, isPickNavId, pickDoiFromNavId, pickKey, pickNavId, pickScope, pickScopeKey, pickShelfLabel, picksHeldIn, type LibraryPick } from "../lib/libraryPicks";
 import LibraryPicksSection from "./library/LibraryPicksSection";
 import LibraryPickPane from "./library/LibraryPickPane";
 import PickContextMenu from "./library/PickContextMenu";
@@ -2124,6 +2124,7 @@ export default function LibraryPage({ documents, collections, collectionDetails 
                   taxonomyVenues={taxonomyVenues}
                   scoped={currentPickScope?.kind === "collection"}
                   loadingCount={picksLoadingCount}
+                  shelfKey={pickScopeKey(currentPickScope)}
                 />
               ),
               onSwipeLeading: (navId) => { const p = pickByNavId(navId); if (p) void addPick(p); },

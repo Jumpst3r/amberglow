@@ -15,7 +15,7 @@ import {
 } from "./host";
 import chicagoNotes from "../lib/csl/styles/chicago-notes.csl?raw";
 import { resetStyleIndex } from "../lib/csl";
-import { bibliographyHeading, citedPapers, insertCitation, readCitation, syncDocument, unlinkDocument, updateCitation } from "./sync";
+import { bibliographyHeading, citedPapers, insertCitation, previewCitation, previewContext, readCitation, syncDocument, unlinkDocument, updateCitation } from "./sync";
 
 const library: Record<string, CslItem> = {
   a: { id: "key-a", type: "book", title: "Alpha", author: [{ family: "Ant", given: "A." }], issued: { "date-parts": [[2001]] }, abstract: "Long abstract", note: "private" },
@@ -379,6 +379,23 @@ describe("syncDocument", () => {
 });
 
 describe("editing a citation", () => {
+  it("previews an edited citation as the document will number it", async () => {
+    const doc = await newDoc("ieee");
+    const api = fakeApi();
+    await insertCitation(doc, api, ["b"]);
+    doc.cursor = 1;
+    await insertCitation(doc, api, ["a"]);
+    expect(doc.marks.map((m) => m.text)).toEqual(["[1]", "[2]"]);
+    const second = doc.marks[1].id;
+
+    const items = { a: { ...library.a, id: "a" }, b: { ...library.b, id: "b" } };
+    const input = { docIds: ["a", "b"], refs: { a: { locator: "12-15", prefix: "see " } } };
+    const preview = await previewCitation(await previewContext(doc), second, input, items, "ieee", "en-US");
+    await updateCitation(doc, api, second, input);
+    expect(preview).toBe(doc.marks[1].text);
+    expect(preview).toMatch(/^\[1\], see \[2, pp?\. 12[–-]15\]$/);
+  });
+
   it("reads back and changes what a citation cites and how", async () => {
     const doc = await newDoc();
     await insertCitation(doc, fakeApi(), ["a"]);

@@ -107,7 +107,7 @@ func revokeOnPasswordChange() {
 }
 
 // revokeOwnerCredentials ends the owner's sessions and MCP tokens and deletes
-// their extension keys and bibliography feed links.
+// their extension keys, bibliography feed links and connected MCP apps.
 func revokeOwnerCredentials() error {
 	if err := db.BumpTokenVersion(OwnerID); err != nil && !errors.Is(err, db.ErrUserNotFound) {
 		return fmt.Errorf("token version: %w", err)
@@ -117,6 +117,9 @@ func revokeOwnerCredentials() error {
 	}
 	if _, err := db.DeleteBibFeedsForUser(OwnerID); err != nil {
 		return fmt.Errorf("bibliography links: %w", err)
+	}
+	if _, err := db.DeleteMCPOAuthGrantsForUser(OwnerID); err != nil {
+		return fmt.Errorf("connected MCP apps: %w", err)
 	}
 	return nil
 }

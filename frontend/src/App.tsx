@@ -67,6 +67,7 @@ const AskScreen = lazyWithPreload(() => import("./components/mobile/AskScreen"))
 const MobileMenu = lazyWithPreload(() => import("./components/mobile/MobileMenu"));
 const ShareAcceptPage = lazy(() => import("./components/ShareAcceptPage"));
 const LoginPage = lazy(() => import("./components/LoginPage"));
+const OAuthConsent = lazy(() => import("./components/OAuthConsent"));
 
 interface User {
   name: string;
@@ -695,6 +696,19 @@ function App() {
 
   // The deployment holds this account at a screen of its own (see ext.tsx).
   if (gate) return gate;
+
+  // Where an MCP client sends the browser to ask for access: a screen of its
+  // own, like sign-in, so the decision is all there is on it. It sends a
+  // signed-out visitor through sign-in and back.
+  if (location.pathname === "/oauth/consent") {
+    return (
+      <div className="app">
+        <Suspense fallback={<RouteFallback />}>
+          <OAuthConsent signedIn={!!user} />
+        </Suspense>
+      </div>
+    );
+  }
 
   const appBody = (
     <>
