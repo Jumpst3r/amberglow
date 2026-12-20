@@ -56,7 +56,7 @@ function NodeMark({ state }: { state: NodeState }) {
   );
 }
 
-function StepPapers({ papers, onOpen }: { papers: StepPaper[]; onOpen: (t: OpenTarget) => void }) {
+export function StepPapers({ papers, onOpen }: { papers: StepPaper[]; onOpen: (t: OpenTarget) => void }) {
   const shown = papers.slice(0, STEP_PAPERS_SHOWN);
   return (
     <ul className="timeline__papers">

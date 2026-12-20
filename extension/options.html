@@ -74,15 +74,12 @@
       color: var(--text);
     }
 
-    textarea {
+    input[type="url"] {
       display: block;
       width: 100%;
-      min-height: 96px;
-      resize: vertical;
-      padding: 12px 14px;
-      font-family: var(--font-mono);
-      font-size: var(--fs-2xs);
-      line-height: 1.55;
+      height: 38px;
+      padding: 0 12px;
+      font-size: var(--fs-sm);
       color: var(--text);
       background: var(--bg);
       border: 1px solid var(--border-strong);
@@ -90,9 +87,9 @@
       outline: none;
       transition: border-color var(--dur-1), box-shadow var(--dur-1);
     }
-    textarea:hover { border-color: var(--text-tertiary); }
-    textarea:focus { border-color: var(--field-focus); box-shadow: 0 0 0 3px var(--field-ring); }
-    textarea::placeholder { color: var(--text-tertiary); }
+    input[type="url"]:hover { border-color: var(--text-tertiary); }
+    input[type="url"]:focus { border-color: var(--field-focus); box-shadow: 0 0 0 3px var(--field-ring); }
+
 
     select {
       height: 34px;
@@ -162,20 +159,20 @@
   <div class="wrap">
     <h1>Connect your library</h1>
     <p class="lede">
-      Paste the setup key from your library's
-      <strong>Browser extension</strong> page.
+      Sign in to your Amberglow library. The extension stays signed in until
+      you disconnect it, here or in the library.
     </p>
 
     <div class="card">
-      <label for="setupKey">Setup key</label>
-      <p class="helper">Starts with <code>trk_</code>, shown once when you generate it.</p>
-      <textarea id="setupKey" spellcheck="false" autocomplete="off" placeholder="trk_…"></textarea>
+      <label for="server">Library address</label>
+      <p class="helper">Where you open your library: <code>amberglow.app</code>, or your own server.</p>
+      <input id="server" type="url" spellcheck="false" autocomplete="url" value="https://amberglow.app" />
 
       <div class="row">
-        <button id="paste" class="btn-ghost" type="button">Paste from clipboard</button>
         <span class="grow"></span>
-        <button id="save" class="btn-primary" type="button" disabled>Save and connect</button>
+        <button id="signin" class="btn-primary" type="button">Sign in</button>
       </div>
+
 
       <div id="status"></div>
       <div id="summary" class="summary" style="display:none"></div>
@@ -226,11 +223,13 @@
     </div>
 
     <div class="footer">
-      Need a key? Open your library, go to <strong>Browser extension</strong>,
-      and generate one there.
+      Signing in opens your library in a browser window, where you allow the
+      extension. You can sign this browser out here, or from
+      <strong>Browser extension</strong> in your library's settings.
     </div>
   </div>
 
+  <script src="oauth.js"></script>
   <script src="options.js"></script>
 </body>
 </html>

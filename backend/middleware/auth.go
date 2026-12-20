@@ -44,7 +44,41 @@ const (
 	// MCPAudience marks a token minted for an MCP agent. Only the /mcp
 	// endpoint accepts it; it is never valid as a session cookie.
 	MCPAudience = "techno-rag-mcp"
+	// ExtensionOAuthAudience marks the access token the browser extension
+	// gets by signing in (package mcpauth, scope OAuthScopeExtension). Only
+	// Auth() accepts it, in the Authorization header, and only as an
+	// extension principal that ExtensionScopeGuard confines.
+	ExtensionOAuthAudience = "amberglow-extension"
 )
+
+// OAuth scopes the authorization server (package mcpauth) grants. A client
+// gets exactly one, decided by which client it is, never by what it asks for.
+const (
+	// OAuthScopeMCP is the MCP tools, as the person: what an agent that
+	// registered itself is granted.
+	OAuthScopeMCP = "mcp"
+	// OAuthScopeExtension is the browser extension's job:
+	// DefaultExtensionScopes, as the setup keys it used to take carried.
+	OAuthScopeExtension = "extension"
+)
+
+// oauthGrantTokenPrefix starts the token ID (jti) of an access token issued
+// under an OAuth grant.
+const oauthGrantTokenPrefix = "mcpgrant:"
+
+// OAuthGrantTokenID is the token ID an access token of grant id carries.
+func OAuthGrantTokenID(grantID string) string { return oauthGrantTokenPrefix + grantID }
+
+// OAuthGrantOfToken returns the grant an access token was issued under, from
+// its token ID; ok is false for a token that names no grant (one minted by
+// hand on the MCP page). A token ID with the prefix and nothing after it
+// names the empty grant, which no lookup finds: it fails closed.
+func OAuthGrantOfToken(jti string) (grantID string, ok bool) {
+	if !strings.HasPrefix(jti, oauthGrantTokenPrefix) {
+		return "", false
+	}
+	return strings.TrimPrefix(jti, oauthGrantTokenPrefix), true
+}
 
 // ParseJWT verifies a token's signature, issuer, expiry and audience and
 // returns its claims. audience must be SessionAudience or MCPAudience: a
@@ -212,10 +246,12 @@ func MintSessionBoundJWT(session *UserClaims, audience, role, status string, tok
 
 const userClaimsKey = "user"
 
-// ExtensionAuth describes a request authenticated by a browser-extension token
-// rather than a session cookie or JWT.
+// ExtensionAuth describes a request authenticated by a browser-extension
+// credential rather than a session cookie: a pasted key (TokenID) or the
+// access token of a sign-in from the extension (GrantID). Exactly one is set.
 type ExtensionAuth struct {
 	TokenID string
+	GrantID string
 	Scopes  []string
 }
 
@@ -288,6 +324,18 @@ func Auth() gin.HandlerFunc {
 			}
 		}
 
+		// Browser extension signed in through OAuth: a short-lived access
+		// token for ExtensionOAuthAudience that names its grant.
+		if hdr := c.GetHeader("Authorization"); strings.HasPrefix(hdr, "Bearer ") && !strings.HasPrefix(hdr, "Bearer "+ExtensionTokenPrefix) {
+			if claims, ext := extensionOAuthPrincipal(strings.TrimPrefix(hdr, "Bearer ")); claims != nil {
+				c.Set(userClaimsKey, claims)
+				c.Request = c.Request.WithContext(logging.WithUser(c.Request.Context(), claims.Email))
+				c.Set(extensionAuthKey, ext)
+				c.Next()
+				return
+			}
+		}
+
 		cookie, err := c.Cookie("auth_token")
 		if err != nil || cookie == "" {
 			c.Next()
@@ -337,6 +385,45 @@ func Auth() gin.HandlerFunc {
 	}
 }
 
+// extensionOAuthPrincipal resolves the access token of an extension that
+// signed in through OAuth, or returns nils. A valid signature is not enough:
+// the grant it names must still exist, belong to the token's account and
+// carry the extension scope, and the account must still be on the grant's
+// token generation. All of it is read uncached, as an extension key is, so
+// disconnecting the browser or signing out everywhere ends the token at once
+// on every replica (SameGeneration relies on this).
+func extensionOAuthPrincipal(raw string) (*UserClaims, *ExtensionAuth) {
+	claims, err := ParseJWT(raw, ExtensionOAuthAudience)
+	if err != nil {
+		return nil, nil
+	}
+	grantID, ok := OAuthGrantOfToken(claims.ID)
+	if !ok {
+		return nil, nil
+	}
+	g, err := db.LookupOAuthGrantAccess(grantID)
+	if err != nil || g == nil || g.UserID != claims.Email || g.Scope != OAuthScopeExtension {
+		return nil, nil
+	}
+	if g.GrantVersion != g.UserVersion || g.UserVersion != claims.TokenVersion {
+		return nil, nil
+	}
+	name := g.UserID
+	if u, _ := db.GetUserByID(g.UserID); u != nil {
+		name = u.Username
+	}
+	return &UserClaims{
+			Name:   name,
+			Email:  g.UserID,
+			Role:   ResolveRole(g.UserID),
+			Status: g.UserStatus,
+		}, &ExtensionAuth{
+			GrantID: grantID,
+			// Copied, so that no request can change the shared list.
+			Scopes: append([]string(nil), DefaultExtensionScopes...),
+		}
+}
+
 // GetUser returns the authenticated user's claims, or nil if not authenticated.
 func GetUser(c *gin.Context) *UserClaims {
 	v, exists := c.Get(userClaimsKey)
@@ -361,7 +448,19 @@ func MintJWT(audience, name, email, avatarURL, role, status string, tokenVersion
 	return mintJWT(audience, name, email, avatarURL, role, status, tokenVersion, now, now, expiry)
 }
 
+// MintJWTWithID is MintJWT for a token that carries a token ID (jti), which
+// its verifier can look up: an MCP access token names the OAuth grant it was
+// issued under, so disconnecting the app ends it at once.
+func MintJWTWithID(audience, id, name, email, avatarURL, role, status string, tokenVersion int, expiry time.Duration) (string, error) {
+	now := time.Now()
+	return mintJWTWithID(audience, id, name, email, avatarURL, role, status, tokenVersion, now, now, expiry)
+}
+
 func mintJWT(audience, name, email, avatarURL, role, status string, tokenVersion int, authTime, now time.Time, expiry time.Duration) (string, error) {
+	return mintJWTWithID(audience, "", name, email, avatarURL, role, status, tokenVersion, authTime, now, expiry)
+}
+
+func mintJWTWithID(audience, id, name, email, avatarURL, role, status string, tokenVersion int, authTime, now time.Time, expiry time.Duration) (string, error) {
 	secret := os.Getenv("JWT_SECRET")
 	claims := UserClaims{
 		Name:         name,
@@ -375,6 +474,7 @@ func mintJWT(audience, name, email, avatarURL, role, status string, tokenVersion
 			Issuer:    jwtIssuer,
 			Audience:  jwt.ClaimStrings{audience},
 			Subject:   email,
+			ID:        id,
 			IssuedAt:  jwt.NewNumericDate(now),
 			ExpiresAt: jwt.NewNumericDate(now.Add(expiry)),
 		},

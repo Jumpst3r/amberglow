@@ -502,6 +502,9 @@ select.ctl:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 3px va
 .qf--editing, .qf--editing:hover, .qf--editing:focus-within { border-color: var(--accent); }
 .qf__icon { display: grid; place-items: center; color: var(--text-3); }
 .qf--filled .qf__icon { display: none; }
+/* Once a paper is picked the input has a line of its own, so a bubble that
+   grows (a page number, a prefix) never moves it, or what is below, down. */
+.qf--filled .qf__input { flex-basis: 100%; }
 .qf__bubbles { display: contents; margin: 0; padding: 0; list-style: none; }
 .qf__bubbles li { display: contents; }
 .qf__bubble {
@@ -600,7 +603,9 @@ select.ctl:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 3px va
   border-radius: var(--r-md);
 }
 .cv__preview-k { flex: none; color: var(--text-3); font-size: var(--fs-3xs); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
-.cv__preview-v { min-width: 0; font-family: var(--doc-font); font-size: var(--fs-md); overflow-wrap: anywhere; }
+/* Two lines kept, so the buttons below stay put as the citation grows. */
+.cv__preview-v { min-width: 0; min-height: calc(2 * 1.4em); font-family: var(--doc-font); font-size: var(--fs-md); line-height: 1.4; overflow-wrap: anywhere; }
+.cv__nobreak { white-space: nowrap; }
 
 .cv__actions { display: flex; gap: 0.45rem; }
 .cv__actions .btn--primary { flex: 1; }
@@ -752,7 +757,9 @@ select.ctl:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 3px va
   font-family: var(--doc-font);
 }
 .sample__k { color: var(--text-3); font: 700 var(--fs-3xs)/1.4 var(--font); letter-spacing: 0.08em; text-transform: uppercase; }
-.sample__cite { color: var(--text); font-size: var(--fs-sm); }
+/* At most three lines, as the entry: a footnote style's long note would
+   otherwise push the dock up over the list. */
+.sample__cite { display: -webkit-box; overflow: hidden; color: var(--text); font-size: var(--fs-sm); -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
 .sample__bib { display: -webkit-box; overflow: hidden; font-size: var(--fs-2xs); line-height: 1.45; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
 .sample__bib .csl-entry { padding-left: 1.4em; text-indent: -1.4em; }
 .sample__bib .csl-left-margin { display: inline; margin-right: 0.4em; }

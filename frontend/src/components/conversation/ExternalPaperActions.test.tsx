@@ -48,11 +48,10 @@ function buttonNamed(el: HTMLElement, text: string) {
 }
 
 describe("adding a paper from outside the library to it (UI audit #27)", () => {
-  it("says a paper the library already holds is there, links to it, and drops 'Not in your library'", async () => {
+  it("says a paper the library already holds is there, and links to it", async () => {
     vi.mocked(importDiscoveredPaper).mockResolvedValue({ status: "not_oa", landingUrl: "https://doi.org/10.1/x" });
     vi.mocked(addDiscoveredReference).mockResolvedValue({ status: "duplicate", docId: "doc-1" });
     const el = mount(<ExternalPaperActions source={source} />);
-    expect(el.querySelector(".external-paper__badge")?.textContent).toBe("Not in your library");
 
     await click(buttonNamed(el, "Add to library"));
     await click(buttonNamed(el, "Add without PDF"));
@@ -64,7 +63,7 @@ describe("adding a paper from outside the library to it (UI audit #27)", () => {
     expect(open?.getAttribute("href")).toBe("/library/doc/doc-1");
   });
 
-  it("shows why an add failed, and keeps the paper marked as outside the library", async () => {
+  it("shows why an add failed, and still offers to add it", async () => {
     vi.mocked(importDiscoveredPaper).mockResolvedValue({ status: "not_oa", landingUrl: "https://doi.org/10.1/x" });
     vi.mocked(addDiscoveredReference).mockResolvedValue({ status: "error", message: "No record found for that DOI." });
     const el = mount(<ExternalPaperActions source={source} />);
@@ -73,16 +72,16 @@ describe("adding a paper from outside the library to it (UI audit #27)", () => {
     await click(buttonNamed(el, "Add without PDF"));
 
     expect(el.querySelector("[role=alert]")?.textContent).toBe("No record found for that DOI.");
-    expect(el.querySelector(".external-paper__badge")?.textContent).toBe("Not in your library");
+    expect(el.textContent).not.toContain("Not in your library");
   });
 
-  it("drops 'Not in your library' once the paper is on its way", async () => {
-    vi.mocked(importDiscoveredPaper).mockResolvedValue({ status: "done" });
+  it("carries no 'Not in your library' badge beside its add button, only where it cannot be added", async () => {
     const el = mount(<ExternalPaperActions source={source} />);
-
-    await click(buttonNamed(el, "Add to library"));
-
-    expect(el.textContent).toContain("Being added to your library");
+    expect(buttonNamed(el, "Add to library")).toBeTruthy();
     expect(el.querySelector(".external-paper__badge")).toBeNull();
+
+    const noDoi = mount(<ExternalPaperActions source={{ ...source, doi: "", doc_id: "openalex:W1" }} />);
+    expect(noDoi.querySelector(".external-paper__badge")?.textContent).toBe("Not in your library");
+    expect(buttonNamed(noDoi, "Add to library")).toBeUndefined();
   });
 });

@@ -16,6 +16,7 @@ import (
 	"github.com/Jumpst3r/amberglow/backend/logging"
 	"github.com/Jumpst3r/amberglow/backend/logsafe"
 	"github.com/Jumpst3r/amberglow/backend/rag"
+	"github.com/Jumpst3r/amberglow/backend/tracing"
 )
 
 // renderingAppendix tells the model what the client can actually render, so
@@ -111,6 +112,9 @@ func fetchNeighborChunks(ctx context.Context, userID string, sources []Source) m
 	if len(sources) == 0 {
 		return nil
 	}
+	ctx, span := tracing.Tracer().Start(ctx, "rag.neighbors")
+	defer span.End()
+	span.SetAttributes(attribute.Int("rag.neighbors.primaries", len(sources)))
 
 	want := make(map[string]map[int]struct{}) // docID -> set of needed indices
 	for _, s := range sources {
@@ -526,7 +530,7 @@ func formatSourceBlocksGrouped(sources []Source, overviewMap map[string]db.Docum
 func formatSingleSourceBlock(zeroIdx int, s Source, neighbors map[string]*rag.NeighborChunk, primary map[string]bool) string {
 	location := fmt.Sprintf("Page: %d", s.Page)
 	if s.External {
-		location = "Abstract (external paper)"
+		location = "Abstract (paper outside the library)"
 	} else if s.SectionHeading != "" {
 		location += fmt.Sprintf(", Section: %s", s.SectionHeading)
 	}
@@ -677,6 +681,9 @@ func verifyCitations(answer *CitedAnswer, sources []Source, neighbors map[string
 // to the inline markers that point at them.
 type citationCounts struct {
 	kept, dropped, recovered int
+	// reattributed counts quotes moved to the adjacent source they were
+	// copied from (adjacentOwner).
+	reattributed int
 	// markersRemapped counts {cite:N} markers the model wrote as global
 	// [Source N] numbers and normalizeCiteMarkers rewrote to part-local
 	// indices; markersInvalid counts markers that pointed at no reference of
@@ -688,6 +695,7 @@ func (c *citationCounts) add(o citationCounts) {
 	c.kept += o.kept
 	c.dropped += o.dropped
 	c.recovered += o.recovered
+	c.reattributed += o.reattributed
 	c.markersRemapped += o.markersRemapped
 	c.markersInvalid += o.markersInvalid
 }
@@ -708,6 +716,9 @@ func setCitationCounts(span oteltrace.Span, c citationCounts) {
 		// count means the model is editing quotes it was told to copy.
 		span.SetAttributes(attribute.Int("rag.recovered_citations", c.recovered))
 	}
+	if c.reattributed > 0 {
+		span.SetAttributes(attribute.Int("rag.reattributed_citations", c.reattributed))
+	}
 	if c.markersRemapped > 0 {
 		span.SetAttributes(attribute.Int("rag.cite_markers_remapped", c.markersRemapped))
 	}
@@ -723,11 +734,19 @@ func verifyCitationsCount(answer *CitedAnswer, sources []Source, neighbors map[s
 	if answer == nil {
 		return citationCounts{}
 	}
+	if hasExternal(sources) {
+		stripOriginTags(answer)
+	}
 
-	// Pre-compute normalized and folded haystacks per source (primary + neighbors).
+	// Pre-compute normalized and folded haystacks per source (primary +
+	// neighbors), and of each primary passage alone.
 	haystacks := make([]string, len(sources))
 	folded := make([]string, len(sources))
+	ownNorm := make([]string, len(sources))
+	ownFold := make([]string, len(sources))
 	for i, s := range sources {
+		ownNorm[i] = normalizeForMatch(s.Text)
+		ownFold[i] = foldForMatch(s.Text)
 		var b strings.Builder
 		b.WriteString(s.Text)
 		if t := neighborText(s.DocID, s.ChunkIndex, -1, neighbors); t != "" {
@@ -745,6 +764,7 @@ func verifyCitationsCount(answer *CitedAnswer, sources []Source, neighbors map[s
 	dropped := 0
 	recovered := 0
 	kept := 0
+	reattributed := 0
 	var remapped, invalid int
 	for pi := range answer.Parts {
 		part := &answer.Parts[pi]
@@ -778,6 +798,13 @@ func verifyCitationsCount(answer *CitedAnswer, sources []Source, neighbors map[s
 			if !strings.Contains(haystacks[srcIdx], normalizeForMatch(ref.Quote)) {
 				recovered++
 			}
+			if j := adjacentOwner(ref.Quote, srcIdx, sources, ownNorm, ownFold); j >= 0 {
+				// Copied from the passage next to the one cited, which is a
+				// source of its own: cite that one, so the reference shows
+				// the passage (and page) the quote is actually from.
+				ref.SourceIndex = j + 1
+				reattributed++
+			}
 			indexMap[ri] = len(keptRefs)
 			keptRefs = append(keptRefs, ref)
 			kept++
@@ -785,7 +812,31 @@ func verifyCitationsCount(answer *CitedAnswer, sources []Source, neighbors map[s
 		part.References = keptRefs
 		part.Markdown = remapCiteMarkers(part.Markdown, indexMap)
 	}
-	return citationCounts{kept: kept, dropped: dropped, recovered: recovered, markersRemapped: remapped, markersInvalid: invalid}
+	return citationCounts{kept: kept, dropped: dropped, recovered: recovered, reattributed: reattributed, markersRemapped: remapped, markersInvalid: invalid}
+}
+
+// adjacentOwner returns the index of the source whose own passage holds a
+// quote that verified against source srcIdx only through its neighbouring
+// text: another source of the same paper, one chunk before or after. It
+// returns -1 when the cited passage holds the quote itself, or when no other
+// source does (the neighbour is context only; the quote stays where it is).
+func adjacentOwner(quote string, srcIdx int, sources []Source, ownNorm, ownFold []string) int {
+	if quoteMatches(quote, ownNorm[srcIdx], ownFold[srcIdx]) {
+		return -1
+	}
+	cited := sources[srcIdx]
+	for j, s := range sources {
+		if j == srcIdx || s.DocID != cited.DocID {
+			continue
+		}
+		if d := s.ChunkIndex - cited.ChunkIndex; d != 1 && d != -1 {
+			continue
+		}
+		if quoteMatches(quote, ownNorm[j], ownFold[j]) {
+			return j
+		}
+	}
+	return -1
 }
 
 // citeMarkerLooseRe matches the citation-marker spellings models produce

@@ -10,8 +10,6 @@ interface NerdStatsProps {
   traceId?: string;
 }
 
-const OPEN_KEY = "nerd-stats-open";
-
 // Stage order as the pipeline runs them, with the label each row shows.
 const STAGES: [string, string][] = [
   ["warming", "warm"],
@@ -42,26 +40,18 @@ function compact(n: number): string {
   return n >= 10_000 ? `${Math.round(n / 1000)}k` : n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n);
 }
 
-function readOpen(): boolean {
-  try { return localStorage.getItem(OPEN_KEY) === "1"; } catch { return false; }
-}
-
-function writeOpen(open: boolean): void {
-  try { localStorage.setItem(OPEN_KEY, open ? "1" : "0"); } catch { /* storage unavailable */ }
-}
-
 /**
  * "Stats for nerds": a quiet toggle at the end of an answer that opens a
  * dense, monospaced readout of how it was made: the retrieval funnel,
  * citation verification, token usage, stage timings, the search queries,
- * and the top passages by rerank score (the rest behind "+N more"). Closed
- * by default; once opened it stays open for later answers (per browser).
+ * and the top passages by rerank score (the rest behind "+N more"). Every
+ * answer starts with it closed: opening it shows that answer's stats only.
  *
  * Answers saved without stats still get the part that can be worked out from
  * the sources and citations alone.
  */
 export default function NerdStats({ stats, sources, citedItems, durationMs, traceId }: NerdStatsProps) {
-  const [open, setOpen] = useState(readOpen);
+  const [open, setOpen] = useState(false);
   const [allPassages, setAllPassages] = useState(false);
   const [copied, setCopied] = useState(false);
   const panelId = useId();
@@ -73,12 +63,7 @@ export default function NerdStats({ stats, sources, citedItems, durationMs, trac
 
   if (sources.length === 0 && !stats) return null;
 
-  const toggle = () => {
-    setOpen((v) => {
-      writeOpen(!v);
-      return !v;
-    });
-  };
+  const toggle = () => setOpen((v) => !v);
 
   const timings = stats?.timings ?? {};
   const total = timings.total ?? durationMs ?? 0;

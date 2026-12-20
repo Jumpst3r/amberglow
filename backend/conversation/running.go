@@ -28,13 +28,21 @@ const warmingNotice = 1500 * time.Millisecond
 type runningConv struct {
 	owner  string
 	cancel context.CancelFunc
+	// researchStop is closed (once) when the reader asks for the answer
+	// now: research stops and the answer is written from what it found.
+	researchStop chan struct{}
+	stopOnce     sync.Once
 }
 
 // running maps a conversation id to its in-flight pipeline on this replica.
 var running sync.Map
 
-func registerRunning(id, owner string, cancel context.CancelFunc) {
-	running.Store(id, &runningConv{owner: owner, cancel: cancel})
+// registerRunning records a pipeline as running and returns the channel
+// that closes when its reader asks for the answer now.
+func registerRunning(id, owner string, cancel context.CancelFunc) <-chan struct{} {
+	rc := &runningConv{owner: owner, cancel: cancel, researchStop: make(chan struct{})}
+	running.Store(id, rc)
+	return rc.researchStop
 }
 
 func unregisterRunning(id string) { running.Delete(id) }
@@ -52,6 +60,36 @@ func cancelRunning(id, owner string) bool {
 	}
 	rc.cancel()
 	return true
+}
+
+// answerNowRunning ends research for id, if owner started it, so the answer
+// is written from what was gathered. It reports whether there was a pipeline
+// to tell; one past research (or never researching) ignores it.
+func answerNowRunning(id, owner string) bool {
+	v, ok := running.Load(id)
+	if !ok {
+		return false
+	}
+	rc := v.(*runningConv)
+	if rc.owner != owner {
+		return false
+	}
+	rc.stopOnce.Do(func() { close(rc.researchStop) })
+	return true
+}
+
+// answerNowHandler is the Answer now button, shown while research runs.
+func answerNowHandler(c *gin.Context) {
+	user := middleware.GetUser(c)
+	if user == nil {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "authentication required"})
+		return
+	}
+	if !answerNowRunning(c.Param("id"), user.Email) {
+		c.Status(http.StatusNotFound)
+		return
+	}
+	c.Status(http.StatusNoContent)
 }
 
 // cancelHandler is the Stop button. A streamed answer keeps running when its
@@ -80,6 +118,8 @@ type stageTimer struct {
 	rerun     map[string]time.Time
 	durations map[string]int64
 	firstText int64
+	// firstVerified is when the first verified part was shown.
+	firstVerified int64
 }
 
 // offsets returns when each stage began, in ms from the start of the
@@ -125,14 +165,21 @@ func (t *stageTimer) observe(ev SSEEvent) {
 				t.durations[d.Stage] = time.Since(b).Milliseconds()
 			}
 		}
-	case "markdown_delta":
+	case "tldr_pending", "part_pending", "tldr", "markdown_delta":
+		// The first answer text on screen, provisional or verified.
 		if t.firstText == 0 {
 			t.firstText = time.Since(t.start).Milliseconds()
+		}
+		// The first verified text, which is what first_text measured before
+		// answers were shown as they are written.
+		if ev.Event == "markdown_delta" && t.firstVerified == 0 {
+			t.firstVerified = time.Since(t.start).Milliseconds()
 		}
 	}
 }
 
-// summary returns the stage durations plus "first_text" and "total", in ms.
+// summary returns the stage durations plus "first_text", "first_verified"
+// and "total", in ms.
 func (t *stageTimer) summary() map[string]int64 {
 	out := make(map[string]int64, len(t.durations)+2)
 	for k, v := range t.durations {
@@ -140,6 +187,9 @@ func (t *stageTimer) summary() map[string]int64 {
 	}
 	if t.firstText > 0 {
 		out["first_text"] = t.firstText
+	}
+	if t.firstVerified > 0 {
+		out["first_verified"] = t.firstVerified
 	}
 	out["total"] = time.Since(t.start).Milliseconds()
 	return out

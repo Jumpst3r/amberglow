@@ -1,0 +1,100 @@
+/* The consent page an MCP client sends the browser to (OAuthConsent.tsx).
+   It sits in the sign-in frame (LoginShell, LoginPage.css) and adds only
+   what a decision needs: the facts about the request and two buttons. */
+
+.oauth-consent {
+  text-align: left;
+}
+
+.oauth-consent .auth-card__title {
+  text-align: center;
+}
+
+.oauth-consent__facts {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.75rem 0.875rem;
+  font-size: var(--fs-sm);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.oauth-consent__facts > div {
+  display: grid;
+  grid-template-columns: 6.5rem 1fr;
+  gap: 0.75rem;
+}
+
+.oauth-consent__facts dt {
+  color: var(--text-tertiary);
+}
+
+.oauth-consent__facts dd {
+  margin: 0;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.oauth-consent__unverified {
+  color: var(--text-tertiary);
+}
+
+.oauth-consent__scope {
+  text-align: left;
+  text-wrap: pretty;
+}
+
+.oauth-consent__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
+.oauth-consent__btn {
+  min-height: 44px;
+  padding: 0.625rem 1rem;
+  font-family: var(--font-body);
+  font-size: var(--fs-md);
+  font-weight: 500;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, opacity 0.15s;
+}
+
+.oauth-consent__btn:hover:not(:disabled) {
+  border-color: var(--text-tertiary);
+}
+
+.oauth-consent__btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.oauth-consent__btn--primary {
+  font-weight: 600;
+  color: var(--accent-on);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.oauth-consent__btn--primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+.oauth-consent__btn:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.oauth-consent .auth-card__fineprint {
+  font-size: var(--fs-sm);
+  color: var(--text-tertiary);
+  text-align: center;
+}

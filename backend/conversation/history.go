@@ -340,3 +340,34 @@ func answerBodyAndCitations(structured, plain string, nSources int) (tldr, body 
 	}
 	return "", strings.TrimSpace(plain), nil
 }
+
+// maxPriorExternal bounds the outside papers a follow-up's research carries
+// over from the answer before it.
+const maxPriorExternal = 6
+
+// priorExternalSources returns the abstracts of the papers from outside the
+// library that the previous answer cited (or, if it cited none it could
+// verify, was given), at most maxPriorExternal papers. Empty on a first turn.
+func (h answerHistory) priorExternalSources() []Source {
+	last := h.last()
+	if last == nil {
+		return nil
+	}
+	srcs := last.citedSources()
+	if len(srcs) == 0 {
+		srcs = last.Sources
+	}
+	seen := map[string]bool{}
+	var out []Source
+	for _, s := range srcs {
+		if !s.External || !isExternalDocID(s.DocID) || strings.TrimSpace(s.Text) == "" || seen[s.DocID] {
+			continue
+		}
+		if len(seen) == maxPriorExternal {
+			break
+		}
+		seen[s.DocID] = true
+		out = append(out, s)
+	}
+	return out
+}

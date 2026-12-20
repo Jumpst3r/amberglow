@@ -18,6 +18,9 @@ type UserProfile struct {
 	DisableDBLP          bool   `json:"disable_dblp"`
 	DisableCrossref      bool   `json:"disable_crossref"`
 	DisableOpenAlex      bool   `json:"disable_openalex"`
+	// DisableResearchOpenAlex is read here for the account export; only
+	// SetIntegrationPrefs writes it.
+	DisableResearchOpenAlex bool `json:"disable_research_openalex"`
 }
 
 // GetUserProfile returns the profile for userID.
@@ -31,7 +34,8 @@ func GetUserProfile(userID string) (*UserProfile, error) {
 	err := DB.QueryRow(`
 		SELECT display_name, institution, academic_field_id, field_subcategory_id,
 		       followed_venue_ids, onboarding_completed,
-		       disable_opencitations, disable_dblp, disable_crossref, disable_openalex
+		       disable_opencitations, disable_dblp, disable_crossref, disable_openalex,
+		       disable_research_openalex
 		FROM user_preferences
 		WHERE user_id = $1
 	`, userID).Scan(
@@ -39,6 +43,7 @@ func GetUserProfile(userID string) (*UserProfile, error) {
 		&fieldID, &subcatID,
 		&venueIDs, &p.OnboardingCompleted,
 		&p.DisableOpenCitations, &p.DisableDBLP, &p.DisableCrossref, &p.DisableOpenAlex,
+		&p.DisableResearchOpenAlex,
 	)
 	if err == sql.ErrNoRows {
 		p.FollowedVenueIDs = []int{}
@@ -140,23 +145,40 @@ type IntegrationPrefs struct {
 	DisableDBLP          bool `json:"disable_dblp"`
 	DisableCrossref      bool `json:"disable_crossref"`
 	DisableOpenAlex      bool `json:"disable_openalex"`
+	// DisableResearchOpenAlex keeps answers from searching OpenAlex while
+	// researching a question, with OpenAlex otherwise on for metadata.
+	DisableResearchOpenAlex bool `json:"disable_research_openalex"`
 }
 
-// GetIntegrationPrefsStruct is GetIntegrationPrefs in the shape the API serves.
+// GetIntegrationPrefsStruct is GetIntegrationPrefs in the shape the API
+// serves, with the research opt-out. Missing rows yield all-false.
 func GetIntegrationPrefsStruct(userID string) (*IntegrationPrefs, error) {
-	oc, dblp, cr, oa, err := GetIntegrationPrefs(userID)
+	var p IntegrationPrefs
+	err := DB.QueryRow(`
+		SELECT disable_opencitations, disable_dblp, disable_crossref, disable_openalex, disable_research_openalex
+		FROM user_preferences WHERE user_id = $1
+	`, userID).Scan(&p.DisableOpenCitations, &p.DisableDBLP, &p.DisableCrossref, &p.DisableOpenAlex, &p.DisableResearchOpenAlex)
+	if err == sql.ErrNoRows {
+		return &IntegrationPrefs{}, nil
+	}
 	if err != nil {
 		return nil, err
 	}
-	return &IntegrationPrefs{
-		DisableOpenCitations: oc,
-		DisableDBLP:          dblp,
-		DisableCrossref:      cr,
-		DisableOpenAlex:      oa,
-	}, nil
+	return &p, nil
 }
 
-// SetIntegrationPrefs writes only the four opt-out flags.
+// ResearchMaySearchOpenAlex reports whether answers may search OpenAlex
+// while researching for userID: OpenAlex on, and research's use of it not
+// turned off. A missing row allows it, as for every integration.
+func ResearchMaySearchOpenAlex(userID string) (bool, error) {
+	p, err := GetIntegrationPrefsStruct(userID)
+	if err != nil {
+		return false, err
+	}
+	return !p.DisableOpenAlex && !p.DisableResearchOpenAlex, nil
+}
+
+// SetIntegrationPrefs writes only the opt-out flags.
 //
 // Deliberately not routed through SetUserProfile: that one marks
 // onboarding_completed = TRUE, which would silence the profile nudge for an
@@ -165,13 +187,14 @@ func GetIntegrationPrefsStruct(userID string) (*IntegrationPrefs, error) {
 func SetIntegrationPrefs(userID string, p *IntegrationPrefs) error {
 	_, err := DB.Exec(`
 		INSERT INTO user_preferences
-			(user_id, disable_opencitations, disable_dblp, disable_crossref, disable_openalex)
-		VALUES ($1, $2, $3, $4, $5)
+			(user_id, disable_opencitations, disable_dblp, disable_crossref, disable_openalex, disable_research_openalex)
+		VALUES ($1, $2, $3, $4, $5, $6)
 		ON CONFLICT (user_id) DO UPDATE SET
-			disable_opencitations = EXCLUDED.disable_opencitations,
-			disable_dblp          = EXCLUDED.disable_dblp,
-			disable_crossref      = EXCLUDED.disable_crossref,
-			disable_openalex      = EXCLUDED.disable_openalex
-	`, userID, p.DisableOpenCitations, p.DisableDBLP, p.DisableCrossref, p.DisableOpenAlex)
+			disable_opencitations     = EXCLUDED.disable_opencitations,
+			disable_dblp              = EXCLUDED.disable_dblp,
+			disable_crossref          = EXCLUDED.disable_crossref,
+			disable_openalex          = EXCLUDED.disable_openalex,
+			disable_research_openalex = EXCLUDED.disable_research_openalex
+	`, userID, p.DisableOpenCitations, p.DisableDBLP, p.DisableCrossref, p.DisableOpenAlex, p.DisableResearchOpenAlex)
 	return err
 }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, useRef } from "react";
 import { AI_CREDITS_EXHAUSTED, creditsExhaustedMessage, emitAICreditsChanged, emitAICreditsRefused, isCreditsRefusal } from "../lib/aiCredits";
 import { authFetch } from "../lib/authFetch";
 import type { AnswerStats } from "../types/conversation";
+import { useSmoothAnswer, type AnswerFade } from "./useSmoothAnswer";
 
 export type PipelineStage =
   // The search index is starting after an idle spell (emitted only when slow).
@@ -95,6 +96,11 @@ interface StreamState {
   // Self-critique draft's summary, sent while the draft is checked.
   draft: string | null;
   markdownChunks: string;
+  // The answer as the model writes it, before its quotes are checked: the
+  // summary, and the text of the part being written (all of it, on paths
+  // that check the answer only once it is whole). Verified text replaces it.
+  pendingTldr: string | null;
+  pendingMarkdown: string;
   // Per-part references from structured output (cited format)
   partReferences: StreamAnswerReference[][];
   finalData: StreamFinalData | null;
@@ -126,13 +132,15 @@ const INITIAL_STAGES: Record<PipelineStage, StageStatus> = {
   research: "pending",
 };
 
-function initialState(): StreamState {
+export function initialState(): StreamState {
   return {
     stages: { ...INITIAL_STAGES },
     sources: null,
     draft: null,
     tldr: null,
     markdownChunks: "",
+    pendingTldr: null,
+    pendingMarkdown: "",
     partReferences: [],
     finalData: null,
     warning: null,
@@ -156,6 +164,14 @@ function cancelOnServer(id: string): void {
   }).catch(() => {});
 }
 
+// Answer now: research stops and the answer is written from what it found.
+function answerNowOnServer(id: string): void {
+  authFetch(`/api/conversation/${encodeURIComponent(id)}/answer-now`, {
+    method: "POST",
+    credentials: "include",
+  }).catch(() => {});
+}
+
 export function useStreamingConversation(
   query: string | null,
   collections?: string[],
@@ -167,9 +183,12 @@ export function useStreamingConversation(
   collectionId?: string,
   selfCritique?: boolean,
   docIds?: string[],
-): StreamState & { abort: () => void; cancel: () => void; retry: () => void } {
+  /** Research the question whatever the first search finds (Research deeper). */
+  research?: boolean,
+): StreamState & { answerFade: AnswerFade | null; abort: () => void; cancel: () => void; retry: () => void; answerNow: () => void; answerNowSent: boolean } {
   const [state, setState] = useState<StreamState>(initialState);
   const [attempt, setAttempt] = useState(0);
+  const [answerNowSent, setAnswerNowSent] = useState(false);
   const controllerRef = useRef<AbortController | null>(null);
   const idRef = useRef<string | null>(null);
 
@@ -178,6 +197,7 @@ export function useStreamingConversation(
     // Each query, and each retry of one, starts from a clean slate.
     idRef.current = null;
     setState({ ...initialState(), startedAt: Date.now() });
+    setAnswerNowSent(false);
 
     const controller = new AbortController();
     controllerRef.current = controller;
@@ -223,6 +243,7 @@ export function useStreamingConversation(
             ...(docId ? { doc_id: docId } : {}),
             ...(!docId && docIds && docIds.length > 0 ? { doc_ids: docIds } : {}),
             ...(selfCritique ? { self_critique: true } : {}),
+            ...(research ? { research: true } : {}),
           }),
           signal: combinedSignal,
         });
@@ -317,8 +338,17 @@ export function useStreamingConversation(
     controllerRef.current?.abort();
     setAttempt((n) => n + 1);
   }, []);
+  const answerNow = useCallback(() => {
+    if (!idRef.current) return;
+    answerNowOnServer(idRef.current);
+    setAnswerNowSent(true);
+  }, []);
 
-  return { ...state, abort, cancel, retry };
+  // Consumers see the provisional text as part of the answer: it shows as
+  // soon as it is written, and verified text replaces it.
+  // Smoothed, so text being read is never just swapped (useSmoothAnswer).
+  const visible = useSmoothAnswer(visibleAnswer(state), state.startedAt);
+  return { ...state, tldr: visible.tldr, markdownChunks: visible.markdown, answerFade: visible.fade, abort, cancel, retry, answerNow, answerNowSent };
 }
 
 function dispatchEvent(
@@ -326,55 +356,71 @@ function dispatchEvent(
   data: Record<string, unknown>,
   setState: React.Dispatch<React.SetStateAction<StreamState>>
 ) {
+  setState((prev) => reduceStreamEvent(prev, event, data));
+}
+
+/** Applies one server event to the stream state. */
+export function reduceStreamEvent(prev: StreamState, event: string, data: Record<string, unknown>): StreamState {
   switch (event) {
     case "started":
-      setState((prev) => ({ ...prev, conversationId: (data.id as string) ?? null }));
-      break;
+      return { ...prev, conversationId: (data.id as string) ?? null };
     case "stage":
-      setState((prev) => ({
+      return {
         ...prev,
         stages: { ...prev.stages, [data.stage as string]: data.status as StageStatus },
         critiqueIteration: typeof data.iteration === "number" ? data.iteration : prev.critiqueIteration,
         researchReason: data.stage === "research" && typeof data.reason === "string" ? data.reason : prev.researchReason,
-      }));
-      break;
+      };
     case "plan":
-      setState((prev) => ({ ...prev, plan: parsePlan(data) }));
-      break;
+      return { ...prev, plan: parsePlan(data) };
     case "sources":
-      setState((prev) => ({ ...prev, sources: data as unknown as StreamSource[] }));
-      break;
+      return { ...prev, sources: data as unknown as StreamSource[] };
     case "draft":
-      setState((prev) => ({ ...prev, draft: (data.tldr as string) ?? null }));
-      break;
+      return { ...prev, draft: (data.tldr as string) ?? null };
+    case "tldr_pending":
+      return typeof data.tldr === "string" ? { ...prev, pendingTldr: data.tldr } : prev;
+    case "part_pending":
+      return typeof data.chunk === "string" ? { ...prev, pendingMarkdown: prev.pendingMarkdown + data.chunk } : prev;
+    case "pending_reset":
+      return data.scope === "answer"
+        ? { ...prev, pendingMarkdown: "", pendingTldr: null }
+        : { ...prev, pendingMarkdown: "" };
     case "tldr":
-      setState((prev) => ({ ...prev, tldr: data.tldr as string }));
-      break;
+      return { ...prev, tldr: data.tldr as string, pendingTldr: null };
     case "markdown_delta":
-      setState((prev) => ({
-        ...prev,
-        markdownChunks: prev.markdownChunks + (data.chunk as string),
-      }));
-      break;
+      // A verified part: it replaces its provisional copy.
+      return { ...prev, markdownChunks: prev.markdownChunks + (data.chunk as string), pendingMarkdown: "" };
     case "part_end":
-      setState((prev) => ({
+      return {
         ...prev,
         partReferences: [...prev.partReferences, (data.references ?? []) as StreamAnswerReference[]],
-      }));
-      break;
+      };
     case "agent_step":
-      setState((prev) => ({ ...prev, agentSteps: upsertAgentStep(prev.agentSteps, data as unknown as AgentStep) }));
-      break;
+      return { ...prev, agentSteps: upsertAgentStep(prev.agentSteps, data as unknown as AgentStep) };
     case "warning":
-      setState((prev) => ({ ...prev, warning: data.message as string }));
-      break;
+      return { ...prev, warning: data.message as string };
     case "done":
-      setState((prev) => ({ ...prev, finalData: data as unknown as StreamFinalData }));
-      break;
+      return { ...prev, finalData: data as unknown as StreamFinalData, pendingMarkdown: "", pendingTldr: null };
     case "error":
-      setState((prev) => ({ ...prev, error: data as unknown as StreamState["error"] }));
-      break;
+      return { ...prev, error: data as unknown as StreamState["error"], pendingMarkdown: "", pendingTldr: null };
   }
+  return prev;
+}
+
+// A citation marker the model is still writing ("{cit", "{cite:1"), held
+// back until it closes so it never flashes on screen.
+const OPEN_CITE_MARKER_RE = /[[{](?:c(?:i(?:t(?:e(?:\s*:[\d\s,;]*)?)?)?)?)?$/;
+// Marker spellings the server rewrites to "{cite:N}" on verification
+// ("[cite: 2]", "{cite:0,1}"): hidden, so the verified copy matches.
+const LOOSE_CITE_MARKER_RE = /[[{]\s*cite\s*:\s*\d+(?:\s*[,;]\s*\d+)*\s*[\]}]/g;
+
+/** What the reader sees of the answer so far: the verified text, then the
+ *  part still being written. */
+export function visibleAnswer(state: Pick<StreamState, "tldr" | "pendingTldr" | "markdownChunks" | "pendingMarkdown">): { tldr: string | null; markdown: string } {
+  const pending = state.pendingMarkdown
+    .replace(LOOSE_CITE_MARKER_RE, (m) => (/^\{cite:\d+\}$/.test(m) ? m : ""))
+    .replace(OPEN_CITE_MARKER_RE, "");
+  return { tldr: state.tldr ?? state.pendingTldr, markdown: state.markdownChunks + pending };
 }
 
 /** Records an action's event: a new step is appended, a known one updated. */

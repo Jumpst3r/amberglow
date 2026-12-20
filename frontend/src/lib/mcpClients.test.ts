@@ -68,3 +68,29 @@ describe("MCP client snippets", () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 });
+
+describe("MCP client sign-in snippets", () => {
+  it("name this server and carry no credential", () => {
+    // The client signs in by itself: anything token-like in the snippet
+    // would be a leftover that points the client at the wrong way in.
+    for (const client of MCP_CLIENTS) {
+      const snippet = client.signIn(SERVER);
+      expect(snippet, client.name).toContain(SERVER);
+      expect(snippet.toLowerCase(), client.name).not.toContain("authorization");
+      expect(snippet, client.name).not.toContain("Bearer");
+      expect(snippet, client.name).not.toContain(TOKEN_PLACEHOLDER);
+    }
+  });
+
+  it("say how the person approves the client", () => {
+    for (const client of MCP_CLIENTS) {
+      expect(client.signInNote, client.name).not.toBe("");
+    }
+  });
+
+  it("emit JSON that parses", () => {
+    for (const client of MCP_CLIENTS.filter((c) => c.language === "json" && c.id !== "other")) {
+      expect(() => JSON.parse(client.signIn(SERVER)), client.name).not.toThrow();
+    }
+  });
+});

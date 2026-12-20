@@ -1004,6 +1004,14 @@ a.icon-btn {
   gap: 0.375rem;
 }
 
+/* Sign in from the agent / paste a token: above the client tabs, and apart
+   from them. */
+.mcp-auth-mode {
+  margin-bottom: 1rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--border);
+}
+
 .mcp-client-tab {
   min-height: var(--ctl-sm);
   padding: 0 0.75rem;

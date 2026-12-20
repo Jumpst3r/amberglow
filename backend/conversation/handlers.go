@@ -37,6 +37,7 @@ func RegisterRoutes(r *gin.RouterGroup, rateLimiter gin.HandlerFunc) {
 	// Each rating may call LangSmith with the operator's key.
 	r.POST("/conversation/:id/feedback", middleware.RateLimiter(middleware.WriteLimit()), feedbackHandler)
 	r.POST("/conversation/:id/cancel", cancelHandler)
+	r.POST("/conversation/:id/answer-now", answerNowHandler)
 }
 
 type createRequest struct {
@@ -56,6 +57,10 @@ type createRequest struct {
 	// SelfCritique enables the more expensive answer generation: a draft, a
 	// review against the sources, and a revision when the review asks for one.
 	SelfCritique bool `json:"self_critique,omitempty"`
+	// Research asks for the question to be researched (Research deeper):
+	// several searches and, where the reader allows it, OpenAlex, whatever
+	// the first search finds.
+	Research bool `json:"research,omitempty"`
 }
 
 type Source struct {
@@ -345,7 +350,7 @@ func streamHandler(c *gin.Context) {
 	// pipelineTimeout ends it early.
 	pipeCtx, cancelPipe := context.WithTimeout(context.WithoutCancel(c.Request.Context()), pipelineTimeout)
 	defer cancelPipe()
-	registerRunning(id, user.Email, cancelPipe)
+	researchStop := registerRunning(id, user.Email, cancelPipe)
 	defer unregisterRunning(id)
 	clientCtx := c.Request.Context()
 
@@ -459,7 +464,7 @@ func streamHandler(c *gin.Context) {
 		if req.DocID != "" {
 			result, err = RunPipelineSingleDocStream(usageCtx, id, req.Query, searchUserID, req.DocID, hist, req.SelfCritique, emit)
 		} else {
-			result, err = RunPipelineStream(usageCtx, id, req.Query, searchUserID, scope, hist, req.SelfCritique, requestResearchSettings(clientCtx, user.Email), emit)
+			result, err = RunPipelineStream(usageCtx, id, req.Query, searchUserID, scope, hist, req.SelfCritique, requestResearchSettings(clientCtx, user.Email, req.Research, researchStop), emit)
 		}
 	}
 	durationMs := int(time.Since(start).Milliseconds())
@@ -661,7 +666,23 @@ func getHandler(c *gin.Context) {
 		c.JSON(http.StatusForbidden, gin.H{"error": "access denied"})
 		return
 	}
-	c.JSON(http.StatusOK, conv)
+	out := conversationWithFollowUps{Conversation: conv}
+	if conv.ParentConversationID == "" {
+		followUps, err := db.ListFollowUps(conv.ID)
+		if err != nil {
+			// The answer itself is still worth showing.
+			logging.Ctx(c.Request.Context()).Warnf("[conversation %s] listing follow-ups failed: %v", id, err)
+		}
+		out.FollowUps = followUps
+	}
+	c.JSON(http.StatusOK, out)
+}
+
+// conversationWithFollowUps is a saved conversation with the follow-ups asked
+// under it, so a reload shows the whole thread and not only its first answer.
+type conversationWithFollowUps struct {
+	*db.Conversation
+	FollowUps []db.Conversation `json:"follow_ups,omitempty"`
 }
 
 func renameHandler(c *gin.Context) {
@@ -869,22 +890,23 @@ func sendLangSmithFeedback(ctx context.Context, traceID string, key string, scor
 
 // requestResearchSettings is what research may do for this reader: run at
 // all when the install allows it, and search OpenAlex unless they turned the
-// OpenAlex integration off (or their setting cannot be read).
+// OpenAlex integration, or research's use of it, off (or their settings
+// cannot be read).
 //
 // The setting is read in the background, alongside planning, and waited for
 // only when research first asks for it.
-func requestResearchSettings(ctx context.Context, email string) researchSettings {
-	rs := researchSettings{enabled: researchModeEnabled()}
+func requestResearchSettings(ctx context.Context, email string, requested bool, stop <-chan struct{}) researchSettings {
+	rs := researchSettings{enabled: researchModeEnabled(), requested: requested, stop: stop}
 	if !rs.enabled {
 		return rs
 	}
 	done := make(chan bool, 1)
 	go func() {
-		_, _, _, disableOpenAlex, err := db.GetIntegrationPrefs(email)
+		allowed, err := db.ResearchMaySearchOpenAlex(email)
 		if err != nil {
 			logging.Ctx(ctx).Warnf("[research] reading integration settings failed (library only): %v", err)
 		}
-		done <- err == nil && !disableOpenAlex
+		done <- err == nil && allowed
 	}()
 	var once sync.Once
 	var allowed bool

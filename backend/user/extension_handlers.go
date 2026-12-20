@@ -63,24 +63,24 @@ func createExtensionTokenHandler(c *gin.Context) {
 	var body struct {
 		Name          string `json:"name"`
 		ExpiresInDays int    `json:"expires_in_days"`
-		// Purpose picks the scope set: "" for the browser extension,
-		// "citations" for the Word add-in. The caller
-		// names a purpose, never scopes, so no key can be asked into
-		// holding both jobs at once.
+		// Purpose picks the scope set. Only "citations" (the Word add-in,
+		// whose sign-in dialog creates the key) is issued: the browser
+		// extension signs in through OAuth (package mcpauth) and no longer
+		// takes a pasted setup key. Keys issued for it before keep working
+		// until they expire or are revoked. The caller names a purpose,
+		// never scopes, so no key can be asked into holding another job.
 		Purpose string `json:"purpose"`
 	}
 	_ = c.ShouldBindJSON(&body)
-	scopes := middleware.DefaultExtensionScopes
-	defaultName := "Browser extension"
-	switch body.Purpose {
-	case "":
-	case "citations":
-		scopes = middleware.CitationAddinScopes
-		defaultName = "Microsoft Word"
-	default:
-		c.JSON(http.StatusBadRequest, gin.H{"error": `purpose must be empty or "citations"`})
+	if body.Purpose != "citations" {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "the browser extension signs in from its Options page; setup keys are no longer issued",
+			"code":  "setup_keys_retired",
+		})
 		return
 	}
+	scopes := middleware.CitationAddinScopes
+	defaultName := "Microsoft Word"
 	if body.Name == "" {
 		body.Name = defaultName
 	}

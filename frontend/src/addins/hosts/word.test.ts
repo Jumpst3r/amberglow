@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Bibliography } from "../host";
-import { BIB_TAG, CARET_SPACER, CITE_TAG, bookmarkName, parseDialogMessage, resetBibliographyStyle, wordHost } from "./word";
+import { BIB_TAG, CARET_SPACER, CITE_TAG, NOTES_REFUSED, NOTES_REFUSED_INSERT, bookmarkName, inlineEntryHtml, needsSpaceBefore, parseDialogMessage, resetBibliographyStyle, resetNotesRefused, wordHost } from "./word";
 
 // A small stand-in for Word's object model: the body as a list of content
 // controls and footnotes in reading order, a cursor, and the calls the host
@@ -14,6 +14,12 @@ type Node = Cc | Footnote;
  *  setting it fails the next sync, as a real batch would. */
 let refusedStyle: string | null = null;
 let pendingError: Error | null = null;
+/** As Word on the web: "edge" refuses a footnote at a locked control's edge,
+ *  "all" refuses every footnote. */
+let footnoteRefusal: "none" | "edge" | "all" = "none";
+const notAllowed = () => Object.assign(new Error("The action isn't supported by Word in a browser."), { code: "NotAllowed" });
+/** Stands in for whatever Word returns from an operation it will refuse. */
+const inert: unknown = new Proxy(() => inert, { get: (_t, k) => (k === "then" ? undefined : inert), apply: () => inert });
 
 class Para {
   private style = "Normal";
@@ -76,6 +82,8 @@ class Cc {
     return p;
   }
   delete(keep: boolean) {
+    // Word stops a batch at the operation it refused.
+    if (pendingError) return;
     if (this.cannotDelete) throw new Error("AccessDenied");
     this.deleted = keep ? "kept" : "removed";
     this.doc.remove(this);
@@ -150,6 +158,11 @@ class Range {
     return new Range(this.doc, this.path, where === "After" || where === "End" ? this.offset + (this.cc ? 1 : 0) : this.offset, this.cc);
   }
   insertText(text: string, where?: string) {
+    if (text === " " && !this.whole && where === "After") {
+      // A space in front of the citation to come.
+      this.doc.spaceBefore = true;
+      return this;
+    }
     if (text === CARET_SPACER && !this.whole && where === "After") {
       // Plain text in front of the citation to come: what follows it is
       // inserted at the same point, and no control will hold it.
@@ -186,12 +199,19 @@ class Range {
     };
   }
   insertFootnote() {
+    if (footnoteRefusal === "all" || (footnoteRefusal === "edge" && this.cc?.cannotEdit)) {
+      pendingError = notAllowed();
+      return inert as Footnote;
+    }
     const fn = new Footnote(this.doc);
     (this.at.list as Node[]).splice(this.at.index, 0, fn);
     return fn;
   }
   get paragraphs() {
-    return { getLast: () => ({ insertParagraph: () => ({ insertContentControl: () => {
+    const doc = this.doc;
+    return {
+      getFirst: () => ({ getRange: () => ({ expandTo: () => ({ text: doc.textBefore, load() {} }) }) }),
+      getLast: () => ({ insertParagraph: () => ({ insertContentControl: () => {
       const cc = new Cc(this.doc, "", "");
       (this.at.list as Node[]).splice(this.at.index, 0, cc);
       return cc;
@@ -229,6 +249,10 @@ class Doc {
   spacer?: unknown;
   /** The writer undid the insert, taking the spacer with it. */
   spacerGone = false;
+  /** The paragraph's text before the cursor. */
+  textBefore = "";
+  /** A space went in ahead of the last citation. */
+  spaceBefore = false;
   /** Objects the add-in asked Word to keep track of across runs. */
   tracked = new Set<unknown>();
   allCcs(): Cc[] {
@@ -302,7 +326,9 @@ beforeEach(() => {
   links = true;
   refusedStyle = null;
   pendingError = null;
+  footnoteRefusal = "none";
   resetBibliographyStyle();
+  resetNotesRefused();
   settings = new Map();
   localStorage.clear();
   const g = globalThis as Record<string, unknown>;
@@ -364,6 +390,29 @@ describe("wordHost.insertCitation", () => {
     await wordHost.insertCitation("new", { text: "[1]" });
     expect(doc.nodes.map((n) => (n as Cc).tag)).toEqual([CITE_TAG + "new", CITE_TAG + "a"]);
     expect((doc.nodes[0] as Cc).cannotEdit).toBe(true);
+  });
+
+  it("puts a space between a word and the citation, and none after a space or before a superscript", async () => {
+    doc.textBefore = "We will install";
+    await wordHost.insertCitation("new", { text: "[1]" });
+    expect(doc.spaceBefore).toBe(true);
+    expect(doc.spacers).toEqual([CARET_SPACER, CARET_SPACER]);
+
+    doc = new Doc();
+    doc.textBefore = "We will install ";
+    await wordHost.insertCitation("new", { text: "[1]" });
+    expect(doc.spaceBefore).toBe(false);
+
+    doc = new Doc();
+    doc.textBefore = "as shown";
+    await wordHost.insertCitation("new", { text: "1", html: "<sup>1</sup>" });
+    expect(doc.spaceBefore).toBe(false);
+  });
+
+  it("says plainly when Word refuses a footnote for a new citation, and stops offering footnote styles", async () => {
+    footnoteRefusal = "all";
+    await expect(wordHost.insertCitation("new", { text: "Ant." }, { note: true })).rejects.toThrow(NOTES_REFUSED_INSERT);
+    expect(wordHost.supportsNotes).toBe(false);
   });
 
   it("leaves the caret after the citation, outside the locked control, so typing goes on", async () => {
@@ -611,6 +660,48 @@ describe("wordHost.writeBibliography", () => {
     await wordHost.writeBibliography(bib, true);
     expect((doc.nodes[0] as Cc).paras.every((p) => p.bookmark === undefined)).toBe(true);
   });
+
+  it("sends citeproc's entries as one paragraph each, with no div inside a paragraph", async () => {
+    const fromCiteproc: Bibliography = {
+      ...bib,
+      html: ['<div class="csl-entry">Ant, A. (2001). <i>Alpha</i>.</div>', '<div class="csl-entry">Bee, B. (2002). Beta.</div>'],
+      text: ["Ant, A. (2001). Alpha.", "Bee, B. (2002). Beta."],
+    };
+    await wordHost.writeBibliography(fromCiteproc, true);
+    const cc = doc.nodes[0] as Cc;
+    expect(cc.html).not.toContain("<div");
+    expect(new DOMParser().parseFromString(cc.html!, "text/html").body.children).toHaveLength(2);
+    expect(cc.paras.map((p) => p.text)).toEqual(fromCiteproc.text);
+    for (const p of cc.paras) expect(p).toMatchObject({ leftIndent: 36, firstLineIndent: -36, spaceAfter: 6 });
+  });
+
+  it("rewrites a bibliography whose text is unchanged but whose indents are missing", async () => {
+    await wordHost.writeBibliography(bib, true, { heading: "References" });
+    const cc = doc.nodes[0] as Cc;
+    cc.paras[2].leftIndent = 0;
+    cc.paras[2].firstLineIndent = 0;
+    const edits = cc.edits;
+    await wordHost.writeBibliography(bib, false, { heading: "References" });
+    expect(cc.edits).toBe(edits + 1);
+    expect(cc.paras[2]).toMatchObject({ leftIndent: 36, firstLineIndent: -36 });
+  });
+});
+
+describe("needsSpaceBefore", () => {
+  it("wants a space after a word, a number or closing punctuation only", () => {
+    for (const prev of ["l", "2", ")", "]", ".", ",", "é", "”"]) expect(needsSpaceBefore(prev), prev).toBe(true);
+    for (const prev of ["", " ", "\u00a0", "(", "[", "—"]) expect(needsSpaceBefore(prev), JSON.stringify(prev)).toBe(false);
+    expect(needsSpaceBefore("l", "<sup>1</sup>")).toBe(false);
+  });
+});
+
+describe("inlineEntryHtml", () => {
+  it("turns citeproc's divs into spans, a space between a numbered entry's label and text", () => {
+    expect(inlineEntryHtml('<div class="csl-entry">Ant. <i>Alpha</i>.</div>')).toBe('<span>Ant. <i>Alpha</i>.</span>');
+    expect(inlineEntryHtml('<div class="csl-entry"><div class="csl-left-margin">[1]</div><div class="csl-right-inline">Ant. Alpha.</div></div>'))
+      .toBe("<span><span>[1] </span><span>Ant. Alpha.</span></span>");
+    expect(inlineEntryHtml("Beta. 2002.")).toBe("Beta. 2002.");
+  });
 });
 
 describe("wordHost editing helpers", () => {
@@ -635,6 +726,25 @@ describe("wordHost editing helpers", () => {
 
     await wordHost.convertCitations!(false);
     expect(await wordHost.listCitations()).toEqual([{ id: "a" }, { id: "b" }]);
+  });
+
+  it("unlocks a citation before putting a footnote at it, as Word on the web needs", async () => {
+    footnoteRefusal = "edge";
+    doc.nodes.push(doc.cite("a", "(Ant)"), doc.cite("b", "(Bee)"));
+    await wordHost.convertCitations!(true);
+    expect(await wordHost.listCitations()).toEqual([{ id: "a", note: 1 }, { id: "b", note: 2 }]);
+  });
+
+  it("leaves the document as it was, and stops offering footnotes, where Word refuses them", async () => {
+    footnoteRefusal = "all";
+    const a = doc.cite("a", "(Ant)");
+    doc.nodes.push(a, doc.cite("b", "(Bee)"));
+    expect(wordHost.supportsNotes).toBe(true);
+    await expect(wordHost.convertCitations!(true)).rejects.toThrow(NOTES_REFUSED);
+    expect(await wordHost.listCitations()).toEqual([{ id: "a" }, { id: "b" }]);
+    expect(a.cannotEdit).toBe(true);
+    expect(wordHost.supportsNotes).toBe(false);
+    expect(wordHost.notesHint).toContain("Windows or Mac");
   });
 
   it("keeps a footnote's own words when its citations move back into the text", async () => {

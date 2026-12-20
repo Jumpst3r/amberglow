@@ -15,9 +15,9 @@ import (
 	"github.com/Jumpst3r/amberglow/backend/middleware"
 )
 
-// stagedFiles lists the reference-import staging directory under tmp. The
-// directory is made unlistable on purpose (staging.EnsureDir); the test
-// makes it listable again first, which also lets t.TempDir clean it up.
+// stagedFiles lists what the handler staged. The staging directory is made
+// unlistable (staging.EnsureDir), which only root reads past: open it up
+// first, which also lets t.TempDir clean it up afterwards.
 func stagedFiles(t *testing.T, tmp string) []os.DirEntry {
 	t.Helper()
 	dir := filepath.Join(tmp, "techno-rag-refimport")
@@ -48,7 +48,10 @@ func postRefImport(t *testing.T, files map[string]string) *httptest.ResponseReco
 	_ = mw.Close()
 	gin.SetMode(gin.TestMode)
 	g := gin.New()
-	g.Use(func(c *gin.Context) { c.Set("user", &middleware.UserClaims{Email: "refimport-staging@example.com"}); c.Next() })
+	g.Use(func(c *gin.Context) {
+		c.Set("user", &middleware.UserClaims{Email: "refimport-staging@example.com"})
+		c.Next()
+	})
 	g.POST("/import-refs", importRefsHandler)
 	req := httptest.NewRequest(http.MethodPost, "/import-refs", &buf)
 	req.Header.Set("Content-Type", mw.FormDataContentType())

@@ -130,6 +130,10 @@ services:
       SIGNUP_DAILY_LIMIT_PER_IP: ${SIGNUP_DAILY_LIMIT_PER_IP:-}
       ADMIN_EMAILS: ${ADMIN_EMAILS:-}
       ADMIN_USERS: ${ADMIN_USERS:-}
+      # Optional: browser-extension builds besides the published ones that may
+      # sign in (an unpacked development copy, a fork): their Chromium IDs or
+      # Firefox add-on IDs, comma-separated.
+      BROWSER_EXTENSION_IDS: ${BROWSER_EXTENSION_IDS:-}
       # Optional monthly AI credits per account (one credit is a thousandth
       # of AI_COST_CURRENCY; unset means no limit). Credits count what calls
       # cost, so they need the models priced: AI_PRICING_JSON maps each model

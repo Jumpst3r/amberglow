@@ -1,31 +1,5 @@
+/* global signInWithBrowser, revokeSignIn, normalizeServerUrl */
 const $ = (id) => document.getElementById(id);
-
-const SETUP_PREFIX = "trk_";
-
-function decodeSetupKey(raw) {
-  const trimmed = (raw || "").trim();
-  if (!trimmed.startsWith(SETUP_PREFIX)) {
-    throw new Error(`Setup key must start with "${SETUP_PREFIX}".`);
-  }
-  let b64 = trimmed.slice(SETUP_PREFIX.length).replace(/-/g, "+").replace(/_/g, "/");
-  while (b64.length % 4) b64 += "=";
-  let parsed;
-  try {
-    parsed = JSON.parse(atob(b64));
-  } catch {
-    throw new Error("Setup key is malformed. Generate a new one.");
-  }
-  const serverUrl = (parsed.s || "").replace(/\/+$/, "");
-  const token = parsed.t || "";
-  if (!serverUrl || !token) throw new Error("Setup key is missing server or token.");
-  let u;
-  try { u = new URL(serverUrl); } catch { throw new Error("Setup key has an invalid server URL."); }
-  if (u.protocol !== "https:" && u.hostname !== "localhost" && u.hostname !== "127.0.0.1") {
-    throw new Error("Setup key server must use HTTPS.");
-  }
-  const theme = parsed.d === "dark" ? "dark" : "light";
-  return { serverUrl, token, theme };
-}
 
 function setStatus(kind, msg) {
   const el = $("status");
@@ -38,9 +12,8 @@ function setStatus(kind, msg) {
   el.replaceChildren(dot, text);
 }
 
-function showSummary({ serverUrl, token, theme }) {
+function showSummary({ serverUrl, token, theme, oauth }) {
   const sum = $("summary");
-  const masked = token.slice(0, 8) + "…" + token.slice(-4);
   let host = serverUrl;
   try { host = new URL(serverUrl).host; } catch { /* keep raw */ }
   sum.replaceChildren();
@@ -53,7 +26,9 @@ function showSummary({ serverUrl, token, theme }) {
     return row;
   };
   sum.appendChild(mk("Server", host));
-  sum.appendChild(mk("Token", masked));
+  sum.appendChild(oauth
+    ? mk("Connection", "Signed in, renews itself")
+    : mk("Setup key", token.slice(0, 8) + "…" + token.slice(-4)));
   sum.style.display = "block";
   $("connection-actions").style.display = "flex";
   $("destination-row").style.display = "flex";
@@ -72,7 +47,6 @@ function hideSummary() {
   $("destination-help").style.display = "none";
 }
 
-let lastDecoded = null;
 
 const ALL_SITES = ["https://*/*"];
 
@@ -84,70 +58,49 @@ async function renderAccess() {
   $("all-sites").checked = await contains(ALL_SITES);
 }
 
-function validateInput() {
-  const raw = $("setupKey").value;
-  if (!raw.trim()) {
-    setStatus(null);
-    hideSummary();
-    lastDecoded = null;
-    $("save").disabled = true;
-    return;
-  }
-  try {
-    lastDecoded = decodeSetupKey(raw);
-    setStatus("info", "Looks good. Check the connection details below, then save.");
-    showSummary(lastDecoded);
-    $("save").disabled = false;
-  } catch (err) {
-    lastDecoded = null;
-    hideSummary();
-    setStatus("err", err.message);
-    $("save").disabled = true;
-  }
-}
-
 async function load() {
-  const { serverUrl, token, theme } = await chrome.storage.local.get(["serverUrl", "token", "theme"]);
+  const { serverUrl, token, theme, oauth } = await chrome.storage.local.get(["serverUrl", "token", "theme", "oauth"]);
+  if (serverUrl) $("server").value = serverUrl;
   if (serverUrl && token) {
-    showSummary({ serverUrl, token, theme });
-    setStatus("ok", "Already connected. Paste a new key to replace it.");
+    showSummary({ serverUrl, token, theme, oauth });
+    // A setup key pasted before the extension could sign in keeps working
+    // until it expires or is revoked; signing in replaces it.
+    setStatus("ok", oauth ? "Signed in." : "Connected with an older setup key, which stops working when it expires. Sign in to replace it.");
   }
 }
 
-async function save() {
-  if (!lastDecoded) return;
-  const { serverUrl, token, theme } = lastDecoded;
-  $("save").disabled = true;
-  $("save").textContent = "Saving…";
+// Replaces the stored connection (a sign-in, or an older setup key). The
+// sign-in it replaces, if any, is handed back to the library, and a
+// different library's last-used collection is forgotten.
+async function storeConnection(next) {
+  const previous = await chrome.storage.local.get(["serverUrl", "oauth"]);
+  if (previous.oauth) await revokeSignIn(previous.oauth);
+  if (previous.serverUrl && previous.serverUrl !== next.serverUrl) {
+    await chrome.storage.local.remove(["lastCollectionId", "lastCollectionName"]);
+  }
+  await chrome.storage.local.set(next);
+}
+
+async function signIn() {
+  $("signin").disabled = true;
+  $("signin").textContent = "Signing in…";
+  setStatus("info", "Finish in the window that opened: sign in if asked, then allow the extension.");
   try {
-    const res = await fetch(`${serverUrl}/api/user/collections`, { headers: { Authorization: `Bearer ${token}` } });
-    if (!res.ok) throw new Error(res.status === 401 || res.status === 403 ? "That setup key has expired or was revoked." : `Could not reach library (HTTP ${res.status}).`);
-    await chrome.storage.local.set({ serverUrl, token, theme });
-    setStatus("ok", "Connected. You can close this tab and use the toolbar icon.");
-    $("setupKey").value = "";
-    showSummary({ serverUrl, token, theme });
+    const conn = await signInWithBrowser($("server").value);
+    const { theme } = await chrome.storage.local.get(["theme"]);
+    await storeConnection(conn);
+    $("server").value = conn.serverUrl;
+    setStatus("ok", "Signed in. You can close this tab and use the toolbar icon.");
+    showSummary({ ...conn, theme });
     renderAccess();
   } catch (err) {
-    setStatus("err", err.message || "Could not save.");
+    setStatus("err", err.message || "Sign-in didn't complete. Try again.");
   } finally {
-    $("save").textContent = "Save and connect";
+    $("signin").disabled = false;
+    $("signin").textContent = "Sign in";
   }
 }
 
-async function pasteFromClipboard() {
-  try {
-    const text = await navigator.clipboard.readText();
-    $("setupKey").value = text;
-    validateInput();
-  } catch {
-    setStatus("err", "Clipboard access denied. Paste with Ctrl/Cmd+V instead.");
-  }
-}
-
-$("setupKey").addEventListener("input", validateInput);
-$("setupKey").addEventListener("paste", () => setTimeout(validateInput, 0));
-$("save").addEventListener("click", save);
-$("paste").addEventListener("click", pasteFromClipboard);
 $("destination").addEventListener("change", () => {
   chrome.storage.local.set({ quickSaveDestination: $("destination").value });
 });
@@ -157,11 +110,19 @@ $("theme").addEventListener("change", async () => {
   await chrome.storage.local.set({ theme });
 });
 $("disconnect").addEventListener("click", async () => {
-  await chrome.storage.local.remove(["serverUrl", "token", "theme", "lastCollectionId", "lastCollectionName"]);
-  $("setupKey").value = "";
+  const { oauth } = await chrome.storage.local.get(["oauth"]);
+  await revokeSignIn(oauth);
+  await chrome.storage.local.remove(["serverUrl", "token", "oauth", "theme", "lastCollectionId", "lastCollectionName"]);
   hideSummary();
   renderAccess();
-  setStatus("ok", "Disconnected. Paste a setup key to reconnect.");
+  setStatus("ok", "Disconnected. Sign in again to reconnect.");
+});
+$("signin").addEventListener("click", signIn);
+$("server").addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && !$("signin").disabled) signIn();
+});
+$("server").addEventListener("change", () => {
+  try { $("server").value = normalizeServerUrl($("server").value); } catch { /* shown on sign-in */ }
 });
 
 // The request must run straight from the click: browsers show permission

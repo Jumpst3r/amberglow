@@ -64,6 +64,10 @@ type AnswerStats struct {
 	ResearchActions int    `json:"research_actions,omitempty"`
 	ResearchStop    string `json:"research_stop,omitempty"`
 	ExternalPapers  int    `json:"external_papers,omitempty"`
+	// ResearchSteps is how the answer was researched, step by step, as the
+	// reader saw it while it was written: kept so the answer can show it
+	// afterwards. Only the owner sees it (a shared answer leaves stats out).
+	ResearchSteps []agentStep `json:"research_steps,omitempty"`
 
 	// Citation verification: references whose quote matched the source
 	// verbatim, matched only after typography folding, or were dropped.
@@ -86,7 +90,8 @@ type AnswerStats struct {
 	// Usage sums every model call (embedding, rerank, LLM) for the answer.
 	Usage *aiusage.TallySnapshot `json:"usage,omitempty"`
 	// Timings is the wall time of each pipeline stage in ms, plus
-	// "first_text" and "total".
+	// "first_text" (the first answer text shown, provisional or not),
+	// "first_verified" (the first verified part) and "total".
 	Timings map[string]int64 `json:"timings,omitempty"`
 	// Offsets is when each stage in Timings began, in ms from the start of
 	// the request. Answers saved before offsets were recorded have none.
@@ -253,6 +258,16 @@ func (s *AnswerStats) recordEvidence(level evidenceLevel) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.Evidence = level.String()
+}
+
+// recordResearchSteps keeps the research trail with the answer.
+func (s *AnswerStats) recordResearchSteps(steps []agentStep) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.ResearchSteps = steps
 }
 
 // recordResearch notes a research-mode run and its external papers.

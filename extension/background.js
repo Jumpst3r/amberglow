@@ -17,15 +17,46 @@ const PENDING_LINK_TTL_MS = 2 * 60_000;
 // this id; it is removed on update.
 const LEGACY_BRIDGE_ID = "techno-rag-bridge";
 
-// Chrome runs this as a service worker; Firefox loads shared.js first from
-// background.scripts, where importScripts does not exist.
-if (typeof importScripts === "function") importScripts("shared.js"); /* global parseWebUrl, sitePattern */
+// Chrome runs this as a service worker; Firefox loads shared.js and oauth.js
+// first from background.scripts, where importScripts does not exist.
+if (typeof importScripts === "function") importScripts("shared.js", "oauth.js");
+/* global parseWebUrl, sitePattern, refreshAccessToken, accessTokenNeedsRefresh */
 
 // ---- helpers ---------------------------------------------------------------
 
+// One renewal at a time: the refresh token is replaced on every use, so two
+// requests renewing at once would each spend it.
+let renewing = null;
+
+// Renews a signed-in connection's access token and stores the new tokens.
+// A sign-in the library has ended is forgotten, so the popup asks to sign in
+// again; a library that can't be reached ends nothing.
+function renewAccessToken() {
+  if (!renewing) {
+    renewing = (async () => {
+      const { oauth } = await chrome.storage.local.get(["oauth"]);
+      if (!oauth?.refreshToken) return "";
+      const next = await refreshAccessToken(oauth);
+      if (!next) {
+        await chrome.storage.local.remove(["token", "oauth"]);
+        return "";
+      }
+      await chrome.storage.local.set(next);
+      return next.token;
+    })().finally(() => { renewing = null; });
+  }
+  return renewing;
+}
+
 async function getConfig() {
-  const { serverUrl, token } = await chrome.storage.local.get(["serverUrl", "token"]);
-  return { serverUrl: (serverUrl || "").replace(/\/+$/, ""), token: token || "" };
+  const { serverUrl, token, oauth } = await chrome.storage.local.get(["serverUrl", "token", "oauth"]);
+  let current = token || "";
+  if (current && accessTokenNeedsRefresh(oauth)) {
+    try {
+      current = await renewAccessToken();
+    } catch { /* offline: try the old token, and renew on its 401 */ }
+  }
+  return { serverUrl: (serverUrl || "").replace(/\/+$/, ""), token: current, signedIn: !!oauth };
 }
 
 async function hasSiteAccess(raw) {
@@ -48,12 +79,20 @@ const notConfigured = () => codedError("NOT_CONFIGURED", "Extension is not confi
 const authExpired = () => codedError("AUTH_REQUIRED", "Your library connection has expired.");
 
 async function api(path, init = {}) {
-  const { serverUrl, token } = await getConfig();
+  const { serverUrl, token, signedIn } = await getConfig();
   if (!serverUrl || !token) throw notConfigured();
-  const res = await fetch(`${serverUrl}${path}`, {
+  const send = (bearer) => fetch(`${serverUrl}${path}`, {
     ...init,
-    headers: { ...(init.headers || {}), Authorization: `Bearer ${token}` },
+    headers: { ...(init.headers || {}), Authorization: `Bearer ${bearer}` },
   });
+  let res = await send(token);
+  // A signed-in connection whose access token was refused (it ran out while
+  // the worker slept, or the clock is off) renews it once and tries again.
+  // A pasted setup key has nothing to renew.
+  if (res.status === 401 && signedIn) {
+    const renewed = await renewAccessToken().catch(() => "");
+    if (renewed) res = await send(renewed);
+  }
   const text = await res.text();
   let data = {};
   try { data = JSON.parse(text); } catch { /* not JSON */ }

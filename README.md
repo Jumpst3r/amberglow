@@ -85,7 +85,7 @@ their new work.
 
 **Use it from your AI tools**<br>
 A built-in MCP server lets assistants such as Claude search your library and
-cite from it.
+cite from it. They sign in through your browser and stay signed in.
 
 </td>
 <td valign="top">

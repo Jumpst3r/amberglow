@@ -325,3 +325,29 @@
 .discover-detail-pane--pick .doc-pane-breadcrumb__root {
   color: var(--text-tertiary);
 }
+
+/* ── Picks that change while the strip is up ─────────────────────
+   A newer pick arrives where the one it replaces leaves (LibraryPicksSection,
+   mergePickSlots): the old row fades and folds away as the new one unfolds,
+   so the papers below glide rather than jump. 320ms, PICK_MOTION_MS. */
+@keyframes libPickEnter {
+  from { opacity: 0; max-height: 0; transform: translateY(-4px); }
+  60% { opacity: 0.4; }
+  to { opacity: 1; max-height: 120px; transform: translateY(0); }
+}
+@keyframes libPickLeave {
+  from { opacity: 1; max-height: 120px; }
+  to { opacity: 0; max-height: 0; padding-top: 0; padding-bottom: 0; border-width: 0; margin-top: 0; margin-bottom: 0; }
+}
+.lib-pick--enter {
+  overflow: hidden;
+  animation: libPickEnter 320ms var(--ease-out, ease-out) both;
+}
+.lib-pick--leave {
+  overflow: hidden;
+  pointer-events: none;
+  animation: libPickLeave 320ms var(--ease-out, ease-out) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lib-pick--enter, .lib-pick--leave { animation-duration: 1ms; }
+}

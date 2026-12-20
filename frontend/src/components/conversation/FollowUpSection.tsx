@@ -11,6 +11,8 @@ import CopyAnswerButton from "./CopyAnswerButton";
 import FeedbackForm from "../FeedbackForm";
 import NerdStats from "./NerdStats";
 import StoppedPanel from "./StoppedPanel";
+import ResearchTrail, { ResearchDeeperButton } from "./ResearchTrail";
+import type { OpenTarget } from "./ActivityTimeline";
 import { PipelineWarning } from "./ConversationHelpers";
 import {
   preprocessMath,
@@ -25,6 +27,7 @@ import {
 import type { ConversationData, Source, ActivePdf, CitationItem } from "../../types/conversation";
 import type { AgentStep, PipelineStage, StageStatus } from "../../hooks/useStreamingConversation";
 import { usePreloadCitedPdfs } from "../../hooks/usePreloadCitedPdfs";
+import type { AnswerFade } from "../../hooks/useSmoothAnswer";
 import { polishQuery } from "../../utils/polishQuery";
 
 interface CompletedFollowUpProps {
@@ -33,6 +36,10 @@ interface CompletedFollowUpProps {
   onCiteClick: (docId: string, page: number, highlightText: string) => void;
   /** The stream's warning about this answer (e.g. thin evidence), if any. */
   warning?: string | null;
+  /** Opens a paper from the answer's research trail. */
+  onOpenStepPaper: (target: OpenTarget) => void;
+  /** Offered on the latest answer: research its question further. */
+  onResearchDeeper?: () => void;
 }
 
 // A follow-up has no "In short" box: it continues an answer the reader has
@@ -40,7 +47,7 @@ interface CompletedFollowUpProps {
 // model still writes one (the next turn's context carries it); the page and
 // the export leave it out.
 
-export function CompletedFollowUp({ followUp: fu, activePdf, onCiteClick, warning }: CompletedFollowUpProps) {
+export function CompletedFollowUp({ followUp: fu, activePdf, onCiteClick, warning, onOpenStepPaper, onResearchDeeper }: CompletedFollowUpProps) {
   // Re-render with KaTeX once an answer with math has loaded it (lib/lazyKatex).
   useKatexReady();
   const [warningDismissed, setWarningDismissed] = useState(false);
@@ -86,7 +93,11 @@ export function CompletedFollowUp({ followUp: fu, activePdf, onCiteClick, warnin
           activePdf={activePdf}
           onOpenPdf={onCiteClick}
         />
+        <ResearchTrail stats={fu.stats} onOpen={onOpenStepPaper} />
         <div className="answer-footer">
+          {onResearchDeeper && (fu.stats?.pipeline === undefined || fu.stats.pipeline === "multi_doc") && (
+            <ResearchDeeperButton researched={!!fu.stats?.research_trigger} onClick={onResearchDeeper} />
+          )}
           {fu.id && <FeedbackForm conversationId={fu.id} />}
           <CopyAnswerButton getText={copyText} label="Copy this answer" iconOnly />
           <NerdStats
@@ -105,6 +116,8 @@ export function CompletedFollowUp({ followUp: fu, activePdf, onCiteClick, warnin
 interface ActiveFollowUpProps {
   query: string;
   markdownChunks: string;
+  /** A replacement fading in the streamed text (useSmoothAnswer). */
+  fade?: AnswerFade | null;
   markdownText: string;
   sources: Source[];
   displayNumberMap: Map<string, number>;
@@ -125,6 +138,8 @@ interface ActiveFollowUpProps {
     draft?: string | null;
     foundInRail?: boolean;
     agentSteps?: AgentStep[];
+    onAnswerNow?: () => void;
+    answerNowSent?: boolean;
   }>;
   startedAt?: number | null;
   critiqueIteration?: number | null;
@@ -136,6 +151,9 @@ interface ActiveFollowUpProps {
   /** The reader pressed Stop before any of the answer arrived. */
   stopped?: boolean;
   onStop?: () => void;
+  /** Ends research and answers from what it found. */
+  onAnswerNow?: () => void;
+  answerNowSent?: boolean;
   onRetry?: () => void;
   /** Ask the question again, as asked or as edited, after Stop. */
   onAskAgain?: () => void;
@@ -145,6 +163,7 @@ interface ActiveFollowUpProps {
 export const ActiveFollowUp = forwardRef<HTMLDivElement, ActiveFollowUpProps>(function ActiveFollowUp({
   query,
   markdownChunks,
+  fade,
   markdownText,
   sources,
   displayNumberMap,
@@ -164,6 +183,8 @@ export const ActiveFollowUp = forwardRef<HTMLDivElement, ActiveFollowUpProps>(fu
   foundInRail,
   stopped,
   onStop,
+  onAnswerNow,
+  answerNowSent,
   onRetry,
   onAskAgain,
   onSubmitEdit,
@@ -200,6 +221,8 @@ export const ActiveFollowUp = forwardRef<HTMLDivElement, ActiveFollowUpProps>(fu
               <LivePipelineStatus
                 stages={stages}
                 onStop={onStop}
+                onAnswerNow={onAnswerNow}
+                answerNowSent={answerNowSent}
                 sources={sources.length > 0 ? sources : null}
                 startedAt={startedAt}
                 critiqueIteration={critiqueIteration}
@@ -217,6 +240,7 @@ export const ActiveFollowUp = forwardRef<HTMLDivElement, ActiveFollowUpProps>(fu
                 onCiteClick,
                 streaming,
                 activePdf,
+                streaming ? fade : null,
               )
             ) : null}
           </div>

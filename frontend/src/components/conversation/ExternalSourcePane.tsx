@@ -1,4 +1,3 @@
-import { useState } from "react";
 import type { Source } from "../../types/conversation";
 import { externalDoi, externalLinkLabel, externalUrl } from "../../lib/externalSource";
 import { shortAuthors } from "../../lib/authors";
@@ -39,9 +38,9 @@ export default function ExternalSourcePane({
   const passage = quote?.trim() ?? "";
   const authors = shortAuthors(source?.authors ?? "");
   const year = source?.version;
-  // Once added, or found already in the library, the button's own badge says
-  // where the paper stands and "Not in your library" would contradict it.
-  const [settled, setSettled] = useState(false);
+  // "Add to library" already says the paper is not in it, and once pressed
+  // says where it stands: the label is only for a pane with no button.
+  const canAdd = !readOnly && !!doi;
 
   return (
     <div className="source-pane external-source">
@@ -51,7 +50,7 @@ export default function ExternalSourcePane({
           <div className="source-pane__sub">
             {authors && <span className="source-pane__authors">{authors}</span>}
             {year && <span>{year}</span>}
-            {!settled && <span>{readOnly ? "Outside the library" : "Not in your library"}</span>}
+            {!canAdd && <span>{readOnly ? "Outside the library" : "Not in your library"}</span>}
           </div>
         </div>
         <button type="button" className="source-pane__close" onClick={onClose} aria-label="Close source" title="Close source">
@@ -84,14 +83,13 @@ export default function ExternalSourcePane({
               <line x1="10" y1="14" x2="21" y2="3" />
             </svg>
           </a>
-          {!readOnly && doi && (
+          {canAdd && (
             <UnpaywallImportButton
               doi={doi}
               title={source?.description || source?.file_name}
               authors={source?.authors}
               year={source?.version}
               prominent
-              onImported={() => setSettled(true)}
             />
           )}
         </div>

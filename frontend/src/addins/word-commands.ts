@@ -2,7 +2,9 @@
 import { AuthError, createApi } from "./api";
 import { dialogNoticeCodeFor, type DialogNoticeCode } from "./dialogNotices";
 import { CONNECT_PATH, parseDialogMessage, wordHost } from "./hosts/word";
+import { announce } from "./commandNews";
 import { syncDocument, unlinkDocument } from "./sync";
+import { plural } from "./ui-helpers";
 
 // The ribbon's one-click commands. Word loads this page out of sight and
 // calls the functions by the names the manifest gives them. Each must call
@@ -43,6 +45,7 @@ async function unlink() {
   if (!(await confirmFirst("unlink"))) return;
   try {
     await unlinkDocument(wordHost);
+    announce({ text: "Citations are now plain text. Undo in your editor to bring them back." });
   } catch (err) {
     notify(dialogNoticeCodeFor(err));
   }
@@ -73,8 +76,15 @@ function command(fn: () => Promise<void>) {
 }
 
 const commands: Record<string, (event: Office.AddinCommands.Event) => void> = {
-  refreshCitations: command(() => withApi((api) => syncDocument(wordHost, api, { fetch: true }))),
-  updateBibliography: command(() => withApi((api) => syncDocument(wordHost, api, { fetch: true, createBibliography: true }))),
+  refreshCitations: command(() => withApi(async (api) => {
+    const r = await syncDocument(wordHost, api, { fetch: true });
+    announce({ text: `Updated ${plural(r.citations, "citation")}.` });
+  })),
+  updateBibliography: command(() => withApi(async (api) => {
+    const existed = await wordHost.hasBibliography();
+    await syncDocument(wordHost, api, { fetch: true, createBibliography: true });
+    announce({ text: `Bibliography ${existed ? "updated" : "inserted"}.` });
+  })),
   unlinkCitations: command(unlink),
 };
 

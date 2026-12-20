@@ -8,6 +8,7 @@ import rehypeRaw from "rehype-raw";
 import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
 import MermaidDiagram from "../MermaidDiagram";
 import AnswerLink from "./AnswerLink";
+import { splitForFade, type AnswerFade } from "../../hooks/useSmoothAnswer";
 import {
   citationKey,
   citationSupHtml,
@@ -386,6 +387,9 @@ export function renderCitedAnswer(
 }
 
 // ── renderMarkdownAnswer ────────────────────────────────────
+// fade, while a streamed answer replaces text the reader may be reading
+// (useSmoothAnswer): its first blocks stay put and the rest is drawn in an
+// animated wrapper, fading out what goes or fading in what replaces it.
 export function renderMarkdownAnswer(
   md: string,
   tldr: string,
@@ -394,16 +398,14 @@ export function renderMarkdownAnswer(
   onCiteClick: (zeroBasedIndex: number, verbatimQuote: string) => void,
   isStreaming?: boolean,
   activePdf?: ActivePdf | null,
+  fade?: AnswerFade | null,
 ): ReactNode {
   const nonce = makeRenderNonce();
-  let processed = replaceCitationsWithElements(preprocessMath(md), displayNumberMap, nonce);
-  if (isStreaming) {
-    processed += streamingCursorHtml(nonce);
-  }
-
-  return (
-    <div className={`structured-answer${isStreaming ? " structured-answer--streaming" : ""}`}>
-      {tldr && <TldrBox text={tldr} />}
+  const split = fade ? splitForFade(md, fade) : null;
+  const markdown = (text: string, withCursor: boolean) => {
+    let processed = replaceCitationsWithElements(preprocessMath(text), displayNumberMap, nonce);
+    if (withCursor) processed += streamingCursorHtml(nonce);
+    return (
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkMath]}
         rehypePlugins={[[rehypeOwnHtmlOnly, nonce], rehypeRaw, [rehypeSanitize, sanitizeSchema], rehypeKatexLazy, rehypeMarkCitationsAfterFigures]}
@@ -416,6 +418,25 @@ export function renderMarkdownAnswer(
       >
         {processed}
       </ReactMarkdown>
+    );
+  };
+
+  // The same element order with or without a fade, so the text that stays
+  // is updated in place rather than drawn again.
+  return (
+    <div className={`structured-answer${isStreaming ? " structured-answer--streaming" : ""}`}>
+      {tldr && <TldrBox text={tldr} />}
+      {markdown(split ? split.head : md, !!isStreaming && !split)}
+      {split && fade && (
+        <div className="answer-fade">
+          {markdown(split.settled, !!isStreaming && !split.fading)}
+          {split.fading && (
+            <div className={`answer-fade__${fade.phase}`} aria-hidden={fade.phase === "out" || undefined}>
+              {markdown(split.fading, !!isStreaming && fade.phase === "in")}
+            </div>
+          )}
+        </div>
+      )}
       {isStreaming && <StreamingSkeleton />}
     </div>
   );

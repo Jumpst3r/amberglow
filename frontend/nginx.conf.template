@@ -1,3 +1,12 @@
+# The scheme the client used: a TLS proxy in front of this one says so in
+# X-Forwarded-Proto, else it is this connection's. The API names it in the
+# OAuth discovery documents MCP clients sign in through (backend/mcpauth);
+# nothing else reads it.
+map $http_x_forwarded_proto $forwarded_proto {
+    default $http_x_forwarded_proto;
+    ""      $scheme;
+}
+
 server {
     listen 80;
     server_name _;
@@ -99,17 +108,31 @@ server {
 
     # Proxy MCP server requests to backend. proxy_pass with no path suffix
     # passes the request URI (/mcp, /mcp/*) unchanged.
+    # X-Forwarded-Host tells the API the address the client used, which the
+    # OAuth discovery documents for MCP clients name (backend/mcpauth).
     location /mcp {
         proxy_pass http://$backend_host;
         proxy_set_header Host $backend_host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $remote_addr;
-        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Proto $forwarded_proto;
+        proxy_set_header X-Forwarded-Host $http_host;
 
         # SSE support for streaming responses
         proxy_buffering off;
         proxy_cache off;
         proxy_read_timeout 300s;
+    }
+
+    # OAuth discovery for MCP clients: where to sign in and get tokens. The
+    # endpoints themselves are under /api/oauth/.
+    location /.well-known/oauth- {
+        proxy_pass http://$backend_host;
+        proxy_set_header Host $backend_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $forwarded_proto;
+        proxy_set_header X-Forwarded-Host $http_host;
     }
 
     # WebSocket: collaborative notes
@@ -132,7 +155,8 @@ server {
         proxy_set_header Host $backend_host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $remote_addr;
-        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Proto $forwarded_proto;
+        proxy_set_header X-Forwarded-Host $http_host;
 
         # SSE support for streaming responses
         proxy_buffering off;

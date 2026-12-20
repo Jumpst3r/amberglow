@@ -6,7 +6,7 @@
  * row. Kept out of `UserLibrary` so discovery components do not import their
  * own parent (an import cycle).
  */
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useInRouterContext } from "react-router-dom";
 import { ADD_WITHOUT_PDF_HINT, NO_PDF_HINT, QUEUED_HINT, addDiscoveredReference, importDiscoveredPaper, licenseReason, type UnpaywallState } from "../../lib/discoveredImport";
 import { pageList } from "../../lib/pagination";
@@ -27,7 +27,7 @@ import { IconDownload } from "./icons";
 // without one: it cites and exports straight away, and the PDF is attached
 // from its PDF tab once the reader has it.
 
-export function UnpaywallImportButton({ doi, title, authors, year, collection, onImported, prominent, label }: {
+export function UnpaywallImportButton({ doi, title, authors, year, collection, onImported, prominent, label, start, startDelayMs = 0, onNeedsChoice, startWithoutPdf }: {
   doi: string;
   title?: string;
   authors?: string;
@@ -45,6 +45,17 @@ export function UnpaywallImportButton({ doi, title, authors, year, collection, o
   prominent?: boolean;
   /** The idle button's text; "Add to library" when omitted. */
   label?: string;
+  /** Raised (to a new positive number) by an "Add all" beside the list:
+   *  this button starts its add as if pressed, after startDelayMs, so a list
+   *  of them does not all call the server in the same instant. */
+  start?: number;
+  startDelayMs?: number;
+  /** Told whether the paper now waits on the reader: no PDF the server can
+   *  fetch, so only "Add without PDF" (or getting the file) is left. */
+  onNeedsChoice?: (doi: string, waiting: boolean) => void;
+  /** Raised by "Add the rest without PDF": a paper waiting on that choice
+   *  is added without its PDF, after startDelayMs. */
+  startWithoutPdf?: number;
 }) {
   const [state, setState] = useState<UnpaywallState>({ status: "idle" });
   // The fallback's own progress, kept apart so a failed add leaves the
@@ -63,6 +74,20 @@ export function UnpaywallImportButton({ doi, title, authors, year, collection, o
     else if (next.status === "duplicate") onImported?.(doi, { existingDocId: next.docId });
   };
 
+  const clickRef = useRef(handleClick);
+  useEffect(() => { clickRef.current = handleClick; });
+  useEffect(() => {
+    if (!start) return;
+    const t = window.setTimeout(() => { void clickRef.current(); }, startDelayMs);
+    return () => window.clearTimeout(t);
+  }, [start, startDelayMs]);
+
+  const waiting = state.status === "no_pdf" || state.status === "manual" || state.status === "not_oa";
+  const needsChoiceRef = useRef(onNeedsChoice);
+  useEffect(() => { needsChoiceRef.current = onNeedsChoice; });
+  useEffect(() => { needsChoiceRef.current?.(doi, waiting); }, [doi, waiting]);
+  useEffect(() => () => needsChoiceRef.current?.(doi, false), [doi]);
+
   const addWithoutPdf = async () => {
     if (refAdd.status === "adding") return;
     setRefAdd({ status: "adding" });
@@ -73,6 +98,16 @@ export function UnpaywallImportButton({ doi, title, authors, year, collection, o
     onImported?.(doi, next.status === "reference" ? { withoutPdf: true }
       : next.status === "duplicate" ? { existingDocId: next.docId } : undefined);
   };
+
+  const withoutPdfRef = useRef(addWithoutPdf);
+  useEffect(() => { withoutPdfRef.current = addWithoutPdf; });
+  const waitingRef = useRef(waiting);
+  useEffect(() => { waitingRef.current = waiting; });
+  useEffect(() => {
+    if (!startWithoutPdf) return;
+    const t = window.setTimeout(() => { if (waitingRef.current) void withoutPdfRef.current(); }, startDelayMs);
+    return () => window.clearTimeout(t);
+  }, [startWithoutPdf, startDelayMs]);
 
   if (state.status === "duplicate") {
     // Nothing was added, so "being added" would be wrong: say where it is.

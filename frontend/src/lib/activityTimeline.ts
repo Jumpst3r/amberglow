@@ -22,6 +22,7 @@ const RESEARCH_REASON: Record<string, string> = {
   beyond_library: "The question reaches beyond your library.",
   thin_evidence: "The first search found too little to answer well.",
   no_evidence: "Your library had nothing that answers this.",
+  requested: "You asked for this to be researched further.",
 };
 
 const on = (s: StageStatus | undefined) => s === "running" || s === "done";

@@ -39,7 +39,7 @@ export const INTEGRATIONS: IntegrationInfo[] = [
     name: "OpenAlex",
     url: "https://openalex.org",
     privacy_url: "https://openalex.org/privacy-policy",
-    data_sent: "DOIs, and search terms from your question when an answer looks beyond your library.",
+    data_sent: "DOIs, and search terms from your question when an answer looks beyond your library (you can turn that off alone under Answers).",
     impact_if_disabled: "no abstracts, topics or citation counts, and answers stay within your library.",
   },
 ];
