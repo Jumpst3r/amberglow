@@ -547,13 +547,9 @@ func queryHybridBatch(ctx context.Context, embedding []float32, sparseIndices []
 // scoped to userID's chunks and, when the filter is non-empty, to the
 // collections it selects. Only doc_id and chunk_index are loaded; see
 // HydrateSearchResults.
-func SearchChunks(ctx context.Context, embedding []float32, queryText string, limit int, userID string, collections CollectionFilter) ([]*SearchResult, error) {
-	if client == nil {
-		return nil, nil
-	}
-
-	candidateLimit := pb.PtrOf(uint64(perSignalCandidates))
-
+// scopeConditions are the conditions that keep a search to userID's chunks
+// inside collections (see CollectionFilter).
+func scopeConditions(userID string, collections CollectionFilter) []*pb.Condition {
 	mustConditions := []*pb.Condition{pb.NewMatch("user_id", userID)}
 	if len(collections.Within) > 0 {
 		mustConditions = append(mustConditions, pb.NewMatchKeywords("doc_id", collections.Within...))
@@ -572,8 +568,81 @@ func SearchChunks(ctx context.Context, embedding []float32, queryText string, li
 		}
 		mustConditions = append(mustConditions, pb.NewFilterAsCondition(&pb.Filter{Should: should}))
 	}
+	return mustConditions
+}
+
+// FetchLeadChunks returns the first n chunks (chunk_index < n) of each of
+// docIDs, with their full payload, as far as collections allows: a paper
+// outside the search scope yields nothing. Trashed papers are excluded. The
+// opening chunks of a paper are usually its abstract and introduction, which
+// state what the paper does.
+func FetchLeadChunks(ctx context.Context, userID string, collections CollectionFilter, docIDs []string, n int) ([]*SearchResult, error) {
+	if client == nil || len(docIDs) == 0 || n <= 0 {
+		return nil, nil
+	}
+	indices := make([]int64, n)
+	for i := range indices {
+		indices[i] = int64(i)
+	}
+	must := append(scopeConditions(userID, collections),
+		pb.NewMatchKeywords("doc_id", docIDs...),
+		pb.NewMatchInts("chunk_index", indices...),
+	)
+	limit := uint32(len(docIDs) * n)
+	points, _, err := client.ScrollAndOffset(ctx, &pb.ScrollPoints{
+		CollectionName: collectionName,
+		Filter:         &pb.Filter{Must: must, MustNot: notTrashed},
+		Limit:          &limit,
+		WithPayload:    pb.NewWithPayload(true),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("fetch lead chunks: %w", err)
+	}
+	out := make([]*SearchResult, 0, len(points))
+	for _, p := range points {
+		pl := p.Payload
+		r := &SearchResult{PointID: p.Id}
+		if v, ok := pl["doc_id"]; ok {
+			r.DocID = v.GetStringValue()
+		}
+		if v, ok := pl["text"]; ok {
+			r.Text = v.GetStringValue()
+		}
+		if v, ok := pl["file_name"]; ok {
+			r.FileName = v.GetStringValue()
+		}
+		if v, ok := pl["description"]; ok {
+			r.Description = v.GetStringValue()
+		}
+		if v, ok := pl["authors"]; ok {
+			r.Authors = v.GetStringValue()
+		}
+		if v, ok := pl["version"]; ok {
+			r.Version = v.GetStringValue()
+		}
+		if v, ok := pl["chunk_index"]; ok {
+			r.ChunkIndex = int(v.GetIntegerValue())
+		}
+		if v, ok := pl["page"]; ok {
+			r.Page = int(v.GetIntegerValue())
+		}
+		if v, ok := pl["section_heading"]; ok {
+			r.SectionHeading = v.GetStringValue()
+		}
+		out = append(out, r)
+	}
+	return out, nil
+}
+
+func SearchChunks(ctx context.Context, embedding []float32, queryText string, limit int, userID string, collections CollectionFilter) ([]*SearchResult, error) {
+	if client == nil {
+		return nil, nil
+	}
+
+	candidateLimit := pb.PtrOf(uint64(perSignalCandidates))
+
 	userFilter := &pb.Filter{
-		Must:    mustConditions,
+		Must:    scopeConditions(userID, collections),
 		MustNot: notTrashed,
 	}
 

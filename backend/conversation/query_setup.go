@@ -95,7 +95,10 @@ type queryPlan struct {
 	// compare only.
 	compareTargets []string
 	filter         metadataFilter
-	research       researchNeed
+	// leadDocs are papers whose opening chunks join the candidates (see
+	// searchOptions.leadDocIDs). Set by retrieval, not by the planner.
+	leadDocs []string
+	research researchNeed
 }
 
 // Bounds on what the planner may ask retrieval to do.
@@ -218,7 +221,7 @@ func fallbackPlan(ctx context.Context, id, query string, hist answerHistory, doc
 
 // withQuestion puts the question itself first among the search variants,
 // unless a variant already is it. The variants are rewrites, and a rewrite
-// can drift: for a term the planner does not know ("Iago attacks") all of
+// can drift: for a term the planner does not know (a named attack, system or dataset) all of
 // them can add concepts from another field, and the search then runs on
 // those alone. The question as asked keeps one search on what the reader
 // wrote; the reranker scores against it in any case.

@@ -452,6 +452,12 @@ type searchOptions struct {
 	// ranked lists, so their passages rank higher without shutting the rest
 	// of the scope out.
 	focusDocIDs []string
+	// leadDocIDs are papers whose opening chunks (abstract, introduction)
+	// join the candidates whatever the search found in them: for a "which
+	// papers" question, the papers that name the question's terms in their
+	// title or abstract (listFocusDocs). The passage that says what a paper
+	// does is then there to be cited.
+	leadDocIDs []string
 }
 
 // withinFocus narrows filter to focus, keeping any narrowing it already has.
@@ -748,7 +754,51 @@ func multiQuerySearchFiltered(ctx context.Context, queries []string, userID stri
 		}
 	}
 
+	if len(opts.leadDocIDs) > 0 {
+		sources = appendLeadChunks(ctx, span, sources, userID, filter, opts.leadDocIDs)
+	}
 	return sources, nil
+}
+
+// leadChunksPerDoc is how many opening chunks of each lead paper join the
+// candidates: enough to hold the abstract and the start of the introduction.
+const leadChunksPerDoc = 3
+
+// appendLeadChunks adds the opening chunks of docIDs to the reranker's
+// candidates, after the fused list and beyond its cap, skipping chunks
+// already there. They carry no retrieval score; the reranker ranks them with
+// the rest. A failed lookup leaves the candidates as they were.
+func appendLeadChunks(ctx context.Context, span oteltrace.Span, sources []Source, userID string, filter rag.CollectionFilter, docIDs []string) []Source {
+	lead, err := rag.FetchLeadChunks(ctx, userID, filter, docIDs, leadChunksPerDoc)
+	if err != nil {
+		logging.Ctx(ctx).Warnf("[retrieval] lead chunks lookup failed (continuing without): %v", err)
+		return sources
+	}
+	have := make(map[string]bool, len(sources))
+	for _, s := range sources {
+		have[neighborKey(s.DocID, s.ChunkIndex)] = true
+	}
+	added := 0
+	for _, r := range lead {
+		if strings.TrimSpace(r.Text) == "" || have[neighborKey(r.DocID, r.ChunkIndex)] {
+			continue
+		}
+		have[neighborKey(r.DocID, r.ChunkIndex)] = true
+		sources = append(sources, Source{
+			DocID:          r.DocID,
+			FileName:       r.FileName,
+			Page:           r.Page,
+			SectionHeading: r.SectionHeading,
+			Text:           r.Text,
+			Authors:        r.Authors,
+			Description:    r.Description,
+			Version:        r.Version,
+			ChunkIndex:     r.ChunkIndex,
+		})
+		added++
+	}
+	span.SetAttributes(attribute.Int("rag.lead_chunks", added))
+	return sources
 }
 
 // capCandidates picks which of n ranked candidates to keep: at most limit,

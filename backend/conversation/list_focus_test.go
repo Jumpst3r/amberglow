@@ -7,12 +7,12 @@ import (
 
 func TestSalientTerms(t *testing.T) {
 	for q, want := range map[string][]string{
-		"Which papers in my library attack Intel TDX?":                       {"Intel", "TDX"},
-		"What has Shweta Shinde published on attacking confidential VMs?":    {"Shweta", "Shinde", "VMs"},
-		"Which rollback protection papers from 2024 onwards avoid counters?": nil,
-		"Attacks on ARMv9 realms":                                            {"ARMv9"},
-		"Papers on SEV-SNP and sev-snp interrupts":                           {"SEV-SNP"},
-		"which papers discuss enclaves?":                                     nil,
+		"Which papers in my library fine-tune BERT on SQuAD?":     {"BERT", "SQuAD"},
+		"What has Leslie Lamport published on consensus in RPCs?": {"Leslie", "Lamport", "RPCs"},
+		"Which papers from 2024 onwards avoid locking?":           nil,
+		"Attacks on ARMv9 realms":                                 {"ARMv9"},
+		"Papers on RISC-V and risc-v interrupts":                  {"RISC-V"},
+		"which papers discuss consensus?":                         nil,
 	} {
 		if got := salientTerms(q); !reflect.DeepEqual(got, want) {
 			t.Errorf("salientTerms(%q) = %q, want %q", q, got, want)
