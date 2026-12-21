@@ -116,3 +116,33 @@ func TestCritiqueLoopFallsBackToDraftOnRevisionError(t *testing.T) {
 		t.Fatalf("expected draft fallback, got %s", final)
 	}
 }
+
+func TestCritiqueLoopKeepsDraftWhenRevisionLosesCitations(t *testing.T) {
+	sources := []Source{{DocID: "doc-a", FileName: "a.pdf", Page: 1, ChunkIndex: 0,
+		Text: "The kernel returns crafted values from system calls to subvert the protected process."}}
+	answer := func(marker string) string {
+		b, err := json.Marshal(CitedAnswer{TLDR: "t", Parts: []AnswerPart{{
+			Markdown:   "A malicious kernel returns crafted system call results. " + marker,
+			References: []AnswerReference{{SourceIndex: 1, Quote: "The kernel returns crafted values from system calls to subvert the protected process."}},
+		}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	draft := answer("{cite:0}")
+	final, _, _ := runCritiqueLoop(context.Background(), "q", draft, sources, nil, nil, critiqueLoopDeps{
+		pass: func(context.Context, string, string, string, []string, int, string) (*critiqueVerdict, error) {
+			return &critiqueVerdict{RevisionInstructions: []string{"Tighten the wording."}}, nil
+		},
+		revise: func(context.Context, string, string, string, []string, string) (string, error) {
+			return answer("[1]"), nil
+		},
+	})
+	if final != draft {
+		t.Fatalf("revision without verified citations replaced a grounded draft: %s", final)
+	}
+	if !answerGrounds(draft, sources, nil) {
+		t.Fatal("draft should ground")
+	}
+}

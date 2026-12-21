@@ -17,6 +17,9 @@ import (
 	"sync/atomic"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
+	oteltrace "go.opentelemetry.io/otel/trace"
+
 	"github.com/Jumpst3r/amberglow/backend/aiprovider"
 	"github.com/Jumpst3r/amberglow/backend/aiusage"
 	"github.com/Jumpst3r/amberglow/backend/logging"
@@ -930,6 +933,7 @@ func chatCompletionStreamWithDeployment(ctx context.Context, messages []Message,
 					recordSpeed(s)
 				}
 				aiusage.Record(ctx, usageEvent(deployment, *chunk.Usage))
+				recordStreamUsage(ctx, *chunk.Usage)
 				usageCh <- *chunk.Usage
 			}
 		}
@@ -939,6 +943,21 @@ func chatCompletionStreamWithDeployment(ctx context.Context, messages []Message,
 	}()
 
 	return deltaCh, usageCh
+}
+
+// recordStreamUsage puts a streamed completion's token usage on the caller's
+// span. The traced HTTP client's own span cannot read it, since it arrives in
+// the stream's last chunk, so without this every streamed answer reads as 0
+// tokens in traces.
+func recordStreamUsage(ctx context.Context, u Usage) {
+	span := oteltrace.SpanFromContext(ctx)
+	if !span.IsRecording() {
+		return
+	}
+	span.SetAttributes(
+		attribute.Int("gen_ai.usage.input_tokens", u.PromptTokens),
+		attribute.Int("gen_ai.usage.output_tokens", u.CompletionTokens),
+	)
 }
 
 // sendChatTraced is sendChat reporting, for a call that failed, whether the

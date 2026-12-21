@@ -49,6 +49,7 @@ func RunPipelineStream(ctx context.Context, id, query, userID string, scope Coll
 	rootSpan.SetAttributes(
 		attribute.String("gen_ai.operation.name", "chat"),
 		attribute.String("conversation.id", id),
+		threadAttr(ctx, id),
 		tracing.LLMContentAttr(ctx, "gen_ai.prompt", query),
 		attribute.Bool("rag.self_critique", selfCritique),
 	)
@@ -224,6 +225,7 @@ func answerMultiDocStream(ctx context.Context, a multiDocAnswer, sources []Sourc
 		attribute.Bool("rag.evidence_sufficient", evidence != evidenceNone),
 		attribute.String("rag.evidence", evidence.String()),
 	)
+	rootSpan.SetAttributes(evidenceScoreAttrs(sources, a.degraded)...)
 	if evidence == evidenceNone {
 		return insufficientEvidenceResponse(id, query, traceUUID, sources), nil
 	}
@@ -449,6 +451,7 @@ func RunPipelineSingleDocStream(ctx context.Context, id, query, userID, docID st
 	rootSpan.SetAttributes(
 		attribute.String("gen_ai.operation.name", "chat"),
 		attribute.String("conversation.id", id),
+		threadAttr(ctx, id),
 		tracing.LLMContentAttr(ctx, "gen_ai.prompt", query),
 		attribute.String("rag.doc_id", docID),
 		attribute.Bool("rag.self_critique", selfCritique),

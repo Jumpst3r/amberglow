@@ -12,6 +12,7 @@ import (
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
+	oteltrace "go.opentelemetry.io/otel/trace"
 
 	"github.com/Jumpst3r/amberglow/backend/llm"
 	"github.com/Jumpst3r/amberglow/backend/logging"
@@ -525,9 +526,76 @@ func startAction(ctx context.Context, tools researchTools, question string, a re
 	go func() {
 		defer close(p.done)
 		defer cancel()
-		p.found, p.err = fetchAction(ctx, tools, question, a, pc, exclude)
+		actx, span := tracing.Tracer().Start(ctx, "rag.research.action", oteltrace.WithAttributes(actionSpanAttrs(a, step, pc)...))
+		defer span.End()
+		span.SetAttributes(tracing.SensitiveAttr(actx, "rag.research.query", a.Query))
+		p.found, p.err = fetchAction(actx, tools, question, a, pc, exclude)
+		span.SetAttributes(foundSpanAttrs(p.found)...)
+		if p.err != nil {
+			span.RecordError(p.err)
+			span.SetStatus(codes.Error, p.err.Error())
+		}
 	}()
 	return p
+}
+
+// actionSpanAttrs describes an action on its rag.research.action span. The
+// query is added separately, under the content-capture policy; the paper is
+// named by its label and document id only.
+func actionSpanAttrs(a researchAction, step agentStep, p *researchPaper) []attribute.KeyValue {
+	attrs := []attribute.KeyValue{
+		attribute.String("rag.research.action", a.Action),
+		attribute.Int("rag.research.step", step.Step),
+	}
+	if p != nil {
+		attrs = append(attrs,
+			attribute.String("rag.research.paper", a.Paper),
+			attribute.String("rag.research.doc_id", p.docID),
+			attribute.Bool("rag.research.paper_external", p.external),
+		)
+	}
+	if a.Direction != "" {
+		attrs = append(attrs, attribute.String("rag.research.direction", a.Direction))
+	}
+	if len(a.Authors) > 0 {
+		attrs = append(attrs, attribute.Int("rag.research.author_filters", len(a.Authors)))
+	}
+	if a.YearFrom > 0 {
+		attrs = append(attrs, attribute.Int("rag.research.year_from", a.YearFrom))
+	}
+	if a.YearTo > 0 {
+		attrs = append(attrs, attribute.Int("rag.research.year_to", a.YearTo))
+	}
+	return attrs
+}
+
+// foundSpanAttrs records what an action returned: how many passages or
+// external papers, how many distinct papers, the best rerank score, and for
+// an outward action how many finds the reader already has.
+func foundSpanAttrs(f fetched) []attribute.KeyValue {
+	docs := map[string]bool{}
+	best := float32(-1)
+	for _, s := range f.sources {
+		docs[s.DocID] = true
+		if s.Score > best {
+			best = s.Score
+		}
+	}
+	attrs := []attribute.KeyValue{
+		attribute.Int("rag.research.results", len(f.sources)),
+		attribute.Int("rag.research.result_papers", len(docs)),
+		attribute.Bool("rag.research.outward", f.outward),
+	}
+	if best >= 0 {
+		attrs = append(attrs, attribute.Float64("rag.research.best_score", float64(best)))
+	}
+	if f.outward {
+		attrs = append(attrs,
+			attribute.Int("rag.research.in_library", len(f.inLibrary)),
+			attribute.Int("rag.research.library_hits", len(f.libraryHits)),
+		)
+	}
+	return attrs
 }
 
 // fetchAction runs an action's tools. It reads no shared state.

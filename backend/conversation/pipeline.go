@@ -197,6 +197,7 @@ func RunPipeline(ctx context.Context, id, query, userID string, scope Collection
 	rootSpan.SetAttributes(
 		attribute.String("gen_ai.operation.name", "chat"),
 		attribute.String("conversation.id", id),
+		threadAttr(ctx, id),
 		tracing.LLMContentAttr(ctx, "gen_ai.prompt", query),
 		attribute.Bool("rag.self_critique", selfCritique),
 	)
@@ -241,6 +242,7 @@ func RunPipeline(ctx context.Context, id, query, userID string, scope Collection
 		attribute.Bool("rag.evidence_sufficient", evidence != evidenceNone),
 		attribute.String("rag.evidence", evidence.String()),
 	)
+	rootSpan.SetAttributes(evidenceScoreAttrs(sources, ret.degraded)...)
 	if evidence == evidenceNone {
 		return insufficientEvidenceResponse(id, query, traceUUID, sources), nil
 	}
@@ -880,8 +882,15 @@ func rerankSources(ctx context.Context, query string, sources []Source, topK, ex
 	if err != nil {
 		// Best-effort step: keep the retrieval (RRF) order instead of failing the
 		// whole query. The candidates in `sources` are already RRF-ordered.
-		logging.Ctx(ctx).Warnf("[rerank] failed, falling back to retrieval order (no rerank): %v", err)
-		span.SetStatus(codes.Error, err.Error())
+		if ctx.Err() != nil {
+			// Cancelled by the caller, typically the speculative fallback
+			// search once the primary search found evidence: not a reranker
+			// failure, so it is not traced as one.
+			span.SetAttributes(attribute.Bool("rag.rerank.cancelled", true))
+		} else {
+			logging.Ctx(ctx).Warnf("[rerank] failed, falling back to retrieval order (no rerank): %v", err)
+			span.SetStatus(codes.Error, err.Error())
+		}
 		span.SetAttributes(attribute.Bool("rag.rerank.degraded", true))
 
 		fallback := sources
@@ -1261,6 +1270,7 @@ func RunPipelineSingleDoc(ctx context.Context, id, query, userID, docID string, 
 	rootSpan.SetAttributes(
 		attribute.String("gen_ai.operation.name", "chat"),
 		attribute.String("conversation.id", id),
+		threadAttr(ctx, id),
 		tracing.LLMContentAttr(ctx, "gen_ai.prompt", query),
 		attribute.String("rag.doc_id", docID),
 	)

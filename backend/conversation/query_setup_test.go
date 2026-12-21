@@ -19,9 +19,9 @@ func TestParseQueryPlanFirstQuestion(t *testing.T) {
 	if plan.followUp != followUpNone {
 		t.Errorf("a first question has no follow-up kind, got %q", plan.followUp)
 	}
-	want := []string{"BERT masking", "MLM objective", "a"}
+	want := []string{"how does bert mask tokens", "BERT masking", "MLM objective", "a"}
 	if !reflect.DeepEqual(plan.queries, want) {
-		t.Errorf("queries = %q, want %q (trimmed, deduplicated, %d at most)", plan.queries, want, numQueryVariants)
+		t.Errorf("queries = %q, want %q (the question, then the variants trimmed, deduplicated, %d at most)", plan.queries, want, numQueryVariants)
 	}
 	if plan.compareTargets != nil {
 		t.Errorf("compare targets kept for a lookup: %q", plan.compareTargets)

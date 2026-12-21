@@ -450,6 +450,7 @@ func streamHandler(c *gin.Context) {
 	// The earlier turns of the thread, read from the database when the client
 	// names the conversation it follows up.
 	hist := loadHistory(usageCtx, user.Email, req.ParentID, req.PreviousQuery, req.PreviousTLDR)
+	usageCtx = withThread(usageCtx, req.ParentID)
 	var result *createResponse
 	var err error
 	// A few short papers are read whole instead of searched; if they cannot
@@ -587,6 +588,7 @@ func createHandler(c *gin.Context) {
 	usageCtx = tracing.WithContentConsent(usageCtx, db.TraceContentConsent(user.Email, searchUserID), user.Email, searchUserID)
 	start := time.Now()
 	hist := loadHistory(usageCtx, user.Email, req.ParentID, req.PreviousQuery, req.PreviousTLDR)
+	usageCtx = withThread(usageCtx, req.ParentID)
 	var result *createResponse
 	var err error
 	if docs := fullContextDocs(req.DocID, scope); docs != nil {

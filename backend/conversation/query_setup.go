@@ -205,7 +205,7 @@ func fallbackPlan(ctx context.Context, id, query string, hist answerHistory, doc
 	}
 	if !timedOut {
 		if queries, err := rewriteQuery(ctx, query, docCtx); err == nil {
-			plan.queries = queries
+			plan.queries = withQuestion(queries, query)
 		} else {
 			logging.Ctx(ctx).Warnf("[conversation %s] rewrite failed, using original: %v", id, err)
 		}
@@ -214,6 +214,25 @@ func fallbackPlan(ctx context.Context, id, query string, hist answerHistory, doc
 		plan.queries = append(plan.queries, last.Query)
 	}
 	return plan
+}
+
+// withQuestion puts the question itself first among the search variants,
+// unless a variant already is it. The variants are rewrites, and a rewrite
+// can drift: for a term the planner does not know ("Iago attacks") all of
+// them can add concepts from another field, and the search then runs on
+// those alone. The question as asked keeps one search on what the reader
+// wrote; the reranker scores against it in any case.
+func withQuestion(queries []string, question string) []string {
+	question = strings.TrimSpace(question)
+	if question == "" {
+		return queries
+	}
+	for _, q := range queries {
+		if sameQuery(q, question) {
+			return queries
+		}
+	}
+	return append([]string{question}, queries...)
 }
 
 // requestQueryPlan makes the planner call and validates its answer.
@@ -308,10 +327,7 @@ func parseQueryPlan(raw, query string, followUp bool) (queryPlan, error) {
 		plan.intent = i
 	}
 
-	plan.queries = cleanStrings(out.Queries, numQueryVariants, 0)
-	if len(plan.queries) == 0 {
-		plan.queries = []string{standalone}
-	}
+	plan.queries = withQuestion(cleanStrings(out.Queries, numQueryVariants, 0), plan.searchQuery)
 	if plan.intent == intentCompare {
 		plan.compareTargets = cleanStrings(out.CompareTargets, maxCompareTargets, 0)
 		if len(plan.compareTargets) < 2 {
