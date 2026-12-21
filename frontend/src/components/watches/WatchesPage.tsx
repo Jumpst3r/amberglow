@@ -167,8 +167,11 @@ export default function WatchesPage() {
   const signature = JSON.stringify([filters, loc.sort, loc.view]);
   useEffect(() => { setShown(PAGE); }, [signature]);
   const page = useMemo(() => visible.slice(0, shown), [visible, shown]);
-  const groups = useMemo(() => groupWatchlist(page, loc.sort), [page, loc.sort]);
   const freshVisible = useMemo(() => visible.filter((it) => it.is_new).length, [visible]);
+  const groups = useMemo(
+    () => groupWatchlist(page, loc.sort, visible.length - freshVisible > 0),
+    [page, loc.sort, visible.length, freshVisible],
+  );
 
   // The tables of topics and authors answer the same search box.
   const topics = useMemo(
@@ -575,14 +578,13 @@ export default function WatchesPage() {
             </div>
           ))}
         </div>
-        <div className="wch-foot">
-          <span className="wch-foot__count">
-            {page.length < visible.length ? `Showing ${page.length} of ${visible.length} papers` : `${visible.length} ${visible.length === 1 ? "paper" : "papers"}`}
-          </span>
-          {page.length < visible.length && (
+        {/* Only while more remain: the count alone repeats the header's. */}
+        {page.length < visible.length && (
+          <div className="wch-foot">
+            <span className="wch-foot__count">Showing {page.length} of {visible.length} papers</span>
             <button type="button" className="wch-btn wch-btn--sm" onClick={() => setShown((n) => n + PAGE)}>Show more</button>
-          )}
-        </div>
+          </div>
+        )}
       </>
     );
   };

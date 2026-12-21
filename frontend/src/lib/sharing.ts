@@ -159,6 +159,23 @@ export async function revokeShareLink(linkId: string): Promise<boolean> {
   return res.ok;
 }
 
+/** What a share link offers, as anyone holding it may see before joining. */
+export interface SharePreview {
+  collection_name: string;
+  owner_name: string;
+  document_count: number;
+  permission: string;
+  note?: string;
+}
+
+/** The public preview of a share link: null when it is unknown, revoked or
+ *  expired. */
+export async function fetchSharePreview(token: string): Promise<SharePreview | null> {
+  const res = await fetch(`/api/share/preview/${encodeURIComponent(token)}`);
+  if (!res.ok) return null;
+  return res.json();
+}
+
 export async function acceptShareLink(
   token: string,
 ): Promise<{ id: string; name: string; owner_name: string; permission: string } | null> {

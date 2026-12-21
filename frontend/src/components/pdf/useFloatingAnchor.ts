@@ -84,6 +84,39 @@ export function useTrackedAnchor(
 }
 
 /**
+ * Where the centre of a surface `width` wide goes so it stays inside the
+ * viewport and, given `bounds` (the left and right of the pane it belongs to),
+ * inside that pane too: a surface portaled to the page would otherwise spill
+ * over the list beside a side pane. When it can't fit in the pane, the pane
+ * is let go of and only the viewport holds.
+ */
+export function clampCenter(
+  anchorX: number,
+  width: number,
+  viewportWidth: number,
+  bounds?: { left: number; right: number } | null,
+): number {
+  const halfW = width / 2;
+  let lo = VIEWPORT_MARGIN;
+  let hi = viewportWidth - VIEWPORT_MARGIN;
+  if (bounds) {
+    // The pane's own edges, inset by the usual margin or by what is left
+    // over when the surface only just fits.
+    const room = Math.min(hi, bounds.right) - Math.max(lo, bounds.left);
+    if (room >= width) {
+      const inset = Math.min(VIEWPORT_MARGIN, (room - width) / 2);
+      lo = Math.max(lo, bounds.left + inset);
+      hi = Math.min(hi, bounds.right - inset);
+    }
+  }
+  const minCenter = lo + halfW;
+  const maxCenter = hi - halfW;
+  // A surface wider than the viewport would produce min > max; centre it then.
+  if (minCenter > maxCenter) return viewportWidth / 2;
+  return Math.max(minCenter, Math.min(maxCenter, anchorX));
+}
+
+/**
  * Place a floating surface against an anchor: above it when there is room,
  * below it when there is not, always inside the viewport, with the arrow left
  * pointing at the anchor's centre even after the surface has been clamped.
@@ -98,6 +131,8 @@ export function useFloatingGeometry(
   enabled: boolean,
   /** Bumped by the caller whenever the surface's content changes size. */
   contentKey: unknown,
+  /** The pane the surface belongs to; it is kept inside it when it fits. */
+  boundsRef?: React.RefObject<HTMLElement | null>,
 ): FloatingGeometry | null {
   const [geometry, setGeometry] = useState<FloatingGeometry | null>(null);
 
@@ -121,12 +156,9 @@ export function useFloatingGeometry(
     const flipped = roomAbove < needed && roomBelow > roomAbove;
 
     const halfW = width / 2;
-    const minCenter = halfW + VIEWPORT_MARGIN;
-    const maxCenter = vw - halfW - VIEWPORT_MARGIN;
-    // A surface wider than the viewport would produce min > max; centre it then.
-    const center = minCenter > maxCenter
-      ? vw / 2
-      : Math.max(minCenter, Math.min(maxCenter, anchorCenterX));
+    const boundsEl = boundsRef?.current;
+    const bounds = boundsEl ? boundsEl.getBoundingClientRect() : null;
+    const center = clampCenter(anchorCenterX, width, vw, bounds);
 
     let top = flipped ? anchorBottom + ANCHOR_GAP : anchorTop - ANCHOR_GAP;
     // Keep the body of the surface on screen even when the anchor is at an edge.
@@ -140,7 +172,7 @@ export function useFloatingGeometry(
       }
       return { left: center, top, flipped, arrowX };
     });
-  }, [elRef, anchorCenterX, anchorTop, anchorBottom]);
+  }, [elRef, anchorCenterX, anchorTop, anchorBottom, boundsRef]);
 
   useLayoutEffect(() => {
     if (!enabled) { setGeometry(null); return; }

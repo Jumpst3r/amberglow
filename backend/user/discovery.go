@@ -11,6 +11,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/Jumpst3r/amberglow/backend/aiusage"
 	"github.com/Jumpst3r/amberglow/backend/db"
 	"github.com/Jumpst3r/amberglow/backend/discovery"
 	"github.com/Jumpst3r/amberglow/backend/logging"
@@ -77,6 +78,10 @@ const (
 	// feedbackTitleLimit bounds the title stored with a verdict, which only
 	// names the paper in the undo list.
 	feedbackTitleLimit = 300
+	// feedbackDOILimit and feedbackCollectionLimit bound what one feedback
+	// row stores (bytes).
+	feedbackDOILimit        = 300
+	feedbackCollectionLimit = 4096
 )
 
 // discoveryCollection is one collection as the picker shows it. It reports
@@ -139,6 +144,12 @@ type discoveryResponse struct {
 	// RankingError explains a failed ranking attempt. The feed is still valid
 	// when it is set; the UI shows a quiet retry rather than an error page.
 	RankingError string `json:"ranking_error,omitempty"`
+	// RankingPaused says why the model's ranking is not being made: "" while
+	// it can be, ai_credits_exhausted while the reader's AI credits cannot
+	// cover it. The feed is served in its own order meanwhile (or under the
+	// last ranking made), and RankingNote is the sentence the page shows.
+	RankingPaused string `json:"ranking_paused,omitempty"`
+	RankingNote   string `json:"ranking_note,omitempty"`
 
 	// NewCount is how many papers in Items arrived since the reader's previous
 	// visit to this collection (each is marked is_new). PreviousVisitAt is that
@@ -252,6 +263,9 @@ func discoveredPapersHandler(c *gin.Context) {
 	// or asks for one.
 	if len(feed) > 0 {
 		resp.RankingPending = rankingQueued(user.Email, collection)
+		if !resp.Ranked && pauseRankingForCredits(c.Request.Context(), user.Email, &resp) {
+			resp.RankingPending = false
+		}
 	}
 	// A collection whose looked-up lanes are due gets a pass queued, which
 	// refreshes them first: otherwise a collection under the scheduler's size
@@ -322,6 +336,14 @@ func serveInsights(c *gin.Context, force bool) {
 		// Still report a pass the scheduler has queued behind this ranking, so
 		// a page showing a week-old one knows a newer answer is coming.
 		resp.RankingPending = rankingQueued(user.Email, collection)
+		c.JSON(http.StatusOK, resp)
+		return
+	}
+
+	// Out of AI credits, no pass is queued: the reader keeps the feed in its
+	// citation order (or the last ranking), told why, rather than a spinner
+	// waiting for a pass that will be refused.
+	if pauseRankingForCredits(c.Request.Context(), user.Email, &resp) {
 		c.JSON(http.StatusOK, resp)
 		return
 	}
@@ -835,6 +857,12 @@ func discoveryFeedbackHandler(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "collection, doi and state are required"})
 		return
 	}
+	// Both are stored and logged as given; no DOI or collection path comes
+	// near these lengths.
+	if len(doi) > feedbackDOILimit || len(*req.Collection) > feedbackCollectionLimit {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "doi or collection is too long"})
+		return
+	}
 
 	collection := *req.Collection
 	title := strings.TrimSpace(req.Title)
@@ -902,4 +930,28 @@ func countHandled(userID, collection string) int {
 		return 0
 	}
 	return n
+}
+
+// pauseRankingForCredits marks resp as served without the model's ranking
+// when userID's AI credits cannot cover a ranking pass, and reports whether
+// it did.
+func pauseRankingForCredits(ctx context.Context, userID string, resp *discoveryResponse) bool {
+	// An allowance that cannot be read leaves the page as it is: the pass
+	// itself retries, and "used up" would be untrue.
+	if fits, _, err := aiusage.Fits(ctx, userID, aiusage.LightReserveMicros()); fits || err != nil {
+		return false
+	}
+	resp.RankingPending = false
+	resp.RankingPaused = middleware.AICreditsExhaustedCode
+	resp.RankingNote = rankingPausedNote(resp.Ranked)
+	return true
+}
+
+// rankingPausedNote is what the page says while ranking waits for credits.
+func rankingPausedNote(ranked bool) string {
+	order := "These are ordered by how many of your papers each builds on and how recent it is."
+	if ranked {
+		order = "This is the last ranking made."
+	}
+	return "AI ranking is paused until your AI credits renew on " + db.AICreditsRenewalDay() + ". " + order
 }

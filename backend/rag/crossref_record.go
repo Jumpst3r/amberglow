@@ -31,6 +31,9 @@ var crossrefLookup = func(ctx context.Context, doi string) (json.RawMessage, err
 //   - the creators, when the only names the paper has were parsed out of an
 //     author string. A DBLP record's names, or a person's edits, stay.
 //
+// The year is the exception: one read off the pages, or later than the year
+// the venue names, is replaced by the record's (see replaceWeakYear).
+//
 // A transient failure leaves raw_csl empty so a later pass retries; a DOI
 // Crossref does not know is recorded as looked up.
 func StoreCrossrefRecord(ctx context.Context, docID, doi string) bool {
@@ -74,6 +77,13 @@ func StoreCrossrefRecord(ctx context.Context, docID, doi string) bool {
 	if err := db.FillEmptyDocumentFields(docID, fields); err != nil {
 		logging.Ctx(ctx).Errorf("[crossref] fill metadata for doc %s: %v", docID, err)
 	}
+	// The one column a record may correct rather than only fill: a year read
+	// off the pages, or one later than the venue's own (see replaceWeakYear).
+	yearSource := db.FieldSourceCrossref
+	if source == "arxiv" {
+		yearSource = db.FieldSourceIndex
+	}
+	replaceWeakYear(ctx, source, docID, item.Year(), cslDateISO(item), yearSource)
 	if creators := creatorsFromCSL(item); len(creators) > 0 && onlyParsedCreators(docID) {
 		if _, err := db.ReplaceCreatorsFromSource(docID, creators, db.CreatorSourceCrossref); err != nil {
 			logging.Ctx(ctx).Errorf("[crossref] store creators for doc %s: %v", docID, err)

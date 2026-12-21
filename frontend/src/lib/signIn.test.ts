@@ -11,6 +11,19 @@ describe("safeRedirect", () => {
       expect(safeRedirect(p)).toBeUndefined();
     },
   );
+  it.each(["/\t/evil.example", "/\n/evil.example", "/\r/evil.example", "/\u0000x", "\t//evil.example", "/x\\..\\..\\/evil"])(
+    "drops a path the URL parser would rewrite: %j",
+    (p) => {
+      expect(safeRedirect(p)).toBeUndefined();
+    },
+  );
+  it("drops the tab trick as it arrives from a query string", () => {
+    const p = new URLSearchParams("redirect=/%09/evil.example").get("redirect");
+    expect(safeRedirect(p)).toBeUndefined();
+  });
+  it("keeps a path that only mentions a scheme in its query", () => {
+    expect(safeRedirect("/search?q=https://example.org")).toBe("/search?q=https://example.org");
+  });
 });
 
 describe("sign-in links", () => {

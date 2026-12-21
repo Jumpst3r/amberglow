@@ -10,13 +10,16 @@ import (
 
 // ShareLink represents a reusable share link for a collection.
 type ShareLink struct {
-	ID           string    `json:"id"`
-	CollectionID string    `json:"collection_id"`
-	Token        string    `json:"token"`
-	Permission   string    `json:"permission"`
-	CreatedBy    string    `json:"created_by"`
-	Revoked      bool      `json:"revoked"`
-	CreatedAt    time.Time `json:"created_at"`
+	ID           string `json:"id"`
+	CollectionID string `json:"collection_id"`
+	// Token is set only where the caller has it: on creation and on a lookup
+	// by token. It is not stored (see link_tokens.go), so listed links have
+	// none.
+	Token      string    `json:"token,omitempty"`
+	Permission string    `json:"permission"`
+	CreatedBy  string    `json:"created_by"`
+	Revoked    bool      `json:"revoked"`
+	CreatedAt  time.Time `json:"created_at"`
 	// Note is an optional message the owner attaches to the link; it is shown
 	// on the public landing page.
 	Note string `json:"note"`
@@ -65,16 +68,19 @@ func CreateShareLink(collectionID, createdBy, permission, token, note string, pr
 	var sl ShareLink
 	var idsRaw []byte
 	var expRaw sql.NullTime
+	// Only the token's hash is stored (see link_tokens.go): the link is shown
+	// once, in this response, and never again.
 	err = DB.QueryRow(`
-		INSERT INTO collection_share_links (collection_id, token, permission, created_by, note, preview_doc_ids, expires_at)
+		INSERT INTO collection_share_links (collection_id, token_hash, permission, created_by, note, preview_doc_ids, expires_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7)
-		RETURNING id, collection_id, token, permission, created_by, revoked, created_at, note, preview_doc_ids, expires_at
-	`, collectionID, token, permission, createdBy, note, idsJSON, expiresAt).Scan(
-		&sl.ID, &sl.CollectionID, &sl.Token, &sl.Permission, &sl.CreatedBy, &sl.Revoked, &sl.CreatedAt, &sl.Note, &idsRaw, &expRaw,
+		RETURNING `+shareLinkColumns+`
+	`, collectionID, HashLinkToken(token), permission, createdBy, note, idsJSON, expiresAt).Scan(
+		&sl.ID, &sl.CollectionID, &sl.Permission, &sl.CreatedBy, &sl.Revoked, &sl.CreatedAt, &sl.Note, &idsRaw, &expRaw,
 	)
 	if err != nil {
 		return nil, err
 	}
+	sl.Token = token
 	sl.PreviewDocIDs = decodePreviewDocIDs(idsRaw)
 	sl.ExpiresAt = nullTimePtr(expRaw)
 	return &sl, nil
@@ -100,16 +106,28 @@ func decodePreviewDocIDs(raw []byte) []string {
 	return ids
 }
 
+// shareLinkColumns are a share link's columns in ShareLink's order, without
+// the token, which is not stored.
+const shareLinkColumns = `id, collection_id, permission, created_by, revoked, created_at, note, preview_doc_ids, expires_at`
+
+// shareLinkByToken matches a row by its token's hash, or, for a row from
+// before hashing that SealLegacyLinkTokens has not converted yet, by the
+// plaintext. $1 is the hash, $2 the token.
+const shareLinkByToken = `(token_hash = $1 OR (token_hash IS NULL AND token = $2))`
+
 // GetShareLinkByToken fetches a share link by its token.
 func GetShareLinkByToken(token string) (*ShareLink, error) {
+	if token == "" {
+		return nil, nil
+	}
 	var sl ShareLink
 	var idsRaw []byte
 	var expRaw sql.NullTime
 	err := DB.QueryRow(`
-		SELECT id, collection_id, token, permission, created_by, revoked, created_at, note, preview_doc_ids, expires_at
-		FROM collection_share_links WHERE token = $1
-	`, token).Scan(
-		&sl.ID, &sl.CollectionID, &sl.Token, &sl.Permission, &sl.CreatedBy, &sl.Revoked, &sl.CreatedAt, &sl.Note, &idsRaw, &expRaw,
+		SELECT `+shareLinkColumns+`
+		FROM collection_share_links WHERE `+shareLinkByToken+`
+	`, HashLinkToken(token), token).Scan(
+		&sl.ID, &sl.CollectionID, &sl.Permission, &sl.CreatedBy, &sl.Revoked, &sl.CreatedAt, &sl.Note, &idsRaw, &expRaw,
 	)
 	if err == sql.ErrNoRows {
 		return nil, nil
@@ -117,6 +135,7 @@ func GetShareLinkByToken(token string) (*ShareLink, error) {
 	if err != nil {
 		return nil, err
 	}
+	sl.Token = token
 	sl.PreviewDocIDs = decodePreviewDocIDs(idsRaw)
 	sl.ExpiresAt = nullTimePtr(expRaw)
 	return &sl, nil
@@ -138,7 +157,7 @@ func LiveShareTokenCreator(token string) string {
 	var createdBy string
 	var revoked bool
 	var expRaw sql.NullTime
-	err := DB.QueryRow(`SELECT created_by, revoked, expires_at FROM collection_share_links WHERE token = $1`, token).Scan(&createdBy, &revoked, &expRaw)
+	err := DB.QueryRow(`SELECT created_by, revoked, expires_at FROM collection_share_links WHERE `+shareLinkByToken, HashLinkToken(token), token).Scan(&createdBy, &revoked, &expRaw)
 	if err != nil {
 		return ""
 	}
@@ -170,7 +189,7 @@ func RevokeShareLink(id, ownerID string) error {
 // ListShareLinksByCollection returns all share links for a collection.
 func ListShareLinksByCollection(collectionID string) ([]ShareLink, error) {
 	rows, err := DB.Query(`
-		SELECT id, collection_id, token, permission, created_by, revoked, created_at, note, preview_doc_ids, expires_at
+		SELECT `+shareLinkColumns+`
 		FROM collection_share_links
 		WHERE collection_id = $1
 		ORDER BY created_at DESC
@@ -184,7 +203,7 @@ func ListShareLinksByCollection(collectionID string) ([]ShareLink, error) {
 		var sl ShareLink
 		var idsRaw []byte
 		var expRaw sql.NullTime
-		if err := rows.Scan(&sl.ID, &sl.CollectionID, &sl.Token, &sl.Permission, &sl.CreatedBy, &sl.Revoked, &sl.CreatedAt, &sl.Note, &idsRaw, &expRaw); err != nil {
+		if err := rows.Scan(&sl.ID, &sl.CollectionID, &sl.Permission, &sl.CreatedBy, &sl.Revoked, &sl.CreatedAt, &sl.Note, &idsRaw, &expRaw); err != nil {
 			return nil, err
 		}
 		sl.PreviewDocIDs = decodePreviewDocIDs(idsRaw)
@@ -208,6 +227,39 @@ func AddCollectionMember(collectionID, userID, permission, shareLinkID string) e
 		share_link_id = COALESCE(EXCLUDED.share_link_id, collection_members.share_link_id)
 	`, collectionID, userID, permission, shareLinkID)
 	return err
+}
+
+// RemoveCollectionMemberByOwner removes a member at the owner's request and
+// records the removal, so a share link made before it no longer admits them
+// (RemovedSince). A member who leaves on their own uses RemoveCollectionMember.
+func RemoveCollectionMemberByOwner(collectionID, userID string) error {
+	tx, err := DB.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.Exec(`DELETE FROM collection_members WHERE collection_id = $1 AND user_id = $2`, collectionID, userID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`
+		INSERT INTO collection_member_removals (collection_id, user_id, removed_at)
+		VALUES ($1, $2, NOW())
+		ON CONFLICT (collection_id, user_id) DO UPDATE SET removed_at = NOW()
+	`, collectionID, userID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// RemovedSince reports whether the owner removed userID from the collection
+// at or after t, the creation time of the share link they present.
+func RemovedSince(collectionID, userID string, t time.Time) (bool, error) {
+	var removed bool
+	err := DB.QueryRow(`
+		SELECT EXISTS (SELECT 1 FROM collection_member_removals
+		               WHERE collection_id = $1 AND user_id = $2 AND removed_at >= $3)
+	`, collectionID, userID, t).Scan(&removed)
+	return removed, err
 }
 
 // RemoveCollectionMember removes a user from a collection.

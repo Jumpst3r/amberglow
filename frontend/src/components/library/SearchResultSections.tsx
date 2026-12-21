@@ -13,12 +13,24 @@ import { IconCheck, IconPlus } from "./icons";
 // ── The rest of a library search ───────────────────────────────
 //
 // The papers a query finds are the library list itself. Under them come the
-// other kinds of match: authors whose names match (as cards), and notes and
-// highlights (gathered under the paper they were marked in).
+// other kinds of match: authors whose names match (as cards), notes and
+// highlights (gathered under the paper they were marked in), and the passage
+// of each abstract that is the only reason its paper is in the list.
 
 /** Rows shown before a section asks to be expanded. */
 const AUTHORS_SHOWN = 6;
 const ANNOTATIONS_SHOWN = 6;
+const ABSTRACTS_SHOWN = 6;
+
+/** A paper the query found in its abstract, with the passage it landed in. */
+export interface AbstractMatch {
+  docId: string;
+  title: string;
+  /** Authors and year, as the notes' cards show them. */
+  byline: string;
+  /** The passage, with [[hl]]…[[/hl]] around the matched terms. */
+  snippet: string;
+}
 
 interface Props {
   /** What was searched for: the part of each name it matched is set off. */
@@ -27,6 +39,8 @@ interface Props {
   /** Matching notes and highlights. The search bar's spinner says when the
    *  server is still looking, so the section simply appears when they do. */
   annotations: AnnotationHit[];
+  /** Papers found by their abstract alone, best first. */
+  abstracts?: AbstractMatch[];
   onOpenAuthor: (name: string, doi?: string) => void;
   /** Show the library's papers by this author (narrows the search to them). */
   onFilterByAuthor: (name: string) => void;
@@ -35,10 +49,10 @@ interface Props {
 }
 
 export default function SearchResultSections({
-  query = "", authors, annotations,
+  query = "", authors, annotations, abstracts = [],
   onOpenAuthor, onFilterByAuthor, onOpenAnnotation, onOpenPaper,
 }: Props) {
-  if (authors.length === 0 && annotations.length === 0) return null;
+  if (authors.length === 0 && annotations.length === 0 && abstracts.length === 0) return null;
   return (
     <div className="lib-xsearch">
       {authors.length > 0 && (
@@ -50,6 +64,9 @@ export default function SearchResultSections({
           onOpenAnnotation={onOpenAnnotation}
           onOpenPaper={onOpenPaper}
         />
+      )}
+      {abstracts.length > 0 && (
+        <AbstractsSection abstracts={abstracts} onOpenPaper={onOpenPaper} />
       )}
     </div>
   );
@@ -400,6 +417,75 @@ function AnnotationRow({ hit, onOpen }: { hit: AnnotationHit; onOpen: () => void
           {hit.comment && (
             <span className="lib-xsearch__comment"><Snippet text={hit.comment} /></span>
           )}
+        </span>
+      </button>
+      <button
+        type="button"
+        className={`lib-xsearch__copy${copied ? " lib-xsearch__copy--done" : ""}`}
+        onClick={copy}
+        title="Copy with its source"
+        aria-label={copied ? "Copied" : "Copy with its source"}
+      >
+        {copied ? <IconCheck /> : <IconCopy />}
+      </button>
+    </li>
+  );
+}
+
+// ── Abstracts ──────────────────────────────────────────────────
+
+/** The papers the query found only in their abstract, each with the passage:
+ *  the list's "abstract" badge says where, this says what. */
+function AbstractsSection({ abstracts, onOpenPaper }: {
+  abstracts: AbstractMatch[];
+  onOpenPaper: Props["onOpenPaper"];
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const shown = expanded ? abstracts : abstracts.slice(0, ABSTRACTS_SHOWN);
+  return (
+    <section className="lib-xsearch__section" aria-label="Abstracts matching the search">
+      <SectionRule
+        id="lib-xsearch-abstracts"
+        title="In abstracts"
+        count={abstracts.length}
+        expanded={expanded}
+        total={abstracts.length}
+        shown={ABSTRACTS_SHOWN}
+        onToggle={() => setExpanded((v) => !v)}
+      />
+      <div className="lib-xsearch__papers" role="list">
+        {shown.map((a) => (
+          <div key={a.docId} className="lib-xsearch__paper" role="listitem">
+            <button type="button" className="lib-xsearch__paper-head" onClick={() => onOpenPaper(a.docId)} title={`Open “${a.title}”`}>
+              <span className="lib-xsearch__paper-title">{a.title}</span>
+              {a.byline && <span className="lib-xsearch__paper-byline">{a.byline}</span>}
+            </button>
+            <ul className="lib-xsearch__hits">
+              <AbstractRow match={a} onOpen={() => onOpenPaper(a.docId)} />
+            </ul>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function AbstractRow({ match, onOpen }: { match: AbstractMatch; onOpen: () => void }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(`“${plain(match.snippet)}”\n— ${match.title}`);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1400);
+    } catch { /* clipboard refused: nothing to undo */ }
+  };
+  return (
+    <li className="lib-xsearch__hit lib-xsearch__hit--abstract">
+      {/* No "where" label: the section already says these are abstracts, so
+          the passage takes the row's whole width. */}
+      <button type="button" className="lib-xsearch__hit-main lib-xsearch__hit-main--bare" onClick={onOpen} title="Open the paper">
+        <span className="lib-xsearch__hit-text">
+          <span className="lib-xsearch__quote"><Snippet text={match.snippet} /></span>
         </span>
       </button>
       <button

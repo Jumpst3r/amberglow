@@ -3,6 +3,7 @@ package bibgen
 import (
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // ── Affiliations in author strings ────────────────────────────
@@ -123,24 +124,41 @@ func dropAffiliations(s string) string {
 }
 
 // stripParenthesisedAffiliations removes every "(…)" group that holds an
-// affiliation.
+// affiliation, leaving one space where it stood.
+//
+// One pass over the string: an author field can be tens of kilobytes (a
+// large collaboration's, or one written to be slow), and rebuilding the
+// string for each group removed made this quadratic.
 func stripParenthesisedAffiliations(s string) string {
+	out := make([]byte, 0, len(s))
+	rest := s
 	for {
-		open := strings.Index(s, "(")
+		open := strings.Index(rest, "(")
 		if open < 0 {
-			return s
+			break
 		}
-		shut := strings.Index(s[open:], ")")
+		shut := strings.Index(rest[open:], ")")
 		if shut < 0 {
-			return s
+			break
 		}
 		shut += open
-		if !IsAffiliation(s[open+1 : shut]) {
+		if !IsAffiliation(rest[open+1 : shut]) {
 			// Keep the group, and look for another after it.
-			rest := stripParenthesisedAffiliations(s[shut+1:])
-			return s[:shut+1] + rest
+			out = append(out, rest[:shut+1]...)
+			rest = rest[shut+1:]
+			continue
 		}
-		s = strings.TrimSpace(s[:open]) + " " + strings.TrimSpace(s[shut+1:])
-		s = strings.TrimSpace(s)
+		out = append(out, rest[:open]...)
+		for len(out) > 0 {
+			r, size := utf8.DecodeLastRune(out)
+			if !unicode.IsSpace(r) {
+				break
+			}
+			out = out[:len(out)-size]
+		}
+		out = append(out, ' ')
+		rest = strings.TrimLeftFunc(rest[shut+1:], unicode.IsSpace)
 	}
+	out = append(out, rest...)
+	return strings.TrimSpace(string(out))
 }

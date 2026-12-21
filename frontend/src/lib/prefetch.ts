@@ -38,7 +38,7 @@ export function getPrefetchable(url: string): Promise<Response> {
 }
 
 /** The pane's own reads, relative to /api/user/documents/{id}/. */
-const PANE_PATHS = ["bib", "tags", "summary", "citations", "cited-by", "citation-trends", "autofile"];
+const PANE_PATHS = ["bib", "tags", "summary", "citations", "cited-by", "autofile"];
 
 export function docPaneUrls(docId: string): string[] {
   return [

@@ -17,12 +17,17 @@ var ClientAddrResolver func(*gin.Context) (addr netip.Addr, ok bool)
 // ClientIP returns the address anonymous callers are rate limited by. IPv6
 // addresses are reduced to their /64, the smallest block an ISP routinely
 // assigns one subscriber, so a single visitor cannot step through addresses
-// in their own prefix to get a fresh bucket each time.
+// in their own prefix to get a fresh bucket each time. That holds whether the
+// address comes from ClientAddrResolver or from gin.
 func ClientIP(c *gin.Context) string {
 	if addr, ok := resolvedClientAddr(c); ok {
 		return rateLimitPrefix(addr)
 	}
-	return c.ClientIP()
+	ip := c.ClientIP()
+	if addr, err := netip.ParseAddr(ip); err == nil {
+		return rateLimitPrefix(addr.Unmap())
+	}
+	return ip
 }
 
 // ClientAddr is the visitor's full address, resolved as ClientIP resolves it
@@ -53,4 +58,22 @@ func rateLimitPrefix(addr netip.Addr) string {
 		}
 	}
 	return addr.String()
+}
+
+// PublicHostResolver, when set, reports the host the visitor's browser
+// addressed, for a deployment whose edge proxy reaches the API under another
+// host and carries the original in a header of its own. ok false falls back
+// to the request's Host. A deployment sets it from an init function, and
+// must only report a host its own proxy set, never one a client could send.
+var PublicHostResolver func(*gin.Context) (host string, ok bool)
+
+// PublicHost is the host the visitor's browser addressed: PublicHostResolver's
+// answer, else the request's Host header.
+func PublicHost(c *gin.Context) string {
+	if PublicHostResolver != nil {
+		if h, ok := PublicHostResolver(c); ok && h != "" {
+			return h
+		}
+	}
+	return c.Request.Host
 }

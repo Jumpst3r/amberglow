@@ -38,7 +38,7 @@ describe("attachOrphanSups", () => {
 describe("replaceCiteMarkersWithElements", () => {
   const refs = [{ source_index: 1, quote: "q" }];
   const map = new Map([[citationKey(1, "q"), 1]]);
-  const key = (md: string) => replaceCiteMarkersWithElements(md, refs, map).replace(/<sup[^>]*>1<\/sup>/g, "¹");
+  const key = (md: string) => replaceCiteMarkersWithElements(md, refs, map, "ab12").replace(/<sup[^>]*>1<\/sup>/g, "¹");
 
   it("pulls the citation mark against the word it follows", () => {
     expect(key("self-attention, where {cite:0}.")).toBe("self-attention, where¹.");

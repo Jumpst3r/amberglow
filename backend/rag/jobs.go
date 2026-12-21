@@ -417,10 +417,11 @@ func maintenanceWorker() {
 			}()
 		}
 
-		if n, err := db.PurgeFailedJobs(15 * time.Minute); err != nil {
+		if n, staged, err := db.PurgeFailedJobs(15 * time.Minute); err != nil {
 			logging.Errorf("[maintenance] purge failed jobs: %v", err)
 		} else if n > 0 {
-			logging.Infof("[maintenance] purged %d failed job(s)", n)
+			RemoveStagedFiles("maintenance", staged)
+			logging.Infof("[maintenance] purged %d failed job(s) and %d staged upload(s)", n, len(staged))
 		}
 
 		// Roll up RAG query metrics into the daily aggregate table once per hour
@@ -758,12 +759,46 @@ func SubmitJob(filePath string, meta Metadata) (string, error) {
 		return "", fmt.Errorf("failed to create job for doc %s", meta.DocID)
 	}
 
+	reserveJobStorage(job.ID(), filePath, meta)
 	if err := db.EnqueuePDFWork(job.ID(), blobName, filePath); err != nil {
 		logging.Errorf("[submit] failed to enqueue work item for job %s: %v", job.ID(), err)
 	}
 	workerwake.Notify()
 
 	return job.ID(), nil
+}
+
+// reserveJobStorage counts what a new ingestion job will store against its
+// owner's limits while it is in flight: until it finishes, its document row
+// does not carry the PDF's size, and a paper it creates does not exist yet,
+// so without this a burst of queued imports would pass every check. The
+// route's own reservation (meta.StorageReservation, checked when it was
+// taken) is handed to the job; without one the job's PDF and, for a new
+// paper, its record are recorded unchecked, as the route checked them
+// already. A re-embed stores nothing new.
+func reserveJobStorage(jobID, filePath string, meta Metadata) {
+	if meta.StorageReservation != "" {
+		if err := db.LinkStorageReservation(meta.StorageReservation, jobID); err != nil {
+			logging.Errorf("[submit] hand storage reservation to job %s: %v", jobID, err)
+		}
+		return
+	}
+	if meta.Reembed || meta.UserID == "" || (filePath == "" && meta.BlobName == "") {
+		return
+	}
+	size := meta.FileSizeBytes
+	if size <= 0 && filePath != "" {
+		if fi, err := os.Stat(filePath); err == nil {
+			size = fi.Size()
+		}
+	}
+	docs := 1
+	if meta.AttachExisting {
+		docs = 0
+	}
+	if err := db.ReserveStorageForJob(meta.UserID, jobID, size, docs); err != nil {
+		logging.Errorf("[submit] record storage for job %s: %v", jobID, err)
+	}
 }
 
 // Job is the snapshot of a job returned by the polling endpoints.
@@ -839,11 +874,14 @@ type JobBatch struct {
 	WithPDF    int `json:"with_pdf"`
 	FetchedPDF int `json:"fetched_pdf"`
 	// SnapshotPDF of WithPDF had their PDF made from a saved web page.
-	SnapshotPDF int      `json:"snapshot_pdf,omitempty"`
-	References  int      `json:"references"`
-	Duplicates  int      `json:"duplicates"`
-	ErrorCount  int      `json:"error_count"`
-	Errors      []string `json:"errors,omitempty"`
+	SnapshotPDF int `json:"snapshot_pdf,omitempty"`
+	References  int `json:"references"`
+	// Merged counts duplicates of a reference-file import whose details were
+	// merged into the paper already in the library: nothing new was added.
+	Merged     int      `json:"merged,omitempty"`
+	Duplicates int      `json:"duplicates"`
+	ErrorCount int      `json:"error_count"`
+	Errors     []string `json:"errors,omitempty"`
 	// MissingFiles counts attachments a Zotero export named without carrying
 	// their file; Missing lists the first of them as "Item: attachment".
 	MissingFiles int      `json:"missing_files,omitempty"`
@@ -887,7 +925,16 @@ func batchFromRow(r db.JobRow) *JobBatch {
 		b.MissingFiles = intFromExtra(r.Extra, "missing_files")
 		b.Missing = stringsFromExtra(r.Extra, "missing")
 	case "refimport":
-		b.WithPDF = intFromExtra(r.Extra, "imported") + intFromExtra(r.Extra, "replaced") + intFromExtra(r.Extra, "merged")
+		if _, split := r.Extra["references"]; split {
+			// The papers added, by whether a PDF went with them.
+			b.WithPDF = intFromExtra(r.Extra, "with_pdf")
+			b.FetchedPDF = intFromExtra(r.Extra, "fetched_pdf")
+			b.References = intFromExtra(r.Extra, "references")
+		} else {
+			// Written before imports told the two apart.
+			b.WithPDF = intFromExtra(r.Extra, "imported") + intFromExtra(r.Extra, "replaced")
+		}
+		b.Merged = intFromExtra(r.Extra, "merged")
 		b.Duplicates = intFromExtra(r.Extra, "skipped")
 		b.ErrorCount = intFromExtra(r.Extra, "failed")
 	}
@@ -1199,4 +1246,22 @@ func stringsFromExtra(extra map[string]any, key string) []string {
 		return out
 	}
 	return nil
+}
+
+// RemoveStagedFiles deletes uploads staged for jobs or confirmations that no
+// longer exist (db.PurgeFailedJobs, db.PurgeStalePendingUploads), best-effort:
+// one that is already gone is not an error. who names the caller in the log.
+func RemoveStagedFiles(who string, files []db.StagedFile) {
+	for _, f := range files {
+		if f.BlobName != "" {
+			if err := blob.DeletePDF(f.BlobName); err != nil {
+				logging.Errorf("[%s] delete staged blob %s: %v", who, f.BlobName, err)
+			}
+		}
+		if f.FilePath != "" {
+			if err := os.Remove(f.FilePath); err != nil && !os.IsNotExist(err) {
+				logging.Errorf("[%s] delete staged file %s: %v", who, f.FilePath, err)
+			}
+		}
+	}
 }

@@ -541,8 +541,8 @@
    opens. Its ribbon is set in the pane's quiet ink, never faded as a whole,
    so the glow keeps the brand amber (brand/README.md: don't recolour it). */
 .pdf-placeholder .pdf-placeholder__mark {
-  width: 40px;
-  height: 40px;
+  width: 32px;
+  height: 32px;
   opacity: 1;
   margin-bottom: 0.75rem;
   color: var(--border-strong);
@@ -1543,6 +1543,33 @@
   letter-spacing: 0;
 }
 
+/* "Add all N to library": beside Expand quotes, on the right. */
+.reference-add-all {
+  margin-left: auto;
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+  color: var(--accent-text, var(--accent));
+  cursor: pointer;
+  padding: 0.25rem 0.5rem;
+  transition: background var(--dur-1), color var(--dur-1);
+  white-space: nowrap;
+}
+
+.reference-add-all:hover {
+  background: var(--bg-subtle);
+}
+
+.reference-add-all:focus-visible,
+.research-trail__toggle:focus-visible,
+.research-deeper:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
 .reference-expand-all {
   font-family: var(--font-body);
   font-size: var(--fs-xs);
@@ -1645,6 +1672,85 @@
 @media (max-width: 640px) {
   .reference-group__label:has(.external-paper) { flex-wrap: wrap; }
   .external-paper { margin-left: 0; padding-left: 0; }
+}
+
+/* A cited paper from outside the library, open where a PDF would be: the
+   passage the answer quotes, its abstract, then its page and the add. */
+.external-source__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0.5rem 1.25rem 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.external-source__label {
+  margin: 0 0 0.375rem;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text-tertiary);
+}
+
+.external-source__quote {
+  margin: 0;
+}
+
+.external-source__quote blockquote {
+  margin: 0;
+  padding: 0.625rem 0.875rem;
+  border-left: 3px solid var(--brand-amber);
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+  background: var(--bg-subtle);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-normal);
+  color: var(--text);
+}
+
+.external-source__abstract p {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-normal);
+  color: var(--text-secondary);
+}
+
+.external-source__note {
+  margin: 0;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-normal);
+  color: var(--text-tertiary);
+}
+
+.external-source__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.external-source__view {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  height: var(--ctl-lg, 40px);
+  padding: 0 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text);
+  text-decoration: none;
+  background: var(--surface);
+}
+.external-source__view:hover { background: var(--bg-subtle); }
+
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  .external-source__view,
+  .external-source .discover-import-btn--primary {
+    min-height: var(--tap-min);
+  }
 }
 
 .reference-item {
@@ -1826,7 +1932,9 @@
 .conversation-query {
   display: flex;
   flex-direction: column;
-  margin-bottom: 1.75rem;
+  margin: 0.5rem 0 1.25rem;
+  /* Jumped to from the outline: clear of the sticky bar. */
+  scroll-margin-top: 4.5rem;
   /* Share the answer's measure so question, answer and follow-up bar all sit
      on one column edge instead of three ragged ones. Sized like the answer
      body so `ch` resolves against the same font-size. */
@@ -1900,10 +2008,10 @@
 
 .followup-section {
   margin-top: 2.5rem;
-  padding-top: 2rem;
+  padding-top: 1.75rem;
   border-top: 1px solid var(--border);
-  /* A new follow-up is scrolled to the top of the column; leave it a margin. */
-  scroll-margin-top: 1rem;
+  /* A new follow-up is scrolled to the top of the column; clear the bar. */
+  scroll-margin-top: 3.5rem;
   font-size: var(--answer-size, 16px);
   max-width: var(--answer-measure, 68ch);
 }
@@ -1912,22 +2020,20 @@
   color: var(--text-tertiary);
 }
 
-/* The question runs to the answer's measure, so its right edge lines up with
-   the paragraphs below. `pretty` rather than `balance`: balancing a
+/* The question is what the reader typed, set a step above the answer and no
+   louder: a display headline over every answer pushed the answer itself
+   halfway down the screen. Every question (the first and each follow-up)
+   gets the same treatment. `pretty` rather than `balance`: balancing a
    three-line question pulls every line in to ~70% of the measure. */
 .conversation-query p,
 .conversation-query h1 {
-  font-size: var(--fs-2xl);
-  font-weight: 600;
+  font-size: 1.125rem;
+  font-weight: 500;
   color: var(--text);
   margin: 0;
-  line-height: var(--lh-tight);
-  letter-spacing: -0.01em;
+  line-height: var(--lh-snug);
+  letter-spacing: -0.005em;
   text-wrap: pretty;
-}
-
-.conversation-query--followup p {
-  font-size: var(--fs-xl);
 }
 
 /* ── Answer ────────────────────────────────────────────────── */
@@ -2119,6 +2225,11 @@
   font-size: var(--fs-xs, 0.75rem);
 }
 .share-pop__restricted li + li { margin-top: 0.375rem; }
+.share-pop__restricted a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 .share-pop__restricted-title {
   display: block;
   color: var(--text);
@@ -2236,7 +2347,12 @@
   padding: 1rem;
   background: var(--bg-subtle);
 }
+/* As wide as its page and no wider. A page is drawn at most 900 px wide, and
+   a slot stretched to a wider pane stretched the cited-passage outline with
+   it (the outline fills its page box), drawing it off to the right of the
+   text, and showed white paper beyond the page's edge. */
 .public-pdf-viewer .pdf-page-slot {
+  width: fit-content;
   margin: 0 auto 1rem;
   box-shadow: var(--shadow-md);
   background: white;
@@ -2437,8 +2553,8 @@
 }
 
 /* Inline reference-click hint, sits under the Answer label so the query leads */
-/* On a desktop the open source rail already says what a reference does, in
-   its placeholder, so the banner only appears where that rail is not shown. */
+/* On a desktop the rail beside the answer says the same, so the banner
+   gives way to it. */
 @media (min-width: 901px) {
   .conversation-page--with-viewer .refs-hint { display: none; }
 }
@@ -2889,9 +3005,10 @@
 .answer-text th {
   background: var(--bg-subtle);
   font-family: var(--font-body);
-  font-size: 0.75em;
+  /* 0.9 of the table's 0.875em: about 12.5px under a 16px answer. */
+  font-size: 0.9em;
   font-weight: 600;
-  color: var(--text-secondary);
+  color: var(--text);
   border-bottom: 1px solid var(--border);
 }
 
@@ -3752,8 +3869,9 @@
   gap: 1rem;
   margin-top: 1.75rem;
   padding: 1.125rem 1.25rem;
-  background: var(--bg-subtle);
-  border: 1px solid var(--border);
+  /* The page's one invitation, in the brand's amber. */
+  background: color-mix(in srgb, var(--brand-amber) 8%, var(--bg));
+  border: 1px solid color-mix(in srgb, var(--brand-amber) 35%, var(--border));
   border-radius: var(--radius-md);
 }
 
@@ -3825,5 +3943,557 @@
   }
   .share-btn {
     min-height: var(--tap-min);
+  }
+}
+
+/* ── Conversation bar ─────────────────────────────────────────
+   One slim row that stays at the top of the column: back, what the answer
+   was drawn from, the answer's tools, a new chat. It sits on the page's own
+   ground, so the answer passes cleanly under it; once the column scrolls it
+   takes a hairline, and its middle trades the scope for the question being
+   read. */
+.conv-bar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  height: 3.25rem;
+  margin: 0 -1rem 0.25rem;
+  padding: 0 0.75rem;
+  font-size: var(--fs-sm);
+  background: var(--bg);
+  border-bottom: 1px solid transparent;
+  transition: border-color var(--dur-2) var(--ease-std);
+}
+
+.conv-bar.is-stuck {
+  border-bottom-color: var(--border);
+}
+
+.conv-bar__icon {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ctl-lg);
+  height: var(--ctl-lg);
+  padding: 0;
+  color: var(--text-secondary);
+  background: none;
+  border: none;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: color var(--dur-1), background var(--dur-1);
+}
+.conv-bar__icon:hover { color: var(--text); background: var(--bg-hover); }
+.conv-bar__icon:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+
+/* The scope and the question share one slot and cross-fade in it. */
+.conv-bar__mid {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  align-items: center;
+  margin-inline: 0.25rem 0.75rem;
+}
+.conv-bar__mid > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+  transition: opacity var(--dur-2) var(--ease-out), transform var(--dur-2) var(--ease-out), visibility 0s;
+}
+.conv-bar__mid > .is-hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity var(--dur-1) var(--ease-in), transform var(--dur-1) var(--ease-in), visibility 0s var(--dur-1);
+}
+
+.conv-bar__context {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  max-width: 100%;
+  height: var(--ctl-sm);
+  padding: 0 0.625rem;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text-secondary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+}
+.conv-bar__context svg { flex-shrink: 0; opacity: 0.75; }
+.conv-bar__context span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conv-bar__context.is-hidden { transform: translateY(-4px); }
+
+.conv-bar__question {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  color: var(--text);
+}
+.conv-bar__question.is-hidden { transform: translateY(4px); }
+
+.conv-bar .answer-toolbar {
+  flex-wrap: nowrap;
+  gap: 0.125rem;
+}
+
+.answer-tool-btn--icon {
+  justify-content: center;
+  width: var(--ctl-md);
+  height: var(--ctl-md);
+  padding: 0;
+}
+.conv-bar .answer-tool-btn {
+  height: var(--ctl-md);
+}
+
+.conv-bar__new {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  height: var(--ctl-md);
+  margin-left: 0.5rem;
+  padding: 0 0.75rem 0 0.625rem;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text);
+  text-decoration: none;
+  white-space: nowrap;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  transition: background var(--dur-1), border-color var(--dur-1);
+}
+.conv-bar__new:hover { background: var(--bg-hover); border-color: var(--border-strong); }
+.conv-bar__new:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  .conv-bar { gap: 0; }
+  .conv-bar__label { display: none; }
+  .conv-bar .answer-tool-btn { width: var(--tap-min); height: var(--tap-min); padding: 0; justify-content: center; }
+  .conv-bar__icon { width: var(--tap-min); height: var(--tap-min); }
+  .conv-bar__new { width: var(--tap-min); height: var(--tap-min); padding: 0; margin-left: 0; justify-content: center; border-color: transparent; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .conv-bar__mid > *, .conv-bar__mid > .is-hidden { transform: none; }
+}
+
+/* Jumped to from the outline: clear of the bar. */
+.answer-text h2,
+.answer-text h3 {
+  scroll-margin-top: 4.5rem;
+}
+
+/* ── Outline ──────────────────────────────────────────────────
+   The answer's sections in the column's left margin, when it has one wide
+   enough. A zero-height sticky anchor; the list hangs from it. */
+.conversation-page--with-viewer .conversation-content > .answer-outline {
+  position: sticky;
+  top: 4.75rem;
+  z-index: 1;
+  height: 0;
+  margin: 0;
+}
+
+.answer-outline__list {
+  position: absolute;
+  top: 0;
+  /* Into the column's padding a little; 2.5rem clear of the answer. */
+  left: -1rem;
+  width: min(14rem, calc(var(--answer-inset, 0px) - 1.5rem));
+  max-height: calc(100dvh - 7rem);
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-left: 1px solid var(--border);
+  scrollbar-width: none;
+  animation: conversation-meta-in var(--dur-3) var(--ease-out) both;
+}
+
+.answer-outline__item button {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  width: 100%;
+  margin-left: -1px;
+  padding: 0.3125rem 0 0.3125rem 0.875rem;
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-snug);
+  text-align: left;
+  color: var(--text-tertiary);
+  background: none;
+  border: none;
+  border-left: 1px solid transparent;
+  cursor: pointer;
+  transition: color var(--dur-1), border-color var(--dur-1);
+}
+.answer-outline__item button:hover { color: var(--text-secondary); }
+.answer-outline__item button.is-current {
+  color: var(--text);
+  border-left-color: var(--text);
+}
+.answer-outline__item button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+
+.answer-outline__item--turn button {
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+.answer-outline__item--turn:not(:first-child) { margin-top: 0.625rem; }
+/* Under a question, its answer's sections step in. */
+.answer-outline__item--turn ~ .answer-outline__item--section button { padding-left: 1.375rem; }
+
+/* ── Inside the public site's bar and footer (PublicChrome) ─────
+   A shared answer read signed out: the window scrolls, so the site's footer
+   follows the answer, and the rail sticks under the site's bar instead of
+   being a second full-height scroller. */
+@media (min-width: 901px) {
+  .public-chrome .conversation-page--with-viewer .conversation-content {
+    height: auto;
+    max-height: none;
+    min-height: calc(100vh - var(--public-bar-h, 0px));
+    min-height: calc(100dvh - var(--public-bar-h, 0px));
+    overflow: visible;
+    padding-bottom: 3rem;
+  }
+
+  .public-chrome .conversation-page--with-viewer .pdf-viewer-pane {
+    top: var(--public-bar-h, 0px);
+    height: calc(100vh - var(--public-bar-h, 0px));
+    height: calc(100dvh - var(--public-bar-h, 0px));
+  }
+}
+
+/* The site's bar already carries the brand and the sign-up. */
+.public-chrome .share-bar__brand,
+.public-chrome .share-bar__actions {
+  display: none;
+}
+
+/* How a researched answer was put together (ResearchTrail): one line under
+   the references that opens onto the steps, as the rail showed them live. */
+.research-trail {
+  max-width: var(--answer-measure, 68ch);
+  margin-top: 0.75rem;
+}
+
+.research-trail__toggle {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin: 0 0 0 -0.375rem;
+  padding: 0.25rem 0.5rem 0.25rem 0.375rem;
+  background: none;
+  border: none;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  font-family: var(--font-body);
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+  text-align: left;
+  transition: color var(--dur-1), background var(--dur-1);
+}
+
+.research-trail__toggle:hover {
+  color: var(--text);
+  background: var(--bg-subtle);
+}
+
+.research-trail__chevron {
+  width: 0.75rem;
+  height: 0.75rem;
+  align-self: center;
+  transition: transform var(--dur-2, 0.2s) var(--ease-out);
+}
+
+.research-trail__toggle--open .research-trail__chevron {
+  transform: rotate(90deg);
+}
+
+.research-trail__title {
+  font-weight: 600;
+}
+
+.research-trail__summary {
+  font-variant-numeric: tabular-nums;
+}
+
+.research-trail__body {
+  margin-top: 0.5rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-subtle);
+}
+
+.research-trail__reason {
+  margin: 0 0 0.75rem;
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+}
+
+.research-trail__steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.research-trail__label {
+  margin: 0;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text);
+  line-height: var(--lh-tight);
+}
+
+.research-trail__result {
+  margin: 0.125rem 0 0;
+  font-size: var(--fs-2xs);
+  color: var(--text-tertiary);
+}
+
+.research-trail__step--failed .research-trail__result,
+.research-trail__step--skipped .research-trail__result {
+  font-style: italic;
+}
+
+.research-trail .timeline__paper {
+  animation: none;
+}
+
+/* Research deeper: under the latest answer, before the rating. */
+.research-deeper {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  height: 1.875rem;
+  padding: 0 0.625rem;
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text-secondary);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: border-color var(--dur-1), background var(--dur-1), color var(--dur-1);
+}
+
+.research-deeper:hover {
+  color: var(--text);
+  border-color: var(--text-tertiary);
+  background: var(--surface-hover);
+}
+
+/* ── Replaced answer text (useSmoothAnswer) ──────────────────
+   A streamed part that fails its quote check, or whose checked copy
+   differs, is not swapped under the reader: what goes fades out, what
+   replaces it fades in. */
+@keyframes answerFadeOut {
+  from { opacity: 1; filter: blur(0); }
+  to { opacity: 0; filter: blur(2px); }
+}
+@keyframes answerFadeIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.structured-answer > .answer-fade { animation: none; }
+.answer-fade__out {
+  animation: answerFadeOut 200ms var(--ease-out) forwards;
+  pointer-events: none;
+}
+.answer-fade__in {
+  animation: answerFadeIn 260ms var(--ease-out) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .answer-fade__out, .answer-fade__in { animation: none; }
+}
+
+/* ── Shared answer: the page a stranger reads ─────────────────
+   A shared answer is read once, cold, by someone who has not used the app:
+   the question is the page's title, the papers behind it show before the
+   answer, and its citation numbers look like the links they are. */
+
+/* Room under the site's bar, and the meta as a line over the title rather
+   than a ruled-off bar of its own. */
+.public-chrome .share-bar {
+  margin-top: clamp(1.5rem, 4vw, 2.5rem);
+  margin-bottom: 0.5rem;
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+/* Top and bottom only: the sides carry the column's centring inset. */
+.conversation-page--read-only .conversation-query {
+  margin-top: 0.25rem;
+  margin-bottom: 1rem;
+}
+
+.conversation-page--read-only .conversation-query h1 {
+  font-size: clamp(1.5rem, 1.15rem + 1.2vw, var(--fs-3xl));
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+/* The papers the answer was written from (PublicShareChrome: SharedPapers). */
+.shared-papers {
+  margin: 0 0 1.5rem;
+  max-width: var(--answer-measure, 68ch);
+}
+
+.shared-papers__label {
+  margin: 0 0 0.375rem;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.shared-papers__list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.shared-papers__item {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  width: 100%;
+  min-width: 0;
+  padding: 0.3rem 0.5rem;
+  margin-left: -0.5rem;
+  font: inherit;
+  font-size: var(--fs-sm);
+  text-align: left;
+  color: var(--text);
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background var(--dur-1);
+}
+
+.shared-papers__item:hover {
+  background: var(--bg-subtle);
+}
+
+.shared-papers__item:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.shared-papers__title {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.shared-papers__meta {
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.shared-papers__more {
+  margin: 0.25rem 0 0;
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+}
+
+@media (max-width: 640px) {
+  .shared-papers__item {
+    flex-direction: column;
+    gap: 0;
+  }
+  .shared-papers__title {
+    width: 100%;
+  }
+  .shared-papers__meta {
+    max-width: 100%;
+  }
+}
+
+/* The answer in short, tinted: on a shared page it is the first thing read. */
+.conversation-page--read-only .tldr-box {
+  background: color-mix(in srgb, var(--brand-amber) 7%, var(--bg));
+}
+
+.conversation-page--read-only .tldr-label {
+  font-size: var(--fs-xs);
+  color: var(--accent-text);
+}
+
+/* Citation numbers as tinted chips, so a stranger sees they open something.
+   A phone already draws chips (20-phone-polish.css); there they only take
+   the tint. */
+.conversation-page--read-only .citation-ref:not(.citation-ref--active) {
+  color: var(--accent-text);
+  background: color-mix(in srgb, var(--brand-amber) 16%, transparent);
+}
+
+.conversation-page--read-only .citation-ref:not(.citation-ref--active):hover {
+  background: color-mix(in srgb, var(--brand-amber) 30%, transparent);
+  text-decoration: none;
+}
+
+@media (min-width: 768px) and (not ((max-height: 500px) and (pointer: coarse))) {
+  /* Inline, not inline-block: an atomic box may break from the word it
+     follows and start the next line on its own. */
+  .conversation-page--read-only .citation-ref:not(.citation-ref--active) {
+    margin-inline: 0.1em;
+    padding: 0.05em 0.4em;
+    border-radius: var(--radius-full);
+  }
+  /* The chip already sets a reference off from a figure. */
+  .conversation-page--read-only .citation-ref--after-figure:not(.citation-ref--active)::before,
+  .conversation-page--read-only .citation-ref--after-figure:not(.citation-ref--active)::after {
+    content: none;
+  }
+}
+
+/* The reference hint as one line under a shared answer (the app's banner
+   asks to be dismissed). Beside the open rail on a desktop the rail says it. */
+.share-refs-note {
+  margin: 0.75rem 0 0;
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+}
+
+@media (min-width: 901px) {
+  .conversation-page--with-viewer .share-refs-note { display: none; }
+}
+
+/* Less air between the closing invitation and the site's footer. */
+.public-chrome .conversation-page--read-only .conversation-answer {
+  margin-bottom: 0;
+}
+
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  /* A signed-out reader has no tab bar for the dock to sit on. */
+  .followup-dock.followup-dock--public {
+    bottom: calc(var(--safe-bottom) + var(--kb-inset, 0px));
   }
 }

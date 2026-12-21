@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { AgentStep, PipelineStage, StageStatus } from "../hooks/useStreamingConversation";
 import { deriveSteps, slowAfterSeconds, STEP_CAPTION, STEP_LABEL } from "../lib/pipelineSteps";
 import { displayTitle } from "../lib/sourceDisplay";
+import { useAICredits } from "../hooks/useAICredits";
 
 /**
  * Loading state of an answer: the pipeline's real stages as a short list of
@@ -46,9 +47,16 @@ export function LivePipelineStatus({
   draft,
   foundInRail,
   agentSteps,
+  onAnswerNow,
+  answerNowSent,
 }: {
   stages: Record<PipelineStage, StageStatus>;
   onStop?: () => void;
+  /** Ends research and writes the answer from what it found; offered while
+   *  research runs. */
+  onAnswerNow?: () => void;
+  /** Answer now was pressed: research is winding down. */
+  answerNowSent?: boolean;
   /** Passages found so far (the stream's "sources" event), if any. */
   sources?: FoundSource[] | null;
   startedAt?: number | null;
@@ -77,6 +85,12 @@ export function LivePipelineStatus({
   const slowAfter = slowAfterSeconds(steps, critiqueIteration);
   const slow = elapsed >= slowAfter;
   const reviewed = steps.some((s) => s.id === "review");
+  const researching = stages.research === "running";
+  // Research costs several model calls more than an answer. The reader is
+  // never shown a price, but with a monthly allowance they are told it
+  // draws more of it.
+  const { credits } = useAICredits();
+  const creditsLimited = !!credits && credits.limit_credits > 0;
 
   // One line that adds something the caption and steps do not: how long this
   // usually takes, and that leaving is safe. It is said from the first second,
@@ -86,8 +100,12 @@ export function LivePipelineStatus({
     hint = "The first question in a while takes a little longer.";
   } else if (slow) {
     hint = "Taking longer than usual. The answer will be saved to your chats.";
+  } else if (answerNowSent && researching) {
+    hint = "Wrapping up the research to answer with what was found.";
   } else if (steps.some((s) => s.id === "research")) {
-    hint = "One search wasn't enough, so this takes a minute or two. You can leave; the answer is saved to your chats.";
+    hint = creditsLimited
+      ? "One search wasn't enough, so this takes a minute or two and uses more AI credits than a quick answer. You can leave; the answer is saved to your chats."
+      : "One search wasn't enough, so this takes a minute or two. You can leave; the answer is saved to your chats.";
   } else if (reviewed) {
     hint = "Usually under a minute. The answer is saved to your chats.";
   } else {
@@ -120,6 +138,17 @@ export function LivePipelineStatus({
           <span className="sr-only">Elapsed </span>
           {formatElapsed(elapsed)}
         </span>
+        {onAnswerNow && researching && (
+          <button
+            type="button"
+            className="conv-stream__answer-now"
+            onClick={onAnswerNow}
+            disabled={answerNowSent}
+            title="Stop researching and write the answer from what has been found so far"
+          >
+            {answerNowSent ? "Answering…" : "Answer now"}
+          </button>
+        )}
         {onStop && (
           <button type="button" className="conv-stream__stop" onClick={onStop}>
             <svg width="9" height="9" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -158,8 +187,12 @@ export function LivePipelineStatus({
         <ol className="conv-stream__agent" aria-label="Research steps">
           {agentSteps.map((s) => (
             <li key={s.step} className={`conv-stream__agent-step conv-stream__agent-step--${s.status}`}>
-              <span className="conv-stream__agent-label">{s.label}</span>
-              {s.result && <span className="conv-stream__agent-result">{s.result}</span>}
+              {/* One box beside the dot: the result runs on after the label
+                  and both wrap under the label's first word, not the dot. */}
+              <span className="conv-stream__agent-text">
+                <span className="conv-stream__agent-label">{s.label}</span>
+                {s.result && <span className="conv-stream__agent-result">{s.result}</span>}
+              </span>
             </li>
           ))}
         </ol>

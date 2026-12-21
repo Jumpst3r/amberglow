@@ -34,10 +34,13 @@ import PublishedVersionNotice from "./PublishedVersionNotice";
 import { retractionFact, retractionTitle } from "../../lib/retraction";
 import DocAiSummary from "./DocAiSummary";
 import LazyPaneFallback from "../LazyPaneFallback";
+import { NotesSkeleton } from "./Skeletons";
 import { paperShareUrl } from "../../lib/paperLink";
 import { discoveryMapUrl } from "../../lib/discovery";
 import { rememberLibraryView } from "../../lib/libraryReturn";
+import { filingsOf } from "../../lib/libraryScope";
 import { useNavigate } from "react-router-dom";
+import NotIndexedNotice from "./NotIndexedNotice";
 
 // The PDF viewer (pdf.js), the collaborative notes editor (TipTap + Yjs) and
 // the citation chart (recharts) are fetched the first time their tab or
@@ -58,13 +61,8 @@ interface DocMetaResponse {
   creators?: Creator[];
   artifacts?: DocumentArtifact[];
   artifacts_pending?: boolean;
-  license?: string;
-  license_label?: string;
-  license_url?: string;
-  license_permissive?: boolean;
 }
 const DocPaneNotes = lazy(() => import("./DocPaneNotes"));
-const CitationTrendChart = lazy(() => import("./CitationTrendChart"));
 
 interface DocumentDetailPaneProps {
   docId: string;
@@ -96,6 +94,9 @@ interface DocumentDetailPaneProps {
    *  shelf without going back to it. Omitted when there is no list to walk. */
   navIndex?: number;
   navTotal?: number;
+  /** Steps before the first of them that are not counted (the library's
+   *  picks, which lead its papers). */
+  navExtraBefore?: number;
   onNavPrev?: () => void;
   onNavNext?: () => void;
   initialTab?: "summary" | "notes" | "highlights" | "pdf";
@@ -116,7 +117,7 @@ export default function DocumentDetailPane({
   sharedOwnerName, sharedPermission,
   canWriteNotes = true,
   onClose, onDocumentsChange, onCollectionsChange, onTagsChange, onChatWithPaper, onDelete, onOpenDoc, onOpenAuthor,
-  navIndex, navTotal, onNavPrev, onNavNext,
+  navIndex, navTotal, navExtraBefore = 0, onNavPrev, onNavNext,
   initialTab = "summary", initialPage = null, autoReadingMode = false, docked = false,
 }: DocumentDetailPaneProps) {
   const [paneClosing, setPaneClosing] = useState(false);
@@ -143,19 +144,17 @@ export default function DocumentDetailPane({
   const [creators, setCreators] = useState<Creator[]>([]);
   const [artifacts, setArtifacts] = useState<DocumentArtifact[]>([]);
   // The licence of the paper's open-access copy, when one is known.
-  const [license, setLicense] = useState<{ label: string; url: string; permissive: boolean } | null>(null);
 
   // Summary
   const [summary, setSummary] = useState("");
   const [summaryLoading, setSummaryLoading] = useState(false);
+  const [summaryNote, setSummaryNote] = useState<string | null>(null);
 
   // Citations
   const [citations, setCitations] = useState<Citation[]>([]);
   const [citationsLoading, setCitationsLoading] = useState(false);
   const [citedBy, setCitedBy] = useState<CitedByPaper[]>([]);
   const [citedByLoading, setCitedByLoading] = useState(false);
-  const [citationTrends, setCitationTrends] = useState<{year: string; count: number}[]>([]);
-  const [citationTrendsOpen, setCitationTrendsOpen] = useState(false);
 
   // Delete
   const [confirmDeleteDocId, setConfirmDeleteDocId] = useState<string | null>(null);
@@ -176,6 +175,8 @@ export default function DocumentDetailPane({
   // Manual metadata refetch (references / cited-by) + its right-click menu
   const [refetchModalOpen, setRefetchModalOpen] = useState(false);
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number } | null>(null);
+  // "Link copied" on the ⋮ menu's Share item, where there is no share sheet.
+  const [shareCopied, setShareCopied] = useState(false);
 
   // Highlights
   const [sharedHighlights, setSharedHighlights] = useState<Highlight[]>([]);
@@ -207,7 +208,6 @@ export default function DocumentDetailPane({
     setSummary(""); setSummaryLoading(true);
     setCitations([]); setCitationsLoading(true);
     setCitedBy([]); setCitedByLoading(true);
-    setCitationTrends([]); setCitationTrendsOpen(false);
     setOverflowMenuOpen(false);
     setConfirmDeleteDocId(null);
     setRefetchModalOpen(false);
@@ -228,13 +228,10 @@ export default function DocumentDetailPane({
         setAbstract(data?.abstract ?? "");
         setCreators(Array.isArray(data?.creators) ? data.creators : []);
         setArtifacts(Array.isArray(data?.artifacts) ? data.artifacts : []);
-        setLicense(data?.license
-          ? { label: data.license_label || data.license, url: data.license_url || "", permissive: data.license_permissive === true }
-          : null);
         const pending = data?.artifacts_pending === true;
         if (pending) artifactPoll = setTimeout(() => loadMetadata(true), 8000);
       })
-      .catch(() => { if (!cancelled) { setAbstract(""); setCreators([]); setArtifacts([]); setLicense(null); } });
+      .catch(() => { if (!cancelled) { setAbstract(""); setCreators([]); setArtifacts([]); } });
     loadMetadata();
 
     getPrefetchable(`/api/user/documents/${docId}/bib`)
@@ -259,8 +256,14 @@ export default function DocumentDetailPane({
 
     if (!web) getPrefetchable(`/api/user/documents/${docId}/summary`)
       .then((res) => res.json())
-      .then((data) => setSummary(data.summary ?? ""))
-      .catch(() => setSummary("Failed to load summary."))
+      .then((data) => {
+        setSummary(data.summary ?? "");
+        // Not written for want of AI credits: say so rather than "none yet".
+        setSummaryNote(data.unavailable === "ai_credits_exhausted"
+          ? `No summary yet: ${typeof data.message === "string" ? data.message : "your AI credits are used up."}`
+          : null);
+      })
+      .catch(() => { setSummary("Failed to load summary."); setSummaryNote(null); })
       .finally(() => setSummaryLoading(false));
 
     if (!web) getPrefetchable(`/api/user/documents/${docId}/citations`)
@@ -287,10 +290,6 @@ export default function DocumentDetailPane({
       .catch(() => setCitedBy([]))
       .finally(() => setCitedByLoading(false));
 
-    if (!web) getPrefetchable(`/api/user/documents/${docId}/citation-trends`)
-      .then((res) => res.json())
-      .then((data) => setCitationTrends(Array.isArray(data) ? data : []))
-      .catch(() => setCitationTrends([]));
     return () => { cancelled = true; if (artifactPoll) clearTimeout(artifactPoll); };
   }, [docId, reloadKey, workKindKey]);
 
@@ -534,8 +533,6 @@ export default function DocumentDetailPane({
     authFetch(`/api/user/documents/${docId}/cited-by`, { credentials: "include" })
       .then((res) => res.json()).then((data) => setCitedBy(Array.isArray(data) ? data : [])).catch(() => {})
       .finally(() => setCitedByLoading(false));
-    authFetch(`/api/user/documents/${docId}/citation-trends`, { credentials: "include" })
-      .then((res) => res.json()).then((data) => setCitationTrends(Array.isArray(data) ? data : [])).catch(() => {});
     onDocumentsChange();
   }, [docId, onDocumentsChange]);
 
@@ -620,16 +617,16 @@ export default function DocumentDetailPane({
   // previous paper on the shelf — how a phone pages between messages or
   // photos. The block follows the finger; past a third of the width (or on a
   // flick) it commits, and the next paper's block slides in from that side.
-  const navRef = useRef({ onNavPrev, onNavNext, navIndex, navTotal });
-  navRef.current = { onNavPrev, onNavNext, navIndex, navTotal };
+  const navRef = useRef({ onNavPrev, onNavNext, navIndex, navTotal, navExtraBefore });
+  navRef.current = { onNavPrev, onNavNext, navIndex, navTotal, navExtraBefore };
   useEffect(() => {
     const el = headerRef.current;
     if (!sheetActive || !el) return;
     let x0 = 0, y0 = 0, t0 = 0, dx = 0, axis: "x" | "y" | null = null, tracking = false;
     const canGo = (dir: number) => {
-      const { onNavPrev: p, onNavNext: n, navIndex: i, navTotal: t } = navRef.current;
+      const { onNavPrev: p, onNavNext: n, navIndex: i, navTotal: t, navExtraBefore: before } = navRef.current;
       if (i === undefined || t === undefined) return false;
-      return dir < 0 ? !!n && i < t : !!p && i > 1;
+      return dir < 0 ? !!n && i < t : !!p && (i > 1 || before > 0);
     };
     const onStart = (e: TouchEvent) => {
       if (e.touches.length !== 1 || editingMeta) return;
@@ -728,6 +725,23 @@ export default function DocumentDetailPane({
       document.removeEventListener("mousedown", onDown);
     };
   }, [overflowMenuOpen]);
+
+  // Escape with a menu open closes that menu and nothing else. The library
+  // page also closes the paper on Escape from its own `document` listener, so
+  // the key is taken in the capture phase, before either listener sees it.
+  useEffect(() => {
+    if (!ctxMenu && !overflowMenuOpen) return;
+    if (moveModalOpen || refetchModalOpen) return;
+    const handler = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      e.preventDefault();
+      if (ctxMenu) setCtxMenu(null);
+      else setOverflowMenuOpen(false);
+    };
+    document.addEventListener("keydown", handler, true);
+    return () => document.removeEventListener("keydown", handler, true);
+  }, [ctxMenu, overflowMenuOpen, moveModalOpen, refetchModalOpen]);
 
   // Keyboard: b copies bibtex, Escape closes the active menu or pane. Escape
   // must work while an editor has focus too, unlike the page-level shortcuts.
@@ -963,12 +977,26 @@ export default function DocumentDetailPane({
             {isPhone && doc && (
               <button className="lib-tab-menu__item doc-pane-overflow-item" role="menuitem" onClick={() => {
                 const url = paperShareUrl({ id: docId, doi: doc.doi });
-                setOverflowMenuOpen(false);
-                if (typeof navigator.share === "function") navigator.share({ title: doc.description || doc.file_name || "Paper", url }).catch(() => {});
-                else void navigator.clipboard?.writeText(url).catch(() => {});
+                if (typeof navigator.share === "function") {
+                  setOverflowMenuOpen(false);
+                  navigator.share({ title: doc.description || doc.file_name || "Paper", url }).catch(() => {});
+                  return;
+                }
+                // No share sheet: the link goes to the clipboard, and the
+                // item says so for a moment before the menu closes, as the
+                // row's menu does.
+                if (!navigator.clipboard) { setOverflowMenuOpen(false); return; }
+                navigator.clipboard.writeText(url).then(() => {
+                  setShareCopied(true);
+                  setTimeout(() => { setOverflowMenuOpen(false); setShareCopied(false); }, 900);
+                }).catch(() => setOverflowMenuOpen(false));
               }}>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
-                Share…
+                {shareCopied ? (
+                  <svg className="check-draw" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                ) : (
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
+                )}
+                {shareCopied ? "Link copied" : "Share…"}
               </button>
             )}
             {/* The map is desktop-only, so a phone is not offered a way to it.
@@ -1048,6 +1076,7 @@ export default function DocumentDetailPane({
           nav={navTotal !== undefined && navTotal > 0 ? {
             index: navIndex ?? 0,
             total: navTotal,
+            extraBefore: navExtraBefore,
             onPrev: navIndex !== undefined ? onNavPrev : undefined,
             onNext: navIndex !== undefined ? onNavNext : undefined,
           } : undefined}
@@ -1067,7 +1096,7 @@ export default function DocumentDetailPane({
           {(filterCollection || filterTags.length > 0 || search) && (
             <div className="doc-pane-breadcrumb">
               <span className="doc-pane-breadcrumb__root">Library</span>
-              {filterCollection && <><span className="doc-pane-breadcrumb__sep">&rsaquo;</span><span>{filterCollection === "__uncategorized" ? "Uncategorized" : filterCollection === "__archive" ? "Archive" : filterCollection}</span></>}
+              {filterCollection && <><span className="doc-pane-breadcrumb__sep">&rsaquo;</span><span>{filterCollection === "__uncategorized" ? "Unfiled" : filterCollection === "__archive" ? "Archive" : filterCollection === "__readlater" ? "Read later" : filterCollection.startsWith("shared:") ? "Shared collection" : filterCollection}</span></>}
               {filterTags.map((id) => { const t = allTags.find((x) => x.id === id); return t ? <span key={id}><span className="doc-pane-breadcrumb__sep">&rsaquo;</span><span className="doc-pane-breadcrumb__tag">{t.name}</span></span> : null; })}
               {search && <><span className="doc-pane-breadcrumb__sep">&rsaquo;</span><span className="doc-pane-breadcrumb__search">&ldquo;{search}&rdquo;</span></>}
             </div>
@@ -1128,7 +1157,7 @@ export default function DocumentDetailPane({
                         </a>
                       </div>
                     )
-                  ) : (doc?.doi || doc?.dblp_rec || license || artifacts.length > 0 || (!sharedOwnerName && doc?.is_research_paper)) && (
+                  ) : (doc?.doi || doc?.dblp_rec || artifacts.length > 0 || (!sharedOwnerName && doc?.is_research_paper)) && (
                     <div className="doc-pane-meta-links doc-pane-facts__links">
                       {artifacts.length > 0 && (
                         <a
@@ -1156,17 +1185,6 @@ export default function DocumentDetailPane({
                       ) : !sharedOwnerName && doc?.is_research_paper ? (
                         <DocPaneEditBadge value="" label="DOI" placeholder="10.xxxx/yyyy" onSave={(v) => patchDocMeta("doi", v)} />
                       ) : null}
-                      {license && (() => {
-                        // The licence of the paper's open-access copy, which
-                        // decides whether a conversation citing it can be
-                        // shared publicly.
-                        const title = license.permissive
-                          ? `Licence: ${license.label}. Conversations citing it can be shared publicly.`
-                          : `Licence: ${license.label}. Conversations citing it can't be shared by public link.`;
-                        return license.url && /^https?:\/\//.test(license.url)
-                          ? <a className="doc-pane-meta-badge doc-pane-meta-badge--link" href={license.url} target="_blank" rel="noopener noreferrer" title={title}>{license.label}</a>
-                          : <span className="doc-pane-meta-badge" title={title}>{license.label}</span>;
-                      })()}
                       {doc?.dblp_rec && <a className="doc-pane-meta-badge doc-pane-meta-badge--link" href={`https://dblp.uni-trier.de/rec/${doc.dblp_rec}`} target="_blank" rel="noopener noreferrer" title="View on DBLP (computer science bibliography)">DBLP</a>}
                     </div>
                   )}
@@ -1252,6 +1270,12 @@ export default function DocumentDetailPane({
           </div>
         )}
 
+        {/* Stored while the reader's AI credits could not cover indexing it:
+            readable, not yet searchable, indexed once they can. */}
+        {doc?.embedding_skipped === "ai_credits" && !sharedOwnerName && (
+          <NotIndexedNotice docId={doc.id} onQueued={() => window.setTimeout(() => onDocumentsChangeRef.current(), 60_000)} />
+        )}
+
         {/* Possible-duplicate notice from the post-ingestion check */}
         {doc?.possible_duplicate_of && (
           <DuplicateNotice
@@ -1292,7 +1316,7 @@ export default function DocumentDetailPane({
         {/* Tab content */}
         {summaryTab === "notes" ? (
           <div className="doc-summary-pane-body">
-            <Suspense fallback={<LazyPaneFallback />}>
+            <Suspense fallback={<NotesSkeleton toolbar={canWriteNotes} />}>
               <DocPaneNotes docId={docId} canWrite={canWriteNotes} />
             </Suspense>
           </div>
@@ -1303,7 +1327,7 @@ export default function DocumentDetailPane({
         ) : summaryTab === "pdf" ? (
           <div className="doc-summary-pane-body doc-summary-pane-body--pdf">
             <Suspense fallback={<LazyPaneFallback />}>
-              <PdfViewer docId={docId} hideMetaHeader floatingReadButton highlightText="" externalHighlights={sharedHighlights} onHighlightsChange={setSharedHighlights} scrollToPage={hlScrollToPage} onScrollToPageDone={() => setHlScrollToPage(undefined)} autoReadingMode={autoReadingMode || readLaunch} onReadingModeExit={isPhone ? handleReadingModeExit : undefined} />
+              <PdfViewer docId={docId} doi={doc?.doi} hideMetaHeader floatingReadButton highlightText="" externalHighlights={sharedHighlights} onHighlightsChange={setSharedHighlights} scrollToPage={hlScrollToPage} onScrollToPageDone={() => setHlScrollToPage(undefined)} autoReadingMode={autoReadingMode || readLaunch} onReadingModeExit={isPhone ? handleReadingModeExit : undefined} />
             </Suspense>
           </div>
         ) : summaryTab === "highlights" ? (
@@ -1367,7 +1391,9 @@ export default function DocumentDetailPane({
                   // were the summary. Say there is none yet instead.
                   <p className="doc-ai-summary-empty">{doc?.embedding_skipped === "too_large"
                     ? "No summary: this PDF is too large."
-                    : "No summary yet."}</p>
+                    : doc?.embedding_skipped === "ai_credits"
+                      ? "No summary yet: it is written once this paper is indexed."
+                      : summaryNote ?? "No summary yet."}</p>
                 )
               )}
             </div>
@@ -1398,25 +1424,6 @@ export default function DocumentDetailPane({
               </div>
             )}
 
-            {/* Citations per year */}
-            {citationTrends.length > 1 && (() => {
-              return (
-                <div className="doc-citations-section">
-                  <button className="doc-citations-toggle" onClick={() => setCitationTrendsOpen((o) => !o)} aria-expanded={citationTrendsOpen}>
-                    <svg className={`doc-citations-toggle__chevron${citationTrendsOpen ? " doc-citations-toggle__chevron--open" : ""}`} width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6" /></svg>
-                    Citations per year
-                  </button>
-                  {citationTrendsOpen && (
-                    <div className="doc-pane-citation-trends">
-                      <Suspense fallback={<div style={{ height: 80 }} />}>
-                        <CitationTrendChart data={citationTrends} />
-                      </Suspense>
-                      <div className="doc-pane-citation-source">Source: OpenCitations + OpenAlex</div>
-                    </div>
-                  )}
-                </div>
-              );
-            })()}
             </div>{/* .doc-summary-layout__main */}
             </div>{/* .doc-summary-layout */}
           </div>
@@ -1448,8 +1455,7 @@ export default function DocumentDetailPane({
         <MoveToCollectionModal
           docId={docId}
           docTitle={doc.description || doc.file_name || "Document"}
-          currentCollection={doc.collection ?? ""}
-          currentCollections={doc.collections}
+          memberships={[filingsOf(doc)]}
           collections={collections}
           onClose={() => setMoveModalOpen(false)}
           onMoved={() => { onDocumentsChange(); onCollectionsChange(); }}

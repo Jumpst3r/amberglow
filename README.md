@@ -23,8 +23,10 @@
 
 <p align="center">
   <a href="https://amberglow.app"><picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset=".github/assets/hero-static.webp">
-    <img src=".github/assets/hero.webp" alt="The Amberglow library switching between light and dark themes: a sidebar of nested collections, and a list of fifteen papers with their authors, venue, year and collection." width="100%">
+    <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset=".github/assets/hero-static-dark.webp">
+    <source media="(prefers-reduced-motion: reduce)" srcset=".github/assets/hero-static-light.webp">
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/hero-dark.webp">
+    <img src=".github/assets/hero-light.webp" alt="Asking a collection a question in Amberglow: the question is typed, the answer cites its sources, and clicking a citation opens the paper's PDF beside it at the cited passage, then a second citation scrolls the PDF to page 3." width="100%">
   </picture></a>
 </p>
 
@@ -83,7 +85,7 @@ their new work.
 
 **Use it from your AI tools**<br>
 A built-in MCP server lets assistants such as Claude search your library and
-cite from it.
+cite from it. They sign in through your browser and stay signed in.
 
 </td>
 <td valign="top">
@@ -106,22 +108,54 @@ newer, on Linux or macOS (on Windows, in
 <summary>Quick Install</summary>
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Jumpst3r/amberglow/main/scripts/install.sh | sh
+curl -fsSL https://github.com/Jumpst3r/amberglow/releases/latest/download/install.sh | sh
 ```
 
-The installer can also download [dblp](https://dblp.org/)'s metadata for
+This runs the installer of the newest release. To check it before running it:
+
+```sh
+curl -fsSLO https://github.com/Jumpst3r/amberglow/releases/latest/download/install.sh
+curl -fsSLO https://github.com/Jumpst3r/amberglow/releases/latest/download/SHA256SUMS
+sha256sum --check --ignore-missing SHA256SUMS && sh install.sh
+```
+
+(On macOS, `shasum -a 256 --check --ignore-missing SHA256SUMS`.)
+
+The installer checks the files it downloads against the release's
+`SHA256SUMS`. It can also download [dblp](https://dblp.org/)'s metadata for
 offline lookups (see [`.example.env`](.example.env)).
 
 </details>
 
-Put [`docker-compose.yml`](docker-compose.yml) in a folder with a `.env` that
-names your models, start it, and open <http://localhost>:
+Put a release's `docker-compose.yml` in a folder with a `.env` that names your
+models, start it, and open <http://localhost>:
 
 ```sh
+curl -fsSLO https://github.com/Jumpst3r/amberglow/releases/latest/download/docker-compose.yml
 echo "OPENAI_API_KEY=sk-..." > .env
 docker compose up -d --wait
 docker compose logs setup   # the password
 ```
+
+It runs that release's images (`AMBERGLOW_VERSION` picks another).
+
+### Verify the images
+
+The images of every release after v0.2.0 are signed with
+[Sigstore](https://www.sigstore.dev/)
+by the release workflow of this repository, with no long-lived key. Check one
+with [cosign](https://docs.sigstore.dev/cosign/system_config/installation/)
+before you run it:
+
+```sh
+cosign verify ghcr.io/jumpst3r/amberglow-api:<version> \
+  --certificate-identity-regexp '^https://github\.com/Jumpst3r/amberglow/\.github/workflows/release\.yml@refs/heads/main$' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+The same works for `amberglow-worker`, `amberglow-gateway`,
+`amberglow-dblp-index` and `amberglow-frontend`. Verification fails for an image
+that this workflow did not sign, including any older release.
 
 ## Configure
 
@@ -146,3 +180,9 @@ Amberglow is free software under the [GNU AGPL v3](LICENSE): if you run a
 modified version as a service, its users are entitled to its source. The
 browser extension ([`extension/`](extension/)) is under the
 [MIT license](extension/LICENSE).
+
+<sub>The recording at the top shows pages of
+<a href="https://arxiv.org/abs/2109.00373"><i>Memory Based Video Scene Parsing</i></a>
+by Zhenchao Jin, Dongdong Yu, Kai Su, Zehuan Yuan and Changhu Wang
+(arXiv:2109.00373), under
+<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</sub>

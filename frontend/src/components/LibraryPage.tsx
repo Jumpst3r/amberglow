@@ -34,7 +34,8 @@ import { emitStorageChanged } from "../hooks/useStorageUsage";
 import { useDeepSearch } from "../hooks/useDeepSearch";
 import type { AnnotationHit } from "../hooks/useDeepSearch";
 import { matchAuthors } from "../lib/searchAuthors";
-import SearchResultSections from "./library/SearchResultSections";
+import SearchResultSections, { type AbstractMatch } from "./library/SearchResultSections";
+import { shortAuthors } from "../lib/authors";
 import { useIsPhone } from "../hooks/useMediaQuery";
 import { useBackDismiss } from "../hooks/useBackDismiss";
 import BulkSelectionActions from "./library/BulkSelectionActions";
@@ -57,11 +58,11 @@ import { sortLabel } from "../lib/librarySort";
 import { UndoBar, UndoRemaining } from "./library/UndoCountdown";
 import { collectionLabel, isInCollection } from "../lib/collectionTree";
 import { useLibraryScope, usePublishLibrary } from "../hooks/LibraryScopeContext";
-import { PAPER_DRAG_TYPE } from "../lib/libraryScope";
+import { PAPER_DRAG_TYPE, filingsOf, isUnfiled, scopeFromSearch, searchWithScope } from "../lib/libraryScope";
 import BottomStack from "./BottomStack";
 import { useTaxonomyVenues } from "../lib/taxonomyVenues";
 import { useLibraryPicks } from "../hooks/useLibraryPicks";
-import { discoverFeedUrl, isPickNavId, pickDoiFromNavId, pickKey, pickNavId, pickScope, pickShelfLabel, picksHeldIn, type LibraryPick } from "../lib/libraryPicks";
+import { discoverFeedUrl, isPickNavId, pickDoiFromNavId, pickKey, pickNavId, pickScope, pickScopeKey, pickShelfLabel, picksHeldIn, type LibraryPick } from "../lib/libraryPicks";
 import LibraryPicksSection from "./library/LibraryPicksSection";
 import LibraryPickPane from "./library/LibraryPickPane";
 import PickContextMenu from "./library/PickContextMenu";
@@ -155,6 +156,17 @@ function BulkDeleteButton({ count, onDelete }: { count: number; onDelete: () => 
 }
 
 // ── LibraryPage ───────────────────────────────────────────────
+
+/** Escape closes the paper a click opened. The clicked row still holds focus,
+ *  and the key press would make the browser light its keyboard ring, a box
+ *  the click never drew. Hide the ring on that row until it loses focus; the
+ *  arrow keys move focus on and the next row rings as usual. */
+function quietRowFocusRing() {
+  const el = document.activeElement;
+  if (!(el instanceof HTMLElement) || !el.classList.contains("lib-card")) return;
+  el.dataset.quietFocus = "";
+  el.addEventListener("blur", () => { delete el.dataset.quietFocus; }, { once: true });
+}
 
 export default function LibraryPage({ documents, collections, collectionDetails = [], sharedCollections = [], onDocumentsChange, onCollectionsChange, isLoading = false, loadError = "", onRetryLoad, routeDocId = null, conversationCount = null }: LibraryPageProps) {
   const jobs = useJobs();
@@ -535,10 +547,12 @@ export default function LibraryPage({ documents, collections, collectionDetails 
   useEffect(() => {
     const state = location.state as { workspaceScope?: string; workspaceImportMode?: ImportMode } | null;
     if (!state?.workspaceScope && !state?.workspaceImportMode) return;
-    if (state.workspaceScope) setFilterCollection(state.workspaceScope);
     if (state.workspaceImportMode) openUploadModal(state.workspaceImportMode);
-    navigate(location.pathname, { replace: true, state: null });
-  }, [location.state, location.pathname, navigate, openUploadModal, setFilterCollection]);
+    // The shelf is part of the address, so the scope is written into the
+    // replacement rather than set and then dropped by it.
+    const search = state.workspaceScope ? searchWithScope(location.search, state.workspaceScope) : location.search;
+    navigate({ pathname: location.pathname, search }, { replace: true, state: null });
+  }, [location.state, location.pathname, location.search, navigate, openUploadModal]);
   // The phone's share sheet (manifest.json share_target) lands here with the
   // shared page in the query string. Open the importer with the link filled
   // in, then drop the parameters so a reload or Back does not re-open it.
@@ -555,7 +569,11 @@ export default function LibraryPage({ documents, collections, collectionDetails 
     const link = parsePaperLink(shared);
     setSharedLink(link ? (link.kind === "doi" ? link.doi : link.url) : shared);
     openUploadModal("pdf");
-    navigate(location.pathname, { replace: true, state: location.state });
+    // Keep the shelf the address names; drop only what the share sheet added.
+    navigate(
+      { pathname: location.pathname, search: searchWithScope("", scopeFromSearch(location.search) ?? "") },
+      { replace: true, state: location.state },
+    );
   }, [location.search, location.pathname, location.state, navigate, openUploadModal]);
   const uploadDialogRef = useRef<HTMLDivElement | null>(null);
   // Drag-anywhere upload: dropping PDFs onto the library opens the upload modal
@@ -587,13 +605,12 @@ export default function LibraryPage({ documents, collections, collectionDetails 
    *  in Read later or a shared collection, that is not what is on screen — so
    *  the button says which it is before it is pressed rather than after. */
   const organizeScope = useMemo(() => {
-    const pathsOf = (d: UserDocument) => (d.collections?.length ? d.collections : (d.collection ? [d.collection] : []));
     // A paper whose PDF is still processing waits out the organizer, as the
     // server does: it is filed once it is whole.
     const settled = documents.filter((d) => !pdfPending(d));
     const count = assistantCollection
-      ? settled.filter((d) => pathsOf(d).includes(assistantCollection)).length
-      : settled.filter((d) => pathsOf(d).length === 0).length;
+      ? settled.filter((d) => filingsOf(d).includes(assistantCollection)).length
+      : settled.filter(isUnfiled).length;
     return { name: assistantCollection ? `“${collectionLabel(assistantCollection)}”` : "unfiled", count };
   }, [documents, assistantCollection]);
   /** How many papers each collection holds, so a proposed destination that
@@ -601,7 +618,7 @@ export default function LibraryPage({ documents, collections, collectionDetails 
   const collectionPaperCounts = useMemo(() => {
     const counts: Record<string, number> = {};
     for (const doc of documents) {
-      const paths = doc.collections?.length ? doc.collections : (doc.collection ? [doc.collection] : []);
+      const paths = filingsOf(doc);
       for (const path of paths) counts[path] = (counts[path] ?? 0) + 1;
     }
     return counts;
@@ -721,18 +738,29 @@ export default function LibraryPage({ documents, collections, collectionDetails 
   useEffect(() => {
     if (filterCollection === "__trash" && !isLoading && !trashLoading
       && trash.documents.length === 0 && documents.length === 0) {
-      setFilterCollection("");
+      setFilterCollection("", { replace: true });
     }
   }, [filterCollection, isLoading, trashLoading, trash.documents.length, documents.length, setFilterCollection]);
 
   const onTrashChange = useCallback(() => { void refreshTrash(); }, [refreshTrash]);
 
+  // A restored paper leaves the shelf on screen, so the row vanishing is the
+  // only sign it worked; the toast says where it went.
+  const [restoreToast, setRestoreToast] = useState<{ key: number; ok: boolean; title: string } | null>(null);
+  useEffect(() => {
+    if (!restoreToast) return;
+    const t = window.setTimeout(() => setRestoreToast(null), 5000);
+    return () => window.clearTimeout(t);
+  }, [restoreToast]);
   const handleRestoreFromTrash = useCallback(async (id: string) => {
-    await apiRestoreDocument(id);
+    const row = trash.documents.find((d) => d.id === id);
+    const title = row?.description || row?.file_name || "Paper";
+    const ok = await apiRestoreDocument(id);
+    setRestoreToast({ key: Date.now(), ok, title });
     await refreshTrash();
     onDocumentsChange();
     onCollectionsChange();
-  }, [refreshTrash, onDocumentsChange, onCollectionsChange]);
+  }, [trash.documents, refreshTrash, onDocumentsChange, onCollectionsChange]);
 
   // Purging is the one action that actually gives storage back, so the meter
   // is told rather than left to notice on its next poll.
@@ -961,7 +989,6 @@ export default function LibraryPage({ documents, collections, collectionDetails 
     // list; they are reached by opening the collection from the Archive shelf.
     const archivedPaths = collectionDetails.filter((c) => c.archived).map((c) => c.name);
     const inArchive = (path: string) => archivedPaths.some((a) => isInCollection(path, a));
-    const filingsOf = (d: UserDocument) => (d.collections?.length ? d.collections : (d.collection ? [d.collection] : []));
     if (archivedPaths.length && filterCollection !== "__archive" && !archivedPaths.some((a) => filterCollection && isInCollection(filterCollection, a))) {
       result = result.filter((d) => {
         const filed = filingsOf(d);
@@ -990,12 +1017,14 @@ export default function LibraryPage({ documents, collections, collectionDetails 
       // one of its collection rows narrows to that collection's subtree.
       result = archivedPaths.length ? result.filter((d) => filingsOf(d).some(inArchive)) : [];
     } else if (filterCollection === "__uncategorized") {
-      result = result.filter((d) => !(d.collection || ""));
+      // Unfiled means in no collection at all. The legacy single
+      // `collection` can be empty for a paper that is filed (see filingsOf).
+      result = result.filter(isUnfiled);
     } else if (filterCollection) {
       // Collections nest, so opening one shows the papers filed in it and in
       // everything under it — the same set the API counts, exports and
       // answers questions from.
-      result = result.filter((d) => (d.collections?.length ? d.collections : (d.collection ? [d.collection] : [])).some((path) => isInCollection(path, filterCollection)));
+      result = result.filter((d) => filingsOf(d).some((path) => isInCollection(path, filterCollection)));
     }
     if (filterTags.length > 0) result = result.filter((d) => d.tags?.some((t) => filterTags.includes(t.id)));
     if (filterKinds.length > 0) result = result.filter((d) => filterKinds.includes(kindOf(d)));
@@ -1018,7 +1047,28 @@ export default function LibraryPage({ documents, collections, collectionDetails 
     [searchActive, filteredDocs, deferredSearch],
   );
   const annotationMatches = searchActive ? deepSearch.annotations : [];
-  const hasSearchSections = authorMatches.length > 0 || annotationMatches.length > 0;
+  // The passage of each abstract that is the only reason its paper is in the
+  // list. A paper whose title matched needs no excerpt: the reader can see the
+  // query in the title. Only papers still in the list, so the excerpts follow
+  // its collection, tag and year filters.
+  const abstractMatches = useMemo<AbstractMatch[]>(() => {
+    if (!searchActive) return [];
+    const listed = new Map(filteredDocs.map((d) => [d.id, d]));
+    const out: AbstractMatch[] = [];
+    for (const hit of deepSearch.hits) {
+      const doc = listed.get(hit.id);
+      if (!doc || !hit.abstract_snippet) continue;
+      if (matchesById.get(hit.id)?.fields.includes("title")) continue;
+      out.push({
+        docId: doc.id,
+        title: doc.description || doc.file_name,
+        byline: [shortAuthors(doc.authors), doc.pub_year].filter(Boolean).join(" · "),
+        snippet: hit.abstract_snippet,
+      });
+    }
+    return out;
+  }, [searchActive, filteredDocs, matchesById, deepSearch.hits]);
+  const hasSearchSections = authorMatches.length > 0 || annotationMatches.length > 0 || abstractMatches.length > 0;
 
   // The Collection column earns its width only when it differentiates rows.
   // A collection opens its full subtree, so a parent with papers in child
@@ -1026,7 +1076,7 @@ export default function LibraryPage({ documents, collections, collectionDetails 
   // below the same parent. The reader's choice remains untouched either way.
   const collectionColumnRedundant = useMemo(() => {
     if (!filterCollection || filterCollection === "__readlater" || filterCollection === "__trash" || filterCollection === "__archive" || filterCollection === "__uncategorized") return false;
-    return new Set(filteredDocs.flatMap((doc) => doc.collections?.length ? doc.collections : (doc.collection ? [doc.collection] : []))).size <= 1;
+    return new Set(filteredDocs.flatMap(filingsOf)).size <= 1;
   }, [filteredDocs, filterCollection]);
   // A Cited column that is a dash on every row is a column of noise: until
   // at least one paper in view has a fetched count, it stands down.
@@ -1445,11 +1495,11 @@ export default function LibraryPage({ documents, collections, collectionDetails 
         // The full-screen reader owns Escape while it is open.
         if (document.querySelector(".pdf-reading-overlay")) return;
         if (authorView) { e.preventDefault(); closeAuthor(); return; }
-        if (pickView) { e.preventDefault(); closePick(); return; }
+        if (pickView) { e.preventDefault(); quietRowFocusRing(); closePick(); return; }
         // Escape always leaves multi-select mode, including the pinned empty
         // state entered from the toolbar.
         if (bulkMode) { e.preventDefault(); exitBulkMode(); return; }
-        if (selectedDocId) { e.preventDefault(); closeDetail(); return; }
+        if (selectedDocId) { e.preventDefault(); quietRowFocusRing(); closeDetail(); return; }
         if (focusedDocId) { e.preventDefault(); setFocusedDocId(null); return; }
         return;
       }
@@ -1592,7 +1642,7 @@ export default function LibraryPage({ documents, collections, collectionDetails 
   const [returnScroll, setReturnScroll] = useState<number | null>(null);
   useEffect(() => {
     if (!returnView || returnAppliedRef.current) return;
-    if (filterCollection !== returnView.scope) { setFilterCollection(returnView.scope); return; }
+    if (filterCollection !== returnView.scope) { setFilterCollection(returnView.scope, { replace: true }); return; }
     if (isLoading) return;
     returnAppliedRef.current = true;
     clearLibraryReturn();
@@ -1739,8 +1789,11 @@ export default function LibraryPage({ documents, collections, collectionDetails 
       onDelete={handleDeleteDoc}
       onOpenDoc={openDetail}
       onOpenAuthor={openAuthor}
-      navIndex={navIdx >= 0 ? navIdx + 1 + pinnedNavIds.length : undefined}
-      navTotal={navIdx >= 0 ? filteredDocs.length + pinnedNavIds.length : undefined}
+      // Counted over the papers only, so it agrees with the library's own
+      // count; the picks ahead of them are still a step back from the first.
+      navIndex={navIdx >= 0 ? navIdx + 1 : undefined}
+      navTotal={navIdx >= 0 ? filteredDocs.length : undefined}
+      navExtraBefore={pinnedNavIds.length}
       onNavPrev={() => stepDetail(paneDocId, -1)}
       onNavNext={() => stepDetail(paneDocId, 1)}
       initialTab={detailInitialTab}
@@ -1771,7 +1824,9 @@ export default function LibraryPage({ documents, collections, collectionDetails 
           queued={libraryPicks.queued.has(pickKey(pickView))}
           nav={at >= 0 ? {
             index: at + 1,
-            total,
+            total: pinnedNavIds.length,
+            label: `Pick ${at + 1} of ${pinnedNavIds.length}`,
+            extraAfter: filteredDocs.length,
             onPrev: at > 0 ? () => stepDetail(navId, -1) : undefined,
             onNext: at + 1 < total ? () => stepDetail(navId, 1) : undefined,
           } : undefined}
@@ -1779,7 +1834,7 @@ export default function LibraryPage({ documents, collections, collectionDetails 
           onImported={libraryPicks.noteImported}
           onDismiss={dismissPick}
           onOpenInDiscover={openPickInDiscover}
-          onMenu={(pos, pick) => setPickMenu({ ...pos, pick })}
+          onMenu={(pos, pick) => setPickMenu((cur) => (cur?.pick?.doi === pick.doi ? null : { ...pos, pick }))}
           onOpenAuthor={openAuthor}
         />
       </ErrorBoundary>
@@ -1854,10 +1909,10 @@ export default function LibraryPage({ documents, collections, collectionDetails 
         className="lib-bulk-bar__btn"
         disabled={bulkSelected.size === 0}
         onClick={() => setBulkMoveOpen(true)}
-        title="Move the selected papers to a collection"
+        title="Add the selected papers to collections, or take them out"
       >
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" /></svg>
-        <span className="lib-bulk-bar__label">Move to…</span>
+        <span className="lib-bulk-bar__label">Add to…</span>
       </button>
       {/* "These ones" is the most natural way into the organizer, and
           the only one that needs no scope explained: the papers are
@@ -2014,7 +2069,7 @@ export default function LibraryPage({ documents, collections, collectionDetails 
             autoLoadMore={!hasSearchSections}
             onCardClick={handleCardClick}
             onCardDoubleClick={openDetailInPdf}
-            onCardContextMenu={(e, id) => { if (!lockedDocIds.has(id)) setCtxMenu({ x: e.clientX, y: e.clientY, docId: id }); }}
+            onCardContextMenu={(e, id, toggle) => { if (!lockedDocIds.has(id)) setCtxMenu((cur) => (toggle && cur?.docId === id ? null : { x: e.clientX, y: e.clientY, docId: id })); }}
             onCardLongPress={handleCardLongPress}
             onUploadClick={() => openUploadModal("pdf")}
             onImportZoteroClick={() => openUploadModal("zotero")}
@@ -2034,8 +2089,10 @@ export default function LibraryPage({ documents, collections, collectionDetails 
             matchFields={matchFields}
             taxonomyVenues={taxonomyVenues}
             searchQuery={search}
+            filtersActive={!!search.trim() || filterYearFrom > 0 || filterVenues.length > 0 || filterTags.length > 0
+              || filterTaxonomyVenueIDs.length > 0 || filterMissingMetadata || filterKinds.length > 0}
             onClearFilters={() => {
-              setSearch(""); setFilterYearFrom(0); setFilterTags([]);
+              setSearch(""); setFilterYearFrom(0); setFilterTags([]); setFilterVenues([]); setFilterKinds([]);
               setFilterTaxonomyVenueIDs([]); setFilterMissingMetadata(false); resetPaging();
             }}
             // Read-later papers stay in the list's own order, flagged by their
@@ -2067,6 +2124,7 @@ export default function LibraryPage({ documents, collections, collectionDetails 
                   taxonomyVenues={taxonomyVenues}
                   scoped={currentPickScope?.kind === "collection"}
                   loadingCount={picksLoadingCount}
+                  shelfKey={pickScopeKey(currentPickScope)}
                 />
               ),
               onSwipeLeading: (navId) => { const p = pickByNavId(navId); if (p) void addPick(p); },
@@ -2080,6 +2138,7 @@ export default function LibraryPage({ documents, collections, collectionDetails 
               query={search}
               authors={authorMatches}
               annotations={annotationMatches}
+              abstracts={abstractMatches}
               onOpenAuthor={openAuthor}
               onFilterByAuthor={(name) => { setSearch(name); resetPaging(); }}
               onOpenAnnotation={openAnnotation}
@@ -2175,15 +2234,15 @@ export default function LibraryPage({ documents, collections, collectionDetails 
         <MoveToCollectionModal
           docId={moveDoc.id}
           docTitle={moveDoc.description || moveDoc.file_name || "Document"}
-          currentCollection={moveDoc.collection ?? ""}
-          currentCollections={moveDoc.collections}
+          currentCollection={filingsOf(moveDoc)[0] ?? ""}
+          memberships={[filingsOf(moveDoc)]}
           collections={collections}
           // A share on a parent reaches this paper too, so the warning counts
           // the people who can see it through any collection above it — those
           // are exactly the people a move would cut off.
           currentCollectionSharedWith={
             collectionDetails
-              .filter((c) => (moveDoc.collections?.length ? moveDoc.collections : [moveDoc.collection]).some((path) => isInCollection(path, c.name)))
+              .filter((c) => filingsOf(moveDoc).some((path) => isInCollection(path, c.name)))
               .reduce((most, c) => Math.max(most, c.member_count ?? 0), 0)
           }
           onClose={() => setMoveDocId(null)}
@@ -2207,8 +2266,10 @@ export default function LibraryPage({ documents, collections, collectionDetails 
         <MoveToCollectionModal
           docIds={[...bulkSelected]}
           docTitle={`${bulkSelected.size} paper${bulkSelected.size !== 1 ? "s" : ""}`}
-          currentCollection=""
-          currentCollections={[]}
+          memberships={[...bulkSelected].map((id) => {
+            const doc = documents.find((d) => d.id === id);
+            return doc ? filingsOf(doc) : [];
+          })}
           collections={collections}
           onClose={() => setBulkMoveOpen(false)}
           onMoved={() => { exitBulkMode(); onDocumentsChange(); onCollectionsChange(); }}
@@ -2274,7 +2335,7 @@ export default function LibraryPage({ documents, collections, collectionDetails 
                 {trayTrashIcon}
               </span>
               <span className="importing-tray__summary-block">
-                <span className="importing-tray__summary"><span className="importing-tray__summary-strong">Document deleted</span></span>
+                <span className="importing-tray__summary"><span className="importing-tray__summary-strong">Moved to Trash</span></span>
                 <span className="importing-tray__focus"><span className="importing-tray__focus-name">{pendingDeleteDoc.description || pendingDeleteDoc.file_name || "Document"}</span></span>
               </span>
               <UndoRemaining expiresAt={pendingDeleteExpiresAt} />
@@ -2291,8 +2352,8 @@ export default function LibraryPage({ documents, collections, collectionDetails 
                 {trayTrashIcon}
               </span>
               <span className="importing-tray__summary-block">
-                <span className="importing-tray__summary"><span className="importing-tray__summary-strong">{pendingBulkDeleteDocs.length} document{pendingBulkDeleteDocs.length !== 1 ? "s" : ""} deleted</span></span>
-                <span className="importing-tray__focus"><span className="importing-tray__focus-name">Moved to Trash</span></span>
+                <span className="importing-tray__summary"><span className="importing-tray__summary-strong">{pendingBulkDeleteDocs.length} paper{pendingBulkDeleteDocs.length !== 1 ? "s" : ""} moved to Trash</span></span>
+                <span className="importing-tray__focus"><span className="importing-tray__focus-name">Restorable from Trash for {trash.retentionDays} days</span></span>
               </span>
               <UndoRemaining expiresAt={pendingBulkDeleteExpiresAt} />
               <button className="doc-hl-undo-toast__btn document-delete-tray__undo" onClick={undoBulkDelete}>Undo</button>
@@ -2352,6 +2413,15 @@ export default function LibraryPage({ documents, collections, collectionDetails 
                 Undo
               </button>
             )}
+          </div>
+        )}
+
+        {restoreToast && (
+          <div key={restoreToast.key} className="lib-readlater-toast lib-readlater-toast--restore" role="status" aria-live="polite">
+            <div className="lib-readlater-toast__text">
+              <strong>{restoreToast.ok ? "Restored to your library" : "Couldn't restore this paper"}</strong>
+              <span className="lib-readlater-toast__detail">{restoreToast.title}</span>
+            </div>
           </div>
         )}
 

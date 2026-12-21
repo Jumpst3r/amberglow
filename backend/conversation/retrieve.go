@@ -119,10 +119,24 @@ func assessEvidence(sources []Source, rerankDegraded bool) evidenceLevel {
 }
 
 // reusedSources returns the previous turn's passages for another answer,
-// minus any whose paper has since left userID's library (trashed, deleted):
-// stored text is not a reason to keep answering from a paper the reader
-// removed. nil when none remain or the check fails; the caller retrieves.
-func reusedSources(ctx context.Context, userID string, prev []Source) []Source {
+// keeping only those the current question could have retrieved itself:
+//
+//   - the paper is still searchUserID's and not in the trash (stored text is
+//     not a reason to keep answering from a paper the reader removed);
+//   - reader, who is asking now, may still read it (db.DocumentAccess): a
+//     collaborator removed from a shared collection since the last turn does
+//     not keep its passages;
+//   - it is inside the current scope, when there is one: a follow-up
+//     narrowed to one collection or paper set is not answered from papers
+//     outside it.
+//
+// An external paper (from research) was never in the library: its abstract
+// carries over as it was. With no reader, no library passage carries over.
+// nil when none remain or a check fails; the caller retrieves.
+//
+// Neighbour expansion at answer time (fetchNeighborChunks) works from the
+// sources returned here, so it is held to the same papers.
+func reusedSources(ctx context.Context, reader, searchUserID string, scope CollectionScope, prev []Source) []Source {
 	var ids []string
 	seen := make(map[string]bool)
 	for _, s := range prev {
@@ -131,9 +145,7 @@ func reusedSources(ctx context.Context, userID string, prev []Source) []Source {
 			ids = append(ids, s.DocID)
 		}
 	}
-	// An external paper (from research) was never in the library: its
-	// abstract carries over as it was.
-	live, err := db.LiveDocumentIDs(userID, libraryDocIDs(ids))
+	allowed, err := reusableDocIDs(reader, searchUserID, scope, libraryDocIDs(ids))
 	if err != nil {
 		logging.Ctx(ctx).Warnf("[retrieval] checking reused passages failed (retrieving instead): %v", err)
 		return nil
@@ -143,11 +155,50 @@ func reusedSources(ctx context.Context, userID string, prev []Source) []Source {
 		if strings.TrimSpace(s.Text) == "" {
 			continue
 		}
-		if live[s.DocID] || s.External {
+		if s.External || allowed[s.DocID] {
 			out = append(out, s)
 		}
 	}
 	return out
+}
+
+// reusableDocIDs is the library half of reusedSources: which of ids pass all
+// three checks.
+func reusableDocIDs(reader, searchUserID string, scope CollectionScope, ids []string) (map[string]bool, error) {
+	allowed := make(map[string]bool, len(ids))
+	if len(ids) == 0 || reader == "" {
+		return allowed, nil
+	}
+	live, err := db.LiveDocumentIDs(searchUserID, ids)
+	if err != nil {
+		return nil, err
+	}
+	var candidates []string
+	for _, id := range ids {
+		if live[id] {
+			candidates = append(candidates, id)
+		}
+	}
+	if len(candidates) == 0 {
+		return allowed, nil
+	}
+	var inScope map[string]bool
+	if !scope.Empty() {
+		inScope, err = db.DocumentIDsInCollections(candidates, scope.IDs)
+		if err != nil {
+			return nil, err
+		}
+		for _, id := range scope.DocIDs {
+			inScope[id] = true
+		}
+	}
+	readable := db.ReadableDocumentIDs(reader, candidates)
+	for _, id := range candidates {
+		if readable[id] && (inScope == nil || inScope[id]) {
+			allowed[id] = true
+		}
+	}
+	return allowed, nil
 }
 
 // retrieveMultiDoc runs the retrieval stage for the multi-paper pipelines.
@@ -168,7 +219,7 @@ func retrieveMultiDoc(ctx context.Context, plan queryPlan, hist answerHistory, u
 	last := hist.last()
 
 	if plan.followUp == followUpReformat && last != nil && len(last.Sources) > 0 {
-		if prev := reusedSources(ctx, userID, last.Sources); len(prev) > 0 {
+		if prev := reusedSources(ctx, hist.Reader, userID, scope, last.Sources); len(prev) > 0 {
 			span.SetAttributes(attribute.String("rag.retrieval.strategy", "reuse"))
 			searched()
 			return retrieval{sources: prev, reused: true, strategy: "reuse", metrics: &pipelineMetrics{}}, nil
@@ -517,5 +568,5 @@ func reusedSingleDocSources(ctx context.Context, plan queryPlan, hist answerHist
 	if len(fromDoc) == 0 {
 		return nil
 	}
-	return reusedSources(ctx, userID, fromDoc)
+	return reusedSources(ctx, hist.Reader, userID, CollectionScope{DocIDs: []string{docID}}, fromDoc)
 }

@@ -7,8 +7,13 @@ import { rehypeKatexLazy } from "../../lib/lazyKatex";
 import rehypeRaw from "rehype-raw";
 import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
 import MermaidDiagram from "../MermaidDiagram";
+import AnswerLink from "./AnswerLink";
+import { splitForFade, type AnswerFade } from "../../hooks/useSmoothAnswer";
 import {
   citationKey,
+  citationSupHtml,
+  makeRenderNonce,
+  ownCitationTagRe,
   preprocessMath,
   CITE_MARKER_RE,
   replaceCitationsWithElements,
@@ -21,17 +26,52 @@ import type {
   ActivePdf,
 } from "../../types/conversation";
 
+// ── HTML in the answer ──────────────────────────────────────
+// Answer text comes from the model, or from an MCP client on a shared page,
+// so HTML written into it is never trusted. Only the elements the renderer
+// injects itself (citation sups and the streaming cursor, tagged with the
+// render's nonce) are parsed as HTML, plus a few bare formatting tags models
+// write (<br> in a table cell); any other HTML shows as the text it is.
+
+interface RawNode {
+  type: string;
+  value?: string;
+  children?: RawNode[];
+}
+
+const BARE_TAG_RE = /^<\/?(?:br|sub|sup|b|i|em|strong|kbd|u|s|del|ins|mark|small)\s*\/?>$/i;
+const CLOSING_TAG_RE = /^<\/(?:sup|span)\s*>$/i;
+
+function streamingCursorHtml(nonce: string): string {
+  return `<span class="streaming-cursor" data-nonce="${nonce}"></span>`;
+}
+
+/** Runs before rehype-raw: raw HTML the renderer did not make becomes text. */
+export function rehypeOwnHtmlOnly(nonce: string) {
+  const ownCitation = ownCitationTagRe(nonce);
+  const cursor = streamingCursorHtml(nonce);
+  const cursorOpen = cursor.slice(0, cursor.indexOf("</span>"));
+  const allowed = (v: string) =>
+    ownCitation.test(v) || v === cursor || v === cursorOpen || BARE_TAG_RE.test(v) || CLOSING_TAG_RE.test(v);
+  const walk = (node: RawNode) => {
+    if (node.type === "raw" && !allowed(node.value ?? "")) node.type = "text";
+    node.children?.forEach(walk);
+  };
+  return (tree: RawNode) => walk(tree);
+}
+
 // ── Sanitize schema ─────────────────────────────────────────
 // Allow only the specific HTML elements we inject (citation sups and streaming
 // cursor), plus intermediate math nodes (remark-math creates code elements with
-// language-math class that rehype-katex then transforms).
-const sanitizeSchema = {
+// language-math class that rehype-katex then transforms). No images: an answer
+// has no use for one, and its URL would be fetched with the reader's cookies.
+export const sanitizeSchema = {
   ...defaultSchema,
-  tagNames: [...(defaultSchema.tagNames || []), "sup", "span"],
+  tagNames: [...(defaultSchema.tagNames || []).filter((t) => t !== "img"), "sup", "span"],
   attributes: {
-    ...defaultSchema.attributes,
+    ...Object.fromEntries(Object.entries(defaultSchema.attributes ?? {}).filter(([tag]) => tag !== "img")),
     sup: ["dataCite", "dataNum", "dataSrc", "dataQuote"],
-    span: ["className"],
+    span: [["className", "streaming-cursor"]],
     code: [
       ...(defaultSchema.attributes?.code || []),
       ["className", "language-math", "math-inline", "math-display"],
@@ -161,6 +201,14 @@ function rehypeMarkCitationsAfterFigures() {
 }
 
 // ── Shared citation <sup> renderer factory ──────────────────
+function decodeQuote(raw: string): string {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return "";
+  }
+}
+
 function makeCitationSup(
   sources: Source[],
   onCiteClick: (zeroBasedIndex: number, verbatimQuote: string) => void,
@@ -171,7 +219,7 @@ function makeCitationSup(
     if (!cite) return <sup {...props}>{children}</sup>;
     const num = parseInt(props.dataNum ?? props["data-num"] ?? "0");
     const srcIdx = parseInt(props.dataSrc ?? props["data-src"] ?? "0");
-    const quote = decodeURIComponent(props.dataQuote ?? props["data-quote"] ?? "");
+    const quote = decodeQuote(props.dataQuote ?? props["data-quote"] ?? "");
     const source = srcIdx >= 1 && srcIdx <= sources.length ? sources[srcIdx - 1] : null;
     const isActive =
       activePdf !== null &&
@@ -290,9 +338,10 @@ export function renderCitedAnswer(
   isStreaming?: boolean,
   activePdf?: ActivePdf | null,
 ): ReactNode {
+  const nonce = makeRenderNonce();
   const processedParts: string[] = [];
   for (const part of answer.parts) {
-    let processed = replaceCiteMarkersWithElements(part.markdown, part.references, displayNumberMap);
+    let processed = replaceCiteMarkersWithElements(part.markdown, part.references, displayNumberMap, nonce);
     // Append any references that have no matching {cite:N} marker in the markdown.
     const usedIndices = new Set<number>();
     for (const match of part.markdown.matchAll(CITE_MARKER_RE)) {
@@ -304,12 +353,8 @@ export function renderCitedAnswer(
         const ref = part.references[i];
         const key = citationKey(ref.source_index, ref.quote);
         const num = displayNumberMap.get(key);
-        if (num) {
-          const encodedQuote = encodeURIComponent(ref.quote);
-          orphanSups.push(
-            `<sup data-cite="1" data-num="${num}" data-src="${ref.source_index}" data-quote="${encodedQuote}">${num}</sup>`,
-          );
-        }
+        const sup = num ? citationSupHtml(num, ref.source_index, ref.quote, nonce) : "";
+        if (sup) orphanSups.push(sup);
       }
     }
     if (orphanSups.length > 0) {
@@ -326,11 +371,12 @@ export function renderCitedAnswer(
       {answer.tldr && <TldrBox text={answer.tldr} />}
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkMath]}
-        rehypePlugins={[rehypeRaw, [rehypeSanitize, sanitizeSchema], rehypeKatexLazy, rehypeMarkCitationsAfterFigures]}
+        rehypePlugins={[[rehypeOwnHtmlOnly, nonce], rehypeRaw, [rehypeSanitize, sanitizeSchema], rehypeKatexLazy, rehypeMarkCitationsAfterFigures]}
         components={{
           pre: makeMermaidPreRenderer(isStreaming),
           table: AnswerTable,
           sup: makeCitationSup(sources, onCiteClick, activePdf),
+          a: AnswerLink,
         }}
       >
         {fullMarkdown}
@@ -341,6 +387,9 @@ export function renderCitedAnswer(
 }
 
 // ── renderMarkdownAnswer ────────────────────────────────────
+// fade, while a streamed answer replaces text the reader may be reading
+// (useSmoothAnswer): its first blocks stay put and the rest is drawn in an
+// animated wrapper, fading out what goes or fading in what replaces it.
 export function renderMarkdownAnswer(
   md: string,
   tldr: string,
@@ -349,26 +398,45 @@ export function renderMarkdownAnswer(
   onCiteClick: (zeroBasedIndex: number, verbatimQuote: string) => void,
   isStreaming?: boolean,
   activePdf?: ActivePdf | null,
+  fade?: AnswerFade | null,
 ): ReactNode {
-  let processed = replaceCitationsWithElements(preprocessMath(md), displayNumberMap);
-  if (isStreaming) {
-    processed += '<span class="streaming-cursor"></span>';
-  }
-
-  return (
-    <div className={`structured-answer${isStreaming ? " structured-answer--streaming" : ""}`}>
-      {tldr && <TldrBox text={tldr} />}
+  const nonce = makeRenderNonce();
+  const split = fade ? splitForFade(md, fade) : null;
+  const markdown = (text: string, withCursor: boolean) => {
+    let processed = replaceCitationsWithElements(preprocessMath(text), displayNumberMap, nonce);
+    if (withCursor) processed += streamingCursorHtml(nonce);
+    return (
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkMath]}
-        rehypePlugins={[rehypeRaw, [rehypeSanitize, sanitizeSchema], rehypeKatexLazy, rehypeMarkCitationsAfterFigures]}
+        rehypePlugins={[[rehypeOwnHtmlOnly, nonce], rehypeRaw, [rehypeSanitize, sanitizeSchema], rehypeKatexLazy, rehypeMarkCitationsAfterFigures]}
         components={{
           pre: makeMermaidPreRenderer(isStreaming),
           table: AnswerTable,
           sup: makeCitationSup(sources, onCiteClick, activePdf),
+          a: AnswerLink,
         }}
       >
         {processed}
       </ReactMarkdown>
+    );
+  };
+
+  // The same element order with or without a fade, so the text that stays
+  // is updated in place rather than drawn again.
+  return (
+    <div className={`structured-answer${isStreaming ? " structured-answer--streaming" : ""}`}>
+      {tldr && <TldrBox text={tldr} />}
+      {markdown(split ? split.head : md, !!isStreaming && !split)}
+      {split && fade && (
+        <div className="answer-fade">
+          {markdown(split.settled, !!isStreaming && !split.fading)}
+          {split.fading && (
+            <div className={`answer-fade__${fade.phase}`} aria-hidden={fade.phase === "out" || undefined}>
+              {markdown(split.fading, !!isStreaming && fade.phase === "in")}
+            </div>
+          )}
+        </div>
+      )}
       {isStreaming && <StreamingSkeleton />}
     </div>
   );

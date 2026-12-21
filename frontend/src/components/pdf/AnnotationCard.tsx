@@ -12,6 +12,7 @@ import {
 import type { AnchorRect, AnnotationCardState } from "./types";
 import { useFloatingGeometry, useTrackedAnchor } from "./useFloatingAnchor";
 import { CheckIcon, ChevronIcon, CloseIcon, CopyIcon, StyleIcon, TrashIcon } from "./annotationIcons";
+import { formatWhen } from "../../lib/dates";
 
 interface AnnotationCardProps {
   card: AnnotationCardState;
@@ -32,13 +33,12 @@ interface AnnotationCardProps {
   onNoteSave: (note: string) => void;
   onDelete: () => void;
   onCopy: () => void;
+  /** The pane the viewer sits in; the surface is kept inside it when it fits. */
+  boundsRef?: React.RefObject<HTMLElement | null>;
 }
 
 function formatDate(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  const sameYear = d.getFullYear() === new Date().getFullYear();
-  return d.toLocaleDateString(undefined, sameYear ? { month: "short", day: "numeric" } : { month: "short", day: "numeric", year: "numeric" });
+  return formatWhen(iso);
 }
 
 /**
@@ -67,6 +67,7 @@ export default function AnnotationCard({
   onNoteSave,
   onDelete,
   onCopy,
+  boundsRef,
 }: AnnotationCardProps) {
   const pinned = card.mode === "pinned";
   const elRef = useRef<HTMLDivElement | null>(null);
@@ -77,7 +78,7 @@ export default function AnnotationCard({
   const sheet = compact && pinned;
 
   const { rect, onScreen } = useTrackedAnchor(measureAnchor, card.anchorRect, !sheet);
-  const geometry = useFloatingGeometry(elRef, rect, !sheet, `${pinned}|${highlight.id}|${noteDraft.length}`);
+  const geometry = useFloatingGeometry(elRef, rect, !sheet, `${pinned}|${highlight.id}|${noteDraft.length}`, boundsRef);
 
   const isOwn = !currentUserId || !highlight.user_id || highlight.user_id === currentUserId;
   const accent = colorDef(highlight.color).accent;

@@ -470,7 +470,7 @@
     /* Clips the first separator of every line, which hangs in the band
        the negative margin opened up. Vertical overflow stays visible for
        an inline editor's focus ring. */
-    clip-path: inset(-0.5rem -0.5rem -0.5rem var(--sep-w));
+    clip-path: inset(-0.75rem -0.5rem -0.75rem var(--sep-w));
     font-size: var(--fs-sm);
     line-height: 1.6;
     color: var(--text-secondary);
@@ -510,11 +510,52 @@
   }
   .doc-summary-pane--drop .doc-pane-factline .doc-pane-fact { font-size: var(--fs-sm); }
   /* A blank waiting to be filled is not a fact in the run: no "·" leading
-     into it, just a little air. */
-  .doc-summary-pane--drop .doc-pane-factline .doc-pane-meta-badge--add::before { content: none; }
+     into it or out of it, just a separator's width of air. Every blank is
+     the same dashed "+ Add …" pill, the venue's too: it is first in the run,
+     and without that air its "+" sat in the clipped band. */
+  .doc-summary-pane--drop .doc-pane-factline .doc-pane-meta-badge--add::before,
+  .doc-summary-pane--drop .doc-pane-factline .doc-pane-facts__item:has(> .doc-pane-meta-badge--add)::before { content: none; }
+  .doc-summary-pane--drop .doc-pane-factline > .doc-pane-meta-badge--add + .doc-pane-facts > .doc-pane-facts__item:first-child:not(:has(> .doc-pane-meta-badge--add))::before,
+  .doc-summary-pane--drop .doc-pane-factline .doc-pane-facts__item:has(> .doc-pane-meta-badge--add) + .doc-pane-facts__item:not(:has(> .doc-pane-meta-badge--add))::before { content: ""; }
+  .doc-summary-pane--drop .doc-pane-factline > .doc-pane-meta-badge--add.doc-pane-venue,
   .doc-summary-pane--drop .doc-pane-factline .doc-pane-facts__links > .doc-pane-meta-badge--add,
   .doc-summary-pane--drop .doc-pane-factline .doc-pane-facts__item .doc-pane-meta-badge--add {
-    margin-left: 0.5rem;
+    margin-left: var(--sep-w);
+  }
+  .doc-summary-pane--drop .doc-pane-factline > .doc-pane-meta-badge--add.doc-pane-venue {
+    padding: 0.0625rem 0.375rem;
+    border: 1px dashed var(--border);
+    font-size: var(--fs-2xs);
+    line-height: var(--lh-snug);
+    white-space: nowrap;
+  }
+
+  /* Tap targets. The blanks, the author names and the abstract's "more" are
+     set as small text; each gets a hit area at least 44px tall (and wide)
+     from a transparent pseudo-element, which leaves how it looks alone. */
+  .doc-summary-pane--drop .doc-pane-factline .doc-pane-meta-badge--add,
+  .doc-summary-pane--drop .doc-pane-authors-field .doc-pane-meta-badge--add,
+  .doc-summary-pane--drop .doc-pane-author-chip,
+  .doc-summary-pane--drop .doc-pane-abstract__more {
+    position: relative;
+  }
+  /* A badge clips its overflow for long values; a blank's label is short,
+     and the clip would cut its hit area back to the pill. */
+  .doc-summary-pane--drop .doc-pane-factline .doc-pane-meta-badge--add,
+  .doc-summary-pane--drop .doc-pane-authors-field .doc-pane-meta-badge--add {
+    overflow: visible;
+  }
+  .doc-summary-pane--drop .doc-pane-factline .doc-pane-meta-badge--add::after,
+  .doc-summary-pane--drop .doc-pane-authors-field .doc-pane-meta-badge--add::after,
+  .doc-summary-pane--drop .doc-pane-author-chip::after,
+  .doc-summary-pane--drop .doc-pane-abstract__more::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, 44px);
+    height: 44px;
+    transform: translate(-50%, -50%);
   }
 
   /* DOI: a text link like the facts around it, and its edit control a
@@ -814,6 +855,13 @@
   .lib-scopebar .lib-scopebar__actions { margin-right: -0.5rem; }
 }
 @media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  /* The full-bleed boxes here and in 12-mobile.css are 100vw wide, and 100vw
+     counts a classic scrollbar: on a narrow desktop window the rows ran a
+     scrollbar's width past the edge and the page scrolled sideways. Clip that
+     sliver at the content column (clip, not hidden: the sticky controls must
+     not get a scroll container of their own). */
+  .app-content:has(.library-unified) { overflow-x: clip; }
+
   /* Same full-bleed box as the rows, so the shelf's name starts on the
      titles' left edge at every width instead of 6px outside it. */
   .library-unified:not(.library-unified--split) .lib-scopebar,

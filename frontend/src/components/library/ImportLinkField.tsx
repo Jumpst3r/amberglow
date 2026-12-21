@@ -16,8 +16,7 @@ import { NO_PDF_HINT, licenseReason } from "../../lib/discoveredImport";
  * as a reference without a PDF: it cites and exports straight away, and the
  * file can be attached from the paper's PDF tab once the reader has it.
  *
- * Any other web address is kept as a web page: cited by its URL and the day
- * it was added, never fetched. The reader names it from its detail pane.
+ * Any other web address is refused: this field adds papers, not web pages.
  *
  * The server downloads a PDF only when its licence lets anyone redistribute it
  * (CC BY, CC BY-SA, CC0, public domain). For any other copy a DOI is added
@@ -40,6 +39,9 @@ interface Props {
   inputId?: string;
   /** Visible label above the input. */
   label?: string;
+  /** Opens the file picker, offered when the server cannot fetch the PDF
+   *  itself but the reader may have it. */
+  onUploadPdf?: () => void;
 }
 
 /** Where the reader can get the PDF themselves. */
@@ -49,10 +51,11 @@ type State =
   | { status: "idle" }
   | { status: "working" }
   | { status: "done"; message: string; link?: ManualLink }
-  | { status: "error"; message: string; link?: ManualLink };
+  /** `doi`: the paper can still be added without its PDF, by this DOI. */
+  | { status: "error"; message: string; link?: ManualLink; doi?: string; offerUpload?: boolean };
 
 
-export default function ImportLinkField({ collection, autoCollection = false, initialValue = "", onImported, inputId = "import-link-input", label = "Paste a link or DOI" }: Props) {
+export default function ImportLinkField({ collection, autoCollection = false, initialValue = "", onImported, inputId = "import-link-input", label = "Paste a link or DOI", onUploadPdf }: Props) {
   const [value, setValue] = useState(initialValue);
   const [state, setState] = useState<State>({ status: "idle" });
   const inputRef = useRef<HTMLInputElement>(null);
@@ -61,28 +64,11 @@ export default function ImportLinkField({ collection, autoCollection = false, in
     if (initialValue) setValue(initialValue);
   }, [initialValue]);
 
-  const parsed = parsePaperLink(value);
-  // An address on none of the paper hosts is a web page to keep as one.
-  const webPage = parsed?.kind === "url" && !isPaperHostUrl(parsed.url) ? parsed.url : null;
-
-  const addWebPage = async (url: string) => {
-    const res = await authFetch("/api/user/add-web-page", {
-      method: "POST",
-      credentials: "include",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ url, collection, ...(autoCollection && !collection ? { collection_mode: "auto" } : {}) }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (data.is_duplicate) {
-      setState({ status: "done", message: "That page is already in your library." });
-    } else if (res.ok && data.doc_id) {
-      setState({ status: "done", message: "Added as a web page, accessed today. Open it to give it a title, site and date." });
-      setValue("");
-      onImported();
-    } else {
-      setState({ status: "error", message: data.error ?? "Couldn't add that page." });
-    }
-  };
+  const link = parsePaperLink(value);
+  // An address on none of the paper hosts is a web page, which this field
+  // does not add.
+  const webPage = link?.kind === "url" && !isPaperHostUrl(link.url);
+  const parsed = webPage ? null : link;
 
   const addReference = async (doi: string, manual?: { reason: string; link: ManualLink }) => {
     const res = await authFetch("/api/user/add-reference", {
@@ -109,15 +95,15 @@ export default function ImportLinkField({ collection, autoCollection = false, in
     if (!parsed || state.status === "working") return;
     setState({ status: "working" });
     try {
-      if (webPage) {
-        await addWebPage(webPage);
-        return;
-      }
       let pdfUrl: string | null = null;
       if (parsed.kind === "doi") {
         const res = await authFetch(`/api/user/resolve-unpaywall?doi=${encodeURIComponent(parsed.doi)}`, { credentials: "include" });
         if (!res.ok) throw new Error("Couldn't look that DOI up.");
         const data = await res.json();
+        if (data.is_duplicate) {
+          setState({ status: "done", message: "Already in your library." });
+          return;
+        }
         pdfUrl = data.pdf_url ?? null;
         if (!pdfUrl) {
           await addReference(parsed.doi);
@@ -125,7 +111,7 @@ export default function ImportLinkField({ collection, autoCollection = false, in
         }
         if (data.server_import === false) {
           await addReference(parsed.doi, {
-            reason: licenseReason(data.license_label),
+            reason: data.license_unchecked ? "Its licence couldn't be checked right now, so Amberglow can't download it yet" : licenseReason(data.license_label),
             link: { href: data.landing_url ?? pdfUrl, label: "Open the paper's page" },
           });
           return;
@@ -148,6 +134,18 @@ export default function ImportLinkField({ collection, autoCollection = false, in
         });
       } else if (data.is_duplicate) {
         setState({ status: "done", message: "Already in your library." });
+      } else if (data.code === "license_unchecked") {
+        // The source is down or busy: say what still works rather than only
+        // "try again".
+        const doi: string | undefined = data.doi || (parsed.kind === "doi" ? parsed.doi : undefined);
+        setState({
+          status: "error",
+          message: doi || onUploadPdf
+            ? "Couldn't check this paper's licence right now, so its PDF can't be fetched yet. You can add it now and attach the PDF later, or try again shortly."
+            : data.error ?? "Couldn't check this paper's licence right now. Try again shortly.",
+          doi,
+          offerUpload: !!onUploadPdf,
+        });
       } else if (res.ok && data.job_id) {
         setState({ status: "done", message: "Importing…" });
         setValue("");
@@ -157,6 +155,16 @@ export default function ImportLinkField({ collection, autoCollection = false, in
       }
     } catch (err) {
       setState({ status: "error", message: err instanceof Error ? err.message : "Couldn't import that link." });
+    }
+  };
+
+  const addWithoutPdf = async (doi: string) => {
+    if (state.status === "working") return;
+    setState({ status: "working" });
+    try {
+      await addReference(doi);
+    } catch {
+      setState({ status: "error", message: "Couldn't add that paper." });
     }
   };
 
@@ -177,16 +185,20 @@ export default function ImportLinkField({ collection, autoCollection = false, in
           autoCapitalize="off"
           spellCheck={false}
           enterKeyHint="go"
-          placeholder="arxiv.org/abs/…, 10.xxxx/…, or a web page's address"
+          placeholder="arxiv.org/abs/…, 10.xxxx/… or an arXiv id"
           value={value}
           onChange={(e) => { setValue(e.target.value); if (state.status !== "working") setState({ status: "idle" }); }}
         />
         <button type="submit" className="import-link__btn" disabled={!parsed || state.status === "working"}>
-          {state.status === "working" ? "Adding…" : webPage ? "Add page" : "Add"}
+          {state.status === "working" ? "Adding…" : "Add"}
         </button>
       </div>
       {value.trim() && !parsed && state.status === "idle" && (
-        <p className="import-link__msg">Paste an arXiv, bioRxiv or medRxiv link, a DOI, or a web page's address (https://…).</p>
+        <p className="import-link__msg">
+          {webPage
+            ? "Web pages can't be added here. Paste an arXiv, bioRxiv or medRxiv link, or the paper's DOI."
+            : "Paste an arXiv, bioRxiv or medRxiv link, or a DOI."}
+        </p>
       )}
       {(state.status === "done" || state.status === "error") && (
         <p className={`import-link__msg import-link__msg--${state.status}`} role="status">
@@ -198,6 +210,20 @@ export default function ImportLinkField({ collection, autoCollection = false, in
             </>
           )}
         </p>
+      )}
+      {state.status === "error" && (state.doi || state.offerUpload) && (
+        <div className="import-link__actions">
+          {state.doi && (
+            <button type="button" className="import-link__action" onClick={() => void addWithoutPdf(state.doi!)}>
+              Add without PDF
+            </button>
+          )}
+          {state.offerUpload && onUploadPdf && (
+            <button type="button" className="import-link__action" onClick={onUploadPdf}>
+              Upload the PDF
+            </button>
+          )}
+        </div>
       )}
     </form>
   );

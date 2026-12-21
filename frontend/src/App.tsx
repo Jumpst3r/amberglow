@@ -1,6 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { Routes, Route, Navigate, Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { JobsProvider } from "./hooks/JobsContext";
+import { AICreditsProvider } from "./hooks/AICreditsContext";
 import { LibraryScopeProvider } from "./hooks/LibraryScopeContext";
 import { NotificationsProvider } from "./hooks/NotificationsContext";
 import { resetWatchlist } from "./lib/watchlistStore";
@@ -10,6 +11,7 @@ import { useDocuments, scheduleDocumentsRefresh, refreshDocuments, resetDocument
 import { resetTaxonomyVenues } from "./lib/taxonomyVenues";
 import DetachedAnswerWatcher from "./components/DetachedAnswerWatcher";
 import { clearListCache, readList, writeList } from "./lib/listCache";
+import { SIGN_OUT_URL, signOut } from "./lib/signOut";
 import ChatComposer from "./components/chat/ChatComposer";
 import QuestionCandidates from "./components/QuestionCandidates";
 import { lazyWithPreload } from "./lib/lazyWithPreload";
@@ -36,6 +38,7 @@ import { setCachedUserEmail, setSingleUser } from "./lib/currentUser";
 import { endUserEvents } from "./lib/userEvents";
 import { fetchSharedCollections, flattenSharedCollections, sharedCollectionPath, type SharedCollection, type CollectionDetail, type CollectionFolder } from "./lib/sharing";
 import { chatScopeLabel, type ChatScope, type ScopeSources } from "./lib/chatScope";
+import { collectionSortOrders } from "./lib/collectionTree";
 import { useUserProfile } from "./hooks/useUserProfile";
 import { addOverlayPaths, overlayBackgroundOf, overlayLinkState, overlayRootOf } from "./lib/overlayRoutes";
 import { pendingConversationState } from "./lib/askNavigation";
@@ -48,6 +51,8 @@ import { readNudgeSnooze, shouldShowProfileNudge, writeNudgeSnooze } from "./lib
 import "./App.css";
 import { afterBoot } from "./lib/afterBoot";
 import SpinningMark from "./components/SpinningMark";
+import HolidayScene from "./components/HolidayScene";
+import PublicChrome from "./components/PublicChrome";
 
 // Each page is its own chunk, fetched on first visit. The shell (sidebar,
 // search bar, tab bar) stays in the entry bundle; everything a given visit
@@ -62,6 +67,7 @@ const AskScreen = lazyWithPreload(() => import("./components/mobile/AskScreen"))
 const MobileMenu = lazyWithPreload(() => import("./components/mobile/MobileMenu"));
 const ShareAcceptPage = lazy(() => import("./components/ShareAcceptPage"));
 const LoginPage = lazy(() => import("./components/LoginPage"));
+const OAuthConsent = lazy(() => import("./components/OAuthConsent"));
 
 interface User {
   name: string;
@@ -92,7 +98,13 @@ function routeSection(path: string): string {
 
 function PublicConversationRoute({ signedIn }: { signedIn: boolean }) {
   const { token } = useParams<{ token: string }>();
-  return token ? <ConversationPage shareToken={token} signedIn={signedIn} /> : <Navigate to="/" replace />;
+  if (!token) return <Navigate to="/" replace />;
+  // Signed out, inside the public site's bar and footer when there is one.
+  return (
+    <PublicChrome show={!signedIn}>
+      <ConversationPage shareToken={token} signedIn={signedIn} />
+    </PublicChrome>
+  );
 }
 
 const OVERLAY_TITLES: Record<string, string> = {
@@ -457,16 +469,17 @@ function App() {
 
   }, []);
 
-  // Signing out is a plain link to the server. Clear the lists this browser
-  // keeps between visits first, so they do not outlive the session on a
-  // shared machine; the navigation waits at most a moment for it.
+  // Sign-out links point at the server's sign-out page (a GET there only
+  // offers a button). A plain click on one signs out here instead: signOut()
+  // clears the lists this browser keeps between visits, so they do not
+  // outlive the session on a shared machine, and POSTs the sign-out.
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       const a = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
-      if (!a || new URL(a.href, window.location.href).pathname !== "/api/auth/logout") return;
+      if (!a || new URL(a.href, window.location.href).pathname !== SIGN_OUT_URL) return;
       e.preventDefault();
-      void clearListCache().finally(() => { window.location.href = a.href; });
+      void signOut();
     };
     document.addEventListener("click", onClick, true);
     return () => document.removeEventListener("click", onClick, true);
@@ -595,7 +608,8 @@ function App() {
       count: shared.document_count,
     })),
     docs: userDocs,
-  }), [activeCollectionPaths, sharedCollections, userDocs]);
+    collectionOrder: collectionSortOrders(collectionDetails),
+  }), [activeCollectionPaths, sharedCollections, userDocs, collectionDetails]);
   const chatScope = useMemo<ChatScope>(
     () => ({ collections: activeCollections, docIds: activeDocIds }),
     [activeCollections, activeDocIds],
@@ -683,6 +697,19 @@ function App() {
   // The deployment holds this account at a screen of its own (see ext.tsx).
   if (gate) return gate;
 
+  // Where an MCP client sends the browser to ask for access: a screen of its
+  // own, like sign-in, so the decision is all there is on it. It sends a
+  // signed-out visitor through sign-in and back.
+  if (location.pathname === "/oauth/consent") {
+    return (
+      <div className="app">
+        <Suspense fallback={<RouteFallback />}>
+          <OAuthConsent signedIn={!!user} />
+        </Suspense>
+      </div>
+    );
+  }
+
   const appBody = (
     <>
       {/* The sidebar is a desktop object: an icon rail, a hover-expanded
@@ -739,6 +766,7 @@ function App() {
                   />
                 ) : (
                 <main className="main new-conversation-page">
+                  <HolidayScene />
                   <Link to="/library" className="back-to-library">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                       <polyline points="15 18 9 12 15 6" />
@@ -747,7 +775,7 @@ function App() {
                   </Link>
                   <div className="new-conversation">
                     <SpinningMark className="new-conversation__mark" />
-                    <h1 className="new-conversation__title">What do you want to know?</h1>
+                    <h1 className="new-conversation__title">Ask your library</h1>
                     <p className="new-conversation__sub">Every answer cites the paper and page it came from.</p>
                     <ChatComposer
                       sources={scopeSources}
@@ -802,7 +830,12 @@ function App() {
               )
             }
           />
-          <Route path="/mcp" element={user || hosted.SiteBar ? <McpServer isLoggedIn={!!user} /> : <SignInFirst />} />
+          <Route
+            path="/mcp"
+            element={user || hosted.SiteBar
+              ? <PublicChrome show={!user}><McpServer isLoggedIn={!!user} /></PublicChrome>
+              : <SignInFirst />}
+          />
           <Route
             path="/extension"
             element={user ? <ExtensionPage isLoggedIn /> : <Navigate to="/" replace />}
@@ -942,8 +975,10 @@ function App() {
       {isApproved ? (
         <JobsProvider documents={userDocs} onDocumentsChange={fetchUserDocCount}>
           <NotificationsProvider>
-            {scoped}
-            <GlobalImportingDock />
+            <AICreditsProvider>
+              {scoped}
+              <GlobalImportingDock />
+            </AICreditsProvider>
           </NotificationsProvider>
         </JobsProvider>
       ) : (

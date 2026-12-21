@@ -1,10 +1,12 @@
 import { isSingleUser } from "../lib/currentUser";
-import { Suspense, lazy, useEffect, useState, useRef, useMemo, useCallback, startTransition } from "react";
 import BrandMark from "./BrandMark";
+import { Suspense, lazy, useEffect, useLayoutEffect, useState, useRef, useMemo, useCallback, startTransition } from "react";
 import { useBackDismiss } from "../hooks/useBackDismiss";
 import { useIsPhone } from "../hooks/useMediaQuery";
 import { useResizablePane } from "../hooks/useResizablePane";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { EMPTY_SCOPE } from "../lib/chatScope";
+import ExternalSourcePane from "./conversation/ExternalSourcePane";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
@@ -21,10 +23,13 @@ import NerdStats from "./conversation/NerdStats";
 import { LivePipelineStatus } from "./OnboardingOverlay";
 import { useStreamingConversation } from "../hooks/useStreamingConversation";
 import { renderCitedAnswer, renderMarkdownAnswer } from "./conversation/AnswerRenderer";
+import AnswerLink, { MODEL_MARKDOWN_DISALLOWED } from "./conversation/AnswerLink";
 import ReferenceList from "./conversation/ReferenceList";
 import CopyAnswerButton from "./conversation/CopyAnswerButton";
-import { PublicShareBar, PublicShareCta, PublicShareUnavailable } from "./conversation/PublicShareChrome";
+import { PublicFollowUpBar, PublicShareBar, PublicShareCta, PublicShareUnavailable, SharedPapers } from "./conversation/PublicShareChrome";
 import CitationHoverCard from "./conversation/CitationHoverCard";
+import AnswerOutline from "./conversation/AnswerOutline";
+import { useQuestionInView } from "./conversation/useQuestionInView";
 import SharePopover from "./conversation/SharePopover";
 import ReadingControls from "./conversation/ReadingControls";
 import SourcePane from "./conversation/SourcePane";
@@ -33,6 +38,8 @@ import { AI_CREDITS_EXHAUSTED } from "../lib/aiCredits";
 import { CompletedFollowUp, ActiveFollowUp } from "./conversation/FollowUpSection";
 import { ConversationSkeleton, FollowUpBar, PipelineWarning } from "./conversation/ConversationHelpers";
 import StoppedPanel from "./conversation/StoppedPanel";
+import ResearchTrail, { ResearchDeeperButton } from "./conversation/ResearchTrail";
+import type { OpenTarget } from "./conversation/ActivityTimeline";
 import { useAnswerParsing } from "../hooks/useAnswerParsing";
 import { usePreloadCitedPdfs } from "../hooks/usePreloadCitedPdfs";
 import { polishQuery } from "../utils/polishQuery";
@@ -45,7 +52,7 @@ import {
   type ConversationShareLink,
   type RestrictedSource,
 } from "../lib/conversationSharing";
-import { getConversation } from "../lib/conversationCache";
+import { forgetConversation, getConversation } from "../lib/conversationCache";
 import { displayTitle } from "../lib/sourceDisplay";
 import { ActivityTimeline, type ShortlistPaper } from "./conversation/ActivityTimeline";
 import { isExternalDocId, openExternalSource } from "../lib/externalSource";
@@ -82,6 +89,10 @@ const SOURCE_PANE_MIN_W = 360;
 const ANSWER_MIN_W = 520;
 
 // ── Main component ──────────────────────────────────────────
+// The follow-up Research deeper sends: the planner reads it against the
+// answer before it, so the question researched is that answer's own.
+const RESEARCH_DEEPER_QUERY = "Research this further";
+
 export default function ConversationPage({ onNewConversation, shareToken, signedIn = true }: { onNewConversation?: () => void; shareToken?: string; signedIn?: boolean }) {
   // Re-render with KaTeX once an answer with math has loaded it (lib/lazyKatex).
   useKatexReady();
@@ -133,6 +144,9 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
   const [stopped, setStopped] = useState(false);
   const [editing, setEditing] = useState(false);
   const [followUpQuery, setFollowUpQuery] = useState<string | null>(null);
+  // The follow-up asks for research whatever its first search finds (Research
+  // deeper); a typed follow-up does not.
+  const [followUpResearch, setFollowUpResearch] = useState(false);
   // Stop on a follow-up keeps its question on the page, as it does for the
   // first question.
   const [fuStopped, setFuStopped] = useState(false);
@@ -155,16 +169,15 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
   useEffect(() => {
     if (pendingSelfCritique !== undefined) setConversationSelfCritique(pendingSelfCritique);
   }, [pendingSelfCritique]);
-  // Opening a source shows its PDF, except for a paper research found outside
-  // the library: there is no PDF, so its own page opens instead.
-  // Its stored link (often an open-access copy) is used when known.
+  // Opening a source shows its PDF. A paper research found outside the
+  // library has none: the same place shows the quoted passage, a link to the
+  // paper's own page and a way to add it (ExternalSourcePane), rather than
+  // sending the reader off to another site. Its stored link (often an
+  // open-access copy) is used when known.
   const externalLinks = useRef(new Map<string, string>());
   const openSource = useCallback((pdf: ActivePdf & { url?: string }) => {
-    if (isExternalDocId(pdf.docId)) {
-      openExternalSource({ doc_id: pdf.docId, url: pdf.url ?? externalLinks.current.get(pdf.docId) });
-      return;
-    }
-    setActivePdf(pdf);
+    if (pdf.url && isExternalDocId(pdf.docId)) externalLinks.current.set(pdf.docId, pdf.url);
+    setActivePdf({ docId: pdf.docId, page: pdf.page, highlightText: pdf.highlightText });
   }, []);
   const [refsHintVisible, setRefsHintVisible] = useState(
     () => localStorage.getItem("refs-hint-seen") !== "1",
@@ -219,6 +232,7 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
     pendingCollectionId,
     conversationSelfCritique,
     conversationDocIds,
+    followUpResearch,
   );
 
   // A follow-up shows no summary box, so its answer starts with the body: the
@@ -248,9 +262,10 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
   // paper from the previous answer would otherwise hide what this one is
   // drawing on. Every paper in the timeline opens again with one click.
   const { retry: retryFollowUp, cancel: cancelFollowUp } = followUpStream;
-  const askFollowUp = useCallback((q: string) => {
+  const askFollowUp = useCallback((q: string, research = false) => {
     setActivePdf(null);
     setFuStopped(false);
+    setFollowUpResearch(research);
     // The same question again (after Stop) is a retry; state alone would not
     // restart the stream.
     if (q === followUpQuery) retryFollowUp();
@@ -264,6 +279,9 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
     setFuStopped(false);
     retryFollowUp();
   }, [retryFollowUp]);
+  // A typed follow-up never carries Research deeper's flag over.
+  const askTypedFollowUp = useCallback((q: string) => askFollowUp(q), [askFollowUp]);
+  const researchDeeper = useCallback(() => askFollowUp(RESEARCH_DEEPER_QUERY, true), [askFollowUp]);
 
   // Bring a new follow-up into view, and keep following it while its answer
   // is written until the question reaches the top of the column. The reader
@@ -297,14 +315,18 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
   // ── Finalization effects ──────────────────────────────────
   const navigatedRef = useRef(false);
   const streamKeyRef = useRef(location.key);
+  // The saved answer takes over from the streamed one before the browser
+  // paints. Set later (it once went through startTransition), it left a frame
+  // or two with neither, which drew "Conversation not found." between them.
+  useLayoutEffect(() => {
+    if (!stream.finalData || navigatedRef.current) return;
+    setCameFromStream(true);
+    setData(stream.finalData as unknown as ConversationData);
+  }, [stream.finalData]);
   useEffect(() => {
     if (!stream.finalData || navigatedRef.current) return;
     navigatedRef.current = true;
     const d = stream.finalData;
-    startTransition(() => {
-      setCameFromStream(true);
-      setData(d as unknown as ConversationData);
-    });
     onNewConversationRef.current?.();
     // streamKey tells the route this is the same page settling on its saved
     // URL, so it is not remounted (see conversationRouteKey).
@@ -318,13 +340,15 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
     fuNavigatedRef.current = true;
     const d = followUpStream.finalData;
     const warning = followUpStream.warning;
+    // A cached copy of the thread no longer holds all of it.
+    if (id) forgetConversation(id);
     startTransition(() => {
       setCompletedFollowUps((prev) => [...prev, d as unknown as ConversationData]);
       if (warning && d.id) setFuWarnings((prev) => ({ ...prev, [d.id]: warning }));
       setFollowUpQuery(null);
     });
     onNewConversationRef.current?.();
-  }, [followUpStream.finalData, followUpStream.warning]);
+  }, [followUpStream.finalData, followUpStream.warning, id]);
 
   // ── In-progress tracking ───────────────────────────────────
   // The sidebar lists a question from the moment it is sent. If the reader
@@ -379,6 +403,12 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
       if (cancelled) return;
       if (d) {
         setData(d);
+        // The follow-ups saved under it come back with it: a reload shows
+        // the whole thread, not only its first answer.
+        if (d.follow_ups?.length) {
+          const saved = d.follow_ups;
+          setCompletedFollowUps((prev) => (prev.length ? prev : saved));
+        }
         setStillWriting(false);
         setLoading(false);
         return;
@@ -454,8 +484,9 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
     () => readOnly ? sharedReferenceItems(citedItems, activeSources) : citedItems,
     [activeSources, citedItems, readOnly],
   );
+  // A shared answer's uncited sources come withheld, with no doc_id.
   const sharedPaperCount = useMemo(
-    () => new Set(activeSources.map((s) => s.doc_id)).size,
+    () => new Set(activeSources.map((s) => s.doc_id).filter(Boolean)).size,
     [activeSources],
   );
   const hasPublicSources = readOnly && !hasError && activeSources.length > 0;
@@ -463,13 +494,12 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
   const hasAnswer = answerFormat !== null || !!data?.answer;
   const isFinalized = !!data;
   // The source rail is part of the conversation workspace rather than
-  // something that appears when a citation is clicked. It renders from the
-  // start, holding a placeholder that says what will land in it: the answer
-  // keeps one measure from the first token to the last, clicking a reference
-  // fills the rail in place instead of halving the column mid-sentence, and a
-  // conversation that picks up its first citation on a follow-up does not
-  // re-flow the paragraph being read. An error has no sources to open, so it
-  // keeps the single column.
+  // something that appears when a citation is clicked: it shows the answer's
+  // progress while it is written, the cited paper once a reference is opened,
+  // and between the two the mark and a line saying what lands in it. The
+  // answer keeps one measure throughout, and opening a reference fills the
+  // rail in place instead of halving the column mid-sentence. An error has no
+  // sources to open, so it keeps the single column.
   const showTwoColumn = !hasError && (isPending || hasAnswer || hasReferences || fuActive);
 
   // While an answer is written (the first one or a follow-up), the rail shows
@@ -515,6 +545,19 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
   // The rail shows the timeline while an answer is written (desktop); the
   // loading panel then leaves its own copy of the steps and papers out.
   const railShowsTimeline = showTwoColumn && !activePdf && (mainLive || fuLive);
+
+  // A paper from a research step, live in the rail or in a saved trail. An
+  // outside paper is labelled as opening its page, and the step knows little
+  // else about it.
+  const openTimelineTarget = useCallback((t: OpenTarget) => {
+    if (isExternalDocId(t.docId)) openExternalSource({ doc_id: t.docId, url: t.url ?? externalLinks.current.get(t.docId) });
+    else openSource({ docId: t.docId, page: t.page, highlightText: "" });
+  }, [openSource]);
+
+  // Research deeper is for chats searched across papers: a paper chat reads
+  // its one paper, and research does not run there.
+  const canResearchDeeper = !readOnly && !conversationDocId && !fuBusy
+    && (data?.stats?.pipeline === undefined || data.stats.pipeline === "multi_doc");
 
   // The open paper's identity, from whichever answer cited it.
   const activeSourceInfo = useMemo<Source | undefined>(() => {
@@ -636,10 +679,15 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
     openSource({ docId, page, highlightText });
   };
 
+  // The sticky bar over the column: its rule once scrolled, and the question
+  // of the answer being read once that question has scrolled away.
+  const barRef = useRef<HTMLDivElement | null>(null);
+  const bar = useQuestionInView(contentRef, barRef, !loading);
+
   // ── Early returns ─────────────────────────────────────────
   if (loading) return <ConversationSkeleton stillWriting={stillWriting} />;
 
-  if (fetchError || (!data && !streamingAnswer && !showOverlay && !stream.error && !stopped)) {
+  if (fetchError || (!data && !streamingAnswer && !showOverlay && !stream.finalData && !stream.error && !stopped)) {
     if (readOnly) return <PublicShareUnavailable message={shareRefusal} signedIn={signedIn} />;
     return (
       <div className="conversation-page">
@@ -663,43 +711,122 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
   return (
     <div
       ref={sourcePane.containerRef}
-      className={`conversation-page${cameFromStream ? "" : " page-enter"}${showTwoColumn ? " conversation-page--with-viewer" : ""}${showTwoColumn && sourcePane.width !== null ? " conversation-page--sized" : ""}${readOnly ? " conversation-page--read-only" : ""}`}
+      className={`conversation-page${cameFromStream ? "" : " page-enter"}${showTwoColumn ? " conversation-page--with-viewer" : ""}${showTwoColumn && sourcePane.width !== null ? " conversation-page--sized" : ""}${showTwoColumn && activePdf ? " conversation-page--reading" : ""}${readOnly ? " conversation-page--read-only" : ""}`}
       style={sourcePane.width !== null ? { ["--source-pane-w" as string]: `${sourcePane.width}px` } : undefined}
     >
       <div className="conversation-content" ref={contentRef}>
         {readOnly && <PublicShareBar signedIn={signedIn} createdAt={data?.created_at} />}
-        {!readOnly && (<div className="conversation-topbar">
-        {canGoBack ? (
-          <button
-            type="button"
-            className="conversation-back"
-            onClick={() => navigate(-1)}
-            title={answerInProgress ? "This answer keeps going and is saved to your chats." : undefined}
-          >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <polyline points="15 18 9 12 15 6" />
-            </svg>
-            Back
-          </button>
-        ) : (
-          <Link to="/library" className="conversation-back">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <polyline points="15 18 9 12 15 6" />
-            </svg>
-            Library
-          </Link>
+        {/* One slim bar that stays at the top of the column: the way back,
+            what the answer was drawn from (the question, once it has
+            scrolled away), the answer's tools, and a new chat. */}
+        {!readOnly && (
+          <div ref={barRef} className={`conv-bar${bar.stuck ? " is-stuck" : ""}`}>
+            {canGoBack ? (
+              <button
+                type="button"
+                className="conv-bar__icon"
+                onClick={() => navigate(-1)}
+                aria-label="Back"
+                title={answerInProgress ? "Back. This answer keeps going and is saved to your chats." : "Back"}
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <polyline points="15 18 9 12 15 6" />
+                </svg>
+              </button>
+            ) : (
+              <Link to="/library" className="conv-bar__icon" aria-label="Library" title="Library">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <polyline points="15 18 9 12 15 6" />
+                </svg>
+              </Link>
+            )}
+            <div className="conv-bar__mid">
+              {(conversationDocId || conversationScopeLabel) && (
+                <span
+                  className={`conv-bar__context${bar.question ? " is-hidden" : ""}`}
+                  title={conversationDocId ? conversationDocTitle || "Paper" : `Answered from ${conversationScopeLabel}`}
+                >
+                  {conversationDocId ? (
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                      <polyline points="14 2 14 8 20 8" />
+                    </svg>
+                  ) : (
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+                    </svg>
+                  )}
+                  <span>{conversationDocId ? conversationDocTitle || "Paper" : conversationScopeLabel}</span>
+                </span>
+              )}
+              <span className={`conv-bar__question${bar.question ? "" : " is-hidden"}`} aria-hidden="true" title={bar.last ?? undefined}>
+                {bar.last}
+              </span>
+            </div>
+            {(streamingAnswer || (isFinalized && hasAnswer)) && (
+              <div className="answer-toolbar">
+                <ReadingControls />
+                {isFinalized && hasAnswer && (
+                  <>
+                    <CopyAnswerButton getText={exportText} label="Copy conversation" iconOnly />
+                    <button type="button" className="answer-tool-btn answer-tool-btn--icon" onClick={handleExportMarkdown} title="Download as Markdown" aria-label="Download as Markdown">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                        <polyline points="7 10 12 15 17 10" />
+                        <line x1="12" y1="15" x2="12" y2="3" />
+                      </svg>
+                    </button>
+                    {/* A single-user install publishes nothing. */}
+                    {!isSingleUser() && (
+                      <div className="share-anchor">
+                        <button
+                          type="button"
+                          className={`answer-tool-btn${shareOpen ? " answer-tool-btn--on" : ""}`}
+                          onClick={handleShare}
+                          title="Create a read-only share link"
+                          aria-label="Share"
+                          aria-expanded={shareOpen}
+                        >
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
+                            <polyline points="16 6 12 2 8 6" />
+                            <line x1="12" y1="2" x2="12" y2="15" />
+                          </svg>
+                          <span className="conv-bar__label">Share</span>
+                        </button>
+                        {shareOpen && (
+                          <SharePopover
+                            link={shareLink}
+                            error={shareError}
+                            restricted={shareRestricted}
+                            busy={shareBusy}
+                            revoked={shareRevoked}
+                            onClose={() => setShareOpen(false)}
+                            onSetPermanent={handleSharePermanent}
+                            onRevoke={handleShareRevoke}
+                          />
+                        )}
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+            {/* A new chat starts from the whole library, not from whatever
+                this one was scoped to (App adopts a scope handed over). */}
+            <Link to="/search" state={{ scope: EMPTY_SCOPE }} className="conv-bar__new" aria-label="New chat">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <line x1="12" y1="5" x2="12" y2="19" />
+                <line x1="5" y1="12" x2="19" y2="12" />
+              </svg>
+              <span className="conv-bar__label">New chat</span>
+            </Link>
+          </div>
         )}
-          <Link to="/search" className="conversation-new">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <line x1="12" y1="5" x2="12" y2="19" />
-              <line x1="5" y1="12" x2="19" y2="12" />
-            </svg>
-            New chat
-          </Link>
-        </div>)}
 
-        {conversationDocId && (
-          <div className="conversation-meta" role="status" aria-live="polite">
+        {/* A shared answer has no bar: what it was drawn from sits above it. */}
+        {readOnly && conversationDocId && (
+          <div className="conversation-meta">
             <span className="conversation-meta__paper">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
@@ -710,7 +837,7 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
           </div>
         )}
 
-        {!conversationDocId && conversationScopeLabel && (
+        {readOnly && !conversationDocId && conversationScopeLabel && (
           <div className="conversation-meta">
             <span className="conversation-meta__scope" title={`Answered from ${conversationScopeLabel}`}>
               {/* A scope is a collection of papers, not one file. */}
@@ -722,11 +849,17 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
           </div>
         )}
 
-        <div className="conversation-query">
+        <AnswerOutline rootRef={contentRef} />
+
+        <div className="conversation-query" data-question={displayQuery}>
           {/* The heading is plainly the question; the label is for screen readers. */}
           <span className="sr-only">Question: </span>
           <h1>{displayQuery}</h1>
         </div>
+
+        {readOnly && !hasError && (
+          <SharedPapers citedItems={shareSourceItems} sources={activeSources} onOpen={handleOpenPdf} />
+        )}
 
         {/* The first answer's warning; a follow-up shows its own above it. */}
         {stream.warning && !warningDismissed && (
@@ -742,58 +875,8 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
           />
         ) : (
           <div className="conversation-answer">
-            <div className="conversation-answer__head">
-              <span className="conversation-label">Answer</span>
-              {!readOnly && (streamingAnswer || (isFinalized && hasAnswer)) && (
-                <div className="answer-toolbar">
-                  <ReadingControls />
-                  {isFinalized && hasAnswer && (
-                    <>
-                      <CopyAnswerButton getText={exportText} />
-                      <button type="button" className="answer-tool-btn" onClick={handleExportMarkdown} title="Download the conversation as a Markdown file">
-                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                          <polyline points="7 10 12 15 17 10" />
-                          <line x1="12" y1="15" x2="12" y2="3" />
-                        </svg>
-                        Download
-                      </button>
-                      {/* A single-user install publishes nothing. */}
-                      {!isSingleUser() && (
-                      <div className="share-anchor">
-                        <button
-                          type="button"
-                          className={`answer-tool-btn${shareOpen ? " answer-tool-btn--on" : ""}`}
-                          onClick={handleShare}
-                          title="Create a read-only share link"
-                          aria-expanded={shareOpen}
-                        >
-                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                            <circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" />
-                            <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" /><line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
-                          </svg>
-                          Share
-                        </button>
-                        {shareOpen && (
-                          <SharePopover
-                            link={shareLink}
-                            error={shareError}
-                            restricted={shareRestricted}
-                            busy={shareBusy}
-                            revoked={shareRevoked}
-                            onClose={() => setShareOpen(false)}
-                            onSetPermanent={handleSharePermanent}
-                            onRevoke={handleShareRevoke}
-                          />
-                        )}
-                      </div>
-                      )}
-                    </>
-                  )}
-                </div>
-              )}
-            </div>
-            {isFinalized && hasCitations && refsHintVisible && (
+            {/* A shared answer says this in one quiet line under it instead. */}
+            {!readOnly && isFinalized && hasCitations && refsHintVisible && (
               <div className="refs-hint" role="status" aria-live="polite">
                 <span>
                   {/* Two readings of the same instruction; the pointer media
@@ -826,6 +909,8 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
                 <LivePipelineStatus
                   stages={stream.stages}
                   onStop={handleStopGenerating}
+                  onAnswerNow={stream.answerNow}
+                  answerNowSent={stream.answerNowSent}
                   sources={stream.sources}
                   startedAt={stream.startedAt}
                   critiqueIteration={stream.critiqueIteration}
@@ -845,11 +930,19 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
                   handleCiteClick,
                   streamingAnswer,
                   activePdf,
+                  streamingAnswer ? stream.answerFade : null,
                 )
               ) : data?.answer ? (
-                <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatexLazy]}>{preprocessMath(data.answer)}</ReactMarkdown>
+                <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatexLazy]} disallowedElements={MODEL_MARKDOWN_DISALLOWED} components={{ a: AnswerLink }}>{preprocessMath(data.answer)}</ReactMarkdown>
               ) : null}
             </div>
+
+            {readOnly && hasCitations && (
+              <p className="share-refs-note">
+                <span className="pointer-verb">Click</span><span className="touch-verb">Tap</span>
+                {" "}a reference number to open the paper at the quoted passage.
+              </p>
+            )}
 
             {/* The answer's own sources, directly under it. */}
             {hasReferences && (
@@ -865,7 +958,14 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
             {readOnly && !signedIn && <PublicShareCta paperCount={sharedPaperCount} />}
 
             {!readOnly && isFinalized && (
+              <ResearchTrail stats={data?.stats} onOpen={openTimelineTarget} />
+            )}
+
+            {!readOnly && isFinalized && (
               <div className="answer-footer">
+                {canResearchDeeper && completedFollowUps.length === 0 && !fuActive && (
+                  <ResearchDeeperButton researched={!!data?.stats?.research_trigger} onClick={researchDeeper} />
+                )}
                 <FeedbackForm conversationId={id || data?.id || ""} />
                 <NerdStats
                   stats={data?.stats}
@@ -887,6 +987,8 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
             warning={fuWarnings[fu.id]}
             activePdf={activePdf}
             onCiteClick={(docId, page, highlightText) => openSource({ docId, page, highlightText })}
+            onOpenStepPaper={openTimelineTarget}
+            onResearchDeeper={canResearchDeeper && i === completedFollowUps.length - 1 && !fuActive ? researchDeeper : undefined}
           />
         ))}
 
@@ -897,6 +999,7 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
             ref={activeFollowUpRef}
             query={followUpQuery!}
             markdownChunks={followUpStream.markdownChunks}
+            fade={followUpStream.answerFade}
             markdownText={fuMarkdownText}
             sources={fuSources}
             displayNumberMap={fuDisplayNumberMap}
@@ -916,9 +1019,11 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
             foundInRail={railShowsTimeline}
             stopped={fuStopped}
             onStop={stopFollowUp}
+            onAnswerNow={followUpStream.answerNow}
+            answerNowSent={followUpStream.answerNowSent}
             onRetry={retryFollowUp}
             onAskAgain={askFollowUpAgain}
-            onSubmitEdit={askFollowUp}
+            onSubmitEdit={askTypedFollowUp}
           />
         )}
 
@@ -926,7 +1031,7 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
         {!readOnly && !hasError && (isFinalized || completedFollowUps.length > 0 || streamingAnswer || showOverlay) && (
           <div className="followup-dock">
             {!fuBusy && (isFinalized || completedFollowUps.length > 0) ? (
-              <FollowUpBar onSubmit={askFollowUp} />
+              <FollowUpBar onSubmit={askTypedFollowUp} />
             ) : (
               <div className="followup-bar followup-bar--disabled" aria-disabled="true">
                 <input type="text" placeholder="Ask a follow-up question…" disabled aria-describedby="followup-wait-note" />
@@ -939,6 +1044,13 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
                 </button>
               </div>
             )}
+          </div>
+        )}
+        {/* A signed-out reader can start a follow-up; sending it asks them
+            to sign up, as the answer is someone else's. */}
+        {readOnly && !signedIn && !hasError && (
+          <div className="followup-dock followup-dock--public">
+            <PublicFollowUpBar />
           </div>
         )}
         <CitationHoverCard rootRef={contentRef} />
@@ -975,7 +1087,17 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
             </button>
           </div>
           <div className="pdf-viewer-pane-main">
-            {activePdf ? (
+            {activePdf && isExternalDocId(activePdf.docId) ? (
+              <ExternalSourcePane
+                key={`${activePdf.docId}-${activePdf.highlightText}`}
+                docId={activePdf.docId}
+                source={activeSourceInfo}
+                quote={activePdf.highlightText}
+                url={externalLinks.current.get(activePdf.docId)}
+                readOnly={readOnly}
+                onClose={() => setActivePdf(null)}
+              />
+            ) : activePdf ? (
               <Suspense fallback={<LazyPaneFallback />}>
               {readOnly && shareToken ? (
                 <PublicPdfViewer
@@ -1003,14 +1125,12 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
                 researchReason={liveStream.researchReason}
                 shortlist={shortlist}
                 critiqueIteration={liveStream.critiqueIteration}
-                onOpen={(t) => openSource({ docId: t.docId, page: t.page, highlightText: "", url: t.url })}
+                onOpen={openTimelineTarget}
               />
             ) : (
               <div className="pdf-placeholder">
                 <BrandMark className="pdf-placeholder__mark" />
-                <p className="pdf-placeholder__hint">
-                  Click a reference number to read the passage in the paper.
-                </p>
+                <p className="pdf-placeholder__hint">Click a citation to open the relevant paper.</p>
               </div>
             )}
           </div>

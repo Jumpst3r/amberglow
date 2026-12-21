@@ -44,7 +44,14 @@ Limitations, future work, or open questions (2-4 sentences).
 ## Sample Questions
 2-3 short, general questions a reader might ask across a library or collection containing this paper. Keep them concise (under 10 words each), self-contained, and useful when several papers are retrieved. Ask about concepts, methods, findings, comparisons, or open questions. Do not refer to "this study", "this paper", "this document", "it", or "the authors" as if one source were selected. One question per line, prefixed with "- ".
 
-Use clear, precise language. Do not invent information not present in the excerpts. If a section cannot be filled from the given excerpts, write "Not enough information in the available excerpts."`
+Use clear, precise language. Do not invent information not present in the excerpts. If a section cannot be filled from the given excerpts, write "Not enough information in the available excerpts."
+
+` + summaryMathRule
+
+// summaryMathRule says how a summary writes math. The pane renders $…$ and
+// $$…$$ with KaTeX, as it does for answers; \(…\) would read as escaped
+// brackets in Markdown and show its LaTeX source.
+const summaryMathRule = "Write a mathematical symbol or expression in LaTeX between dollar signs, `$\\tau = 0.2$` inline or `$$...$$` on its own line, never between `\\(` and `\\)`. Write plain numbers and units as plain text."
 
 const genericSummarySystemPrompt = `You are a document summarizer. Given excerpts from a document, produce a structured summary in Markdown with exactly these sections:
 
@@ -55,6 +62,8 @@ A concise summary of the document's purpose and key content (3-5 sentences).
 2-3 short, general questions a reader might ask across a library or collection containing this document. Keep them concise (under 10 words each), self-contained, and useful when several documents are retrieved. Ask about concepts, methods, findings, comparisons, or open questions. Do not refer to "this study", "this paper", "this document", "it", or "the authors" as if one source were selected. One question per line, prefixed with "- ".
 
 Use clear, precise language. Do not invent information not present in the excerpts.
+
+` + summaryMathRule + `
 
 Negative Examples (do not):
 
@@ -76,23 +85,30 @@ Instead, do:
 // model. They are usually the same person; when an admin or a collaborator
 // triggers this for someone else's paper, the paper's owner still gets a say.
 // An owner who cannot be established is nobody who could have consented.
-func withDocumentContentConsent(ctx context.Context, docID, requesterID string) context.Context {
+//
+// It also returns whose chunks to read: the paper's are indexed under its
+// owner, so a collaborator's own user id would find none. When the owner
+// cannot be established that is the requester, as before.
+func withDocumentContentConsent(ctx context.Context, docID, requesterID string) (context.Context, string) {
 	owner, err := db.GetDocumentOwner(docID)
 	if err != nil || owner == "" {
 		if err != nil {
 			logging.Ctx(ctx).Errorf("[trace-consent] document %s owner lookup failed: %v", docID, err)
 		}
-		return tracing.WithContentConsent(ctx, false)
+		return tracing.WithContentConsent(ctx, false), requesterID
 	}
-	return tracing.WithContentConsent(ctx, db.TraceContentConsent(requesterID, owner), requesterID, owner)
+	return tracing.WithContentConsent(ctx, db.TraceContentConsent(requesterID, owner), requesterID, owner), owner
 }
 
 // GenerateDocumentSummary runs targeted RAG queries against a document's chunks,
 // deduplicates results, and generates a structured summary via the light LLM.
 // It is traced as a root "rag.paper_summary" span with a child span per
 // embed+search query and a final "prompt.paper_summary" span for the LLM call.
+//
+// userID is who asked: the paper's owner, or a collaborator whose access the
+// caller has checked. The chunks are read from the owner's index either way.
 func GenerateDocumentSummary(ctx context.Context, docID, userID string) (string, error) {
-	ctx = withDocumentContentConsent(ctx, docID, userID)
+	ctx, chunkOwner := withDocumentContentConsent(ctx, docID, userID)
 	tracer := tracing.Tracer()
 	ctx, rootSpan := tracer.Start(ctx, "rag.paper_summary",
 		oteltrace.WithAttributes(
@@ -132,7 +148,7 @@ func GenerateDocumentSummary(ctx context.Context, docID, userID string) (string,
 				return nil
 			}
 
-			results, err := SearchChunksByDocID(qCtx, embeddings[0], query, docID, userID, 3)
+			results, err := SearchChunksByDocID(qCtx, embeddings[0], query, docID, chunkOwner, 3)
 			if err != nil {
 				qSpan.SetStatus(codes.Error, err.Error())
 				return fmt.Errorf("search doc %s: %w", docID, err)
@@ -202,7 +218,7 @@ func GenerateDocumentSummary(ctx context.Context, docID, userID string) (string,
 // GenerateGenericDocumentSummary generates a summary for non-research
 // documents, traced like GenerateDocumentSummary.
 func GenerateGenericDocumentSummary(ctx context.Context, docID, userID string) (string, error) {
-	ctx = withDocumentContentConsent(ctx, docID, userID)
+	ctx, chunkOwner := withDocumentContentConsent(ctx, docID, userID)
 	tracer := tracing.Tracer()
 	ctx, rootSpan := tracer.Start(ctx, "rag.document_summary",
 		oteltrace.WithAttributes(
@@ -238,7 +254,7 @@ func GenerateGenericDocumentSummary(ctx context.Context, docID, userID string) (
 		return "No content found for this document.", nil
 	}
 
-	results, err := SearchChunksByDocID(rCtx, embeddings[0], query, docID, userID, 6)
+	results, err := SearchChunksByDocID(rCtx, embeddings[0], query, docID, chunkOwner, 6)
 	if err != nil {
 		rSpan.SetStatus(codes.Error, err.Error())
 		rSpan.End()

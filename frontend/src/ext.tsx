@@ -58,6 +58,21 @@ export interface AdminPage {
   nav: AdminNavItem;
 }
 
+/** Where a deployment announces its changes to signed-in readers. */
+export interface WhatsNew {
+  /** The page listing them: a path of the app (a page from `pages`) or a
+   *  full URL, which opens in a new tab. */
+  href: string;
+  /**
+   * An opaque id of the newest entry, such as its date ("2026-12-18"). While
+   * it differs from the one this browser last saw, the entry carries a dot.
+   * A browser that has seen none takes the current one as seen.
+   */
+  latest: string;
+  /** The entry's label; "What's new" without one. */
+  label?: string;
+}
+
 export interface HostedApp {
   /**
    * A screen to show instead of the app for this account (a consent screen,
@@ -69,6 +84,11 @@ export interface HostedApp {
   Landing?: ComponentType<{ isLoggedIn: boolean }>;
   /** Extra public pages, such as legal documents. */
   pages?: ExtraPage[];
+  /**
+   * A "What's new" entry in the account menu and the phone's More screen,
+   * with a dot while there is an entry this browser has not seen.
+   */
+  whatsNew?: WhatsNew;
   /** Extra admin console pages. */
   adminPages?: AdminPage[];
   /** Rendered once for a signed-in account, beside the app (a cookie notice). */
@@ -85,6 +105,10 @@ export interface HostedApp {
   ShareLanding?: ComponentType;
   /** What the sign-in page tells someone new about the approval queue. */
   loginApprovalNote?: string;
+  /** A line the sign-in page adds for someone who came from a sign-up
+   *  button (`?intent=signup`), after "Continue with … to create your
+   *  account." (and the approval note, under approval signup). */
+  signupNote?: string;
   /** What the approval wait screen says about the review. */
   pendingReview?: ReactNode;
   /**
@@ -104,6 +128,11 @@ export interface HostedApp {
   };
   /** Whether an approved account is told by email. */
   emailsOnApproval?: boolean;
+  /**
+   * Where "Report a bug" sends a signed-in reader. Without one, the core's own
+   * issue form for self-hosted instances; null leaves the link out.
+   */
+  bugReportUrl?: (() => string) | null;
   /** The sign-up button's label on the public pages. */
   signUpLabel?: string;
   /** An extra badge for an account in the admin approval queue, given its

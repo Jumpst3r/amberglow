@@ -85,13 +85,39 @@ function risDate(iso: string): string {
   return iso ? `${iso.replace(/-/g, "/")}${"/".repeat(4 - iso.split("-").length)}` : "";
 }
 
+const BIBTEX_ESCAPES: Record<string, string> = {
+  "\\": "\\textbackslash{}",
+  "{": "\\{",
+  "}": "\\}",
+  "&": "\\&",
+  "%": "\\%",
+  $: "\\$",
+  "#": "\\#",
+  _: "\\_",
+  "~": "\\textasciitilde{}",
+  "^": "\\textasciicircum{}",
+};
+
+/** Escapes what would start a macro or close the field early, braces and
+ *  backslashes included, as the library's own BibTeX writer does. */
 function bibtexEscape(s: string): string {
-  return s.replace(/([&%$#_])/g, "\\$1");
+  return s.replace(/[\\{}&%$#_~^]/g, (c) => BIBTEX_ESCAPES[c]);
 }
+
+/** A URL or DOI as the url and doi fields take it: verbatim, but for the
+ *  braces and backslashes that would unbalance the field. */
+function bibtexVerbatim(s: string): string {
+  return s.replace(/[{}\\]/g, encodeURIComponent);
+}
+
+/** What a stored cite key may hold to be written as it is: the characters
+ *  BibTeX, biblatex and pandoc all accept, as the server checks them. */
+const SAFE_CITE_KEY = /^[A-Za-z0-9_:.+/-]{1,100}$/;
 
 /** A cite key: the stored one, else surname + year + first title word. */
 function citeKey(item: CslItem, taken: Set<string>): string {
-  const stored = str(item["citation-key"]);
+  const given = str(item["citation-key"]);
+  const stored = SAFE_CITE_KEY.test(given) ? given : "";
   const first = names(item, "author")[0] ?? names(item, "editor")[0];
   const base =
     stored ||
@@ -106,10 +132,18 @@ function citeKey(item: CslItem, taken: Set<string>): string {
   return key;
 }
 
+/** One name for an author or editor field, escaped already: a literal name
+ *  keeps the braces that stop BibTeX splitting it. */
 function bibName(n: Name): string {
-  if (n.literal) return `{${n.literal}}`;
-  return [n.family, n.given].filter(Boolean).join(", ");
+  if (n.literal) return `{${bibtexEscape(n.literal)}}`;
+  return [n.family, n.given]
+    .filter((p): p is string => !!p)
+    .map(bibtexEscape)
+    .join(", ");
 }
+
+// The name lists, which bibName escapes name by name.
+const PRE_ESCAPED = new Set(["author", "editor"]);
 
 /** A web page as @misc, the way the library's own BibTeX writes one: the
  *  address in howpublished, the site and the day it was read in the note. */
@@ -120,8 +154,8 @@ function webBibtex(item: CslItem, key: string): string {
   const note = [site, accessed && url ? `Accessed: ${accessed}` : ""].filter(Boolean).join(". ");
   const fields: [string, string][] = [
     ["title", bibtexEscape(str(item.title))],
-    ["author", bibtexEscape(names(item, "author").map(bibName).join(" and "))],
-    ["howpublished", url ? `\\url{${url.replace(/[{}\\]/g, encodeURIComponent).replace(/([%#])/g, "\\$1")}}` : ""],
+    ["author", names(item, "author").map(bibName).join(" and ")],
+    ["howpublished", url ? `\\url{${bibtexVerbatim(url).replace(/([%#])/g, "\\$1")}}` : ""],
     ["year", year(item)],
     ["note", bibtexEscape(note)],
   ];
@@ -174,7 +208,7 @@ export function toBibtex(items: CslItem[]): string {
       ];
       const body = fields
         .filter(([, v]) => v)
-        .map(([k, v]) => `  ${k} = {${k === "url" || k === "doi" ? v : bibtexEscape(v)}}`)
+        .map(([k, v]) => `  ${k} = {${k === "url" || k === "doi" ? bibtexVerbatim(v) : PRE_ESCAPED.has(k) ? v : bibtexEscape(v)}}`)
         .join(",\n");
       return `@${type}{${citeKey(item, taken)},\n${body}\n}`;
     })
@@ -205,7 +239,9 @@ export function toRis(items: CslItem[]): string {
       lines.push(["ER", ""]);
       return lines
         .filter(([k, v]) => v || k === "ER")
-        .map(([k, v]) => `${k}  - ${v}`.trimEnd())
+        // One line per tag: a line break in a value would start a line that
+        // reads as a tag of its own, "ER" ending the record early.
+        .map(([k, v]) => `${k}  - ${v.replace(/[\r\n\v\f\u0085\u2028\u2029]+/g, " ")}`.trimEnd())
         .join("\n");
     })
     .join("\n\n");

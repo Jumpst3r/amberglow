@@ -46,6 +46,12 @@ type PaperGraphPaper struct {
 	// the difference between it and the drawn edges is what lets the surface
 	// admit to the cap.
 	Citers int `json:"citers"`
+	// CitationCount is the paper's own global citation count, the one its
+	// library pane shows; nil when it has never been looked up.
+	CitationCount *int `json:"citation_count,omitempty"`
+	// Collections is every collection the paper is filed under (Collection
+	// is the first of them, which colours it).
+	Collections []string `json:"collections,omitempty"`
 }
 
 // PaperGraphCiter is one paper citing the library from outside it.
@@ -150,7 +156,9 @@ SELECT d.id::text,
        COALESCE(d.doi, ''),
        (SELECT COUNT(DISTINCT LOWER(cp.citing_doi))
           FROM citing_papers cp
-         WHERE cp.document_id = d.id AND cp.citing_doi <> '')
+         WHERE cp.document_id = d.id AND cp.citing_doi <> ''),
+       d.citation_count,
+       ARRAY(SELECT p.path FROM ` + docCollectionPaths + ` AS p(path) ORDER BY 1)
 FROM documents d
 WHERE ` + accessibleDocsPredicate + `
 ORDER BY d.created_at DESC
@@ -246,9 +254,16 @@ LIMIT $3
 // hidden on one surface to turn up on another.
 const paperGraphCiterCTEs = `
 WITH acc AS (
-	SELECT d.id, LOWER(NULLIF(d.doi, '')) AS doi, COALESCE(d.collection, '') AS collection
+	SELECT d.id, LOWER(NULLIF(d.doi, '')) AS doi
 	FROM documents d
 	WHERE ` + accessibleDocsPredicate + `
+),
+acc_paths AS (
+	-- Every collection each paper is filed under, for what was answered there.
+	SELECT d.id, p.path AS collection
+	FROM documents d
+	CROSS JOIN LATERAL ` + docCollectionPaths + ` AS p(path)
+	WHERE d.id IN (SELECT id FROM acc)
 ),
 owned AS (
 	SELECT doi FROM acc WHERE doi IS NOT NULL
@@ -268,9 +283,10 @@ pairs AS (
 	  AND LOWER(cp.citing_doi) NOT IN (SELECT doi FROM owned)
 	  AND NOT EXISTS (
 	      SELECT 1 FROM handled h
+	      JOIN acc_paths ap ON ap.id = a.id
 	      WHERE h.doi = LOWER(cp.citing_doi)
-	        AND (h.collection = a.collection
-	             OR left(a.collection, length(h.collection) + 1) = h.collection || '/')
+	        AND (h.collection = ap.collection
+	             OR left(ap.collection, length(h.collection) + 1) = h.collection || '/')
 	  )
 ),
 citers AS (
@@ -374,8 +390,13 @@ func paperGraphPapers(userID string) ([]PaperGraphPaper, error) {
 	var out []PaperGraphPaper
 	for rows.Next() {
 		var p PaperGraphPaper
-		if err := rows.Scan(&p.ID, &p.Title, &p.Collection, &p.Year, &p.Authors, &p.Venue, &p.VenueType, &p.DOI, &p.Citers); err != nil {
+		var citations sql.NullInt64
+		if err := rows.Scan(&p.ID, &p.Title, &p.Collection, &p.Year, &p.Authors, &p.Venue, &p.VenueType, &p.DOI, &p.Citers, &citations, pq.Array(&p.Collections)); err != nil {
 			return nil, err
+		}
+		if citations.Valid {
+			n := int(citations.Int64)
+			p.CitationCount = &n
 		}
 		out = append(out, p)
 	}

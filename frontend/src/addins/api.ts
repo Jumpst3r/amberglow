@@ -1,5 +1,6 @@
 import type { CslItem } from "../lib/csl";
 import type { Retraction } from "../types/library";
+import { DIALOG_NOTICES } from "./dialogNotices";
 
 /** A preprint's published version, as the library's background pass found it in DBLP. */
 interface PublishedVersion {
@@ -63,10 +64,10 @@ const BATCH = 500;
 
 /** What to tell the person about a failed request. */
 function describeFailure(status: number | "offline"): string {
-  if (status === "offline") return "Can't reach Amberglow. Check your connection and try again.";
-  if (status === 429) return "Too many requests. Wait a moment and try again.";
-  if (status === 413) return "That's more than one request can carry. Try fewer papers at once.";
-  if (status >= 500) return "Amberglow had a problem answering. Try again in a minute.";
+  if (status === "offline") return DIALOG_NOTICES.offline;
+  if (status === 429) return DIALOG_NOTICES["rate-limited"];
+  if (status === 413) return DIALOG_NOTICES["too-large"];
+  if (status >= 500) return DIALOG_NOTICES["server-error"];
   return `The request failed (HTTP ${status}).`;
 }
 

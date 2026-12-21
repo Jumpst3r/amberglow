@@ -2,6 +2,7 @@ package mcpserver
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -18,11 +19,6 @@ import (
 	"github.com/Jumpst3r/amberglow/backend/logsafe"
 	"github.com/Jumpst3r/amberglow/backend/tracing"
 )
-
-// quotaFailClosedBytes mirrors the REST API's threshold (user/storage_handlers.go):
-// below it an unanswerable quota check is tolerated, at or above it the write
-// is refused.
-const quotaFailClosedBytes = 8 << 20 // 8 MB
 
 func registerTools(server *mcp.Server) {
 	registerListCollections(server)
@@ -162,7 +158,7 @@ func registerListDocuments(server *mcp.Server) {
 			scope = fmt.Sprintf("collection %q (including its sub-collections)", path)
 		}
 
-		tags, err := db.ListTagsForDocuments(documentIDs(docs))
+		tags, err := db.ListTagsForDocuments(user.Email, documentIDs(docs))
 		if err != nil {
 			logging.Ctx(ctx).Errorf("mcp list_documents: tags: %v", err)
 			return errResult("failed to load tags"), nil, nil
@@ -279,7 +275,7 @@ func registerQueryRAG(server *mcp.Server) {
 			sources, err = conversation.RunPipelineChunksOnly(usageCtx, args.Query, searchUserID, scope)
 		}
 		if err != nil {
-			return errResult("query failed: " + err.Error()), nil, nil
+			return errResult(queryFailure(ctx, err)), nil, nil
 		}
 
 		if len(sources) == 0 {
@@ -356,7 +352,7 @@ Use inline citations with this syntax: [^N|verbatim quote] where N is the 1-base
 Pass the sources array from query_rag results through UNCHANGED. Do not reorder, filter, or modify them — the citation indices must match.
 
 ## Verification
-Before anything is saved, every source is checked against the library (its doc_id must be a document you can read, and its text must come from that document) and every quote is checked against the source it cites. If anything fails, nothing is saved and the call returns the list of problems: fix them and call again.
+Before anything is saved, every source is checked against the library (its doc_id must be a document you can read, and its text must come from that document) and every quote is checked against the source it cites. The answer needs at least one source and at least one citation. If anything fails, nothing is saved and the call returns the list of problems: fix them and call again. The page shows each source's file name, title, authors and page as the library records them, and renders Markdown only: HTML tags are removed.
 
 It creates a shareable page and returns a URL — show this URL to the user so they can view your answer with full formatting and source citations.`,
 	}, func(ctx context.Context, req *mcp.CallToolRequest, args presentAnswerArgs) (*mcp.CallToolResult, any, error) {
@@ -372,9 +368,17 @@ It creates a shareable page and returns a URL — show this URL to the user so t
 			return errResult("either 'markdown' or 'parts' is required"), nil, nil
 		}
 
+		// The page renders markdown; HTML in it is dropped before anything
+		// is checked, so what is verified is what the page shows.
+		args.Markdown = stripRawHTML(args.Markdown)
+		for i := range args.Parts {
+			args.Parts[i].Markdown = stripRawHTML(args.Parts[i].Markdown)
+		}
+
 		// Nothing is saved until every source is real and every citation
 		// holds: the page is what the user reads as verified, so a broken
 		// citation is sent back to the agent to fix rather than published.
+		// Each source's display metadata is replaced with the library's.
 		problems, err := validateAnswer(ctx, user.Email, args.Sources, args.Markdown, args.Parts)
 		if err != nil {
 			logging.Ctx(ctx).Errorf("[mcp present_answer] validating sources: %v", err)
@@ -437,6 +441,18 @@ It creates a shareable page and returns a URL — show this URL to the user so t
 			Sources:          srcJSON,
 		}
 
+		// A saved answer is stored data: refused, saying why, when the
+		// account is over its storage limit. A usage read that fails lets
+		// it through; one answer page is small.
+		size := int64(len(conv.Query) + len(conv.StructuredAnswer) + len(conv.Sources))
+		if err := db.CheckDataGrowth(user.Email, size); err != nil {
+			var limitErr *db.StorageLimitError
+			if errors.As(err, &limitErr) {
+				return errResult(limitErr.Error() + ". Empty the trash or remove papers, notes or conversations to free space, then try again."), nil, nil
+			}
+			logging.Ctx(ctx).Warnf("[mcp present_answer] storage check: %v", err)
+		}
+
 		if err := db.InsertConversation(conv); err != nil {
 			return errResult("failed to save conversation: " + err.Error()), nil, nil
 		}
@@ -462,6 +478,20 @@ func textResult(text string) *mcp.CallToolResult {
 	return &mcp.CallToolResult{
 		Content: []mcp.Content{&mcp.TextContent{Text: text}},
 	}
+}
+
+// queryFailure is what an agent is told when retrieval fails. The error
+// itself goes to the log: an embedding or rerank refusal carries the model
+// provider's response body, which is the operator's business, not the agent's.
+func queryFailure(ctx context.Context, err error) string {
+	switch {
+	case errors.Is(err, aiusage.ErrAICreditsExhausted):
+		return "query failed: " + db.AICreditsRefusalMessage(err)
+	case errors.Is(err, aiusage.ErrAICreditsUnavailable):
+		return "query failed: " + db.AICreditsUnavailableMessage
+	}
+	logging.Ctx(ctx).Errorf("mcp query_rag: %v", err)
+	return "query failed: the search could not be run just now; try again shortly"
 }
 
 func errResult(msg string) *mcp.CallToolResult {

@@ -166,3 +166,23 @@ describe("formatEta", () => {
     expect(formatEta(65 * 60_000)).toBe("1h 5m");
   });
 });
+
+describe("estimating", () => {
+  it("offers no estimate while every file is still queued", () => {
+    const s = observe(newSession(0, T), rows(["a", "queued"]), 0, false);
+    expect(summarize(s, 0).estimating).toBe(false);
+    // It would only stand still while the clock runs.
+    expect(summarize(s, 15_000).estimating).toBe(false);
+  });
+  it("estimates while a file moves through its stage, and not once it has overrun it", () => {
+    let s = observe(newSession(0, T), rows(["a", "queued"]), 0, false);
+    s = observe(s, rows(["a", "extracting"]), 1000, false);
+    expect(summarize(s, 2000).estimating).toBe(true);
+    expect(summarize(s, 1000 + T.extracting + 5000).estimating).toBe(false);
+  });
+  it("keeps estimating past the expected time while the backend reports a count", () => {
+    let s = observe(newSession(0, T), [{ key: "a", stage: "extracting" }], 0, false);
+    s = observe(s, [{ key: "a", stage: "extracting", reported: { stage: "extracting", done: 3, total: 10 } }], 1000, false);
+    expect(summarize(s, T.extracting + 5000).estimating).toBe(true);
+  });
+});

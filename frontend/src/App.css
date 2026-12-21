@@ -43,3 +43,5 @@
 @import "./styles/29-watches.css";
 /* The local model on the icon rail: Ollama only, admins only. */
 @import "./styles/30-model-indicator.css";
+/* The ask page's winter-holiday snow and sleigh, in season only. */
+@import "./styles/31-holiday.css";

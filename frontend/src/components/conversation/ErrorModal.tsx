@@ -42,7 +42,7 @@ export default function ErrorModal({ errorCode, errorMessage, onDismiss, onRetry
             </svg>
           </div>
         )}
-        {(errorCode === "llm_error" || errorCode === "connection_lost" || errorCode === "rate_limited") && (
+        {(errorCode === "llm_error" || errorCode === "connection_lost" || errorCode === "rate_limited" || errorCode === "ai_credits_unavailable") && (
           <div className="error-modal__icon error-modal__icon--danger">
             <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <polygon points="7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2" />
@@ -55,6 +55,7 @@ export default function ErrorModal({ errorCode, errorMessage, onDismiss, onRetry
            errorCode === "connection_lost" ? "Connection lost" :
            errorCode === "rate_limited" ? "Slow down a moment" :
            errorCode === "ai_credits_exhausted" ? "AI credits used up" :
+           errorCode === "ai_credits_unavailable" ? "Couldn't check your AI credits" :
            "Something went wrong"}
         </h3>
         <p className="error-modal__message">{errorMessage}</p>

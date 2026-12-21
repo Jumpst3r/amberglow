@@ -3,6 +3,7 @@ package rag
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -120,6 +121,11 @@ type Metadata struct {
 	// fills it in from the file it extracted, whatever route the upload took,
 	// and it is stored on the document row as the owner's storage usage.
 	FileSizeBytes int64
+	// StorageReservation is the key of the storage the submitting route set
+	// aside for this job (db.ReserveStorage), which SubmitJob hands to the
+	// job; empty when the route reserved nothing, and SubmitJob records the
+	// job's footprint itself. Never stored with the job.
+	StorageReservation string
 	// AutoCollection asks the worker to choose an existing collection for
 	// the paper (autofile), because nobody is there to choose one: a
 	// quick-save from the extension, an MCP ingest, a URL import. It is
@@ -340,6 +346,16 @@ func processIndexing(job *jobs.Job, docItems []DocItem, artifactCandidates []Art
 	if tooLarge {
 		embeddingSkipped = db.EmbeddingSkippedTooLarge
 	}
+	// Out of AI credits, the document is stored the same way, readable but
+	// not yet searchable, and indexed once the credits can cover it (see
+	// credits_reindex.go): refusing the paper outright would lose the
+	// reader's upload over the month's answers.
+	if len(chunks) > 0 && !EmbeddingsFit(usageCtx, meta.UserID, chunksEmbedBytes(chunks, meta)) {
+		logging.Ctx(usageCtx).Infof("[job %s] AI credits cannot cover embedding %d chunks; storing the document to index later",
+			job.ID(), len(chunks))
+		chunks = nil
+		embeddingSkipped = db.EmbeddingSkippedAICredits
+	}
 	SetChunksCount(job, len(chunks))
 
 	// Embed chunk texts and section headings in parallel. Concurrency across
@@ -404,7 +420,22 @@ func processIndexing(job *jobs.Job, docItems []DocItem, artifactCandidates []Art
 		return nil
 	})
 	if err := eg.Wait(); err != nil {
-		return err
+		// A refusal for an allowance that could not be read is treated
+		// the same way: the document waits, and the credits sweep indexes
+		// it once the allowance can be read again.
+		if !errors.Is(err, aiusage.ErrAICreditsExhausted) && !errors.Is(err, aiusage.ErrAICreditsUnavailable) {
+			return err
+		}
+		// The credits ran out partway (another job spent them meanwhile):
+		// stored to index later, as above.
+		logging.Ctx(usageCtx).Infof("[job %s] AI credits ran out while embedding; storing the document to index later", job.ID())
+		chunks, textEmbeddings, headingEmbeddingsCompact, headingIdx = nil, nil, nil, nil
+		embeddingSkipped = db.EmbeddingSkippedAICredits
+		SetChunksCount(job, 0)
+	}
+	if embeddingSkipped != "" {
+		// The upload page says why this document is not searchable yet.
+		job.SetExtra("embedding_skipped", embeddingSkipped)
 	}
 
 	// Expand the compact heading embeddings back into a per-chunk slot
@@ -448,6 +479,12 @@ func processIndexing(job *jobs.Job, docItems []DocItem, artifactCandidates []Art
 		} else {
 			meta.Collection = auto.suggestion.Path
 		}
+	}
+	if meta.CollectionID != "" && !db.MayFileInto(meta.UserID, meta.CollectionID) {
+		// The uploader has lost write access since the upload was accepted
+		// (a retry, or a job that waited): the paper stays theirs, unfiled.
+		logging.Ctx(usageCtx).Infof("[job %s] no longer allowed to file into collection %s; keeping the paper unfiled", job.ID(), meta.CollectionID)
+		meta.CollectionID = ""
 	}
 	collectionID := meta.CollectionID
 	if collectionID == "" && auto.file {
@@ -519,7 +556,9 @@ func processIndexing(job *jobs.Job, docItems []DocItem, artifactCandidates []Art
 	}
 
 	// Re-embed mode: the document row already exists in Postgres; refresh
-	// chunk_count and regenerate the AI summary against the new chunks.
+	// chunk_count and regenerate the AI summary against the new chunks. The
+	// summary is charged to the document's owner, like its embeddings: this
+	// path also indexes documents whose upload was skipped for lack of credits.
 	// Re-embed is a manual admin action with a different latency profile,
 	// so the summary stays inline rather than going through the async queue.
 	if meta.Reembed {
@@ -531,11 +570,11 @@ func processIndexing(job *jobs.Job, docItems []DocItem, artifactCandidates []Art
 			if err := db.SetDocumentEmbeddingSkipped(meta.DocID, embeddingSkipped); err != nil {
 				logging.Ctx(usageCtx).Errorf("[job %s] reembed: record embedding_skipped failed: %v", job.ID(), err)
 			}
-			if tooLarge {
+			if embeddingSkipped != "" {
 				return nil
 			}
 			summaryCtx, cancel := context.WithTimeout(
-				aiusage.WithAttribution(usageCtx, "system", "maintenance_reembed", job.ID()), 120*time.Second)
+				aiusage.WithAttribution(usageCtx, meta.UserID, "maintenance_reembed", job.ID()), 120*time.Second)
 			defer cancel()
 			// A web page gets no summary, as in processEnrichment.
 			isWeb := false
@@ -606,7 +645,7 @@ func processIndexing(job *jobs.Job, docItems []DocItem, artifactCandidates []Art
 				discardJobChunks(usageCtx, job, meta.DocID, points)
 				return jobs.Public("this paper already has a PDF", nil)
 			}
-			if tooLarge {
+			if embeddingSkipped != "" {
 				if err := db.SetDocumentEmbeddingSkipped(meta.DocID, embeddingSkipped); err != nil {
 					logging.Ctx(usageCtx).Errorf("[job %s] record embedding_skipped on %s: %v", job.ID(), meta.DocID, err)
 				}
@@ -643,7 +682,7 @@ func processIndexing(job *jobs.Job, docItems []DocItem, artifactCandidates []Art
 			discardJobChunks(usageCtx, job, meta.DocID, points)
 			return fmt.Errorf("insert document into DB: %w", err)
 		}
-		if tooLarge {
+		if embeddingSkipped != "" {
 			if err := db.SetDocumentEmbeddingSkipped(meta.DocID, embeddingSkipped); err != nil {
 				logging.Ctx(usageCtx).Errorf("[job %s] record embedding_skipped on %s: %v", job.ID(), meta.DocID, err)
 			}
@@ -689,7 +728,7 @@ func processIndexing(job *jobs.Job, docItems []DocItem, artifactCandidates []Art
 
 		// Sync collection_id on the new document.
 		if meta.CollectionID != "" {
-			// Shared collection: ID already resolved and access-checked by handler.
+			// Shared collection: access checked again above, at filing time.
 			_ = db.SyncDocumentCollectionID(meta.DocID, meta.CollectionID)
 			// Log activity for the shared collection.
 			docName := meta.Description
@@ -864,7 +903,7 @@ func processEnrichment(jobID, docID, userID string, isResearchPaper bool, page1T
 					// computer science, a scan, a cover sheet. Look the
 					// paper up by its title instead, and take a hit only when it
 					// verifiably is this paper.
-					doi = findAndAdoptDOIByTitle(ctx, jobID, docID, !disableCrossref, useOC, useOA)
+					doi = findAndAdoptDOIByTitle(ctx, jobID, docID, page1Text, !disableCrossref, useOC, useOA)
 				}
 			}
 
@@ -916,7 +955,8 @@ func processEnrichment(jobID, docID, userID string, isResearchPaper bool, page1T
 // first page routinely picks up a running header or a line of the abstract, and
 // an indexed record is more trustworthy than that guess. Every other field is
 // only filled in when the document has nothing, so a value already established
-// by the extractor or an earlier pass is never overwritten.
+// by the extractor or an earlier pass is never overwritten, except a year read
+// off the pages (see replaceWeakYear).
 func applyPaperFacts(jobID, docID string, facts PaperFacts) {
 	if facts.Empty() {
 		return
@@ -945,6 +985,12 @@ func applyPaperFacts(jobID, docID string, facts PaperFacts) {
 	}
 	if facts.Abstract != "" && doc.Abstract == "" {
 		fields["abstract"] = facts.Abstract
+	}
+	// A year already there is replaced only when it is the weaker one: read
+	// off the pages, or later than the venue's (see replaceWeakYear). Run
+	// last, so it sees the venue this pass fills in.
+	if facts.PubYear != "" && doc.PubYear != "" {
+		defer replaceWeakYear(context.Background(), "enrich "+jobID, docID, facts.PubYear, "", db.FieldSourceIndex)
 	}
 	if len(fields) == 0 {
 		return
@@ -1035,4 +1081,16 @@ func flagPossibleDuplicate(jobID, docID, userID string) {
 	}
 	logging.Infof("[enrich %s] flagged doc %s as a possible duplicate of %s (matched on %s)",
 		jobID, docID, match.DocumentID, match.Signal)
+}
+
+// chunksEmbedBytes is about how many bytes embedding chunks sends: each
+// chunk's text with its document and section prefix, and each heading once
+// more on its own.
+func chunksEmbedBytes(chunks []Chunk, meta Metadata) int {
+	prefix := len(meta.Description) + len(meta.FileName) + 32
+	n := 0
+	for _, c := range chunks {
+		n += prefix + len(c.Text) + 2*len(c.Heading)
+	}
+	return n
 }

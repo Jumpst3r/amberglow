@@ -698,6 +698,40 @@
   outline-offset: 2px;
 }
 
+/* Answer now: ends research and writes the answer from what it found.
+   The way forward, so it leads Stop in weight. */
+.conv-stream__answer-now {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  height: 2rem;
+  padding: 0 0.75rem;
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: border-color var(--dur-1), background var(--dur-1), color var(--dur-1);
+}
+
+.conv-stream__answer-now:hover:not(:disabled) {
+  border-color: var(--text-tertiary);
+  background: var(--surface-hover);
+}
+
+.conv-stream__answer-now:disabled {
+  color: var(--text-tertiary);
+  cursor: default;
+}
+
+.conv-stream__answer-now:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
 /* What retrieval found, shown while the answer is written. */
 .conv-stream__found {
   margin-top: 0.25rem;
@@ -706,13 +740,6 @@
   border-radius: var(--radius-lg);
   background: var(--bg-subtle);
   animation: convStreamPhaseIn 0.45s var(--ease-out);
-}
-
-/* On a desktop the rail beside the answer lists the same papers, in full and
-   clickable, so this copy is hidden there. */
-@media (min-width: 901px) {
-  .conv-stream--found-in-rail .conv-stream__found,
-  .conv-stream--found-in-rail .conv-stream__agent { display: none; }
 }
 
 .answer-text .conv-stream__found-title,
@@ -773,12 +800,14 @@
   animation: convStreamPhaseIn 0.45s var(--ease-out);
 }
 
+/* The dot has a column of its own and the words wrap in the other, so a long
+   label stays beside its dot instead of dropping onto a line of its own. */
 .answer-text .conv-stream__agent-step,
 .conv-stream__agent-step {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.25rem 0.625rem;
+  display: grid;
+  grid-template-columns: 6px minmax(0, 1fr);
+  column-gap: 0.75rem;
+  align-items: start;
   margin: 0;
   font-size: var(--fs-sm);
   line-height: var(--lh-snug);
@@ -787,13 +816,16 @@
 
 .conv-stream__agent-step::before {
   content: "";
-  flex: 0 0 auto;
   width: 6px;
   height: 6px;
-  margin-right: 0.125rem;
   border-radius: 50%;
   background: var(--text-tertiary);
-  align-self: center;
+  /* On the first line's middle, however many lines the label takes. */
+  margin-top: calc((1em * var(--lh-snug) - 6px) / 2);
+}
+
+.conv-stream__agent-text {
+  min-width: 0;
 }
 
 .conv-stream__agent-step--running { color: var(--text); }
@@ -805,18 +837,28 @@
 .conv-stream__agent-step--skipped { color: var(--text-tertiary); }
 
 .conv-stream__agent-label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 .conv-stream__agent-result {
+  margin-left: 0.625rem;
   font-size: var(--fs-xs);
   color: var(--text-tertiary);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .conv-stream__agent-step--running::before { animation: none; }
+}
+
+/* On a desktop the rail beside the answer lists the same steps and papers,
+   in full and clickable, so this copy is hidden there. After the rules above,
+   and as specific as `.answer-text .conv-stream__agent`, or that one wins
+   and the log shows twice. */
+@media (min-width: 901px) {
+  .conv-stream--found-in-rail .conv-stream__found,
+  .answer-text .conv-stream--found-in-rail .conv-stream__found,
+  .conv-stream--found-in-rail .conv-stream__agent,
+  .answer-text .conv-stream--found-in-rail .conv-stream__agent { display: none; }
 }
 
 /* The draft's summary while self-review checks it. */
@@ -1850,13 +1892,6 @@
   }
 }
 
-/* The one collapsible section in the summary body: citations per year.
-   References and cited-by have a sub-panel of their own. */
-.doc-citations-section {
-  margin-top: 1.5rem;
-  padding-top: 0;
-}
-
 /* Pending references banner */
 .doc-refs-pending-banner {
   display: flex;
@@ -1875,32 +1910,6 @@
   width: 14px;
   height: 14px;
   border-width: 2px;
-}
-
-/* Collapsible section header button */
-.doc-citations-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  background: none;
-  border: none;
-  cursor: pointer;
-  padding: 0.125rem 0;
-  margin-bottom: 0.375rem;
-  font-family: var(--font-body);
-  font-size: var(--fs-2xs);
-  font-weight: 600;
-  color: var(--text-secondary);
-}
-.doc-citations-toggle:hover {
-  color: var(--text-primary);
-}
-.doc-citations-toggle__chevron {
-  transition: transform var(--dur-1) ease;
-  flex-shrink: 0;
-}
-.doc-citations-toggle__chevron--open {
-  transform: rotate(90deg);
 }
 
 /* Badges on a reference row (see .doc-refs-row in the sub-panel below). */
@@ -2921,6 +2930,19 @@ button.doc-citation-badge--lib:hover {
    scroll position and page anchors stay put. */
 .pdf-page-slot {
   position: relative;
+}
+
+/* The embedded viewer's pages fill the pane's width, so on a page-white pane
+   one page ran into the next with nothing to mark the turn. A tinted ground,
+   a gap and a hairline edge set each page apart, as reading mode does. */
+.pdf-viewer-container {
+  background: var(--bg-subtle);
+}
+.pdf-viewer-container .pdf-page-slot + .pdf-page-slot {
+  margin-top: 0.625rem;
+}
+.pdf-viewer-container .react-pdf__Page {
+  box-shadow: 0 0 0 1px var(--border), var(--shadow-sm);
 }
 
 /* ── Cited passage ────────────────────────────────────────────

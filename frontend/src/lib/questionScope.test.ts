@@ -53,3 +53,30 @@ describe("paper scopes", () => {
     expect(qs.every((q) => q.includes("your selection") || q.includes("the selected papers"))).toBe(true);
   });
 });
+
+describe("variety", () => {
+  const stored = [
+    "Why does batch normalization speed up training?",
+    "How does batch normalization reduce internal covariate shift?",
+    "What is the threat model?",
+    "Does batch normalization help small batches?",
+  ];
+
+  it("offers one question per topic, then questions about the whole library", () => {
+    expect(scopeCandidateQuestions(stored, [], 4)).toEqual([
+      "Why does batch normalization speed up training?",
+      "What is the threat model?",
+      "What are the main themes in your library?",
+      "What are the key findings across your library?",
+    ]);
+  });
+
+  it("keeps at least one library-wide start among three", () => {
+    const qs = scopeCandidateQuestions(["What is the threat model?", "Which datasets are used for evaluation?", "How is latency measured?"], [], 3);
+    expect(qs).toEqual([
+      "What is the threat model?",
+      "Which datasets are used for evaluation?",
+      "What are the main themes in your library?",
+    ]);
+  });
+});

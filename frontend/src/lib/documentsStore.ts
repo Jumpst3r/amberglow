@@ -173,6 +173,12 @@ export function refreshDocumentsIfChanged(): Promise<void> {
     });
 }
 
+/** Whose library is open, once the session has said ("" before): other
+ *  lists kept between visits are filed under the same account. */
+export function documentsOwner(): string {
+  return owner;
+}
+
 /** Forget everything, for sign-out. */
 export function resetDocuments(): void {
   clearTimeout(debounceTimer);

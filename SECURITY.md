@@ -52,8 +52,10 @@ Out of scope:
 
 ## Running your own instance
 
-- Generate `JWT_SECRET`, `POSTGRES_PASSWORD` and `QDRANT_API_KEY` randomly
-  (`openssl rand -hex 32`), and keep `.env` out of version control.
+- Generate `JWT_SECRET`, `POSTGRES_PASSWORD`, `QDRANT_API_KEY` and
+  `WORKER_INTERNAL_TOKEN` randomly (`openssl rand -hex 32`), or leave them
+  empty for the setup service to generate, and keep `.env` out of version
+  control.
 - Serve Amberglow over HTTPS, behind a reverse proxy that terminates TLS.
 - Expose only the web front end. Postgres and Qdrant stay on the internal
   Compose networks.

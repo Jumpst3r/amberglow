@@ -27,14 +27,35 @@ Install **Amberglow Importer** from the
 
 ## Configure
 
-1. In your Amberglow library, open **Settings → Browser extension** and
-   generate a key. Copy the **setup key** (starts with `trk_`, shown only
-   once). It holds your server URL and access token in a single string, so
-   the extension works with any Amberglow server.
-2. Right-click the extension toolbar icon and choose **Options** (or click
+1. Right-click the extension toolbar icon and choose **Options** (or click
    the gear icon in the popup).
-3. Paste the setup key into the single field and click
-   **Save and connect**.
+2. Enter your library's address (`https://amberglow.app`, or your own
+   server) and click **Sign in**. A browser window opens your library: sign
+   in if asked, then allow the extension.
+
+The extension then stays signed in. It holds an access token that lasts an
+hour and renews itself with a refresh token, until you disconnect it, here
+or in the library (**Settings → Browser extension**), sign out everywhere,
+or leave it unused for 60 days. A sign-in lasts at most 90 days; after that
+it asks you to sign in again, which is one click while you are signed in to
+the library.
+
+Signing in uses the browser's `identity` permission
+(`identity.launchWebAuthFlow`), and only for that window. It gives the
+extension no access to your Google or Firefox account.
+
+Setup keys, which earlier versions took instead, are no longer issued. A key
+pasted before keeps working until it expires or is revoked; signing in
+replaces it. A server too old to offer signing in needs an update.
+
+### Self-hosted servers and development builds
+
+A server accepts sign-ins from the published builds (the Chrome Web Store
+listing and the Firefox add-on `importer@amberglow.app`). An unpacked
+development build, or a fork published under another ID, has another ID and
+therefore another redirect URL: add its ID to the server's
+`BROWSER_EXTENSION_IDS` (comma-separated; the 32-letter Chromium ID from
+`chrome://extensions`, or the Firefox add-on ID).
 
 ## Site access and privacy
 

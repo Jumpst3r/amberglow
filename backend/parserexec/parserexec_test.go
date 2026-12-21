@@ -2,6 +2,7 @@ package parserexec
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"strings"
@@ -124,5 +125,29 @@ func TestPDFPageCountOnNonPDF(t *testing.T) {
 func TestMissingBinaryIsAnError(t *testing.T) {
 	if _, err := Output(context.Background(), "definitely-not-a-real-binary-xyz"); err == nil {
 		t.Fatal("expected an error for a missing binary")
+	}
+}
+
+// A child that prints without end is stopped at the stdout cap rather than
+// filling the worker's memory.
+func TestOutputStopsAChildPastItsStdoutCap(t *testing.T) {
+	if _, err := exec.LookPath("yes"); err != nil {
+		t.Skip("yes(1) not available")
+	}
+	start := time.Now()
+	out, err := OutputWithLimits(context.Background(), Limits{StdoutBytes: 1 << 20}, "yes")
+	if !errors.Is(err, ErrOutputTooLarge) {
+		t.Fatalf("err = %v, want ErrOutputTooLarge", err)
+	}
+	if out != nil {
+		t.Errorf("returned %d bytes of truncated output", len(out))
+	}
+	if elapsed := time.Since(start); elapsed > 10*time.Second {
+		t.Fatalf("the child was not stopped promptly: took %s", elapsed)
+	}
+
+	out, err = OutputWithLimits(context.Background(), Limits{StdoutBytes: 1000}, "sh", "-c", "printf %01000d 0")
+	if err != nil || len(out) != 1000 {
+		t.Fatalf("output exactly at the cap: %d bytes, %v", len(out), err)
 	}
 }

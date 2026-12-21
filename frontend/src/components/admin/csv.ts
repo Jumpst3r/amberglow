@@ -1,14 +1,4 @@
-/** Builds a CSV document; every cell is quoted so commas and newlines are safe. */
-export function toCsv(header: string[], rows: (string | number | null | undefined)[][]): string {
-  const cell = (v: string | number | null | undefined) => {
-    const s = v == null ? "" : String(v);
-    // Text starting with = + - @ would be read as a formula by spreadsheet
-    // apps; numbers are left alone.
-    const safe = typeof v === "string" && /^[=+\-@]/.test(s) ? `'${s}` : s;
-    return `"${safe.replace(/"/g, '""')}"`;
-  };
-  return [header, ...rows].map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
-}
+export { toCsv } from "../../lib/csv";
 
 /** Offers text as a file download. */
 export function downloadText(filename: string, text: string, type = "text/csv;charset=utf-8") {

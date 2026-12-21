@@ -11,6 +11,7 @@ import {
 } from "../lib/csl";
 import { AuthError, type CitationApi, type NoticeUpdate, createApi } from "./api";
 import CiteView from "./CiteView";
+import { onCommandNews } from "./commandNews";
 import Connect from "./Connect";
 import type { DocHost } from "./host";
 import { Icon, type IconName } from "./icons";
@@ -130,6 +131,13 @@ export default function CitePane({ host }: Props) {
     void readDocument();
   }, [host, readDocument]);
 
+  // A ribbon command changed the document: say what it did, and read it again.
+  useEffect(() => onCommandNews(({ text }) => {
+    setStatus({ kind: "ok", text });
+    void readDocument();
+    setRevision((r) => r + 1);
+  }), [readDocument]);
+
   const fail = useCallback(async (err: unknown) => {
     if (err instanceof AuthError) {
       await host.setToken(null).catch(() => {});
@@ -234,7 +242,7 @@ export default function CitePane({ host }: Props) {
     return <Connect host={host} onConnect={connect} error={status.kind === "error" ? status.text : null} />;
   }
 
-  const notesHint = host.name === "word" ? "Footnote styles need Word 2021, Microsoft 365 or Word on the web." : undefined;
+  const notesHint = host.notesHint;
 
   return (
     <div className="pane">
@@ -262,6 +270,7 @@ export default function CitePane({ host }: Props) {
             notices={notices}
             styleLabel={styleLabel}
             onStyle={() => setView("preferences")}
+            onEditStart={() => setStatus((s) => (s.kind === "ok" ? { kind: "idle" } : s))}
           />
         ) : (
           <PrefsView

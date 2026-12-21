@@ -371,7 +371,7 @@ func URLLicense(ctx context.Context, pdfURL string) (License, error) {
 		return License{}, nil
 	}
 	if hostKey(pu.Hostname()) == "arxiv.org" {
-		if id := ArxivID(pdfURL); id != "" {
+		if id := arxivPathID(pu); id != "" {
 			return ArxivLicense(ctx, id)
 		}
 		return License{}, nil
@@ -384,12 +384,30 @@ func URLLicense(ctx context.Context, pdfURL string) (License, error) {
 	return License{}, nil
 }
 
+// arxivPath is an arXiv paper page or PDF, and nothing else: the paper whose
+// licence is checked must be the one downloaded, so the id is read only from
+// a path of this exact form, never from the query, the userinfo or a path
+// with more in it (an id there could name a different paper than the one
+// arXiv serves).
+var arxivPath = regexp.MustCompile(`(?i)^/(?:abs|pdf)/(\d{4}\.\d{4,5})(?:v\d+)?(?:\.pdf)?/?$`)
+
+// arxivPathID is the id of the arXiv paper pu serves, "" when its path is
+// not of arxivPath's form.
+func arxivPathID(pu *url.URL) string {
+	if m := arxivPath.FindStringSubmatch(pu.Path); m != nil {
+		return m[1]
+	}
+	return ""
+}
+
 // landingFor is the page a reader can fetch the paper from themselves.
 func landingFor(pdfURL string) string {
-	if id := ArxivID(pdfURL); id != "" {
-		return "https://arxiv.org/abs/" + id
-	}
 	pu, err := url.Parse(pdfURL)
+	if err == nil && hostKey(pu.Hostname()) == "arxiv.org" {
+		if id := arxivPathID(pu); id != "" {
+			return "https://arxiv.org/abs/" + id
+		}
+	}
 	if err == nil && biorxivServer(pu.Hostname()) != "" {
 		if m := biorxivPath.FindStringSubmatch(pu.Path); m != nil {
 			return "https://doi.org/" + m[1]
@@ -406,6 +424,9 @@ func landingFor(pdfURL string) string {
 func CheckImportable(ctx context.Context, pdfURL string) (License, error) {
 	pu, err := url.Parse(pdfURL)
 	if err != nil || !ImportHostAllowed(pu.Hostname()) {
+		return License{}, fmt.Errorf("not an open-access import host")
+	}
+	if pu.User != nil {
 		return License{}, fmt.Errorf("not an open-access import host")
 	}
 	lic, err := URLLicense(ctx, pdfURL)
@@ -441,7 +462,11 @@ func WorkLicense(ctx context.Context, doi, arxivID, sourceURL string) (License, 
 		arxivID = ArxivID(doi)
 	}
 	if arxivID == "" && sourceURL != "" {
-		arxivID = ArxivID(sourceURL)
+		// An arXiv URL names its paper by its path alone, which URLLicense
+		// has already read; an id elsewhere in it names another paper.
+		if pu, err := url.Parse(sourceURL); err != nil || hostKey(pu.Hostname()) != "arxiv.org" {
+			arxivID = ArxivID(sourceURL)
+		}
 	}
 	if arxivID != "" {
 		return ArxivLicense(ctx, arxivID)

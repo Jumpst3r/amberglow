@@ -347,7 +347,7 @@ func escapeBibTeX(s string) string { return bibtexEscaper.Replace(s) }
 func (r Reference) RIS() string {
 	var b strings.Builder
 	tag := func(t, v string) {
-		if v = strings.TrimSpace(v); v != "" {
+		if v = strings.TrimSpace(risLine(v)); v != "" {
 			fmt.Fprintf(&b, "%s  - %s\n", t, v)
 		}
 	}
@@ -452,6 +452,19 @@ func (r Reference) risOnline(tag func(t, v string)) {
 	}
 	tag("AB", r.Abstract)
 	tag("N1", r.Note)
+}
+
+// risLine puts a value on one line: RIS is a tag per line, so a line break in
+// a title or abstract would start a line of its own that a reader takes as
+// another tag ("ER  - " ends the record and lets the rest forge more).
+func risLine(v string) string {
+	return strings.Map(func(r rune) rune {
+		switch r {
+		case '\n', '\r', '\v', '\f', '\u0085', '\u2028', '\u2029':
+			return ' '
+		}
+		return r
+	}, v)
 }
 
 // risDate writes RIS's "YYYY/MM/DD/" form, with the parts it lacks empty.

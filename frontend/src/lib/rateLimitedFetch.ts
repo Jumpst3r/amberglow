@@ -1,4 +1,12 @@
 import { authFetch } from "./authFetch";
+import { emitAICreditsRefused, isCreditsRefusal } from "./aiCredits";
+
+async function isCreditsRefusalResponse(res: Response): Promise<boolean> {
+  const body = await res.clone().json().catch(() => null);
+  if (!isCreditsRefusal(body)) return false;
+  emitAICreditsRefused();
+  return true;
+}
 
 /**
  * A 429 from our own API is the server asking for a pause, not a failure:
@@ -59,6 +67,9 @@ export async function rateLimitedFetch(
   for (;;) {
     const res = await fetchImpl(input, init);
     if (res.status !== 429) return res;
+    // Out of AI credits is a 429 too, but no wait gets past it before the
+    // month renews: hand it back at once for the caller to say so.
+    if (await isCreditsRefusalResponse(res)) return res;
     // Jitter (up to +50%) so parallel lanes that were refused together do not
     // all come back in the same instant and get refused together again.
     const wait = Math.max(250, Math.round(retryAfterMs(res) * (1 + random() * 0.5)));

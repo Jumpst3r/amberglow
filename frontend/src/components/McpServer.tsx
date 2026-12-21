@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 // Settings styles ride with the pages that use them (see styles/README.md).
 import "../styles/23-settings.css";
 import { authFetch } from "../lib/authFetch";
 import { useIsPhone } from "../hooks/useMediaQuery";
 import { MCP_CLIENTS, TOKEN_PLACEHOLDER } from "../lib/mcpClients";
+import { timeAgo } from "../lib/timeAgo";
 import { Card, Row, Section, Status } from "./settings/ui";
 
 const CopyIcon = () => (
@@ -57,8 +58,27 @@ interface McpServerProps {
   embedded?: boolean;
 }
 
+/** An agent the person approved in the browser (GET /api/oauth/apps). */
+interface ConnectedApp {
+  id: string;
+  client_name: string;
+  created_at: string;
+  last_used_at: string;
+}
+
+/** How the agent gets in: it signs in by itself (OAuth, the default), or
+ *  carries a token pasted from this page. */
+type AuthMode = "signin" | "token";
+
+/** Days a hand-made token lasts (backend auth.mcpTokenTTL). */
+const TOKEN_DAYS = 7;
+
 export default function McpServer({ isLoggedIn, embedded = false }: McpServerProps) {
   const isPhone = useIsPhone();
+  const [authMode, setAuthMode] = useState<AuthMode>("signin");
+  const [apps, setApps] = useState<ConnectedApp[] | null>(null);
+  const [appsError, setAppsError] = useState<string | null>(null);
+  const [pendingRevokeId, setPendingRevokeId] = useState<string | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [client, setClient] = useState(MCP_CLIENTS[0].id);
   const [copied, setCopied] = useState(false);
@@ -80,6 +100,37 @@ export default function McpServer({ isLoggedIn, embedded = false }: McpServerPro
     }
   };
 
+  const loadApps = useCallback(async () => {
+    setAppsError(null);
+    try {
+      const res = await authFetch("/api/oauth/apps?scope=mcp", { credentials: "include" });
+      if (!res.ok) throw new Error("failed");
+      const data = await res.json();
+      setApps(Array.isArray(data.apps) ? data.apps : []);
+    } catch {
+      setAppsError("Could not load connected apps.");
+    }
+  }, []);
+
+  useEffect(() => {
+    if (isLoggedIn) void loadApps();
+  }, [isLoggedIn, loadApps]);
+
+  const revokeApp = async (id: string) => {
+    setAppsError(null);
+    try {
+      const res = await authFetch(`/api/oauth/apps/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+      if (!res.ok) throw new Error("failed");
+      setPendingRevokeId(null);
+      void loadApps();
+    } catch {
+      setAppsError("Could not disconnect the app.");
+    }
+  };
+
   const copyToClipboard = (text: string) => {
     navigator.clipboard.writeText(text).then(() => {
       setCopied(true);
@@ -96,7 +147,10 @@ export default function McpServer({ isLoggedIn, embedded = false }: McpServerPro
      snippet is built from this server's own URL so a self-hosted instance
      hands out its own address, not the one this page was written against. */
   const selected = MCP_CLIENTS.find((c) => c.id === client) ?? MCP_CLIENTS[0];
-  const snippet = selected.snippet(serverUrl, token ?? TOKEN_PLACEHOLDER);
+  const signIn = authMode === "signin";
+  const snippet = signIn ? selected.signIn(serverUrl) : selected.snippet(serverUrl, token ?? TOKEN_PLACEHOLDER);
+  const snippetTarget = signIn ? selected.signInTarget ?? selected.target : selected.target;
+  const snippetNote = signIn ? selected.signInNote : selected.note;
 
   /* The token control and the command block are the working parts of this
      screen; the page and the dialog frame them differently but operate the
@@ -132,6 +186,26 @@ export default function McpServer({ isLoggedIn, embedded = false }: McpServerPro
     </div>
   );
 
+  const authToggle = (
+    <div className="mcp-client-tabs mcp-auth-mode" role="radiogroup" aria-label="How your agent signs in">
+      {([
+        ["signin", "Sign in from the agent"],
+        ["token", "Paste a token"],
+      ] as const).map(([mode, label]) => (
+        <button
+          key={mode}
+          role="radio"
+          type="button"
+          aria-checked={authMode === mode}
+          className={`mcp-client-tab${authMode === mode ? " is-active" : ""}`}
+          onClick={() => setAuthMode(mode)}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+
   const commandBlock = (
     <div className="mcp-clients">
       <div className="mcp-client-tabs" role="tablist" aria-label="MCP client">
@@ -150,7 +224,7 @@ export default function McpServer({ isLoggedIn, embedded = false }: McpServerPro
       </div>
       <div className="mcp-code-block">
         <div className="mcp-code-header">
-          <span>{selected.target}</span>
+          <span>{snippetTarget}</span>
           <button className="mcp-copy-btn" onClick={() => copyToClipboard(snippet)}>
             <CopyIcon />
             Copy
@@ -158,8 +232,53 @@ export default function McpServer({ isLoggedIn, embedded = false }: McpServerPro
         </div>
         <pre><code>{snippet}</code></pre>
       </div>
-      {selected.note && <p className="mcp-client-note">{selected.note}</p>}
+      {snippetNote && <p className="mcp-client-note">{snippetNote}</p>}
     </div>
+  );
+
+  /* The agents the person approved in the browser. Each keeps itself signed
+     in until it is disconnected here, goes unused for two months, or reaches
+     three; then it asks for approval again. */
+  const appsBlock = !isLoggedIn ? null : appsError ? (
+    <p className="mcp-error">{appsError}</p>
+  ) : apps === null ? null : apps.length === 0 ? (
+    <p className="mcp-client-note">No agent has connected yet. Once you approve one, it is listed here.</p>
+  ) : (
+    <table className="ext-tokens-table">
+      <thead>
+        <tr>
+          <th>App</th>
+          <th>Connected</th>
+          <th>Last active</th>
+          <th aria-label="actions" />
+        </tr>
+      </thead>
+      <tbody>
+        {apps.map((a) => (
+          <tr key={a.id}>
+            <td>{a.client_name}</td>
+            <td className="ext-tokens-meta">{new Date(a.created_at).toLocaleDateString()}</td>
+            <td className="ext-tokens-meta">{timeAgo(a.last_used_at)}</td>
+            <td className="ext-tokens-actions">
+              {pendingRevokeId === a.id ? (
+                <span className="ext-revoke-confirm">
+                  <button className="ext-revoke-confirm-btn" onClick={() => revokeApp(a.id)}>
+                    Disconnect {a.client_name}
+                  </button>
+                  <button className="ext-revoke-cancel-btn" onClick={() => setPendingRevokeId(null)}>
+                    Cancel
+                  </button>
+                </span>
+              ) : (
+                <button className="ext-revoke-btn" onClick={() => setPendingRevokeId(a.id)}>
+                  Disconnect
+                </button>
+              )}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 
   /* Inside the overlay this is a settings panel: labelled sections and the
@@ -181,49 +300,69 @@ export default function McpServer({ isLoggedIn, embedded = false }: McpServerPro
     return (
       <div className={`setup-panel${embedded ? "" : " setup-panel--page"}`}>
         {!embedded && <h1 className="setup-panel__title">MCP server</h1>}
-        <Section title="Authentication token" description="Same access to your library as this browser. Treat it like a password.">
-          <Card>
-            {!isLoggedIn ? (
-              <Row
-                label="Personal token"
-                help="Log in to generate a token."
-                control={<a href="/api/auth/login" className="settings-btn settings-btn--primary">Log in</a>}
-              />
-            ) : (
-              <Row
-                label="Personal token"
-                help={token ? "Copy it into your agent's configuration below." : undefined}
-                control={!token && (
-                  <button type="button" className="settings-btn settings-btn--primary" onClick={fetchToken} disabled={loading}>
-                    {loading ? "Generating…" : "Generate token"}
-                  </button>
-                )}
-              >
-                {token && (
-                  <div className="setup-secret">
-                    <code className="setup-secret__value">{token}</code>
-                    <button type="button" className="settings-btn" onClick={() => copyToClipboard(token)}>
-                      {copied ? <CheckIcon /> : <CopyIcon />}
-                      {copied ? "Copied" : "Copy"}
-                    </button>
-                  </div>
-                )}
-                {error && <Status tone="error">{error}</Status>}
-              </Row>
-            )}
+        <Section
+          title="Connect your agent"
+          description="Add the server to your agent. The first time it connects, it opens your browser to ask for access; approve it, and it keeps itself signed in."
+        >
+          <Card padded>
+            {authToggle}
+            {commandBlock}
           </Card>
         </Section>
 
-        <Section title="Connection" description="Any MCP client connects with these three values.">
+        {!signIn && (
+          <Section
+            title="Token"
+            description={`For an agent that cannot sign in by itself. Same access to your library as this browser, for ${TOKEN_DAYS} days; then generate a new one. Treat it like a password.`}
+          >
+            <Card>
+              {!isLoggedIn ? (
+                <Row
+                  label="Personal token"
+                  help="Log in to generate a token."
+                  control={<a href="/api/auth/login" className="settings-btn settings-btn--primary">Log in</a>}
+                />
+              ) : (
+                <Row
+                  label="Personal token"
+                  help={token ? "Copy it into your agent's configuration above." : undefined}
+                  control={!token && (
+                    <button type="button" className="settings-btn settings-btn--primary" onClick={fetchToken} disabled={loading}>
+                      {loading ? "Generating…" : "Generate token"}
+                    </button>
+                  )}
+                >
+                  {token && (
+                    <div className="setup-secret">
+                      <code className="setup-secret__value">{token}</code>
+                      <button type="button" className="settings-btn" onClick={() => copyToClipboard(token)}>
+                        {copied ? <CheckIcon /> : <CopyIcon />}
+                        {copied ? "Copied" : "Copy"}
+                      </button>
+                    </div>
+                  )}
+                  {error && <Status tone="error">{error}</Status>}
+                </Row>
+              )}
+            </Card>
+          </Section>
+        )}
+
+        {isLoggedIn && (
+          <Section
+            title="Connected apps"
+            description="Agents you approved in the browser. Disconnecting one signs it out at once."
+          >
+            <Card padded>{appsBlock}</Card>
+          </Section>
+        )}
+
+        <Section title="Connection" description="What any MCP client needs.">
           <Card>
             <Row label="Server URL" control={<span className="setup-value"><code>{serverUrl}</code>{copyValue(serverUrl, "server URL")}</span>} />
             <Row label="Transport" control={<span className="setup-value"><code>http</code></span>} />
-            <Row label="Auth header" control={<span className="setup-value"><code>Authorization: Bearer &lt;token&gt;</code></span>} />
+            <Row label="Sign-in" control={<span className="setup-value">OAuth, or <code>Authorization: Bearer &lt;token&gt;</code></span>} />
           </Card>
-        </Section>
-
-        <Section title="Connect your agent">
-          <Card padded>{commandBlock}</Card>
         </Section>
 
         <Section title="Tools">
@@ -257,32 +396,42 @@ export default function McpServer({ isLoggedIn, embedded = false }: McpServerPro
         </p>
       </section>
 
-      {/* ── Step 1: Get token ─────────────────────────────────── */}
+      {/* ── Step 1: Connect ──────────────────────────────────── */}
       <section className="mcp-step">
         <h2>
           <span className="mcp-step-number">1</span>
-          Get an authentication token
-        </h2>
-        <p className="mcp-step-desc">
-          The token gives your agent the same access to your library as this
-          browser.
-          Treat it like a password.
-        </p>
-        {tokenControl}
-      </section>
-
-      {/* ── Step 2: Connect ───────────────────────────────────── */}
-      <section className="mcp-step">
-        <h2>
-          <span className="mcp-step-number">2</span>
-          Connect your agent
+          Add the server to your agent
         </h2>
         <p className="mcp-step-desc">
           Pick the client you use and paste in what it expects. A client not
-          listed here connects to <code>{serverUrl}</code> over HTTP, with
-          your token in an <code>Authorization: Bearer</code> header.
+          listed here connects to <code>{serverUrl}</code> over HTTP.
         </p>
+        {authToggle}
+        {!signIn && (
+          <>
+            <p className="mcp-step-desc">
+              For an agent that cannot sign in by itself: the token gives it
+              the same access to your library as this browser, for {TOKEN_DAYS} days.
+              Treat it like a password.
+            </p>
+            {tokenControl}
+          </>
+        )}
         {commandBlock}
+      </section>
+
+      {/* ── Step 2: Approve ───────────────────────────────────── */}
+      <section className="mcp-step">
+        <h2>
+          <span className="mcp-step-number">2</span>
+          {signIn ? "Approve it in your browser" : "Connected apps"}
+        </h2>
+        <p className="mcp-step-desc">
+          {signIn
+            ? "The first time your agent connects, it opens this site and asks for access. Approve it, and it keeps itself signed in from then on. Disconnect it here at any time."
+            : "Agents you approved in the browser are listed here; a pasted token is not."}
+        </p>
+        {appsBlock}
       </section>
 
       {/* ── Step 3: Available tools ───────────────────────────── */}

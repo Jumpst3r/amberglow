@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { UploadJob } from "../../types/library";
-import { batchAdded, batchAwaitsOwner, batchFraction, batchProgressText, batchSourceLabel, batchStageLabel, batchTally, formatBatchETA, missingFilesPhrase, previewTally } from "../../lib/zoteroImport";
+import { batchAwaitsOwner, batchDoneText, batchFraction, batchProgressText, batchSourceLabel, batchStageLabel, batchTally, formatBatchETA, missingFilesPhrase, previewTally } from "../../lib/zoteroImport";
 
 interface Props {
   job: UploadJob;
@@ -53,12 +53,11 @@ export default function BatchImportRow({ job, onCancel, onDismiss, onConfirm, on
   }
 
   const tally = job.stage === "awaiting_confirm" ? previewTally(b?.preview) : batchTally(b);
-  const added = batchAdded(b);
   const title = `${batchSourceLabel(job)}${job.file_name ? ` · ${job.file_name}` : ""}`;
 
   let status: string;
   if (failed) status = job.error === "cancelled by user" ? "Stopped" : "Failed";
-  else if (done) status = added === 1 ? "Added 1 paper" : `Added ${added} papers`;
+  else if (done) status = batchDoneText(b);
   else status = batchProgressText(job);
 
   return (

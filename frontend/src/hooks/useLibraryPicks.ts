@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { authFetch } from "../lib/authFetch";
 import { useUserEvents } from "../lib/userEvents";
 import { importDiscoveredPaper, type UnpaywallState } from "../lib/discoveredImport";
+import { cachedPicks, hydratePicks, rememberPicks } from "../lib/picksCache";
 import {
   announceLibraryPicksPref,
   libraryPicksUrl,
@@ -92,14 +93,21 @@ async function sendFeedback(pick: LibraryPick, state: "hidden" | "saved"): Promi
 /**
  * The library's strip of discovery picks for one shelf.
  *
- * The strip never changes under the reader. A ranking that finishes while the
- * library is open marks the strip stale; the new picks are fetched on the next
- * visit (a change of shelf, or coming back to a tab hidden for a while), not
- * swapped in beneath the cursor.
+ * A shelf the reader has seen before shows its last picks at once (from
+ * lib/picksCache, this tab's or the last visit's), while the current ones
+ * are fetched; the strip animates any that changed (LibraryPicksSection).
+ * Otherwise the strip does not change under the reader: a ranking that
+ * finishes while the library is open marks it stale, and the new picks are
+ * fetched on the next visit (a change of shelf or tab, or coming back to a
+ * browser tab hidden for a while), not swapped in beneath the cursor.
  */
 export function useLibraryPicks(scope: PickScope | null): LibraryPicksApi {
-  const [enabled, setEnabledState] = useState<boolean | null>(null);
-  const [byScope, setByScope] = useState<{ key: string; items: LibraryPick[] }>({ key: "", items: [] });
+  const [enabled, setEnabledState] = useState<boolean | null>(() => cachedPicks(pickScopeKey(scope))?.enabled ?? null);
+  const [byScope, setByScope] = useState<{ key: string; items: LibraryPick[] }>(() => {
+    const k = pickScopeKey(scope);
+    const cached = cachedPicks(k);
+    return cached ? { key: k, items: cached.items } : { key: "", items: [] };
+  });
   // The shelf whose fetch last finished, answered or not: a failed fetch must
   // not leave placeholders up for good.
   const [settledKey, setSettledKey] = useState("");
@@ -132,6 +140,7 @@ export function useLibraryPicks(scope: PickScope | null): LibraryPicksApi {
       const got = Array.isArray(body.items) ? body.items : [];
       setEnabledState(body.enabled);
       setByScope({ key: k, items: got });
+      rememberPicks(k, { enabled: !!body.enabled, items: got });
       writeLastCount(k, body.enabled ? got.length : 0);
     } catch {
       // The strip is an extra: a failed fetch shows none, quietly.
@@ -140,9 +149,21 @@ export function useLibraryPicks(scope: PickScope | null): LibraryPicksApi {
     }
   }, []);
 
-  // A new shelf is a new visit.
+  // A new shelf is a new visit: what it showed last time, at once, then
+  // what it shows now.
   useEffect(() => {
     if (!key) return;
+    const show = () => {
+      const cached = cachedPicks(key);
+      // Read back late, the reader may be on another shelf by now.
+      if (!cached || pickScopeKey(scopeRef.current) !== key) return;
+      setByScope((cur) => (cur.key === key ? cur : { key, items: cached.items }));
+      setEnabledState((cur) => cur ?? cached.enabled);
+    };
+    show();
+    // The copy kept between visits, if this tab has none yet; a fetch that
+    // lands first is kept (setByScope above leaves a current shelf alone).
+    if (!cachedPicks(key)) void hydratePicks().then(show);
     void load();
   }, [key, load]);
 

@@ -15,7 +15,7 @@ import { useSmoothPdfZoom } from "../hooks/useSmoothPdfZoom";
 import type { PdfDocument, TextItem } from "./pdf/types";
 import { usePdfDocumentText, type ExtractedPageText } from "../hooks/usePdfDocumentText";
 import { getPublicPdfObjectUrl } from "../lib/pdfCache";
-import { pdfDocumentOptions } from "../lib/pdfWorker";
+import { pdfDocumentOptions, PDF_EXTERNAL_LINKS } from "../lib/pdfWorker";
 
 
 const MIN_ZOOM = 1;
@@ -278,6 +278,7 @@ export default function PublicPdfViewer({ token, docId, page, highlightText }: {
         <Document
           file={blobUrl}
           options={pdfDocumentOptions()}
+          {...PDF_EXTERNAL_LINKS}
           suspense={false}
           onLoadSuccess={(doc) => { setNumPages(doc.numPages); setPdf(doc as PdfDocument); }}
           onLoadError={() => setError(true)}

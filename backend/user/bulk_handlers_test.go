@@ -54,7 +54,11 @@ func seedBulkDoc(t *testing.T, owner, title, year string) string {
 
 func tagNames(t *testing.T, docID string) []string {
 	t.Helper()
-	tags, err := db.ListTagsForDocument(docID)
+	doc, err := db.GetDocument(docID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tags, err := db.ListTagsForDocument(doc.UserID, docID)
 	if err != nil {
 		t.Fatal(err)
 	}

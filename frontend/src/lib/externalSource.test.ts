@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { externalDoi, externalUrl, isExternalDocId } from "./externalSource";
+import { externalDoi, externalLinkLabel, externalUrl, isExternalDocId } from "./externalSource";
 
 describe("external sources", () => {
   it("recognises an external paper's id", () => {
@@ -14,5 +14,12 @@ describe("external sources", () => {
     expect(externalUrl({ doc_id: "external:10.1/x" })).toBe("https://doi.org/10.1/x");
     // Only a web link is followed.
     expect(externalUrl({ doc_id: "external:10.1/x", url: "javascript:alert(1)" })).toBe("https://doi.org/10.1/x");
+  });
+  it("names the site its link goes to", () => {
+    expect(externalLinkLabel("https://arxiv.org/abs/1706.03762")).toBe("View on arXiv");
+    expect(externalLinkLabel("https://www.example.org/paper.pdf")).toBe("View on example.org");
+    expect(externalLinkLabel("https://export.arxiv.org/abs/1")).toBe("View on arXiv");
+    expect(externalLinkLabel("https://doi.org/10.1/x")).toBe("View on the publisher's site");
+    expect(externalLinkLabel("not a url")).toBe("View the paper's page");
   });
 });

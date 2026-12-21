@@ -2,10 +2,14 @@ package mcpserver
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/Jumpst3r/amberglow/backend/conversation"
+	"github.com/Jumpst3r/amberglow/backend/db"
 	"github.com/Jumpst3r/amberglow/backend/rag"
 )
 
@@ -13,24 +17,54 @@ import (
 // with fifty broken citations needs rewriting, not a fifty-line report.
 const maxCitationProblems = 15
 
-// docTextFetcher returns a document's full text as the caller is allowed to
-// read it, or "" when the document does not exist or is out of reach. A
+// docChunk is one indexed passage of a document: its text and the page it
+// starts on.
+type docChunk struct {
+	text           string
+	page           int
+	sectionHeading string
+}
+
+// docChunksFetcher returns a document's chunks as the caller is allowed to
+// read them, or none when the document does not exist or is out of reach. A
 // variable so tests can substitute a fixed corpus for Qdrant.
-var docTextFetcher = func(ctx context.Context, callerEmail, docID string) (string, error) {
+var docChunksFetcher = func(ctx context.Context, callerEmail, docID string) ([]docChunk, error) {
 	searchUserID, _, err := conversation.ResolveSearchScope(callerEmail, docID, "")
 	if err != nil {
-		return "", nil // access denied reads as "not a document you have"
+		return nil, nil // access denied reads as "not a document you have"
 	}
 	chunks, err := rag.FetchDocChunks(ctx, searchUserID, docID)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	var b strings.Builder
+	out := make([]docChunk, 0, len(chunks))
 	for _, c := range chunks {
-		b.WriteString(c.Text)
-		b.WriteByte('\n')
+		out = append(out, docChunk{text: c.Text, page: c.Page, sectionHeading: c.SectionHeading})
 	}
-	return b.String(), nil
+	return out, nil
+}
+
+// docMeta is what an answer page shows about a source's document.
+type docMeta struct {
+	fileName, description, authors, version string
+	pageCount                               int
+}
+
+// docMetaFetcher reads a document's display metadata from the library, or
+// nil when there is no such document (or it is in the trash). A variable so
+// tests need no database.
+var docMetaFetcher = func(docID string) (*docMeta, error) {
+	d, err := db.GetDocument(docID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if d.DeletedAt != nil {
+		return nil, nil
+	}
+	return &docMeta{fileName: d.FileName, description: d.Description, authors: d.Authors, version: d.Version, pageCount: d.PageCount}, nil
 }
 
 // citation is one [^N|quote] marker, or one entry of a part's references.
@@ -90,6 +124,10 @@ func citeMarkerIndices(markdown string) []int {
 // Sources come back from the agent, so without the first check a page could
 // "cite" text that was never in the library; without the second, a quote the
 // model paraphrased would render as a citation that highlights nothing.
+//
+// What the page shows about each source (file name, title, authors, version,
+// page, section) is then taken from the library, not from the caller: the
+// sources are rewritten in place once they have checked out.
 func validateAnswer(ctx context.Context, callerEmail string, sources []mcpSource, markdown string, parts []mcpAnswerPart) ([]string, error) {
 	var problems []string
 	add := func(format string, a ...any) {
@@ -97,8 +135,12 @@ func validateAnswer(ctx context.Context, callerEmail string, sources []mcpSource
 	}
 
 	// 1. Sources are genuine.
-	docText := map[string]string{}
+	if len(sources) == 0 {
+		add("the answer has no sources; pass the sources from query_rag unchanged")
+	}
+	docChunks := map[string][]docChunk{}
 	docFolded := map[string]string{}
+	docMetas := map[string]*docMeta{}
 	for i, s := range sources {
 		n := i + 1
 		if strings.TrimSpace(s.DocID) == "" {
@@ -107,26 +149,41 @@ func validateAnswer(ctx context.Context, callerEmail string, sources []mcpSource
 		}
 		folded, seen := docFolded[s.DocID]
 		if !seen {
-			text, err := docTextFetcher(ctx, callerEmail, s.DocID)
+			chunks, err := docChunksFetcher(ctx, callerEmail, s.DocID)
 			if err != nil {
 				return nil, err
 			}
-			docText[s.DocID] = text
-			folded = conversation.FoldForMatch(text)
+			var meta *docMeta
+			if len(chunks) > 0 {
+				if meta, err = docMetaFetcher(s.DocID); err != nil {
+					return nil, err
+				}
+			}
+			var b strings.Builder
+			for _, c := range chunks {
+				b.WriteString(c.text)
+				b.WriteByte('\n')
+			}
+			folded = conversation.FoldForMatch(b.String())
+			docChunks[s.DocID] = chunks
 			docFolded[s.DocID] = folded
+			docMetas[s.DocID] = meta
 		}
-		if docText[s.DocID] == "" {
+		meta := docMetas[s.DocID]
+		if strings.TrimSpace(folded) == "" || meta == nil {
 			add("[Source %d] names doc_id %s, which is not a document in your library", n, s.DocID)
 			continue
 		}
 		if !sourceTextInDocument(s.Text, folded) {
 			add("[Source %d] text does not appear in document %s; pass the sources from query_rag unchanged", n, s.DocID)
+			continue
 		}
+		sources[i] = withLibraryMetadata(s, meta, docChunks[s.DocID])
 	}
 
 	// 2. Citations point at sources that contain their quotes.
 	cites := collectCitations(markdown, parts)
-	if len(cites) == 0 && len(sources) > 0 {
+	if len(cites) == 0 {
 		add("the answer cites nothing; ground its claims with [^N|verbatim quote] markers")
 	}
 	for _, c := range cites {
@@ -155,6 +212,64 @@ func validateAnswer(ctx context.Context, callerEmail string, sources []mcpSource
 		problems = append(problems[:maxCitationProblems], fmt.Sprintf("…and %d more", extra))
 	}
 	return problems, nil
+}
+
+// withLibraryMetadata replaces what the caller said about a source's document
+// with what the library holds. The page and section come from a chunk the
+// source's text is in: the caller's are kept only when one such chunk has
+// them, so a stitched source keeps the page it was retrieved on.
+func withLibraryMetadata(s mcpSource, meta *docMeta, chunks []docChunk) mcpSource {
+	s.FileName = meta.fileName
+	s.Description = meta.description
+	s.Authors = meta.authors
+	s.Version = meta.version
+
+	var matching []docChunk
+	for _, para := range evidenceParagraphs(s.Text) {
+		for _, c := range chunks {
+			if strings.Contains(conversation.FoldForMatch(c.text), para) {
+				matching = append(matching, c)
+			}
+		}
+	}
+	pageOK, headingOK := false, false
+	for _, c := range matching {
+		pageOK = pageOK || c.page == s.Page
+		headingOK = headingOK || c.sectionHeading == s.SectionHeading
+	}
+	if len(matching) > 0 {
+		if !pageOK {
+			s.Page = matching[0].page
+		}
+		if !headingOK {
+			s.SectionHeading = matching[0].sectionHeading
+		}
+	} else {
+		// No one chunk holds the text (it spans a chunk boundary): keep the
+		// page only if the document has it, and drop the heading.
+		if s.Page < 1 || (meta.pageCount > 0 && s.Page > meta.pageCount) {
+			s.Page = 1
+		}
+		s.SectionHeading = ""
+	}
+	return s
+}
+
+// evidenceParagraphs is the folded text of a source's paragraphs long enough
+// to prove where it came from, or the whole folded text for a short source.
+func evidenceParagraphs(text string) []string {
+	var out []string
+	for _, para := range strings.Split(text, "\n") {
+		if f := conversation.FoldForMatch(para); len(f) >= conversation.MinEvidenceLen {
+			out = append(out, f)
+		}
+	}
+	if len(out) == 0 {
+		if f := conversation.FoldForMatch(text); f != "" {
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 // sourceTextInDocument reports whether a source's text comes from the
@@ -188,4 +303,117 @@ func truncateQuote(s string, n int) string {
 		return s
 	}
 	return string(r[:n]) + "…"
+}
+
+// ── raw HTML ────────────────────────────────────────────────────────────
+
+var (
+	htmlCommentRe = regexp.MustCompile(`(?s)<!--.*?-->`)
+	// A tag: a name right after "<" or "</", then attributes up to ">". An
+	// autolink (<https://…>) has ":" after its name and is left alone, as is
+	// "a < b", which has no name.
+	htmlTagRe = regexp.MustCompile(`</?[A-Za-z][A-Za-z0-9-]*(?:[\s/][^<>]*)?>`)
+)
+
+// stripRawHTML removes HTML tags and comments from answer markdown outside
+// code. An answer page renders markdown, not HTML; HTML in it would only be
+// a way to make the page show something the answer did not say.
+func stripRawHTML(md string) string {
+	var out, prose strings.Builder
+	flush := func() {
+		out.WriteString(stripTagsOutsideCodeSpans(prose.String()))
+		prose.Reset()
+	}
+	fence := ""
+	for _, line := range strings.SplitAfter(md, "\n") {
+		trimmed := strings.TrimLeft(line, " ")
+		indented := len(line)-len(trimmed) > 3
+		if fence != "" {
+			out.WriteString(line)
+			if !indented && closesFence(trimmed, fence) {
+				fence = ""
+			}
+			continue
+		}
+		if f := fenceOpener(trimmed); f != "" && !indented {
+			flush()
+			fence = f
+			out.WriteString(line)
+			continue
+		}
+		prose.WriteString(line)
+	}
+	flush()
+	return out.String()
+}
+
+func fenceOpener(line string) string {
+	for _, ch := range []byte{'`', '~'} {
+		n := 0
+		for n < len(line) && line[n] == ch {
+			n++
+		}
+		if n >= 3 && !(ch == '`' && strings.ContainsRune(line[n:], '`')) {
+			return line[:n]
+		}
+	}
+	return ""
+}
+
+func closesFence(line, fence string) bool {
+	n := 0
+	for n < len(line) && line[n] == fence[0] {
+		n++
+	}
+	return n >= len(fence) && strings.TrimSpace(line[n:]) == ""
+}
+
+// stripTagsOutsideCodeSpans strips tags from prose, leaving `code spans` as
+// they are.
+func stripTagsOutsideCodeSpans(s string) string {
+	var out strings.Builder
+	strip := func(t string) string {
+		return htmlTagRe.ReplaceAllString(htmlCommentRe.ReplaceAllString(t, ""), "")
+	}
+	for {
+		start := strings.IndexByte(s, '`')
+		if start < 0 {
+			out.WriteString(strip(s))
+			return out.String()
+		}
+		n := start
+		for n < len(s) && s[n] == '`' {
+			n++
+		}
+		run := s[start:n]
+		end := closingBacktickRun(s[n:], len(run))
+		if end < 0 {
+			// No closing run: the backticks are literal text.
+			out.WriteString(strip(s[:n]))
+			s = s[n:]
+			continue
+		}
+		out.WriteString(strip(s[:start]))
+		out.WriteString(s[start : n+end+len(run)])
+		s = s[n+end+len(run):]
+	}
+}
+
+// closingBacktickRun is the offset of the next run of exactly n backticks.
+func closingBacktickRun(s string, n int) int {
+	for i := 0; i < len(s); {
+		if s[i] != '`' {
+			i++
+			continue
+		}
+		j := i
+		for j < len(s) && s[j] == '`' {
+			j++
+		}
+		if j-i == n {
+			return i
+		}
+		i = j
+	}
+	return -1
 }

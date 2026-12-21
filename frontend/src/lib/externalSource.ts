@@ -28,3 +28,28 @@ export function externalUrl(source: { doc_id: string; url?: string; doi?: string
 export function openExternalSource(source: { doc_id: string; url?: string; doi?: string }): void {
   window.open(externalUrl(source), "_blank", "noopener,noreferrer");
 }
+
+/** Sites whose name reads better than their host. */
+const SITE_NAMES: Record<string, string> = {
+  "arxiv.org": "arXiv",
+  "openalex.org": "OpenAlex",
+  "semanticscholar.org": "Semantic Scholar",
+  "biorxiv.org": "bioRxiv",
+  "medrxiv.org": "medRxiv",
+  "ncbi.nlm.nih.gov": "PubMed Central",
+  "pubmed.ncbi.nlm.nih.gov": "PubMed",
+};
+
+/** What the link to an external paper says: "View on arXiv", "View on
+ *  example.org"; a bare DOI link goes to the publisher's page. */
+export function externalLinkLabel(url: string): string {
+  let host: string;
+  try {
+    host = new URL(url).hostname.toLowerCase().replace(/^www\./, "");
+  } catch {
+    return "View the paper's page";
+  }
+  if (host === "doi.org" || host === "dx.doi.org") return "View on the publisher's site";
+  const named = SITE_NAMES[host] ?? Object.entries(SITE_NAMES).find(([h]) => host.endsWith(`.${h}`))?.[1];
+  return `View on ${named ?? host}`;
+}

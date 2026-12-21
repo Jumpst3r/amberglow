@@ -36,6 +36,7 @@ func RegisterShareRoutes(r *gin.RouterGroup) {
 	r.POST("/collections/:name/share-links", middleware.SharingAllowed(), createShareLinkHandler)
 	r.GET("/collections/:name/share-links", listShareLinksHandler)
 	r.DELETE("/share-links/:id", revokeShareLinkHandler)
+	r.GET("/share-links", listOwnedShareLinksHandler)
 	r.GET("/collections/:name/members", listMembersHandler)
 	r.DELETE("/collections/:name/members/:uid", removeMemberHandler)
 	r.POST("/share/accept", middleware.SharingAllowed(), acceptShareHandler)
@@ -62,7 +63,7 @@ func createConversationShareLinkHandler(c *gin.Context) {
 		return
 	}
 
-	restricted, err := ConversationRestrictedSources(conv)
+	restricted, err := ConversationRestrictedSources(conv, u.Email)
 	if err != nil {
 		logging.Ctx(c.Request.Context()).Errorf("conversation share: check licences: %v", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create share link"})
@@ -149,11 +150,17 @@ func listConversationShareLinksHandler(c *gin.Context) {
 	}
 	out := make([]gin.H, 0, len(links))
 	for i := range links {
+		// A link whose token cannot be recovered (sealed under a JWT_SECRET
+		// since replaced) cannot be shown, so the menu makes a new one. It
+		// keeps working for whoever holds it, and Settings lists it to revoke.
+		if links[i].Token == "" {
+			continue
+		}
 		out = append(out, conversationShareJSON(c, &links[i]))
 	}
 	// Whether a link can be made (or still works) at all, so the share menu
 	// can say why not before the owner tries.
-	restricted, err := ConversationRestrictedSources(conv)
+	restricted, err := ConversationRestrictedSources(conv, u.Email)
 	if err != nil {
 		logging.Ctx(c.Request.Context()).Errorf("conversation share: check licences: %v", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list share links"})
@@ -350,6 +357,20 @@ func listShareLinksHandler(c *gin.Context) {
 	c.JSON(http.StatusOK, links)
 }
 
+// listOwnedShareLinksHandler returns every live public link the account
+// made, to conversations and collections alike, so Settings can show what is
+// shared and revoke it in one place.
+func listOwnedShareLinksHandler(c *gin.Context) {
+	u := middleware.GetUser(c)
+	links, err := db.ListLiveShareLinksByOwner(u.Email)
+	if err != nil {
+		logging.Ctx(c.Request.Context()).Errorf("share: list owned links: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list share links"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"links": links})
+}
+
 // revokeShareLinkHandler marks a share link as revoked (owner only).
 func revokeShareLinkHandler(c *gin.Context) {
 	u := middleware.GetUser(c)
@@ -398,8 +419,8 @@ func removeMemberHandler(c *gin.Context) {
 		return
 	}
 
-	if err := db.RemoveCollectionMember(collectionID, memberUID); err != nil {
-		logging.Ctx(c.Request.Context()).Errorf("share: RemoveCollectionMember error: %v", err)
+	if err := db.RemoveCollectionMemberByOwner(collectionID, memberUID); err != nil {
+		logging.Ctx(c.Request.Context()).Errorf("share: RemoveCollectionMemberByOwner error: %v", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to remove member"})
 		return
 	}
@@ -444,7 +465,27 @@ func acceptShareHandler(c *gin.Context) {
 		c.JSON(http.StatusConflict, gin.H{"error": "you already own this collection"})
 		return
 	}
+	// A suspended owner's links admit no one, as if revoked; lifting the
+	// suspension brings them back.
+	if off, err := db.SharesSwitchedOff(col.OwnerID); err != nil {
+		logging.Ctx(c.Request.Context()).Errorf("share: SharesSwitchedOff error: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to join collection"})
+		return
+	} else if off {
+		c.JSON(http.StatusGone, gin.H{"error": "this share link is no longer available"})
+		return
+	}
 
+	// The owner removed this account after the link was made: the link they
+	// came in through must not let them straight back in. A newer link does.
+	if removed, err := db.RemovedSince(sl.CollectionID, u.Email, sl.CreatedAt); err != nil {
+		logging.Ctx(c.Request.Context()).Errorf("share: RemovedSince error: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to join collection"})
+		return
+	} else if removed {
+		c.JSON(http.StatusForbidden, gin.H{"error": "the owner removed you from this collection; ask them for a new link", "code": "removed_by_owner"})
+		return
+	}
 	if err := db.AddCollectionMember(sl.CollectionID, u.Email, sl.Permission, sl.ID); err != nil {
 		logging.Ctx(c.Request.Context()).Errorf("share: AddCollectionMember error: %v", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to join collection"})

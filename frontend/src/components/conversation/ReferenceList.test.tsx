@@ -38,12 +38,12 @@ const cited: CitationItem[] = [
 ];
 
 describe("ReferenceList with a paper from outside the library", () => {
-  it("marks it, links to it, offers to add it, and shows no page", () => {
+  it("links to it, offers to add it, and shows no page", () => {
     const el = mount(<ReferenceList citedItems={cited} sources={sources} activePdf={null} onOpenPdf={vi.fn()} />);
     const groups = el.querySelectorAll(".reference-group");
     expect(groups).toHaveLength(2);
     const ext = groups[1];
-    expect(ext.querySelector(".external-paper__badge")?.textContent).toBe("Not in your library");
+    expect(ext.querySelector(".external-paper__badge")).toBeNull();
     expect(ext.querySelector<HTMLAnchorElement>(".external-paper__link")?.href).toBe("https://doi.org/10.1/x");
     expect(ext.querySelector("button")?.textContent).toContain("Add to library");
     expect(ext.querySelector(".reference-meta")?.textContent).toBe("2024 · abstract");

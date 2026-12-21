@@ -113,10 +113,12 @@ export default function RefetchMetadataModal({ docId, docTitle, onClose, onRefre
     const handler = (e: KeyboardEvent) => {
       // Allow closing only once the run is no longer streaming, to avoid
       // orphaning the connection mid-flight. Escape always aborts + closes.
-      if (e.key === "Escape") { e.preventDefault(); onClose(); }
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onClose(); }
     };
-    document.addEventListener("keydown", handler);
-    return () => document.removeEventListener("keydown", handler);
+    // Captured and stopped here, so Escape closes this dialog and not also
+    // the paper pane or the library page underneath it.
+    document.addEventListener("keydown", handler, true);
+    return () => document.removeEventListener("keydown", handler, true);
   }, [onClose]);
 
   useEffect(() => {

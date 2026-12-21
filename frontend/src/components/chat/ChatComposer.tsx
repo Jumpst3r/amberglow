@@ -5,7 +5,9 @@ import ScopePicker, { type ScopePickerHandle } from "./ScopePicker";
 import {
   docTitle,
   shortDocTitle,
+  insertMention,
   isScopeEmpty,
+  mentionLabel,
   chatScopeLabel,
   isSharedKey,
   scopeDocCount,
@@ -21,6 +23,9 @@ import { getCollectionColor } from "../../lib/collectionColors";
 import { pendingConversationState } from "../../lib/askNavigation";
 import { warmSearch } from "../../lib/warmSearch";
 import { IconClose, IconDoc, IconFolder, IconLibrary, IconPeople, IconPlus } from "./scopeIcons";
+import { useAICredits } from "../../hooks/useAICredits";
+import { creditsBlockAnswers } from "../../lib/aiCredits";
+import AICreditsBlockedNote from "../AICreditsBlockedNote";
 
 interface Props {
   sources: ScopeSources;
@@ -87,6 +92,10 @@ export default function ChatComposer({ sources, scope, onScopeChange, hasDocumen
   const location = useLocation();
   const listboxId = "chat-scope-listbox";
 
+  // Without credits for an answer, asking is closed rather than left to fail
+  // after the question is sent. Picking sources and typing stay open.
+  const { credits } = useAICredits();
+  const outOfCredits = creditsBlockAnswers(credits);
   const disabled = !hasDocuments;
   const docCount = scopeDocCount(scope, sources);
 
@@ -220,23 +229,19 @@ export default function ChatComposer({ sources, scope, onScopeChange, hasDocumen
       return;
     }
     if (picker === "mention" && mention) {
-      // The pick becomes a chip; the "@text" that summoned it is simply
-      // removed, so the question holds only what the reader typed.
+      // The pick becomes a chip, and the "@text" that summoned it becomes the
+      // paper's or collection's short name: the question is saved and titled
+      // as written, so it must still read as a sentence ("How does ColBERT
+      // score passages?"), not with a hole where the subject was.
       const end = mention.start + 1 + mention.query.length;
-      let before = query.slice(0, mention.start);
-      let after = query.slice(end);
-      // Don't leave a double space where the mention was.
-      if (before.endsWith(" ") && after.startsWith(" ")) after = after.slice(1);
-      if (before.length === 0) after = after.replace(/^\s+/, "");
-      if (after.length === 0) before = before.replace(/\s+$/, before.trim() ? " " : "");
-      setQuery(before + after);
+      const next = insertMention(query, mention.start, end, mentionLabel(item.kind, item.key, sources));
+      setQuery(next.text);
       closePicker();
-      const caret = before.length;
       requestAnimationFrame(() => {
         const el = textareaRef.current;
         if (!el) return;
         el.focus();
-        el.setSelectionRange(caret, caret);
+        el.setSelectionRange(next.caret, next.caret);
       });
     }
   };
@@ -251,7 +256,7 @@ export default function ChatComposer({ sources, scope, onScopeChange, hasDocumen
   const submit = (e?: FormEvent) => {
     e?.preventDefault();
     const text = query.trim();
-    if (disabled || !text) return;
+    if (disabled || outOfCredits || !text) return;
     navigate("/conversation/pending", {
       state: pendingConversationState(
         text,
@@ -480,7 +485,7 @@ export default function ChatComposer({ sources, scope, onScopeChange, hasDocumen
               ? <>Type <kbd>@</kbd> to pick papers inline</>
               : <>Answering from <strong>{docCount}</strong> {docCount === 1 ? "paper" : "papers"}</>)}
           </span>
-          <button type="submit" className="composer__send" disabled={disabled || !query.trim()} aria-label="Ask">
+          <button type="submit" className="composer__send" disabled={disabled || outOfCredits || !query.trim()} aria-label="Ask">
             Ask
             <kbd aria-hidden="true">↵</kbd>
           </button>
@@ -504,8 +509,13 @@ export default function ChatComposer({ sources, scope, onScopeChange, hasDocumen
         )}
         <span className="sr-only" aria-live="polite">{announce}</span>
       </form>
+      {outOfCredits && !disabled && <AICreditsBlockedNote credits={credits} />}
 
-      {suggestions.length > 0 && (
+      {/* The row's place is kept while it is empty: the page centres the
+          composer, which would otherwise jump up when the chips appear. */}
+      {!disabled && (
+        <div className="scope-suggest-slot">
+        {suggestions.length > 0 && (
         <div className="scope-suggest" role="group" aria-label="Suggested sources">
           <span className="scope-suggest__label">
             Focus on
@@ -523,6 +533,8 @@ export default function ChatComposer({ sources, scope, onScopeChange, hasDocumen
               <IconPlus />
             </button>
           ))}
+        </div>
+        )}
         </div>
       )}
 

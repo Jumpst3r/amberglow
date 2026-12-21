@@ -111,7 +111,7 @@ func TestShareLinkExpiry(t *testing.T) {
 		if _, err := CreateShareLink(colID, owner, "read", token, "", nil, nil); err != nil {
 			t.Fatalf("CreateShareLink: %v", err)
 		}
-		if _, err := DB.Exec(`UPDATE collection_share_links SET revoked = TRUE WHERE token = $1`, token); err != nil {
+		if _, err := DB.Exec(`UPDATE collection_share_links SET revoked = TRUE WHERE token_hash = $1`, HashLinkToken(token)); err != nil {
 			t.Fatalf("revoking link: %v", err)
 		}
 		if got := LiveShareTokenCreator(token); got != "" {

@@ -55,7 +55,8 @@ const (
 	maxResearchInvalid = 2
 	// maxResearchPool caps the passages and abstracts gathered.
 	maxResearchPool = 80
-	// maxExternalPapers caps the external papers gathered.
+	// maxExternalPapers caps the external papers research finds, besides
+	// those a follow-up carries over from the previous answer.
 	maxExternalPapers = 8
 	// researchTopK and researchPerDoc size the final context: a little more
 	// than a lookup's, since research questions tend to span papers.
@@ -74,7 +75,10 @@ const (
 	actReadPaper       = "read_paper"
 	actFollowCitations = "follow_citations"
 	actSearchExternal  = "search_external"
-	actAnswer          = "answer"
+	// actCarriedOver is not an action the planner takes: the step reporting
+	// the previous answer's outside papers, kept as evidence for a follow-up.
+	actCarriedOver = "carried_over"
+	actAnswer      = "answer"
 )
 
 // researchAction is one planner decision.
@@ -179,6 +183,12 @@ type researchState struct {
 	steps    []researchStep
 	done     map[string]bool
 	external int
+	// carried is how many of the external papers came from the previous
+	// answer: they do not count against maxExternalPapers.
+	carried int
+	// capped counts external papers found but not added, the outside papers
+	// research may find being all gathered.
+	capped int
 	// scored holds the passages whose score is already a rerank against
 	// the question itself, which the final ranking need not score again.
 	scored map[string]bool
@@ -189,6 +199,21 @@ func newResearchState(question string) *researchState {
 }
 
 func sourceKey(s Source) string { return fmt.Sprintf("%s:%d:%d", s.DocID, s.ChunkIndex, s.Page) }
+
+// externalFull reports whether research has found as many papers outside
+// the library as it may.
+func (st *researchState) externalFull() bool {
+	return st.external-st.carried >= maxExternalPapers
+}
+
+// carryOver adds the previous answer's outside papers as evidence, outside
+// the cap on outside papers found, and returns their labels.
+func (st *researchState) carryOver(prior []Source) []string {
+	before := st.external
+	labels, _ := st.add(prior)
+	st.carried += st.external - before
+	return labels
+}
 
 // markScored records passages whose score was reranked against the question.
 func (st *researchState) markScored(sources []Source) {
@@ -207,7 +232,8 @@ func (st *researchState) add(found []Source) (newPapers []string, newPassages in
 		if len(st.sources) >= maxResearchPool {
 			break
 		}
-		if s.External && st.byDoc[s.DocID] == nil && st.external >= maxExternalPapers {
+		if s.External && st.byDoc[s.DocID] == nil && st.externalFull() {
+			st.capped++
 			continue
 		}
 		st.seen[sourceKey(s)] = true
@@ -231,6 +257,18 @@ func (st *researchState) add(found []Source) (newPapers []string, newPassages in
 		}
 	}
 	return newPapers, newPassages
+}
+
+// heldKeys returns the keys of the passages already gathered from docID, a
+// copy an action can read from its own goroutine.
+func (st *researchState) heldKeys(docID string) map[string]bool {
+	out := map[string]bool{}
+	for _, s := range st.sources {
+		if s.DocID == docID {
+			out[sourceKey(s)] = true
+		}
+	}
+	return out
 }
 
 func (st *researchState) paper(label string) *researchPaper {
@@ -328,6 +366,8 @@ func (st *researchState) render(remaining int, allowExternal bool, conversation,
 	fmt.Fprintf(&b, "\nActions left: %d.", remaining)
 	if !allowExternal {
 		b.WriteString(" Searching outside the library is unavailable (the user turned it off).")
+	} else if st.externalFull() {
+		fmt.Fprintf(&b, " The limit of %d papers from outside the library is reached: search_external and follow_citations add nothing more.", maxExternalPapers)
 	}
 	b.WriteString(" Choose this round's actions.")
 	return b.String()
@@ -382,6 +422,10 @@ type researchTools interface {
 	// searchLibrary searches the scope, restricted by the metadata filter
 	// and, when within is set, to those papers.
 	searchLibrary(ctx context.Context, query string, filter metadataFilter, within []string) ([]Source, error)
+	// readPaper searches one library paper for query, leaving out the
+	// passages already gathered (exclude, by sourceKey), so that reading
+	// more of a paper finds what has not been read yet.
+	readPaper(ctx context.Context, query, docID string, exclude map[string]bool) ([]Source, error)
 	// searchExternal searches OpenAlex.
 	searchExternal(ctx context.Context, query string, yearFrom, yearTo int) (externalFind, error)
 	// citations follows a paper's references or citing papers.
@@ -464,9 +508,9 @@ type pendingAction struct {
 }
 
 // startAction reports an action as running and starts it. paper is the
-// paper the action names, if any, copied so the goroutine does not share the
-// evidence state.
-func startAction(ctx context.Context, tools researchTools, question string, a researchAction, paper *researchPaper, step agentStep, onStep func(agentStep)) *pendingAction {
+// paper the action names, if any, and exclude the passages of it already
+// gathered, both copies so the goroutine does not share the evidence state.
+func startAction(ctx context.Context, tools researchTools, question string, a researchAction, paper *researchPaper, exclude map[string]bool, step agentStep, onStep func(agentStep)) *pendingAction {
 	step.Status = "running"
 	if onStep != nil {
 		onStep(step)
@@ -481,13 +525,13 @@ func startAction(ctx context.Context, tools researchTools, question string, a re
 	go func() {
 		defer close(p.done)
 		defer cancel()
-		p.found, p.err = fetchAction(ctx, tools, question, a, pc)
+		p.found, p.err = fetchAction(ctx, tools, question, a, pc, exclude)
 	}()
 	return p
 }
 
 // fetchAction runs an action's tools. It reads no shared state.
-func fetchAction(ctx context.Context, tools researchTools, question string, a researchAction, p *researchPaper) (fetched, error) {
+func fetchAction(ctx context.Context, tools researchTools, question string, a researchAction, p *researchPaper, exclude map[string]bool) (fetched, error) {
 	var find externalFind
 	var err error
 	rankedFor := question // what citations' finds are ranked against
@@ -504,7 +548,7 @@ func fetchAction(ctx context.Context, tools researchTools, question string, a re
 		if strings.TrimSpace(query) == "" {
 			query = question
 		}
-		found, err := tools.searchLibrary(ctx, query, metadataFilter{}, []string{p.docID})
+		found, err := tools.readPaper(ctx, query, p.docID, exclude)
 		return fetched{sources: found, rankedFor: query}, err
 	case actSearchExternal:
 		find, err = tools.searchExternal(ctx, a.Query, a.YearFrom, a.YearTo)
@@ -561,7 +605,13 @@ type researchLoop struct {
 	// seeds are actions started before the loop, collected with its first
 	// round.
 	seeds []*pendingAction
+	// stop, when closed, ends the loop early: the reader asked for the
+	// answer now (Answer now). The evidence so far stands.
+	stop <-chan struct{}
 }
+
+// stopReader is the stop reason when the reader asked for the answer now.
+const stopReader = "reader"
 
 // run asks the planner for rounds of actions, runs each round's actions at
 // once, and stops when the planner answers or the budget is spent. ctx bounds
@@ -570,8 +620,11 @@ type researchLoop struct {
 func (l researchLoop) run(ctx context.Context, st *researchState) (ran int, stop string) {
 	ctx, span := tracing.Tracer().Start(ctx, "rag.research")
 	defer span.End()
-	ctx, cancel := context.WithTimeout(ctx, researchBudget)
+	ctx, cancel := context.WithTimeoutCause(ctx, researchBudget, errResearchBudget)
 	defer cancel()
+	if l.stop != nil {
+		ctx = l.stoppable(ctx)
+	}
 	if l.steps == nil {
 		l.steps = &stepCounter{}
 	}
@@ -592,7 +645,7 @@ func (l researchLoop) run(ctx context.Context, st *researchState) (ran int, stop
 	stopReason := "budget"
 	for rounds < maxResearchRounds && taken < maxResearchActions {
 		if ctx.Err() != nil {
-			stopReason = "timeout"
+			stopReason = stopReasonFor(ctx, "timeout")
 			break
 		}
 		rounds++
@@ -606,6 +659,10 @@ func (l researchLoop) run(ctx context.Context, st *researchState) (ran int, stop
 		}
 		raw, err := l.decide(ctx, messages, schema)
 		if err != nil {
+			if readerStopped(ctx) {
+				stopReason = stopReader
+				break
+			}
 			logging.Ctx(ctx).Warnf("[research] planner failed (answering from the evidence so far): %v", err)
 			stopReason = "planner_error"
 			break
@@ -633,7 +690,11 @@ func (l researchLoop) run(ctx context.Context, st *researchState) (ran int, stop
 			}
 			st.done[a.signature()] = true
 			step := agentStep{Step: l.steps.next(), Action: a.Action, Label: l.label(st, a)}
-			pending = append(pending, startAction(ctx, l.tools, st.question, a, st.paper(a.Paper), step, l.onStep))
+			var exclude map[string]bool
+			if p := st.paper(a.Paper); p != nil && a.Action == actReadPaper {
+				exclude = st.heldKeys(p.docID)
+			}
+			pending = append(pending, startAction(ctx, l.tools, st.question, a, st.paper(a.Paper), exclude, step, l.onStep))
 			launched++
 		}
 		ran += launched
@@ -652,7 +713,9 @@ func (l researchLoop) run(ctx context.Context, st *researchState) (ran int, stop
 	}
 	// Seeds the loop never reached (the planner failed at once).
 	l.collect(ctx, st, pending)
-	if stopReason == "budget" && ctx.Err() != nil {
+	if stopReason == "budget" && readerStopped(ctx) {
+		stopReason = stopReader
+	} else if stopReason == "budget" && ctx.Err() != nil {
 		stopReason = "timeout"
 	}
 	span.SetAttributes(
@@ -696,10 +759,15 @@ func (l researchLoop) collect(ctx context.Context, st *researchState, pending []
 			delete(left, p)
 			l.finish(ctx, st, p)
 		case <-ctx.Done():
+			stopped := readerStopped(ctx)
 			for _, p := range pending { // launch order, for a stable report
 				if left[p] {
 					p.cancel()
-					l.fail(st, p, "the time for research ran out")
+					if stopped {
+						l.skip(st, p)
+					} else {
+						l.fail(st, p, "the time for research ran out")
+					}
 				}
 			}
 			return
@@ -729,6 +797,42 @@ func (l researchLoop) finish(ctx context.Context, st *researchState, p *pendingA
 	st.steps = append(st.steps, researchStep{action: p.action, observation: obs})
 }
 
+// errResearchBudget and errReaderStop tell why the loop's context ended.
+var (
+	errResearchBudget = errors.New("research budget spent")
+	errReaderStop     = errors.New("the reader asked for the answer now")
+)
+
+// stoppable ends ctx when l.stop closes, with errReaderStop as its cause.
+func (l researchLoop) stoppable(ctx context.Context) context.Context {
+	ctx, cancel := context.WithCancelCause(ctx)
+	select {
+	case <-l.stop: // asked before research began: no round runs
+		cancel(errReaderStop)
+		return ctx
+	default:
+	}
+	go func() {
+		select {
+		case <-l.stop:
+			cancel(errReaderStop)
+		case <-ctx.Done():
+		}
+	}()
+	return ctx
+}
+
+func readerStopped(ctx context.Context) bool {
+	return errors.Is(context.Cause(ctx), errReaderStop)
+}
+
+func stopReasonFor(ctx context.Context, otherwise string) string {
+	if readerStopped(ctx) {
+		return stopReader
+	}
+	return otherwise
+}
+
 func sameQuery(a, b string) bool {
 	return strings.EqualFold(strings.Join(strings.Fields(a), " "), strings.Join(strings.Fields(b), " "))
 }
@@ -738,6 +842,14 @@ func (l researchLoop) fail(st *researchState, p *pendingAction, why string) {
 	step.Status, step.Result = "failed", "Didn't complete"
 	l.emit(step)
 	st.steps = append(st.steps, researchStep{action: p.action, observation: "failed (" + why + ")"})
+}
+
+// skip reports an action cut short because the reader asked for the answer.
+func (l researchLoop) skip(st *researchState, p *pendingAction) {
+	step := p.step
+	step.Status, step.Result = "skipped", "Stopped to answer now"
+	l.emit(step)
+	st.steps = append(st.steps, researchStep{action: p.action, observation: "stopped (the reader asked for the answer)"})
 }
 
 func (l researchLoop) emit(s agentStep) {
@@ -759,6 +871,9 @@ func (l researchLoop) check(st *researchState, a researchAction) string {
 		if a.Action == actSearchExternal && !l.allowExternal {
 			return "searching outside the library is unavailable"
 		}
+		if a.Action == actSearchExternal && st.externalFull() {
+			return fmt.Sprintf("the limit of %d papers from outside the library is reached", maxExternalPapers)
+		}
 	case actReadPaper:
 		p := st.paper(a.Paper)
 		if p == nil {
@@ -770,6 +885,9 @@ func (l researchLoop) check(st *researchState, a researchAction) string {
 	case actFollowCitations:
 		if !l.allowExternal {
 			return "following citations is unavailable"
+		}
+		if st.externalFull() {
+			return fmt.Sprintf("the limit of %d papers from outside the library is reached", maxExternalPapers)
 		}
 		if st.paper(a.Paper) == nil {
 			return fmt.Sprintf("there is no paper %q", a.Paper)
@@ -834,8 +952,9 @@ func libraryObservation(st *researchState, found []Source) (obs, result string, 
 
 // externalObservation merges an outward action's finds into the evidence.
 func externalObservation(st *researchState, f fetched) (obs, result string, papers []stepPaper) {
-	before := len(st.sources)
+	before, cappedBefore := len(st.sources), st.capped
 	newPapers, _ := st.add(f.sources)
+	dropped := st.capped - cappedBefore
 	var parts, shown []string
 	if len(newPapers) > 0 {
 		parts = append(parts, fmt.Sprintf("%d relevant paper(s) outside the library: %s", len(newPapers), strings.Join(newPapers, ", ")))
@@ -852,7 +971,14 @@ func externalObservation(st *researchState, f fetched) (obs, result string, pape
 		shown = append(shown, fmt.Sprintf("%d already in your library", len(f.inLibrary)))
 	}
 	papers = st.stepPapers(st.sources[before:], allNew)
+	if dropped > 0 {
+		parts = append(parts, fmt.Sprintf("%d more paper(s) outside the library were not added: the limit of %d is reached, so searching outside the library again adds nothing", dropped, maxExternalPapers))
+		shown = append(shown, fmt.Sprintf("%d more outside your library, past the %d an answer can use", dropped, maxExternalPapers))
+	}
 	if len(parts) == 0 {
+		if len(f.sources) > 0 {
+			return "only papers already gathered", "Found only papers already gathered", nil
+		}
 		return "nothing relevant found", "Nothing relevant found", nil
 	}
 	return strings.Join(parts, "; "), "Found " + strings.Join(shown, ", "), papers

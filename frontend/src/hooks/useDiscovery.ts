@@ -182,7 +182,8 @@ export function useDiscovery(collection: string) {
 
         // A hand-asked ranking is what the reader is waiting for, so it lands
         // whatever else they have open.
-        if (holdRef.current && !force) setPending(prune(next));
+        // A pause is news about the ranking, not a new order: it lands now.
+        if (holdRef.current && !force && !next.ranking_paused) setPending(prune(next));
         else setData(prune(next));
         if (next.ranking_error) setRankError(next.ranking_error);
         return;
@@ -217,7 +218,8 @@ export function useDiscovery(collection: string) {
       // cases it cannot cover: no ranking yet (ask for one and wait), and a
       // ranking with a scheduled pass already queued behind it (wait for the
       // newer answer while reading the older one).
-      if (base.items.length > 0 && (!base.ranked || base.ranking_pending)) {
+      // Paused for want of AI credits: nothing to ask for until they renew.
+      if (base.items.length > 0 && (!base.ranked || base.ranking_pending) && !base.ranking_paused) {
         void requestInsights(false);
       }
     } catch (e) {

@@ -181,15 +181,19 @@ type StorageUserRow struct {
 	LimitBytes int64  `json:"limit_bytes"`
 }
 
-// TopStorageUsers returns the accounts storing the most, with their limits.
+// TopStorageUsers returns the accounts storing the most, with their limits:
+// PDFs, the per-document record allowance and staged uploads. Notes,
+// conversations and highlights, which the account's own meter adds, are left
+// out of this ranking to keep it one pass over documents.
 func TopStorageUsers(limit int) ([]StorageUserRow, error) {
 	rows, err := DB.Query(`
-		SELECT d.user_id, SUM(d.file_size_bytes) + COALESCE((SELECT SUM(size_bytes) FROM pending_uploads p WHERE p.user_id = d.user_id), 0),
+		SELECT d.user_id, SUM(d.file_size_bytes) + COUNT(*) * $2::bigint
+			+ COALESCE((SELECT SUM(size_bytes) FROM pending_uploads p WHERE p.user_id = d.user_id), 0),
 			COALESCE(u.storage_limit_bytes, 0)
 		FROM documents d LEFT JOIN users u ON u.user_id = d.user_id
 		WHERE COALESCE(d.user_id, '') <> ''
 		GROUP BY d.user_id, u.storage_limit_bytes ORDER BY 2 DESC LIMIT $1
-	`, limit)
+	`, limit, DocumentRecordBytes)
 	if err != nil {
 		return nil, err
 	}

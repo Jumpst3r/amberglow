@@ -226,10 +226,17 @@ func callEmbeddingAPI(ctx context.Context, client *http.Client, gate chan struct
 			if result.Error != nil {
 				return nil, fmt.Errorf("embedding API error: %s", result.Error.Message)
 			}
-			if result.Usage != nil {
+			if result.Usage != nil && (result.Usage.PromptTokens > 0 || result.Usage.TotalTokens > 0) {
 				aiusage.Record(ctx, aiusage.Event{
 					Provider: api.Name, Model: deployment,
 					InputTokens: int64(result.Usage.PromptTokens), TotalTokens: int64(result.Usage.TotalTokens),
+				})
+			} else {
+				// A provider that reports no usage still bills the call: count
+				// it from what was sent, as the hold did, rather than as free.
+				aiusage.Record(ctx, aiusage.Event{
+					Provider: api.Name, Model: deployment,
+					InputTokens: aiusage.EstimateTokens(textBytes), Estimated: true,
 				})
 			}
 			embeddings := make([][]float32, len(result.Data))

@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite'
+import { defineConfig, searchForWorkspaceRoot } from 'vite'
 import react from '@vitejs/plugin-react'
 import path from 'path'
 import fs from 'fs'
@@ -173,6 +173,11 @@ export default defineConfig({
     plugins: () => [licenses.worker()],
   },
   server: {
+    // The project root, plus the repository's CHANGELOG.md, which a
+    // deployment may render as a page (imported with ?raw).
+    fs: {
+      allow: [searchForWorkspaceRoot(process.cwd()), path.resolve(__dirname, '../CHANGELOG.md')],
+    },
     proxy: {
       '/api': {
         target: 'http://localhost:8080',

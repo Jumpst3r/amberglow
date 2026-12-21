@@ -70,6 +70,11 @@ type DocumentLicense struct {
 	Title   string `json:"title"`
 	License string `json:"license"`
 	Checked bool   `json:"checked"`
+	// Lookupable is true when the paper has something its licence can be
+	// looked up by (a DOI or the address it was imported from). The sweep
+	// (DocumentsNeedingLicense) never checks one without: its licence stays
+	// unchecked until one is added.
+	Lookupable bool `json:"lookupable"`
 	// Missing is true for an id with no live document row.
 	Missing bool `json:"-"`
 }
@@ -91,7 +96,8 @@ func DocumentLicenses(ids []string) ([]DocumentLicense, error) {
 	}
 	found := map[string]DocumentLicense{}
 	rows, err := DB.Query(`
-		SELECT id::text, COALESCE(NULLIF(description, ''), file_name), license, license_checked_at IS NOT NULL
+		SELECT id::text, COALESCE(NULLIF(description, ''), file_name), license, license_checked_at IS NOT NULL,
+		       (COALESCE(doi, '') <> '' OR COALESCE(source_url, '') <> '')
 		FROM documents WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL
 	`, pq.Array(valid))
 	if err != nil {
@@ -100,7 +106,7 @@ func DocumentLicenses(ids []string) ([]DocumentLicense, error) {
 	defer rows.Close()
 	for rows.Next() {
 		var d DocumentLicense
-		if err := rows.Scan(&d.DocID, &d.Title, &d.License, &d.Checked); err != nil {
+		if err := rows.Scan(&d.DocID, &d.Title, &d.License, &d.Checked, &d.Lookupable); err != nil {
 			return nil, err
 		}
 		found[d.DocID] = d

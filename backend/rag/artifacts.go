@@ -222,7 +222,9 @@ type annotationURL struct {
 func extractPDFAnnotationURLs(path string) []annotationURL {
 	ctx, cancel := context.WithTimeout(context.Background(), artifactExtractionTimeout)
 	defer cancel()
-	stdout, err := parserexec.Output(ctx, "qpdf", "--json", path)
+	// A dump of every object: a few MB for a paper. Past the cap the links
+	// are skipped rather than held in the worker's memory.
+	stdout, err := parserexec.OutputWithLimits(ctx, parserexec.Limits{StdoutBytes: 64 << 20}, "qpdf", "--json", path)
 	if err != nil {
 		return nil
 	}

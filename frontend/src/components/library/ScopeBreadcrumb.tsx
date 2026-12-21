@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useLibraryScope } from "../../hooks/LibraryScopeContext";
 import {
-  SCOPE_ARCHIVE, SCOPE_READ_LATER, SCOPE_TRASH, SCOPE_UNCATEGORIZED, isOwnCollectionScope,
+  SCOPE_ARCHIVE, SCOPE_READ_LATER, SCOPE_TRASH, SCOPE_UNCATEGORIZED, filingsOf, isOwnCollectionScope, isUnfiled,
 } from "../../lib/libraryScope";
 import {
   ancestorPaths, buildCollectionTree, collectionLabel, isInCollection,
@@ -99,7 +99,7 @@ export default function ScopeBreadcrumb({ filteredCount, sortLabel, phone = sort
       return { label: "Read later", total: documents.filter((d) => d.read_later).length, color: undefined };
     }
     if (scope === SCOPE_UNCATEGORIZED) {
-      return { label: "Unfiled", total: documents.filter((d) => !d.collection).length, color: undefined };
+      return { label: "Unfiled", total: documents.filter(isUnfiled).length, color: undefined };
     }
     if (scope === SCOPE_TRASH) {
       return { label: "Trash", total: trashCount, color: undefined };
@@ -107,7 +107,7 @@ export default function ScopeBreadcrumb({ filteredCount, sortLabel, phone = sort
     if (scope === SCOPE_ARCHIVE) {
       // Papers, like every other scope's count: those filed in an archived collection.
       const archived = tree.filter((n) => n.archived).map((n) => n.path);
-      const total = documents.filter((d) => (d.collections?.length ? d.collections : (d.collection ? [d.collection] : []))
+      const total = documents.filter((d) => filingsOf(d)
         .some((path) => archived.some((a) => isInCollection(path, a)))).length;
       return { label: "Archive", total, color: undefined };
     }

@@ -74,6 +74,38 @@ func GetConversation(id string) (*Conversation, error) {
 	return &c, nil
 }
 
+// ListFollowUps returns the follow-ups saved under the conversation rootID,
+// oldest first, leaving out those that failed. Callers check that the root
+// belongs to the reader; only follow-ups of the root's own account are read.
+func ListFollowUps(rootID string) ([]Conversation, error) {
+	rows, err := DB.Query(`
+		SELECT c.id, c.user_email, c.query, c.rewritten_query, c.answer, c.structured_answer, c.sources, c.error, c.message, c.trace_id, c.duration_ms, c.created_at, c.stats
+		FROM conversations c
+		JOIN conversations root ON root.id = c.parent_conversation_id
+		WHERE c.parent_conversation_id = $1 AND c.user_email = root.user_email
+		  AND COALESCE(c.error, '') = ''
+		ORDER BY c.created_at, c.id
+	`, rootID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Conversation
+	for rows.Next() {
+		var c Conversation
+		var stats []byte
+		if err := rows.Scan(&c.ID, &c.UserEmail, &c.Query, &c.RewrittenQuery, &c.Answer, &c.StructuredAnswer, &c.Sources, &c.Error, &c.Message, &c.TraceID, &c.DurationMs, &c.CreatedAt, &stats); err != nil {
+			return nil, err
+		}
+		if len(stats) > 0 {
+			c.Stats = stats
+		}
+		c.ParentConversationID = rootID
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
 func ListConversationsByUser(email string) ([]ConversationSummary, error) {
 	rows, err := DB.Query(`
 		SELECT id, query, error, created_at

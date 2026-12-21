@@ -89,10 +89,40 @@ function fallbackQuestions(scope: ScopeCopy): string[] {
   ];
 }
 
+/** Words too common in questions to say what one is about. */
+const NOT_TOPICS = new Set([
+  "what", "which", "where", "when", "does", "this", "that", "these", "those", "with", "from", "into", "about",
+  "their", "there", "they", "them", "have", "used", "using", "between", "compare", "compared", "other", "more",
+  "most", "than", "how", "why", "paper", "papers", "study", "studies", "approach", "method", "methods", "work",
+  "proposed", "propose", "authors", "results", "main", "role", "affect", "effect", "impact",
+]);
+
+/** The words a question is about: "Why does batch normalization speed up
+ *  training?" → batch, normalization, speed, training. */
+function topicWords(question: string): Set<string> {
+  const words = question.toLowerCase().split(/[^\p{L}\p{N}]+/u);
+  return new Set(
+    words
+      .filter((w) => w.length >= 4 && !NOT_TOPICS.has(w))
+      .map((w) => (w.length > 4 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w)),
+  );
+}
+
+/** Two questions about the same thing: they share two topic words. */
+function sameTopic(a: Set<string>, b: Set<string>): boolean {
+  let shared = 0;
+  for (const w of a) if (b.has(w) && ++shared >= 2) return true;
+  return false;
+}
+
 /**
- * Return a stable, de-duplicated set of scope-aware candidates. Fallbacks are
- * intentional: old cached questions may all be document-specific, and the
- * new-conversation page should still offer useful starts in that case.
+ * Return a stable, de-duplicated set of scope-aware candidates.
+ *
+ * The library's stored questions come one paper at a time, so a few of them
+ * can all be about one topic (three on batch normalization). At most half
+ * the starts are stored questions, each on a topic of its own; the rest are
+ * questions about the whole scope ("What are the main themes…"), which are
+ * also the fallback when old cached questions are all document-specific.
  */
 export function scopeCandidateQuestions(
   questions: string[],
@@ -112,11 +142,23 @@ export function scopeCandidateQuestions(
   const seen = new Set<string>();
   const result: string[] = [];
 
-  for (const question of [...questions.map((q) => scopeQuestion(q, scope)), ...fallbackQuestions(scope)]) {
+  const storedMax = Math.max(1, Math.ceil(max / 2));
+  const topics: Set<string>[] = [];
+  for (const raw of questions) {
+    if (result.length >= storedMax) break;
+    const question = scopeQuestion(raw, scope);
     if (!question || seen.has(question)) continue;
+    const words = topicWords(raw);
+    if (topics.some((t) => sameTopic(t, words))) continue;
+    seen.add(question);
+    topics.push(words);
+    result.push(question);
+  }
+  for (const question of fallbackQuestions(scope)) {
+    if (result.length >= max) break;
+    if (seen.has(question)) continue;
     seen.add(question);
     result.push(question);
-    if (result.length >= max) break;
   }
 
   return result;

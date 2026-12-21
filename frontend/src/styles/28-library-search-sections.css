@@ -322,6 +322,8 @@
   cursor: pointer;
 }
 .lib-xsearch__hit-main:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+/* A passage whose section already says what it is: no location column. */
+.lib-xsearch__hit-main--bare { grid-template-columns: minmax(0, 1fr); padding-left: 0.625rem; }
 
 .lib-xsearch__where {
   display: inline-flex;

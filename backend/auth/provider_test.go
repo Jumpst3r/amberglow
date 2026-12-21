@@ -28,6 +28,12 @@ func TestSafeRedirectPath(t *testing.T) {
 		"https://evil.com": "",
 		"/\\evil.com":      "",
 		"library":          "",
+		"/\t/evil.com":     "",
+		"/\n/evil.com":     "",
+		"/\r/evil.com":     "",
+		"/\x7f/evil.com":   "",
+		"/library?q=a%20b": "/library?q=a%20b",
+		"/doc/1#page=2":    "/doc/1#page=2",
 	} {
 		if got := safeRedirectPath(in); got != want {
 			t.Errorf("safeRedirectPath(%q) = %q, want %q", in, got, want)

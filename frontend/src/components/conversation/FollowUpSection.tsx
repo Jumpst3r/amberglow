@@ -5,11 +5,14 @@ import remarkMath from "remark-math";
 import { rehypeKatexLazy, useKatexReady } from "../../lib/lazyKatex";
 
 import { renderCitedAnswer, renderMarkdownAnswer } from "./AnswerRenderer";
+import AnswerLink, { MODEL_MARKDOWN_DISALLOWED } from "./AnswerLink";
 import ReferenceList from "./ReferenceList";
 import CopyAnswerButton from "./CopyAnswerButton";
 import FeedbackForm from "../FeedbackForm";
 import NerdStats from "./NerdStats";
 import StoppedPanel from "./StoppedPanel";
+import ResearchTrail, { ResearchDeeperButton } from "./ResearchTrail";
+import type { OpenTarget } from "./ActivityTimeline";
 import { PipelineWarning } from "./ConversationHelpers";
 import {
   preprocessMath,
@@ -24,6 +27,7 @@ import {
 import type { ConversationData, Source, ActivePdf, CitationItem } from "../../types/conversation";
 import type { AgentStep, PipelineStage, StageStatus } from "../../hooks/useStreamingConversation";
 import { usePreloadCitedPdfs } from "../../hooks/usePreloadCitedPdfs";
+import type { AnswerFade } from "../../hooks/useSmoothAnswer";
 import { polishQuery } from "../../utils/polishQuery";
 
 interface CompletedFollowUpProps {
@@ -32,6 +36,10 @@ interface CompletedFollowUpProps {
   onCiteClick: (docId: string, page: number, highlightText: string) => void;
   /** The stream's warning about this answer (e.g. thin evidence), if any. */
   warning?: string | null;
+  /** Opens a paper from the answer's research trail. */
+  onOpenStepPaper: (target: OpenTarget) => void;
+  /** Offered on the latest answer: research its question further. */
+  onResearchDeeper?: () => void;
 }
 
 // A follow-up has no "In short" box: it continues an answer the reader has
@@ -39,7 +47,7 @@ interface CompletedFollowUpProps {
 // model still writes one (the next turn's context carries it); the page and
 // the export leave it out.
 
-export function CompletedFollowUp({ followUp: fu, activePdf, onCiteClick, warning }: CompletedFollowUpProps) {
+export function CompletedFollowUp({ followUp: fu, activePdf, onCiteClick, warning, onOpenStepPaper, onResearchDeeper }: CompletedFollowUpProps) {
   // Re-render with KaTeX once an answer with math has loaded it (lib/lazyKatex).
   useKatexReady();
   const [warningDismissed, setWarningDismissed] = useState(false);
@@ -62,27 +70,21 @@ export function CompletedFollowUp({ followUp: fu, activePdf, onCiteClick, warnin
 
   return (
     <div className="followup-section">
-      <div className="conversation-query conversation-query--followup">
-        <span className="conversation-label">Follow-up</span>
+      <div className="conversation-query conversation-query--followup" data-question={polishQuery(fu.query)}>
+        <span className="sr-only">Follow-up</span>
         <p>{polishQuery(fu.query)}</p>
       </div>
       {warning && !warningDismissed && (
         <PipelineWarning message={warning} onDismiss={() => setWarningDismissed(true)} />
       )}
       <div className="conversation-answer">
-        <div className="conversation-answer__head">
-          <span className="conversation-label">Answer</span>
-          <div className="answer-toolbar">
-            <CopyAnswerButton getText={copyText} />
-          </div>
-        </div>
         <div className="answer-text">
           {fuFmt === "cited" && fuCitedAns
             ? renderCitedAnswer({ ...fuCitedAns, tldr: "" }, fuSrcs, fuDnm, fuCiteClick, undefined, activePdf)
             : fuFmt === "markdown" && fuMd
             ? renderMarkdownAnswer(fuMd.markdown, "", fuSrcs, fuDnm, fuCiteClick, false, activePdf)
             : fu.answer
-            ? <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatexLazy]}>{preprocessMath(fu.answer)}</ReactMarkdown>
+            ? <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatexLazy]} disallowedElements={MODEL_MARKDOWN_DISALLOWED} components={{ a: AnswerLink }}>{preprocessMath(fu.answer)}</ReactMarkdown>
             : null}
         </div>
         <ReferenceList
@@ -91,8 +93,13 @@ export function CompletedFollowUp({ followUp: fu, activePdf, onCiteClick, warnin
           activePdf={activePdf}
           onOpenPdf={onCiteClick}
         />
+        <ResearchTrail stats={fu.stats} onOpen={onOpenStepPaper} />
         <div className="answer-footer">
+          {onResearchDeeper && (fu.stats?.pipeline === undefined || fu.stats.pipeline === "multi_doc") && (
+            <ResearchDeeperButton researched={!!fu.stats?.research_trigger} onClick={onResearchDeeper} />
+          )}
           {fu.id && <FeedbackForm conversationId={fu.id} />}
+          <CopyAnswerButton getText={copyText} label="Copy this answer" iconOnly />
           <NerdStats
             stats={fu.stats}
             sources={fuSrcs}
@@ -109,6 +116,8 @@ export function CompletedFollowUp({ followUp: fu, activePdf, onCiteClick, warnin
 interface ActiveFollowUpProps {
   query: string;
   markdownChunks: string;
+  /** A replacement fading in the streamed text (useSmoothAnswer). */
+  fade?: AnswerFade | null;
   markdownText: string;
   sources: Source[];
   displayNumberMap: Map<string, number>;
@@ -129,6 +138,8 @@ interface ActiveFollowUpProps {
     draft?: string | null;
     foundInRail?: boolean;
     agentSteps?: AgentStep[];
+    onAnswerNow?: () => void;
+    answerNowSent?: boolean;
   }>;
   startedAt?: number | null;
   critiqueIteration?: number | null;
@@ -140,6 +151,9 @@ interface ActiveFollowUpProps {
   /** The reader pressed Stop before any of the answer arrived. */
   stopped?: boolean;
   onStop?: () => void;
+  /** Ends research and answers from what it found. */
+  onAnswerNow?: () => void;
+  answerNowSent?: boolean;
   onRetry?: () => void;
   /** Ask the question again, as asked or as edited, after Stop. */
   onAskAgain?: () => void;
@@ -149,6 +163,7 @@ interface ActiveFollowUpProps {
 export const ActiveFollowUp = forwardRef<HTMLDivElement, ActiveFollowUpProps>(function ActiveFollowUp({
   query,
   markdownChunks,
+  fade,
   markdownText,
   sources,
   displayNumberMap,
@@ -168,6 +183,8 @@ export const ActiveFollowUp = forwardRef<HTMLDivElement, ActiveFollowUpProps>(fu
   foundInRail,
   stopped,
   onStop,
+  onAnswerNow,
+  answerNowSent,
   onRetry,
   onAskAgain,
   onSubmitEdit,
@@ -179,8 +196,8 @@ export const ActiveFollowUp = forwardRef<HTMLDivElement, ActiveFollowUpProps>(fu
   const hasContent = markdownChunks.length > 0;
   return (
     <div className="followup-section" ref={ref}>
-      <div className="conversation-query conversation-query--followup">
-        <span className="conversation-label">Follow-up</span>
+      <div className="conversation-query conversation-query--followup" data-question={polishQuery(query)}>
+        <span className="sr-only">Follow-up</span>
         <p>{polishQuery(query)}</p>
       </div>
       {warning && !warningDismissed && (
@@ -190,11 +207,6 @@ export const ActiveFollowUp = forwardRef<HTMLDivElement, ActiveFollowUpProps>(fu
           but the error; one partway leaves what arrived readable above it. */}
       {(!error || hasContent) && (
         <div className="conversation-answer">
-          {/* The same head as a finished follow-up, so nothing shifts when
-              the answer lands and its toolbar appears. */}
-          <div className="conversation-answer__head">
-            <span className="conversation-label">Answer</span>
-          </div>
           <div className="answer-text">
             {stopped && !hasContent ? (
               <StoppedPanel
@@ -209,6 +221,8 @@ export const ActiveFollowUp = forwardRef<HTMLDivElement, ActiveFollowUpProps>(fu
               <LivePipelineStatus
                 stages={stages}
                 onStop={onStop}
+                onAnswerNow={onAnswerNow}
+                answerNowSent={answerNowSent}
                 sources={sources.length > 0 ? sources : null}
                 startedAt={startedAt}
                 critiqueIteration={critiqueIteration}
@@ -226,6 +240,7 @@ export const ActiveFollowUp = forwardRef<HTMLDivElement, ActiveFollowUpProps>(fu
                 onCiteClick,
                 streaming,
                 activePdf,
+                streaming ? fade : null,
               )
             ) : null}
           </div>

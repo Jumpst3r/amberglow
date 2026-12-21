@@ -141,13 +141,18 @@ interface WatchlistGroup {
 /**
  * The list cut at the reader's previous visit. Only the "recently found"
  * order is cut: under any other order the two halves would interleave, and a
- * heading over a group that is not contiguous is a lie.
+ * heading over a group that is not contiguous is a lie. Nor is a list that is
+ * all new cut (the first papers of a first watch): "new since your last
+ * visit" over everything there is reads as if something had been seen
+ * before. `earlierBeyond` says older papers follow past the shown page, so
+ * the cut is still drawn there.
  */
-export function groupWatchlist(items: WatchlistItem[], sort: WatchSort): WatchlistGroup[] {
+export function groupWatchlist(items: WatchlistItem[], sort: WatchSort, earlierBeyond = false): WatchlistGroup[] {
   if (sort !== "found") return items.length ? [{ key: "earlier", label: "", items }] : [];
   const fresh = items.filter((it) => it.is_new);
   if (fresh.length === 0) return items.length ? [{ key: "earlier", label: "", items }] : [];
   const rest = items.filter((it) => !it.is_new);
+  if (rest.length === 0 && !earlierBeyond) return [{ key: "new", label: "", items }];
   const groups: WatchlistGroup[] = [{ key: "new", label: "New since your last visit", items: fresh }];
   if (rest.length) groups.push({ key: "earlier", label: "Earlier", items: rest });
   return groups;

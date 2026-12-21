@@ -43,3 +43,13 @@ export function pdfDocumentOptions(): PdfDocumentOptions {
   };
   return options;
 }
+
+/**
+ * Where a web link inside a PDF opens: a new tab, without a reference back to
+ * this one. A PDF is the uploader's content, and a shared one is a stranger's;
+ * its links must not take the app's own tab somewhere else.
+ */
+export const PDF_EXTERNAL_LINKS = {
+  externalLinkTarget: "_blank",
+  externalLinkRel: "noopener noreferrer nofollow",
+} as const;

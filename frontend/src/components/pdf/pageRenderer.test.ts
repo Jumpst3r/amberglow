@@ -205,3 +205,12 @@ describe("makePageRenderer — exact boundaries", () => {
     expect(html).toMatch(/<mark[^>]*data-hl-pending="1"[^>]*>efgh<\/mark>/);
   });
 });
+
+describe("makePageRenderer — untrusted PDF text", () => {
+  it("escapes the unmarked text items of a page that has a mark", () => {
+    // Item 0 carries the annotation; item 7 carries nothing.
+    const render = rendererFor([makeHighlight()]);
+    const out = render!({ str: '<img src=x onerror="alert(1)"><b>bold</b> & co', itemIndex: 7 });
+    expect(out).toBe('&lt;img src=x onerror="alert(1)"&gt;&lt;b&gt;bold&lt;/b&gt; &amp; co');
+  });
+});

@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   docSearchScore,
   EMPTY_SCOPE,
+  insertMention,
+  insertedText,
+  joinNames,
+  mentionLabel,
   buildPickerItems,
   chatScopeLabel,
   collectionCounts,
@@ -207,5 +211,72 @@ describe("buildPickerItems search", () => {
   it("falls back to skeleton matches when nothing else matches", () => {
     const keys = buildPickerItems("rsng", sources, new Set()).map((i) => i.key);
     expect(keys).toContain("ML/Reasoning");
+  });
+});
+
+describe("picker rows", () => {
+  const items = (authors: string) =>
+    buildPickerItems("", { ...sources, docs: [{ ...sources.docs[0], authors, pub_year: "2017" }] }, new Set());
+  const metaOf = (authors: string) => items(authors).find((i) => i.kind === "doc");
+
+  it("name authors the way the library rows do", () => {
+    expect(metaOf("Alice Example, Bob Sample")).toMatchObject({ meta: "Example & Sample · 2017" });
+    expect(metaOf("Siegfried Hartogs")).toMatchObject({ meta: "Hartogs · 2017" });
+    expect(metaOf("A. Jha, B. Roe, C. Poe")).toMatchObject({ meta: "Jha et al. · 2017" });
+  });
+
+  it("list collections in the sidebar's order when it is known", () => {
+    const collectionOrder = new Map([["Security", 0], ["ML", 1], ["ML/Transformers", 0], ["ML/Diffusion", 1], ["Reading group", 2]]);
+    const rows = buildPickerItems("", { ...sources, collectionOrder }, new Set(["ML", "Reading group"]))
+      .filter((i) => i.kind === "collection")
+      .map((i) => i.key);
+    expect(rows).toEqual(["Security", "ML", "ML/Transformers", "ML/Diffusion", "Reading group", "Reading group/Week 1"]);
+  });
+});
+
+describe("mentions", () => {
+  it("name a paper by its short title and a collection by its own name", () => {
+    expect(mentionLabel("doc", "b", sources)).toBe("FlashAttention");
+    // A long title with no short name: its first words, not "…" or "for".
+    const long = { ...sources, docs: [doc("z", "Sparse Lattice Methods for Low-Power Radios in Dense Deployments", "ML")] };
+    expect(mentionLabel("doc", "z", long)).toBe("Sparse Lattice Methods");
+    expect(mentionLabel("collection", "ML/Transformers", sources)).toBe("Transformers");
+    expect(mentionLabel("shared", "shared:s1", sources)).toBe("Lab reading");
+  });
+
+  it("join several names as a phrase", () => {
+    expect(joinNames([])).toBe("");
+    expect(joinNames(["A"])).toBe("A");
+    expect(joinNames(["A", "B"])).toBe("A and B");
+    expect(joinNames(["A", "B", "C"])).toBe("A, B and C");
+  });
+
+  it("put the name in place of the @word without double spaces", () => {
+    const q = "How much does @spa cut the duty cycle?";
+    expect(insertMention(q, 14, 18, "Sparse Lattice")).toEqual({
+      text: "How much does Sparse Lattice cut the duty cycle?",
+      caret: "How much does Sparse Lattice ".length,
+    });
+    // At the end: a space after, ready for the next word.
+    expect(insertMention("What does @", 10, 11, "ColBERT")).toEqual({ text: "What does ColBERT ", caret: 18 });
+    // Before punctuation: no space.
+    expect(insertMention("Compare to @x?", 11, 13, "ColBERT").text).toBe("Compare to ColBERT?");
+    // Phone: the "@" is already gone, the name goes in at the caret.
+    expect(insertMention("How much does  cut it?", 14, 14, "ColBERT").text).toBe("How much does ColBERT cut it?");
+    expect(insertMention("Summarise ", 10, 10, "A and B").text).toBe("Summarise A and B ");
+  });
+
+  it("close the gap when nothing was picked", () => {
+    expect(insertMention("How much does  cut it?", 14, 14, "").text).toBe("How much does cut it?");
+    expect(insertMention("Summarise ", 10, 10, "").text).toBe("Summarise ");
+  });
+});
+
+describe("insertedText", () => {
+  it("is what one keystroke or paste added", () => {
+    expect(insertedText("How ", "How S")).toBe("S");
+    expect(insertedText("How  cut", "How Sp cut")).toBe("Sp");
+    expect(insertedText("How S", "How ")).toBe("");
+    expect(insertedText("abc", "xyz1")).toBe("");
   });
 });

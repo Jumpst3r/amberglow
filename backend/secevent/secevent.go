@@ -41,13 +41,19 @@ const (
 	SignOut         = "auth.signout"
 	SessionsRevoked = "auth.sessions_revoked"
 	MCPTokenIssued  = "auth.mcp_token_issued"
-	IdentityLinked  = "auth.identity_linked"
-	IdentityRemoved = "auth.identity_unlinked"
-	AccountEmailSet = "auth.account_email_changed"
-	AccountClosed   = "account.closed"
+	// An MCP client the person approved in the browser (package mcpauth),
+	// and a refresh token presented again after it was exchanged, which
+	// ends that approval.
+	MCPAppAuthorized = "auth.mcp_app_authorized"
+	MCPRefreshReused = "auth.mcp_refresh_reused"
+	IdentityLinked   = "auth.identity_linked"
+	IdentityRemoved  = "auth.identity_unlinked"
+	AccountEmailSet  = "auth.account_email_changed"
+	AccountClosed    = "account.closed"
 
 	ExtensionKeyCreated = "credential.extension_key_created"
 	ExtensionKeyRevoked = "credential.extension_key_revoked"
+	MCPAppRevoked       = "credential.mcp_app_revoked"
 	BibFeedCreated      = "credential.bib_feed_created"
 	BibFeedRevoked      = "credential.bib_feed_revoked"
 

@@ -11,7 +11,7 @@ import zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 RUNTIME_FILES = [
-    "background.js", "shared.js", "popup.html", "popup.js",
+    "background.js", "shared.js", "oauth.js", "popup.html", "popup.js",
     "options.html", "options.js", "tokens.css",
     "icons/icon16.png", "icons/icon48.png", "icons/icon128.png",
     # Bundled faces (SIL OFL 1.1, licences alongside), so the popup makes no

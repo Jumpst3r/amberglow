@@ -10,6 +10,22 @@ import { authFetch } from "./authFetch";
  */
 const MAX_CACHED = 8;
 
+/** A PDF request the server answered with an error status. */
+export class PdfFetchError extends Error {
+  readonly status: number;
+  constructor(status: number) {
+    super(`PDF fetch failed: ${status}`);
+    this.name = "PdfFetchError";
+    this.status = status;
+  }
+}
+
+/** The server holds no file for the paper (a 404 from its view URL), as
+ *  opposed to a request that failed on the way and is worth retrying. */
+export function isPdfMissing(err: unknown): boolean {
+  return err instanceof PdfFetchError && err.status === 404;
+}
+
 // docId -> object-URL promise. Map iteration order doubles as LRU order.
 const cache = new Map<string, Promise<string>>();
 
@@ -34,7 +50,7 @@ export function getPdfObjectUrl(docId: string): Promise<string> {
   }
   const p = authFetch(`/api/documents/${docId}/view`, { credentials: "include" })
     .then((res) => {
-      if (!res.ok) throw new Error(`PDF fetch failed: ${res.status}`);
+      if (!res.ok) throw new PdfFetchError(res.status);
       return res.blob();
     })
     .then((blob) => URL.createObjectURL(blob));
@@ -64,7 +80,7 @@ export function getPublicPdfObjectUrl(token: string, docId: string): Promise<str
     headers: { "X-Share-Viewer": "1" },
   })
     .then((res) => {
-      if (!res.ok) throw new Error(`PDF fetch failed: ${res.status}`);
+      if (!res.ok) throw new PdfFetchError(res.status);
       return res.blob();
     })
     .then((blob) => URL.createObjectURL(blob));

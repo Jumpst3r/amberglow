@@ -33,7 +33,22 @@ const STAGE_RANK: Record<string, number> = {
   queued:     5,
 };
 
-function summaryStageKey(stage: string): string {
+/** What the Add dialog says while it reads a file's metadata, so the tray
+ *  calls the same step by the same name. */
+const PRE_JOB_LABEL = "Reading metadata…";
+
+/** How long the tray says imports have landed before it goes. */
+const COMPLETION_MS = 5000;
+
+function rowStageLabel(r: { stage: string; preJob?: boolean }): string {
+  if (r.stage === "failed") return "Failed";
+  if (r.preJob) return PRE_JOB_LABEL;
+  return rangeFor(r.stage).label;
+}
+
+function summaryStageKey(stage: string, preJob?: boolean): string {
+  // Reading the metadata is reading the file, as far as the reader can tell.
+  if (preJob) return "extracting";
   if (stage === "processing") return "extracting";
   if (stage === "indexing") return "embedding";
   return stage;
@@ -83,7 +98,12 @@ interface TrayRow {
   fileName: string;
   title: string;
   job: UploadJob | null;
+  /** The pipeline's stage; "queued" also stands for a file whose job does
+   *  not exist yet (see `preJob`). */
   stage: string;
+  /** Added in the Add dialog, which is still reading the file's metadata:
+   *  there is no job to wait on yet. */
+  preJob?: boolean;
   sourceUrl?: string;
   importedVia?: string;
   startedAt?: number;
@@ -147,6 +167,7 @@ export default function ImportingTray({
       title: info.title || info.fileName,
       job,
       stage: job?.stage ?? "queued",
+      preJob: !job,
       sourceUrl: job?.source_url,
       importedVia: job?.imported_via,
       startedAt: job?.created_at ? Date.parse(job.created_at) : undefined,
@@ -182,7 +203,7 @@ export default function ImportingTray({
   let failedCount = 0;
   for (const r of rows) {
     if (r.stage === "failed") { failedCount += 1; continue; }
-    const key = summaryStageKey(r.stage);
+    const key = summaryStageKey(r.stage, r.preJob);
     stageCounts.set(key, (stageCounts.get(key) ?? 0) + 1);
   }
   const activeCount = rows.length - failedCount;
@@ -221,8 +242,10 @@ export default function ImportingTray({
     : progress.fraction;
 
   // Smoothed so a stage change nudges the estimate rather than jolting it;
-  // between changes it counts down with the clock.
-  const rawEtaMs = Math.max(progress.remainingMs, batchEta);
+  // between changes it counts down with the clock. Left out while nothing is
+  // moving (all queued, or overdue with no count to go on): a figure that
+  // stands still while the elapsed time runs reads as broken.
+  const rawEtaMs = Math.max(progress.estimating ? progress.remainingMs : 0, batchEta);
   const etaRef = useRef<{ shown: number | null; at: number }>({ shown: null, at: 0 });
   const etaMs = rawEtaMs > 0 ? smoothEta(etaRef.current.shown, renderNow - etaRef.current.at, rawEtaMs) : 0;
   etaRef.current = { shown: rawEtaMs > 0 ? etaMs : null, at: renderNow };
@@ -235,20 +258,45 @@ export default function ImportingTray({
   // counter and per-row elapsed labels both stay current.
   const [now, setNow] = useState(() => Date.now());
 
-  const sessionDone = progress.done;
-  // ── Auto-dismiss completion celebration ─────────────────────────
+  // ── Completion: a brief "done" before the tray goes ──────────────
+  // Counted as files leave the tray: one that had a job and never failed has
+  // landed in the library. One dropped before it had a job (a duplicate, or
+  // a file the Add dialog could not read) was never imported and says so
+  // there, so it is not counted here.
   const [completionPulse, setCompletionPulse] = useState<number | null>(null);
-  const prevActiveRef = useRef(0);
+  const rowSig = rows.map((r) => `${r.localId}\t${r.job ? 1 : 0}\t${r.stage === "failed" ? 1 : 0}`).join("\n");
+  const seenRowsRef = useRef<Map<string, { job: boolean; failed: boolean }>>(new Map());
+  const landedRef = useRef(0);
   useEffect(() => {
-    const prev = prevActiveRef.current;
-    if (prev > 0 && rows.length === 0 && failedCount === 0 && batchJobs.length === 0) {
-      // The whole session's count, not just the files last in flight.
-      setCompletionPulse(Math.max(prev, sessionDone));
-      const id = window.setTimeout(() => setCompletionPulse(null), 4000);
-      return () => window.clearTimeout(id);
+    const seen = seenRowsRef.current;
+    const current = new Set<string>();
+    for (const line of rowSig ? rowSig.split("\n") : []) {
+      const [id, job, failed] = line.split("\t");
+      current.add(id);
+      const prev = seen.get(id);
+      seen.set(id, { job: (prev?.job ?? false) || job === "1", failed: (prev?.failed ?? false) || failed === "1" });
     }
-    prevActiveRef.current = rows.length;
-  }, [rows.length, failedCount, batchJobs.length, sessionDone]);
+    const hadRows = seen.size > current.size || [...seen.keys()].some((id) => !current.has(id));
+    for (const [id, f] of seen) {
+      if (current.has(id)) continue;
+      if (f.job && !f.failed) landedRef.current += 1;
+      seen.delete(id);
+    }
+    if (hadRows && current.size === 0 && batchJobs.length === 0) {
+      const n = landedRef.current;
+      landedRef.current = 0;
+      if (n > 0) setCompletionPulse(n);
+    }
+  }, [rowSig, batchJobs.length]);
+  useEffect(() => {
+    if (completionPulse === null) return;
+    const id = window.setTimeout(() => setCompletionPulse(null), COMPLETION_MS);
+    return () => window.clearTimeout(id);
+  }, [completionPulse]);
+  // New work replaces the "done" line at once.
+  useEffect(() => {
+    if (rows.length > 0 || batchJobs.length > 0) setCompletionPulse(null);
+  }, [rows.length, batchJobs.length]);
 
   // ── Expand/collapse with session persistence ────────────────────
   const [expanded, setExpanded] = useState<boolean>(() => {
@@ -330,6 +378,9 @@ export default function ImportingTray({
   const allFailed = activeBatches.length === 0 && activeCount === 0
     && (rows.length > 0 || failedBatchCount > 0) && finishedBatches.every((j) => j.stage === "failed");
   const batchOnlyFinished = activeBatches.length === 0 && rows.length === 0 && finishedBatches.length > 0;
+  // Every import left is waiting for the reader (a preview to confirm,
+  // duplicates to review): nothing is working, so nothing spins.
+  const onlyWaiting = activeCount === 0 && activeBatches.length > 0 && activeBatches.every(batchAwaitsOwner);
 
   // "3 of 12 done" once part of a multi-file session has landed.
   const doneFrag = progress.total > 1 && progress.done > 0 ? (
@@ -386,10 +437,10 @@ export default function ImportingTray({
     );
   } else if (isCompletion) {
     const n = completionPulse!;
-    summary = <span className="importing-tray__summary-strong">{n} import{n === 1 ? "" : "s"} complete</span>;
+    summary = <span className="importing-tray__summary-strong">{n === 1 ? "1 paper added" : `${n} papers added`}</span>;
   } else if (rows.length === 1) {
     const only = rows[0];
-    const stageLabel = only.stage === "failed" ? "Failed" : rangeFor(only.stage).label.replace(/…$/, "");
+    const stageLabel = rowStageLabel(only).replace(/…$/, "");
     summary = (
       <>
         <span className="importing-tray__summary-strong">Importing</span>
@@ -465,6 +516,11 @@ export default function ImportingTray({
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
               <polyline points="20 6 9 17 4 12" />
             </svg>
+          ) : onlyWaiting ? (
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="importing-tray__icon-waiting">
+              <circle cx="12" cy="12" r="10" />
+              <line x1="10" y1="9" x2="10" y2="15" /><line x1="14" y1="9" x2="14" y2="15" />
+            </svg>
           ) : allFailed ? (
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
               <line x1="12" y1="8" x2="12" y2="13" /><circle cx="12" cy="17" r="0.5" fill="currentColor" />
@@ -485,7 +541,7 @@ export default function ImportingTray({
               <span className="importing-tray__focus-name">{truncateFilename(focusRow.title, 56)}</span>
               <span className="importing-tray__focus-sep">·</span>
               <span className="importing-tray__focus-stage">
-                {rangeFor(focusRow.stage).label.replace(/…$/, "").toLowerCase()}
+                {rowStageLabel(focusRow).replace(/…$/, "").toLowerCase()}
               </span>
             </span>
           )}
@@ -552,7 +608,7 @@ export default function ImportingTray({
             ))}
             {rows.map((r) => {
               const failed = r.stage === "failed";
-              const stageLabel = failed ? "Failed" : rangeFor(r.stage).label;
+              const stageLabel = rowStageLabel(r);
               const filePct = trackedFileFraction(session, r.fileName, renderNow) ?? 0;
               const stageCount = stageCountLabel(r);
               const elapsedMs = r.startedAt ? now - r.startedAt : 0;

@@ -74,3 +74,54 @@ func TestMetadataPatchRecordsOwnerSources(t *testing.T) {
 		t.Errorf("MachineMayWrite: %v", d.FieldSources)
 	}
 }
+
+// Clearing a DOI that a title search got wrong takes the wrong record's facts
+// with it (UI audit #11), so the owner can repair the paper from the pane.
+// What the owner set, in the same edit or before, stays.
+func TestMetadataPatchClearingDOIDropsItsRecord(t *testing.T) {
+	requireTestDB(t)
+	const id = "ffffffff-0000-0000-0000-000000000002"
+	t.Cleanup(func() { db.DB.Exec(`DELETE FROM documents WHERE user_id = $1`, fieldSourcesOwner) })
+	const record = `{"type":"article-journal","title":"Auto-Encoding Variational Bayes",
+		"container-title":"Example Journal of Applied Sciences","publisher":"Example Publisher Ltd.",
+		"volume":"2","issue":"1","page":"33-40","issued":{"date-parts":[[2024]]}}`
+	if _, err := db.DB.Exec(`
+		INSERT INTO documents (id, file_name, description, user_id, user_name, doi, raw_csl,
+		                       venue, publisher, volume, number, pages, pub_year, citation_count, field_sources)
+		VALUES ($1, 'vae.pdf', 'Auto-Encoding Variational Bayes', $2, 'Owner', '10.5555/example.v2i1.33', $3,
+		        'Example Journal of Applied Sciences', 'Example Publisher Ltd.', '2', '1', '33-40', '2013', 187,
+		        '{"pages": "user"}')`, id, fieldSourcesOwner, record); err != nil {
+		t.Fatal(err)
+	}
+	patch := func(body string) int {
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPatch, "/api/user/documents/"+id+"/metadata", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		fieldSourcesRouter().ServeHTTP(w, req)
+		return w.Code
+	}
+	if code := patch(`{"doi": "", "volume": "2"}`); code != http.StatusOK {
+		t.Fatalf("clear DOI: %d", code)
+	}
+	d, err := db.GetDocument(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.DOI != "" || d.RawCSL != "" || d.Venue != "" || d.Publisher != "" || d.Number != "" || d.CitationCount != nil {
+		t.Errorf("old record kept: doi %q csl %q venue %q publisher %q number %q", d.DOI, d.RawCSL, d.Venue, d.Publisher, d.Number)
+	}
+	if d.Volume != "2" || d.Pages != "33-40" || d.PubYear != "2013" {
+		t.Errorf("owner's values changed: volume %q pages %q year %q", d.Volume, d.Pages, d.PubYear)
+	}
+
+	// An edit that leaves the DOI alone leaves its data alone.
+	if _, err := db.DB.Exec(`UPDATE documents SET doi = '10.5555/x', raw_csl = $2, venue = 'V' WHERE id = $1`, id, record); err != nil {
+		t.Fatal(err)
+	}
+	if code := patch(`{"doi": "https://doi.org/10.5555/X", "number": "9"}`); code != http.StatusOK {
+		t.Fatalf("same DOI: %d", code)
+	}
+	if d, _ := db.GetDocument(id); d.RawCSL == "" || d.Venue != "V" {
+		t.Errorf("an unchanged DOI dropped data: csl %q venue %q", d.RawCSL, d.Venue)
+	}
+}

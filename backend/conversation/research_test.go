@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Jumpst3r/amberglow/backend/db"
 	"github.com/Jumpst3r/amberglow/backend/llm"
 	"github.com/Jumpst3r/amberglow/backend/openalex"
 )
@@ -81,6 +82,11 @@ func (f *fakeTools) searchLibrary(_ context.Context, query string, _ metadataFil
 		return nil, nil
 	}
 	return f.library(query, within), nil
+}
+
+func (f *fakeTools) readPaper(ctx context.Context, query, docID string, exclude map[string]bool) ([]Source, error) {
+	found, err := f.searchLibrary(ctx, query, metadataFilter{}, []string{docID})
+	return unread(found, exclude, readPaperPassages), err
 }
 
 func (f *fakeTools) searchExternal(context.Context, string, int, int) (externalFind, error) {
@@ -298,7 +304,7 @@ func TestResearchLoopCollectsSeed(t *testing.T) {
 	seedAction := researchAction{Action: actSearchExternal, Query: "beyond"}
 	release := make(chan struct{})
 	slow := &slowTools{fakeTools: tools, release: release}
-	seed := startAction(context.Background(), slow, "q", seedAction, nil, agentStep{Step: counter.next(), Action: seedAction.Action, Label: actionLabel(seedAction, "")}, onStep)
+	seed := startAction(context.Background(), slow, "q", seedAction, nil, nil, agentStep{Step: counter.next(), Action: seedAction.Action, Label: actionLabel(seedAction, "")}, onStep)
 
 	decider := &scriptedDecider{}
 	decider.onCall = func() { close(release) }
@@ -333,7 +339,7 @@ func TestResearchRunSkipsUnneededSeed(t *testing.T) {
 	var steps []agentStep
 	run := &researchRun{question: "q", tools: &fakeTools{}, steps: &stepCounter{}, onStep: func(s agentStep) { steps = append(steps, s) }}
 	run.startFirstSearch()
-	run.startSeed(context.Background(), queryPlan{searchQuery: "beyond the library"})
+	run.startSeed(context.Background(), queryPlan{searchQuery: "beyond the library", queries: []string{"work beyond the library"}})
 	run.finishFirstSearch(retrieval{sources: []Source{{DocID: "d1", Description: "One", Text: "x"}, {DocID: "d1", Description: "One", Text: "y", ChunkIndex: 1}}}, false)
 	run.skipSeed()
 	want := []string{"1 running", "2 running", "1 done", "2 skipped"}
@@ -428,7 +434,7 @@ func TestExternalSource(t *testing.T) {
 func TestExternalSourceInAnswerPrompt(t *testing.T) {
 	sources := []Source{{DocID: "d1", FileName: "lib.pdf", Page: 4, Text: "library passage", ChunkIndex: 2}, extSource("10.1/ext", "Outside Paper")}
 	msgs, ctx := buildAnswerMessages("q", sources, nil, nil, answerHistory{}, externalSourcesAppendix)
-	for _, want := range []string{"[Paper 2]", "Origin: external", "DOI: 10.1/ext", "[Source 2] Abstract (external paper)", "Page: 4"} {
+	for _, want := range []string{"[Paper 2]", "Origin: outside the library", "DOI: 10.1/ext", "[Source 2] Abstract (paper outside the library)", "Page: 4"} {
 		if !strings.Contains(ctx, want) {
 			t.Errorf("context missing %q:\n%s", want, ctx)
 		}
@@ -449,7 +455,7 @@ func TestExternalSourcesStayOutOfLibraryLookups(t *testing.T) {
 		t.Errorf("overviews of external papers: %v, %v", ov, err)
 	}
 	ext := extSource("10.1/x", "Outside")
-	if got := reusedSources(context.Background(), "user", []Source{ext}); len(got) != 1 {
+	if got := reusedSources(context.Background(), "user", "user", CollectionScope{}, []Source{ext}); len(got) != 1 {
 		t.Errorf("an external paper carries over to a reformatting follow-up, got %d", len(got))
 	}
 	turn := priorTurn{Sources: []Source{ext, {DocID: "d1", Text: "t"}}}
@@ -496,8 +502,8 @@ func TestLiveToolsSearchExternal(t *testing.T) {
 		},
 	}
 	tools := &liveResearchTools{userID: "u", question: "q", oa: oa}
-	tools.doiOnce.Do(func() {})
-	tools.dois = map[string]string{"10.1/owned": "doc-owned"}
+	tools.libraryOnce.Do(func() {})
+	tools.library = newLibraryIndex([]db.LibraryPaperKey{{ID: "doc-owned", DOI: "10.1/owned"}})
 
 	find, err := tools.searchExternal(context.Background(), "q", 2020, 0)
 	if err != nil {
@@ -605,5 +611,16 @@ func TestParseQueryPlanResearch(t *testing.T) {
 	// A plan written without the field (an older model reply) needs none.
 	if plan, err := parseQueryPlan(`{"standalone_question":"q","follow_up":"none","intent":"lookup","search_queries":["q"]}`, "q", false); err != nil || plan.research != researchNone {
 		t.Errorf("missing field: %q, %v", plan.research, err)
+	}
+}
+
+// The reference list marks an external paper already; the prose says so at
+// most once rather than after every author mention (UI audit #28).
+func TestExternalGuidanceMarksOutsidePapersOnce(t *testing.T) {
+	if strings.Contains(externalSourcesAppendix, `(2023), not in your library, report`) {
+		t.Error("the example still models the marker after every mention")
+	}
+	if !strings.Contains(externalSourcesAppendix, "at most once") {
+		t.Error("the guidance must cap how often the prose says a paper is outside the library")
 	}
 }

@@ -14,7 +14,7 @@ import type { DocHost, RefOptions } from "./host";
 import { Icon } from "./icons";
 import { type LibraryIndex, buildIndex, words } from "./libraryIndex";
 import { NoticeTags, NoticeWarnings, type Notices } from "./notices";
-import { type CitedPaper, citedPapers, insertCitation, readCitation, updateCitation } from "./sync";
+import { type CitedPaper, type PreviewContext, citedPapers, insertCitation, previewCitation, previewContext, readCitation, updateCitation } from "./sync";
 import { PaneLink } from "./ui";
 import { type Run, appUrl, cslMeta, locatorShort, metaLine, noticeSummary, plural, shortCite, shortCiteCsl } from "./ui-helpers";
 
@@ -28,6 +28,8 @@ interface Props {
   fail: (err: unknown) => Promise<void>;
   /** Changes after every document action. */
   revision: number;
+  /** An existing citation was opened for editing: the last action's message is stale. */
+  onEditStart?: () => void;
   /** Papers the library could not supply at the last refresh. */
   stale: string[];
   /** Retractions and published versions, by document id. */
@@ -98,7 +100,12 @@ function matches(o: Option, q: string): boolean {
  * Click a bubble for its page number, prefix and suffix. With the cursor in
  * a citation, the bar holds that citation and edits it.
  */
-export default function CiteView({ host, api, style, locale, busy, run, fail, revision, stale, notices, styleLabel, onStyle }: Props) {
+/** A page range ("12–15") never breaks at its dash. */
+function keepRangesWhole(text: string) {
+  return text.split(/(\d+[‐-―-]\d+)/).map((part, i) => (i % 2 ? <span key={i} className="cv__nobreak">{part}</span> : part));
+}
+
+export default function CiteView({ host, api, style, locale, busy, run, fail, revision, stale, notices, styleLabel, onStyle, onEditStart }: Props) {
   const [query, setQuery] = useState("");
   /** The server's answer, for a library too large to index here. */
   const [remote, setRemote] = useState<{ q: string; hits: SearchHit[] }>({ q: "", hits: [] });
@@ -115,6 +122,10 @@ export default function CiteView({ host, api, style, locale, busy, run, fail, re
   const [active, setActive] = useState(0);
   /** The citation under the cursor, being edited. */
   const [editing, setEditing] = useState<string | null>(null);
+  const editingRef = useRef<string | null>(null);
+  useEffect(() => { editingRef.current = editing; }, [editing]);
+  const onEditStartRef = useRef(onEditStart);
+  useEffect(() => { onEditStartRef.current = onEditStart; }, [onEditStart]);
   const [dirty, setDirty] = useState(false);
   /** Another citation holding the cursor while this one has unsaved edits. */
   const [elsewhere, setElsewhere] = useState<string | null>(null);
@@ -242,6 +253,9 @@ export default function CiteView({ host, api, style, locale, busy, run, fail, re
     const c = await readCitation(host, id).catch(() => null);
     if (!c) return;
     Object.assign(csl.current, c.items);
+    // Another citation than the one just changed: the message about that one is stale.
+    if (editingRef.current !== id) onEditStartRef.current?.();
+    editingRef.current = id;
     setEditing(id);
     setDirty(false);
     setElsewhere(null);
@@ -287,6 +301,10 @@ export default function CiteView({ host, api, style, locale, busy, run, fail, re
     return () => { clearTimeout(timer); clearTimeout(listTimer); off(); };
   }, [host]);
 
+  // The document's citations, read once per edit (and after each change the
+  // pane makes), so the preview numbers the citation where it stands.
+  const previewDoc = useRef<{ key: string; context: Promise<PreviewContext | null> } | null>(null);
+
   // A live preview of the citation in the document's style.
   useEffect(() => {
     if (picked.length === 0) { setPreview(null); return; }
@@ -296,19 +314,30 @@ export default function CiteView({ host, api, style, locale, busy, run, fail, re
         await prefetch(picked.map((p) => p.id).filter((id) => !csl.current[id]));
         const ids = picked.map((p) => p.id).filter((id) => csl.current[id]);
         if (!ids.length) { if (live) setPreview(null); return; }
-        const r = await renderCitedDocument(
-          ids.map((id) => ({ ...csl.current[id], id })),
-          [{ id: "preview", mode, items: ids.map((id) => ({ id, ...refs[id] })), noteIndex: styleKind(style) === "note" ? 1 : undefined }],
-          style,
-          { locale },
-        );
-        if (live) setPreview(r.citations.preview ?? null);
+        const key = `${editing ?? ""}:${revision}`;
+        if (previewDoc.current?.key !== key) previewDoc.current = { key, context: previewContext(host).catch(() => null) };
+        const context = await previewDoc.current.context;
+        const items = Object.fromEntries(ids.map((id) => [id, { ...csl.current[id], id }]));
+        const input = { docIds: ids, mode, refs: Object.fromEntries(ids.map((id) => [id, refs[id] ?? {}])) };
+        let text: string | null;
+        if (context) {
+          text = await previewCitation(context, editing, input, items, style, locale);
+        } else {
+          const r = await renderCitedDocument(
+            Object.values(items),
+            [{ id: "preview", mode, items: ids.map((id) => ({ id, ...refs[id] })), noteIndex: styleKind(style) === "note" ? 1 : undefined }],
+            style,
+            { locale },
+          );
+          text = r.citations.preview ?? null;
+        }
+        if (live) setPreview(text);
       } catch {
         if (live) setPreview(null);
       }
     }, 60);
     return () => { live = false; clearTimeout(timer); };
-  }, [prefetch, picked, refs, mode, style, locale]);
+  }, [host, prefetch, picked, refs, mode, style, locale, editing, revision]);
 
   // The mode switch's labels: the first paper as each mode writes it.
   const firstId = picked[0]?.id;
@@ -676,7 +705,7 @@ export default function CiteView({ host, api, style, locale, busy, run, fail, re
             </div>
             <div className="cv__preview" aria-live="polite">
               <span className="cv__preview-k">Preview</span>
-              <span className="cv__preview-v">{preview ?? "…"}</span>
+              <span className="cv__preview-v">{preview ? keepRangesWhole(preview) : "…"}</span>
             </div>
             <div className="cv__actions">
               <button

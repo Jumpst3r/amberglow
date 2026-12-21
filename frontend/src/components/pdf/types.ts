@@ -40,6 +40,8 @@ export interface PdfViewerProps {
   readingModeRequest?: number;
   /** Called once full-screen reading mode has closed. */
   onReadingModeExit?: () => void;
+  /** The paper's DOI, offered as a place to get the file when it is missing. */
+  doi?: string;
 }
 
 export interface TextItem {

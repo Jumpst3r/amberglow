@@ -152,7 +152,13 @@ function DiscoverHome({
       .map((id) => nodeById.get(id))
       .filter((n): n is GraphNode => !!n && n.in_library);
     const tally = new Map<string, number>();
-    for (const p of papers) tally.set(p.collection, (tally.get(p.collection) ?? 0) + 1);
+    // Every collection each paper is filed under, so a dismissal reaches each
+    // feed the paper could turn up in.
+    for (const p of papers) {
+      for (const name of p.collections?.length ? p.collections : [p.collection]) {
+        tally.set(name, (tally.get(name) ?? 0) + 1);
+      }
+    }
     const collections = [...tally.entries()].sort((a, b) => b[1] - a[1]).map(([name]) => name);
     return { papers, collections };
   }, [adjacency, nodeById]);
@@ -239,14 +245,21 @@ function DiscoverHome({
     if (node.in_library) {
       return (
         <>
+          {/* The card is about the paper, so opening the paper leads; the
+              collection's feed is the way on from it. */}
+          <Link className="dsc-mapcard__btn dsc-mapcard__btn--primary" to={`/library/doc/${encodeURIComponent(node.id)}`}>
+            Open paper
+          </Link>
           {explorable.has(node.collection) && (
-            <button type="button" className="dsc-mapcard__btn dsc-mapcard__btn--primary" onClick={() => onOpen(node.collection)}>
-              Open this collection's feed
+            <button
+              type="button"
+              className="dsc-mapcard__btn"
+              onClick={() => onOpen(node.collection)}
+              title={`Open the feed of papers citing ${collectionLabel(node.collection)}`}
+            >
+              What cites this collection
             </button>
           )}
-          <Link className="dsc-mapcard__btn" to={`/library/doc/${encodeURIComponent(node.id)}`}>
-            Open in library
-          </Link>
         </>
       );
     }

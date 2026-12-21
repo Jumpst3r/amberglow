@@ -116,7 +116,9 @@ func GetCitationGraph(userID string, collections []string) ([]CitationEdge, erro
 		// inside it, so a parent draws the papers on every shelf under it —
 		// the same set opening it in the library shows.
 		args = append(args, pq.Array(collections))
-		query += ` AND ` + InCollectionSubtreeByPath("d.collection", "$2")
+		// Every collection the paper is filed under, not only its first.
+		query += ` AND EXISTS (SELECT 1 FROM ` + docCollectionPaths + ` AS cp_path(path) WHERE ` +
+			InCollectionSubtreeByPath("cp_path.path", "$2") + `)`
 	}
 	query += ` ORDER BY d.created_at DESC, c.id`
 	rows, err := DB.Query(query, args...)

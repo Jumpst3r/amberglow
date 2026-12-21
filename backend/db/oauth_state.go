@@ -1,6 +1,9 @@
 package db
 
-import "time"
+import (
+	"sync/atomic"
+	"time"
+)
 
 // OAuthState is what a sign-in flow carries from its start to its callback.
 type OAuthState struct {
@@ -57,7 +60,17 @@ func ConsumeOAuthState(nonce string) (st OAuthState, ok bool) {
 	return st, true
 }
 
-// CleanupExpiredOAuthStates removes expired entries.
+// lastOAuthStateCleanup is when this process last swept expired states (unix
+// seconds).
+var lastOAuthStateCleanup atomic.Int64
+
+// CleanupExpiredOAuthStates removes expired entries, at most once a minute
+// per process: sign-ins call it, and the sweep need not run on each.
 func CleanupExpiredOAuthStates() {
+	now := time.Now().Unix()
+	last := lastOAuthStateCleanup.Load()
+	if now-last < 60 || !lastOAuthStateCleanup.CompareAndSwap(last, now) {
+		return
+	}
 	_, _ = DB.Exec(`DELETE FROM oauth_states WHERE expires_at < NOW()`)
 }

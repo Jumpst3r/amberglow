@@ -109,7 +109,17 @@ function InviteRow({ link, onChange }: { link: InviteLink; onChange: () => void 
           {link.last_used_at ? ` · last used ${fmtRelative(link.last_used_at)}` : ""}
         </span>
       </div>
-      {link.live && (
+      {link.live && !link.token && (
+        <div className="admin-toolbar">
+          <span className="admin-note">
+            This link still works, but it can’t be shown again here (it was saved under an earlier server secret). Revoke it and create a new one to share it.
+          </span>
+          <button type="button" className="admin-btn admin-btn--sm admin-btn--ghost" onClick={revoke} disabled={busy}>
+            {busy ? "Revoking…" : "Revoke"}
+          </button>
+        </div>
+      )}
+      {link.live && link.token && (
         <>
           {showQr && (
             <div className="admin-qr__code">

@@ -65,7 +65,7 @@ func citableIndexHandler(c *gin.Context) {
 // storage. Only an extension principal can call it, and only on itself.
 func revokeOwnAddinKeyHandler(c *gin.Context) {
 	ext := middleware.GetExtensionAuth(c)
-	if ext == nil {
+	if ext == nil || ext.TokenID == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "only an add-in key can revoke itself; manage keys in Settings"})
 		return
 	}

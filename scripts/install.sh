@@ -1,7 +1,13 @@
 #!/bin/sh
 # Installs Amberglow with Docker, or updates an install:
 #
-#   curl -fsSL https://raw.githubusercontent.com/Jumpst3r/amberglow/main/scripts/install.sh | sh
+#   curl -fsSL https://github.com/Jumpst3r/amberglow/releases/latest/download/install.sh | sh
+#
+# That is this file as attached to the newest release, not the main branch.
+# The release's SHA256SUMS lists it too, to check it before running it (see
+# the README). It downloads the release's docker-compose.yml (and, for local
+# models, pick-local-model.sh) from the release as well, and refuses them if
+# they don't match that SHA256SUMS.
 #
 # It puts docker-compose.yml and .env in ~/amberglow, asks which models to use
 # and the password to sign in with, starts Amberglow, checks that the models
@@ -32,8 +38,16 @@
 # Docker with Compose 2.24 or newer, and curl. On Windows, run it in WSL.
 set -eu
 
+# Everything runs from main, called on the script's last line, so a download
+# cut short (`curl | sh`) runs nothing.
+main() {
+# .env holds the API key and the password: files this script makes are the
+# user's alone.
+umask 077
+
 REPO=Jumpst3r/amberglow
 RAW=https://raw.githubusercontent.com/$REPO
+RELEASES=https://github.com/$REPO/releases
 CODELOAD=https://codeload.github.com/$REPO/tar.gz
 OPENAI_URL=https://api.openai.com/v1
 OLLAMA_URL=http://host.docker.internal:11434/v1
@@ -47,11 +61,20 @@ usage() {
 		awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0" >&2
 	else
 		say "Options: --dir DIR, --version VERSION, --openai, --local, --port PORT, --dblp, --no-dblp, --no-start"
-		say "(see the top of $RAW/main/scripts/install.sh)"
+		say "(see the top of $RELEASES/latest/download/install.sh)"
 	fi
 	exit "${1:-0}"
 }
 is_clone() { [ -e "$1/.git" ] && [ -f "$1/docker-compose.yml" ] && [ -f "$1/scripts/install.sh" ]; }
+sha256() { # sha256 FILE: its SHA-256, in hex
+	if command -v sha256sum >/dev/null 2>&1; then
+		sha256sum "$1" | cut -d ' ' -f 1
+	elif command -v shasum >/dev/null 2>&1; then
+		shasum -a 256 "$1" | cut -d ' ' -f 1
+	else
+		return 1
+	fi
+}
 
 dir=${AMBERGLOW_DIR:-} version='' provider='' port='' start=1 dblp=''
 while [ $# -gt 0 ]; do
@@ -125,12 +148,18 @@ get_env() {
 }
 del_env() {
 	grep -v "^[[:space:]]*\(export[[:space:]][[:space:]]*\)\{0,1\}$1=" .env >.env.tmp || true
+	chmod 600 .env.tmp
 	cat .env.tmp >.env
+	chmod 600 .env
 	rm -f .env.tmp
 }
 set_env() {
+	# One line per setting: a value with a line break would add others.
+	case $2 in *'
+'* | *"$(printf '\r')"*) die "the value for $1 has a line break" ;; esac
 	del_env "$1"
 	printf '%s=%s\n' "$1" "$2" >>.env
+	chmod 600 .env
 }
 
 # ── Docker ──────────────────────────────────────────────────
@@ -149,6 +178,26 @@ case $major$minor in *[!0-9]*) die "can't read the Compose version '$cv'" ;; esa
 	die "needs Docker Compose 2.24 or newer (this is $cv): update Docker"
 
 # ── What to install ─────────────────────────────────────────
+
+# fetch PATH DEST: PATH (a file of the repository) as of $version, into DEST.
+# From the release's assets when it has a SHA256SUMS, refusing a file that
+# doesn't match it; otherwise from the tag or branch ($ref).
+fetch() {
+	if [ -z "$sums" ]; then
+		curl -fsSL "$RAW/$ref/$1" -o "$2"
+		return
+	fi
+	name=${1##*/}
+	want=$(printf '%s\n' "$sums" | awk -v n="$name" '$2 == n || $2 == "*" n { print $1; exit }')
+	[ -n "$want" ] || die "$name isn't in the SHA256SUMS of $version"
+	curl -fsSL "$RELEASES/download/$version/$name" -o "$2" || return 1
+	got=$(sha256 "$2") || die "needs sha256sum or shasum to check what it downloads"
+	if [ "$got" != "$want" ]; then
+		rm -f "$2"
+		die "$name of $version doesn't match the release's SHA256SUMS: not using it"
+	fi
+}
+sums=''
 
 clone=0
 if is_clone "$dir"; then
@@ -182,12 +231,24 @@ else
 	dir=$(pwd)
 	say "Installing Amberglow $version in $dir"
 
-	curl -fsSL "$RAW/$ref/docker-compose.yml" -o docker-compose.yml.tmp ||
+	# A release's files come from the release itself, checked against its
+	# SHA256SUMS. Releases published before those were attached (v0.2.0 and
+	# older) have none: their files come from the release's git tag, as the
+	# installer always fetched them.
+	sums=''
+	if [ "$from_source" = 0 ]; then
+		sums=$(curl -fsSL "$RELEASES/download/$version/SHA256SUMS" 2>/dev/null) || sums=''
+		[ -n "$sums" ] || say "Release $version has no SHA256SUMS: using the files of its git tag, unchecked."
+	fi
+
+	fetch docker-compose.yml docker-compose.yml.tmp ||
 		die "couldn't download docker-compose.yml for $version"
 	mv docker-compose.yml.tmp docker-compose.yml
 	[ -f .env ] || { : >.env; chmod 600 .env; }
 	set_env AMBERGLOW_VERSION "$image_tag"
 fi
+# An .env from before this script made it private.
+chmod 600 .env
 
 # Has this install started before? Then its library may be indexed already,
 # and the setup service has made (and printed) a password.
@@ -278,7 +339,8 @@ local)
 	if ! command -v ollama >/dev/null 2>&1; then
 		if [ "$(uname -s)" = Linux ] && can_ask &&
 			yes_no "Ollama isn't installed. Install it with its official script (https://ollama.com/install.sh, uses sudo)? [y/N] " n; then
-			curl -fsSL https://ollama.com/install.sh | sh
+			# What it installs is for every user of the machine.
+			(umask 022 && curl -fsSL https://ollama.com/install.sh | sh)
 		else
 			die "install Ollama from https://ollama.com/download, start it, and run this again"
 		fi
@@ -294,7 +356,7 @@ local)
 	else
 		picker=$(mktemp)
 		trap 'rm -f "$picker"' EXIT
-		curl -fsSL "$RAW/$ref/scripts/pick-local-model.sh" -o "$picker" ||
+		fetch scripts/pick-local-model.sh "$picker" ||
 			die "couldn't download pick-local-model.sh for $version"
 	fi
 	sh "$picker" --pull --write .env </dev/null
@@ -514,7 +576,9 @@ elif [ "$from_source" = 1 ]; then
 	say "Building the images from source: this takes several minutes."
 	src=$(mktemp -d)
 	trap 'rm -rf "$src"; rm -f "${picker:-}"' EXIT
-	curl -fsSL "$CODELOAD/$ref" | tar -xz -C "$src" --strip-components=1 ||
+	# The images copy these files as they are: readable by the containers'
+	# own users, not only this one.
+	(umask 022 && curl -fsSL "$CODELOAD/$ref" | tar -xz -C "$src" --strip-components=1) ||
 		die "couldn't download the source of $version"
 	AMBERGLOW_VERSION=$image_tag AMBERGLOW_REGISTRY=$(get_env AMBERGLOW_REGISTRY) \
 		docker compose -f "$src/docker-compose.yml" --project-directory "$src" ${with_dblp:+--profile dblp} build
@@ -609,3 +673,6 @@ if [ "$clone" = 1 ]; then
 else
 	say "Update:   run this installer again.   Stop: cd $dir && docker compose down"
 fi
+}
+
+main "$@"

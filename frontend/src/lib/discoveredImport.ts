@@ -19,6 +19,8 @@ export type UnpaywallState =
   | { status: "done" }
   /** Added as a reference with no PDF; one can be attached from its PDF tab. */
   | { status: "reference"; landingUrl?: string }
+  /** Nothing was added: the library already holds the paper, as `docId`. */
+  | { status: "duplicate"; docId?: string }
   | { status: "no_pdf"; landingUrl: string }
   | { status: "not_oa"; landingUrl: string }
   | { status: "manual"; landingUrl: string; licenseLabel: string }
@@ -44,6 +46,8 @@ export async function importDiscoveredPaper({ doi, title, authors, year, collect
     const res = await authFetch(`/api/user/resolve-unpaywall?doi=${encodeURIComponent(doi)}`, { credentials: "include" });
     if (!res.ok) throw new Error(`Resolve failed: ${res.status}`);
     const data = await res.json();
+    // Already in the library: the server answers that before any lookup.
+    if (data.is_duplicate) return duplicateOutcome(data);
     const pdfUrl: string | null = data.pdf_url ?? null;
     const landingUrl: string | null = data.landing_url ?? null;
     const isOa: boolean = data.is_oa ?? false;
@@ -71,7 +75,8 @@ export async function importDiscoveredPaper({ doi, title, authors, year, collect
       if (d.code === "license_restricted") {
         return { status: "manual", landingUrl: d.landing_url || landingUrl || pdfUrl, licenseLabel: d.license_label ?? "" };
       }
-      if (d.is_duplicate || d.job_id) return { status: "done" };
+      if (d.is_duplicate) return duplicateOutcome(d);
+      if (d.job_id) return { status: "done" };
       return { status: "error", message: d.error ?? "Unknown error" };
     }
     if (isOa && landingUrl) return { status: "no_pdf", landingUrl };
@@ -81,12 +86,23 @@ export async function importDiscoveredPaper({ doi, title, authors, year, collect
   }
 }
 
+/** The library already holds the paper: nothing was queued, so say where it
+ *  is rather than that it is on its way. The import routes name the copy as
+ *  `document_id` or `duplicate_of`. */
+function duplicateOutcome(d: { document_id?: unknown; duplicate_of?: unknown }): UnpaywallState {
+  const id = typeof d.document_id === "string" && d.document_id ? d.document_id
+    : typeof d.duplicate_of === "string" && d.duplicate_of ? d.duplicate_of : "";
+  return id ? { status: "duplicate", docId: id } : { status: "duplicate" };
+}
+
 /**
  * Add a discovered paper as a reference with no PDF, for when no copy can be
  * fetched for it (no open-access copy, or one whose licence keeps the server
  * from downloading it). It cites and exports straight away, and the reader
  * attaches the PDF from the paper's PDF tab once they have it. A paper the
- * library already holds counts as added. Never throws.
+ * library already holds is not added again: that comes back as "duplicate",
+ * with the copy's id, so the reader is told where it is rather than that it
+ * is on its way. Never throws.
  */
 export async function addDiscoveredReference({ doi, collection }: Pick<DiscoveredImport, "doi" | "collection">): Promise<UnpaywallState> {
   try {
@@ -97,7 +113,7 @@ export async function addDiscoveredReference({ doi, collection }: Pick<Discovere
       body: JSON.stringify({ doi, collection: collection ?? "" }),
     });
     const d = await r.json().catch(() => ({}));
-    if (d.is_duplicate) return { status: "done" };
+    if (d.is_duplicate) return duplicateOutcome(d);
     if (r.ok && d.doc_id) return { status: "reference" };
     return { status: "error", message: d.error ?? "Couldn't add that reference." };
   } catch (err) {

@@ -14,18 +14,7 @@ import {
   safeRedirect,
   type SignInProvider,
 } from "../lib/signIn";
-import { asInviteStatus, inAppBrowser, orderProviders, type InviteStatus } from "../lib/loginUi";
-
-const ERRORS: Record<string, { title: string; body: string }> = {
-  auth_failed: {
-    title: "Sign-in didn’t complete",
-    body: "Open this page in your default browser and try again.",
-  },
-  cancelled: {
-    title: "Sign-in was cancelled",
-    body: "Nothing was shared. Choose a sign-in method to try again.",
-  },
-};
+import { asInviteStatus, chooserCopy, inAppBrowser, orderProviders, signInError, type InviteStatus } from "../lib/loginUi";
 
 /** How long a "Redirecting…" button waits for the provider's page before it
  *  gives the buttons back, for a navigation the browser dropped or the person
@@ -40,9 +29,10 @@ interface PendingLink {
 
 /**
  * The one sign-in page, for new and returning people alike: OAuth does not
- * distinguish signing up from logging in, so neither does this page. Under
- * approval signup, new accounts land in the queue unless an invite or admin
- * share link came along.
+ * distinguish signing up from logging in, so neither do its buttons. Only its
+ * wording does: a sign-up button's link (`?intent=signup`) is greeted as a new
+ * account (lib/loginUi: chooserCopy). Under approval signup, new accounts land
+ * in the queue unless an invite or admin share link came along.
  */
 export default function LoginPage() {
   const location = useLocation();
@@ -51,6 +41,7 @@ export default function LoginPage() {
   const redirect = safeRedirect(params.get("redirect"));
   const invite = params.get("invite") ?? undefined;
   const error = params.get("error");
+  const signupIntent = params.get("intent") === "signup";
 
   if (mode === null) {
     return (
@@ -65,7 +56,7 @@ export default function LoginPage() {
     return <AccountExists redirect={redirect} invite={invite} />;
   }
 
-  return <ChooseProvider redirect={redirect} invite={invite} error={error} />;
+  return <ChooseProvider redirect={redirect} invite={invite} error={error} signupIntent={signupIntent} />;
 }
 
 /** What the invite on this link will do, or null while it is being asked.
@@ -107,19 +98,36 @@ function useRedirecting() {
   return [redirecting, setRedirecting] as const;
 }
 
-function ChooseProvider({ redirect, invite, error }: { redirect?: string; invite?: string; error: string | null }) {
+function ChooseProvider({ redirect, invite, error, signupIntent }: {
+  redirect?: string;
+  invite?: string;
+  error: string | null;
+  signupIntent: boolean;
+}) {
   const loaded = useSignInProviders();
   const last = lastProvider();
   const providers = loaded ? orderProviders(loaded, last) : null;
-  const err = error ? (ERRORS[error] ?? ERRORS.auth_failed) : null;
   const inviteStatus = useInviteStatus(invite);
   const signupMode = useSignupMode();
   const [redirecting, setRedirecting] = useRedirecting();
   const [inApp] = useState(() => (typeof navigator === "undefined" ? null : inAppBrowser(navigator.userAgent)));
+  const err = error ? signInError(error, inApp !== null) : null;
   const names = (providers ?? []).map((p) => PROVIDER_LABEL[p]).join(" or ");
   // The copy names the providers and depends on the invite, so it waits for
   // both rather than changing under the reader.
   const copyReady = providers !== null && inviteStatus !== null && signupMode !== null;
+  const copy =
+    inviteStatus !== null && signupMode !== null
+      ? chooserCopy({
+          inviteStatus,
+          signupMode,
+          signupIntent,
+          returning: last !== null,
+          names,
+          approvalNote: hosted.loginApprovalNote,
+          signupNote: hosted.signupNote,
+        })
+      : null;
 
   const start = (p: SignInProvider) => (e: MouseEvent<HTMLAnchorElement>) => {
     // A second click while the first is on its way would only start a
@@ -137,30 +145,19 @@ function ChooseProvider({ redirect, invite, error }: { redirect?: string; invite
   return (
     <LoginShell>
       <div className="auth-card">
-        {/* Held invisible, not absent, while an invite is being checked, so
-            the card keeps its height and the heading does not swap. */}
-        <h1 className={`auth-card__title${inviteStatus === null ? " is-pending" : ""}`}>
-          {inviteStatus === "live" ? "You’re invited" : signupMode === "approval" ? "Sign in or request access" : "Sign in"}
+        {/* Held invisible, not absent, while the invite and signup mode are
+            asked, so the card keeps its height and the heading does not swap. */}
+        <h1 className={`auth-card__title${copy === null ? " is-pending" : ""}`}>
+          {copy?.title ?? "Sign in"}
         </h1>
 
-        {!copyReady ? (
+        {!copyReady || copy === null ? (
           <p className="auth-card__body auth-card__body--placeholder" aria-hidden="true">
             <span className="auth-skeleton auth-skeleton--line" />
             <span className="auth-skeleton auth-skeleton--line auth-skeleton--short" />
           </p>
-        ) : inviteStatus === "live" ? (
-          <p className="auth-card__body">
-            Your invite skips the review: you’re in as soon as you sign in with {names}.
-          </p>
         ) : (
-          <p className="auth-card__body">
-            Continue with {names}.{" "}
-            {signupMode === "approval"
-              ? (hosted.loginApprovalNote ?? "New accounts are reviewed by an administrator before they can be used.")
-              : signupMode === "invite"
-                ? "New accounts need an invite link from an administrator."
-                : null}
-          </p>
+          <p className="auth-card__body">{copy.body}</p>
         )}
 
         {inviteStatus === "expired" && (
@@ -200,6 +197,9 @@ function ChooseProvider({ redirect, invite, error }: { redirect?: string; invite
                 );
               })}
         </div>
+        {copyReady && copy?.existingHint && (
+          <p className="auth-card__hint">Already have an account? These buttons sign you in too.</p>
+        )}
         {hosted.Landing && (
           <p className="auth-card__fineprint">
             <Link to="/" className="auth-card__link">What is Amberglow?</Link>

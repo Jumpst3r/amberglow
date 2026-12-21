@@ -14,6 +14,7 @@ import (
 
 	"github.com/golang-migrate/migrate/v4"
 	"github.com/golang-migrate/migrate/v4/database/postgres"
+	"github.com/golang-migrate/migrate/v4/source"
 	"github.com/golang-migrate/migrate/v4/source/iofs"
 	_ "github.com/lib/pq"
 )
@@ -148,7 +149,7 @@ func runMigrations() error {
 	}
 	defer unlock()
 
-	if err := repairDirtyVersion(m); err != nil {
+	if err := repairDirtyVersion(m, source); err != nil {
 		return err
 	}
 
@@ -195,7 +196,8 @@ func lockMigrationRepair() (func(), error) {
 // version N. Fix and force version.", and a managed Postgres may offer no easy
 // console to force the version by hand.
 //
-// Rolling the recorded version back to N-1 and letting Up() re-run the file is
+// Rolling the recorded version back to the migration before N (not N-1: the
+// numbers may have gaps) and letting Up() re-run the file is
 // safe because every migration here is a single multi-statement file with no
 // explicit transaction control and nothing that has to run outside one (a
 // concurrently-built index, say): lib/pq sends it over the simple query
@@ -205,7 +207,7 @@ func lockMigrationRepair() (func(), error) {
 //
 // A migration that is still broken fails again, and the log carries the real
 // Postgres error on every boot.
-func repairDirtyVersion(m *migrate.Migrate) error {
+func repairDirtyVersion(m *migrate.Migrate, src source.Driver) error {
 	version, dirty, err := m.Version()
 	if errors.Is(err, migrate.ErrNilVersion) {
 		return nil
@@ -218,9 +220,11 @@ func repairDirtyVersion(m *migrate.Migrate) error {
 	}
 
 	// -1 is golang-migrate's nil version: nothing recorded as applied.
-	previous := int(version) - 1
-	if previous < 0 {
-		previous = -1
+	previous := -1
+	if prev, err := src.Prev(version); err == nil {
+		previous = int(prev)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("find the migration before %d: %w", version, err)
 	}
 	logging.Infof("Schema version %d is marked dirty: a previous migration failed part-way and rolled back. "+
 		"Resetting the recorded version to %d and re-running it.", version, previous)

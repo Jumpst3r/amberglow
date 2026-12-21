@@ -70,6 +70,22 @@ func GetUserStatus(userID string) (string, error) {
 	return status, nil
 }
 
+// SharesSwitchedOff reports whether userID's share links must stop serving:
+// an admin has suspended (or rejected) the account. The links themselves are
+// left as they are, so lifting a suspension brings them back. An account
+// without a users row is not switched off: deleting an account removes its
+// links, and nothing else is known about it.
+func SharesSwitchedOff(userID string) (bool, error) {
+	status, err := GetUserStatus(userID)
+	if errors.Is(err, ErrUserNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return status == UserStatusSuspended || status == UserStatusRejected, nil
+}
+
 // GetTokenVersion returns the current token generation counter for a user.
 // It is embedded in issued JWTs and compared on validation; a mismatch means
 // the token was issued before a session revocation and must be rejected.
@@ -245,6 +261,12 @@ func DeleteUserAccount(userID string) error {
 	if _, err := tx.Exec(`UPDATE users SET token_version = token_version + 1 WHERE user_id = $1`, userID); err != nil {
 		return err
 	}
+	// Before its identities and usage go: what lets a new account of the
+	// same person carry this month's AI spend and count against a sign-up
+	// cap (see deleted_account_marks.go).
+	if err := writeDeletedAccountMark(tx, userID); err != nil {
+		return err
+	}
 
 	stmts := []string{
 		// Background jobs. The per-job queues (pdf_work_queue,
@@ -253,6 +275,7 @@ func DeleteUserAccount(userID string) error {
 		`DELETE FROM jobs WHERE user_id = $1`,
 		// Work queued on the user's behalf, keyed by user id with no FK.
 		`DELETE FROM pending_uploads WHERE user_id = $1`,
+		`DELETE FROM storage_reservations WHERE user_id = $1`,
 		`DELETE FROM enrichment_queue WHERE user_id = $1`,
 		`DELETE FROM discovery_ranking_queue WHERE user_id = $1`,
 		// Discovery state: the cached insight and the user's accept/reject
@@ -293,6 +316,7 @@ func DeleteUserAccount(userID string) error {
 		`DELETE FROM conversations WHERE user_email = $1`,
 		// Remove membership in collections owned by others.
 		`DELETE FROM collection_members WHERE user_id = $1`,
+		`DELETE FROM collection_member_removals WHERE user_id = $1`,
 		// Tags cascade to document_tags.
 		`DELETE FROM tags WHERE user_id = $1`,
 		// Documents cascade to document_citations, citing_papers,
@@ -309,6 +333,9 @@ func DeleteUserAccount(userID string) error {
 		// Browser-extension keys. Deleted explicitly as well as by their ON
 		// DELETE CASCADE, because these are the rows that authenticate.
 		`DELETE FROM extension_tokens WHERE user_id = $1`,
+		// Connected MCP apps (their refresh tokens cascade), likewise.
+		`DELETE FROM mcp_oauth_grants WHERE user_id = $1`,
+		`DELETE FROM mcp_oauth_requests WHERE user_id = $1`,
 		// Direct notifications and the per-day activity history. Left behind,
 		// a re-joining user would inherit their predecessor's inbox and
 		// retention curve.
@@ -331,11 +358,19 @@ func DeleteUserAccount(userID string) error {
 // reverses an earlier rejection or suspension.
 func ApproveUser(userID string) error {
 	defer forgetSessionState(userID)
+	// A waiting account whose arrival is already recorded but has no
+	// allowance (it queued before allowances were set) gets its source's
+	// allowance on approval, so approving it never makes it unlimited. One
+	// whose arrival is not recorded yet gets it from SetSignupSource.
 	res, err := DB.Exec(`
 		UPDATE users SET status = $1, approved_at = COALESCE(approved_at, NOW()),
-			rejected_at = NULL, suspended_at = NULL, deny_reason = ''
+			rejected_at = NULL, suspended_at = NULL, deny_reason = '',
+			monthly_ai_credits = CASE
+				WHEN status = 'pending' AND monthly_ai_credits IS NULL AND signup_source IN ('invite', 'share') THEN $4
+				WHEN status = 'pending' AND monthly_ai_credits IS NULL AND signup_source NOT IN ('', 'admin') THEN $3
+				ELSE monthly_ai_credits END
 		WHERE user_id = $2
-	`, UserStatusApproved, userID)
+	`, UserStatusApproved, userID, SignupAICredits("queue"), SignupAICredits("invite"))
 	if err != nil {
 		return err
 	}

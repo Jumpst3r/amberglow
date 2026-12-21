@@ -1004,6 +1004,14 @@ a.icon-btn {
   gap: 0.375rem;
 }
 
+/* Sign in from the agent / paste a token: above the client tabs, and apart
+   from them. */
+.mcp-auth-mode {
+  margin-bottom: 1rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--border);
+}
+
 .mcp-client-tab {
   min-height: var(--ctl-sm);
   padding: 0 0.75rem;
@@ -1440,7 +1448,8 @@ a.icon-btn {
   flex: 1;
   min-width: 0;
   width: 50%;
-  padding: 2rem 2.5rem 3rem;
+  /* No top padding: the conversation bar is the column's first row. */
+  padding: 0 2.5rem 3rem;
   overflow-y: auto;
   max-height: 100vh;
   max-height: 100dvh;
@@ -1476,8 +1485,11 @@ a.icon-btn {
     margin-right: var(--answer-inset);
   }
 
-  .conversation-page--with-viewer .conversation-content > .conversation-back {
-    margin-left: calc(var(--answer-inset) - 0.5rem);
+  /* The bar runs the column's full width, so its rule and frosted ground
+     reach both edges; its controls line up with the answer's measure. */
+  .conversation-page--with-viewer .conversation-content > .conv-bar {
+    margin: 0 -2.5rem 0.25rem;
+    padding-inline: calc(var(--answer-inset) + 1.5rem) calc(var(--answer-inset) + 2.5rem);
   }
 
   /* The rail takes about half the workspace, capped: past ~1000px a page is
@@ -1502,4 +1514,14 @@ a.icon-btn {
     flex: 0 0 auto;
     width: max(360px, min(var(--source-pane-w), calc(100% - 520px)));
   }
+
+  /* A paper open in the rail: the answer column closes in on its measure
+     and the page gets the width it gave up, up to a size past which a page
+     only gets taller to scroll. Any room beyond that stays the answer's. */
+  .conversation-page--reading:not(.conversation-page--sized) .pdf-viewer-pane {
+    flex: 0 1 1280px;
+    width: auto;
+    min-width: 360px;
+  }
+
 }

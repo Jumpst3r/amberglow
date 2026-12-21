@@ -40,3 +40,12 @@ describe("familyName", () => {
     expect(familyName("Plato")).toBe("Plato");
   });
 });
+
+describe("shortVenueLabel on a crafted venue", () => {
+  it("returns at once for a long run of acronym characters", () => {
+    const v = "A&".repeat(20000);
+    const start = performance.now();
+    expect(shortVenueLabel(v)).toBe(v);
+    expect(performance.now() - start).toBeLessThan(500);
+  });
+});

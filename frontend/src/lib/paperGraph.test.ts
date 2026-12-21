@@ -125,6 +125,13 @@ describe("isLit", () => {
     expect(isLit(robot, "")).toBe(false);
     expect(isLit(outside, "")).toBe(false);
   });
+
+  it("lights a paper for every collection it is filed under", () => {
+    const both = { in_library: true, collection: "Vision", collections: ["Vision", "Reading"] };
+    expect(isLit(both, "Reading")).toBe(true);
+    expect(isLit(both, "Vision")).toBe(true);
+    expect(isLit(both, "Robotics")).toBe(false);
+  });
 });
 
 describe("nodeDetail", () => {
@@ -148,6 +155,16 @@ describe("nodeDetail", () => {
     }));
     const a = v.nodes.find((n) => n.id === "a")!;
     expect(nodeDetail(a, label)).toContain("1,199 not drawn");
+  });
+
+  it("gives a library paper its own citation count, with what the map drew", () => {
+    const v = view(response({
+      nodes: [paper("a", { cited_by: 131, citations: 187 }), citer("doi:1"), citer("doi:2")],
+      links: [{ source: "doi:1", target: "a" }, { source: "doi:2", target: "a" }],
+    }));
+    const a = v.nodes.find((n) => n.id === "a")!;
+    expect(nodeDetail(a, label)).toContain("cited by 187 papers · 2 on the map");
+    expect(nodeDetail(a, label)).not.toContain("131");
   });
 
   it("gives the unfiled bucket its display name", () => {

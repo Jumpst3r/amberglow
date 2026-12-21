@@ -21,6 +21,9 @@ func (c *Client) WorkCSL(ctx context.Context, doi string) (json.RawMessage, erro
 	if doi == "" {
 		return nil, fmt.Errorf("crossref: empty DOI")
 	}
+	if !plausibleDOI(doi) {
+		return nil, fmt.Errorf("crossref: %q is not a DOI", doi)
+	}
 	// Escaped, but with its slashes kept: /works/10.1038/nature14539 is the
 	// form Crossref documents.
 	body, err := c.get(ctx, baseURL+"/works/"+strings.ReplaceAll(url.PathEscape(doi), "%2F", "/"))

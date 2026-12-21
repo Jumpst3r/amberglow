@@ -260,3 +260,20 @@ func TestBuildPromptCarriesAbstracts(t *testing.T) {
 		t.Error("candidate abstract was not clipped")
 	}
 }
+
+// The model sees how widely each collection paper a candidate cites is cited,
+// and is told that citing famous papers is weak evidence.
+func TestBuildPromptShowsSeedCitationCounts(t *testing.T) {
+	famous := 100000
+	it := Item{DiscoveryCandidate: db.DiscoveryCandidate{
+		DOI: "10.1/x", Title: "A survey", Lane: db.LaneCites, Overlap: 1,
+		Seeds: []db.DiscoverySeed{{DocID: "d1", Title: "A famous classic", Citations: &famous}},
+	}, CitationsPerYear: -1}
+	prompt := buildPrompt(Profile{Collection: "Classics"}, []Item{it})
+	if !strings.Contains(prompt, "A famous classic (cited 100,000 times)") {
+		t.Errorf("prompt does not give the seed's citation count:\n%s", prompt)
+	}
+	if !strings.Contains(systemPrompt, "Citing the collection's most famous papers is weak evidence") {
+		t.Error("system prompt lost the line on famous papers")
+	}
+}

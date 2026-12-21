@@ -135,3 +135,48 @@ func TestStoreCrossrefRecord_KeepsBetterNamesAndRecordsMisses(t *testing.T) {
 		t.Errorf("raw_csl after an error = %q, want it empty", doc.RawCSL)
 	}
 }
+
+// The Crossref record of 10.1109/SP.2010.32 corrects a year read off the
+// pages (the IEEE Xplore download stamp's), which it used to fill around.
+const bootstrappingRecord = `{"type":"paper-conference","title":"Bootstrapping Trust in Commodity Computers",
+	"container-title":"2010 IEEE Symposium on Security and Privacy",
+	"author":[{"family":"Parno","given":"Bryan"},{"family":"McCune","given":"Jonathan M."},{"family":"Perrig","given":"Adrian"}],
+	"issued":{"date-parts":[[2010]]},"DOI":"10.1109/SP.2010.32"}`
+
+func TestStoreCrossrefRecord_ReplacesAYearReadOffThePages(t *testing.T) {
+	requireCrossrefTestDB(t)
+	id := "cccccccc-0000-0000-0000-000000000005"
+	seedCrossrefDoc(t, id, "", nil)
+	if _, err := db.DB.Exec(`UPDATE documents SET pub_year = '2026', pub_date = '2026-12-10' WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.MarkFieldSources(id, []string{"pub_date", "pub_year"}, db.FieldSourcePDF); err != nil {
+		t.Fatal(err)
+	}
+	fakeCrossref(t, bootstrappingRecord, nil)
+	StoreCrossrefRecord(context.Background(), id, "10.1109/SP.2010.32")
+	doc, err := db.GetDocument(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if doc.PubYear != "2010" || doc.PubDate != "2010" || doc.Venue != "2010 IEEE Symposium on Security and Privacy" {
+		t.Errorf("year %q date %q venue %q; want the record's", doc.PubYear, doc.PubDate, doc.Venue)
+	}
+	if doc.FieldSources["pub_year"] != db.FieldSourceCrossref {
+		t.Errorf("sources = %v; want the year marked as Crossref's", doc.FieldSources)
+	}
+
+	// The owner's year stays, whatever the record says.
+	userID := "cccccccc-0000-0000-0000-000000000006"
+	seedCrossrefDoc(t, userID, "", nil)
+	if _, err := db.DB.Exec(`UPDATE documents SET pub_year = '2009' WHERE id = $1`, userID); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.MarkFieldSources(userID, []string{"pub_year"}, db.FieldSourceUser); err != nil {
+		t.Fatal(err)
+	}
+	StoreCrossrefRecord(context.Background(), userID, "10.1109/SP.2010.32")
+	if doc, _ := db.GetDocument(userID); doc.PubYear != "2009" {
+		t.Errorf("owner's year replaced: %q", doc.PubYear)
+	}
+}
