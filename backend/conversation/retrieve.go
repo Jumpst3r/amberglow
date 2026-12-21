@@ -296,6 +296,7 @@ func retrieveMultiDoc(ctx context.Context, plan queryPlan, hist answerHistory, u
 	if plan.intent == intentListPapers {
 		if ids := listFocusDocs(ctx, userID, plan.searchQuery); len(ids) > 0 {
 			focus = mergeIDs(focus, ids)
+			plan.leadDocs = ids
 			span.SetAttributes(attribute.Int("rag.list.lexical_docs", len(ids)))
 		}
 	}
@@ -393,7 +394,7 @@ func speculate(ctx context.Context, primary, fallback func(context.Context) (ret
 
 // retrieveScope searches the whole (possibly metadata-filtered) scope.
 func retrieveScope(ctx context.Context, plan queryPlan, userID string, filter rag.CollectionFilter, shape retrievalShape, focus []string, searched func()) (retrieval, error) {
-	opts := searchOptions{candidates: shape.candidates, perDocCap: shape.candidatePerDoc, focusDocIDs: focus}
+	opts := searchOptions{candidates: shape.candidates, perDocCap: shape.candidatePerDoc, focusDocIDs: focus, leadDocIDs: plan.leadDocs}
 	if plan.intent == intentCompare && len(plan.compareTargets) >= 2 {
 		return retrieveCompare(ctx, plan, userID, filter, shape, opts, searched)
 	}

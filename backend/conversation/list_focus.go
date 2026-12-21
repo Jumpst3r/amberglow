@@ -18,9 +18,9 @@ const maxListFocusDocs = 15
 //
 // Passage search ranks passages, and a paper that is squarely on the
 // question can lose every one of its passages to papers that discuss the
-// topic at length in their background or related work: "Which papers attack
-// Intel TDX?" missed a TDX attack whose abstract names TDX while three other
-// papers' related-work sections took the places. Searched as focus papers,
+// topic at length in their background or related work, so that a paper whose
+// abstract names the system asked about is missing from the list while other
+// papers' related-work sections take the places. Searched as focus papers,
 // such papers' best passages join the fusion; the reranker still decides.
 //
 // Only the question's named terms are matched (see salientTerms), all of
@@ -43,9 +43,9 @@ func listFocusDocs(ctx context.Context, userID, question string) []string {
 }
 
 // salientTerms picks the words of a question that name something: acronyms
-// and other words with a capital past their first letter ("TDX", "SEV-SNP",
+// and other words with a capital past their first letter ("BERT", "RISC-V",
 // "eBPF"), words mixing letters and digits ("ARMv9"), and capitalised words that do not
-// open the question ("Intel", "Shinde"). Ordinary words, capitalised only
+// open the question ("Postgres", "Lamport"). Ordinary words, capitalised only
 // because they start the question, are left out.
 func salientTerms(question string) []string {
 	var out []string

@@ -88,13 +88,13 @@ Your job: take a user's natural-language question and produce 3 DISTINCT search 
 
 2. **Use the field's terminology.** Map colloquial wording to the standard research vocabulary of the question's own area:
    - "how fast" → "runtime performance" / "latency" / "throughput"
-   - "break into the enclave" → "enclave attack" / "SGX exploit"
+   - "slow down the database" → "query latency" / "performance regression"
    - "learns from data" → "training" / "model fitting"
 
 3. **Expand abbreviations AND include them.** Papers use both forms:
-   - "TEE" and "trusted execution environment"
-   - "CVM" and "confidential virtual machine"
    - "GNN" and "graph neural network"
+   - "RPC" and "remote procedure call"
+   - "LSM tree" and "log-structured merge tree"
 
 4. **Include author / venue signals when relevant.** If the question mentions an author, paper title, or venue, include those in at least one query variant.
 
