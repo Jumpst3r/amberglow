@@ -1,10 +1,15 @@
 package db
 
 import (
+	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/base32"
+	"encoding/binary"
+	"encoding/hex"
 	"errors"
+	"os"
 	"strings"
 	"time"
 
@@ -113,6 +118,34 @@ func NewOpaqueUserID() (string, error) {
 // sign in to it or address it.
 var ErrEmptyUserID = errors.New("user id is empty")
 
+// ErrReservedUserID refuses to create an account under a key the code treats
+// specially (see IsReservedUserID).
+var ErrReservedUserID = errors.New("user id is reserved")
+
+// reservedUserIDs are account keys with a meaning of their own: the
+// single-user install's account (SingleUserID, exempt from the storage
+// limit), the AI usage ledger's "system" row, and names that read as the
+// service itself in lists and notifications. Compared case-insensitively.
+var reservedUserIDs = map[string]bool{
+	SingleUserID:    true, // "owner"
+	"system":        true,
+	"unattributed":  true,
+	"admin":         true,
+	"administrator": true,
+	"root":          true,
+	"amberglow":     true,
+	"anonymous":     true,
+	"support":       true,
+	"security":      true,
+}
+
+// IsReservedUserID reports whether a new account may never get userID as its
+// key. Accounts that already hold such a key keep it; the single-user account
+// is created by its own path (UpsertUser), never by a sign-in provider.
+func IsReservedUserID(userID string) bool {
+	return reservedUserIDs[strings.ToLower(strings.TrimSpace(userID))]
+}
+
 // UserIDTaken reports whether an account row already uses userID.
 func UserIDTaken(userID string) (bool, error) {
 	var exists bool
@@ -120,12 +153,83 @@ func UserIDTaken(userID string) (bool, error) {
 	return exists, err
 }
 
+// randomTokenVersion is a token generation for a new account, in 1 to 2^30
+// so bumps never overflow the column.
+func randomTokenVersion() (int, error) {
+	var b [4]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return 0, err
+	}
+	return int(binary.BigEndian.Uint32(b[:])>>2) + 1, nil
+}
+
 // CreateUserWithIdentity inserts a new account and its first identity in one
 // transaction. ok is false when userID was taken in the meantime, so the
 // caller can retry under another key.
 func CreateUserWithIdentity(userID, username, avatarURL string, approved bool, ident Identity) (ok bool, err error) {
+	return CreateUserWithIdentityFrom(userID, username, avatarURL, approved, ident, SignupAddress{})
+}
+
+// SignupAddress is the client address a new account is created from, for a
+// cap on how many accounts one address creates in SignupAddressWindow.
+type SignupAddress struct {
+	// Key is the address as rate limits key it (middleware.ClientIP: an
+	// IPv6 address reduced to its /64). Stored only as a keyed hash.
+	Key string
+	// Max is how many accounts Key may create in the window; 0 is no cap.
+	Max int
+}
+
+// SignupAddressWindow is the window SignupAddress.Max counts over.
+const SignupAddressWindow = 24 * time.Hour
+
+// ErrSignupAddressLimit refuses an account past its address's cap.
+var ErrSignupAddressLimit = errors.New("too many new accounts from this address today")
+
+// signupAddressHash is the stored form of an address key: keyed, so the
+// table does not hold addresses that could be read back.
+func signupAddressHash(key string) string {
+	m := hmac.New(sha256.New, []byte(os.Getenv("JWT_SECRET")))
+	m.Write([]byte("signup-address-v1\x00" + key))
+	return hex.EncodeToString(m.Sum(nil))
+}
+
+// claimSignupAddress counts one new account against addr inside tx, or
+// returns ErrSignupAddressLimit when its window is full. Counting takes a
+// lock per address, so concurrent sign-ups from it (on any replica) cannot
+// pass the cap together; the row goes with the account's transaction.
+func claimSignupAddress(tx *sql.Tx, addr SignupAddress) error {
+	if addr.Max <= 0 || addr.Key == "" {
+		return nil
+	}
+	h := signupAddressHash(addr.Key)
+	if _, err := tx.Exec(`SELECT pg_advisory_xact_lock(hashtext($1))`, "signup_address:"+h); err != nil {
+		return err
+	}
+	window := SignupAddressWindow.Seconds()
+	if _, err := tx.Exec(`DELETE FROM signup_addresses WHERE created_at <= NOW() - make_interval(secs => $1)`, window); err != nil {
+		return err
+	}
+	var n int
+	if err := tx.QueryRow(`SELECT COUNT(*) FROM signup_addresses WHERE address_hash = $1
+		AND created_at > NOW() - make_interval(secs => $2)`, h, window).Scan(&n); err != nil {
+		return err
+	}
+	if n >= addr.Max {
+		return ErrSignupAddressLimit
+	}
+	_, err := tx.Exec(`INSERT INTO signup_addresses (address_hash) VALUES ($1)`, h)
+	return err
+}
+
+// CreateUserWithIdentityFrom is CreateUserWithIdentity for a sign-up from
+// addr: past addr's cap it creates nothing and returns ErrSignupAddressLimit.
+func CreateUserWithIdentityFrom(userID, username, avatarURL string, approved bool, ident Identity, addr SignupAddress) (ok bool, err error) {
 	if userID == "" {
 		return false, ErrEmptyUserID
+	}
+	if IsReservedUserID(userID) {
+		return false, ErrReservedUserID
 	}
 	status := UserStatusPending
 	if approved {
@@ -137,11 +241,18 @@ func CreateUserWithIdentity(userID, username, avatarURL string, approved bool, i
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	// A new account starts on a random token generation, not 0: an account
+	// deleted and created again under the same id (a provider login) must
+	// not accept tokens minted for the one before it.
+	tv, err := randomTokenVersion()
+	if err != nil {
+		return false, err
+	}
 	res, err := tx.Exec(`
-		INSERT INTO users (user_id, username, status, avatar_url, approved_at)
-		VALUES ($1, $2, $3, $4, CASE WHEN $3 = 'approved' THEN NOW() ELSE NULL END)
+		INSERT INTO users (user_id, username, status, avatar_url, approved_at, token_version)
+		VALUES ($1, $2, $3, $4, CASE WHEN $3 = 'approved' THEN NOW() ELSE NULL END, $5)
 		ON CONFLICT (user_id) DO NOTHING`,
-		userID, username, status, avatarURL,
+		userID, username, status, avatarURL, tv,
 	)
 	if err != nil {
 		return false, err
@@ -151,6 +262,15 @@ func CreateUserWithIdentity(userID, username, avatarURL string, approved bool, i
 	}
 	ident.UserID = userID
 	if err := insertIdentity(tx, ident); err != nil {
+		return false, err
+	}
+	if err := claimSignupAddress(tx, addr); err != nil {
+		return false, err
+	}
+	key := markKey()
+	if err := carryDeletedAccountSpend(tx, userID, []string{
+		identityHashFor(key, ident.Provider, ident.Subject), legacyUserHash(key, userID),
+	}); err != nil {
 		return false, err
 	}
 	return true, tx.Commit()
@@ -405,12 +525,15 @@ func DeletePendingLink(token string) {
 }
 
 // UsersWithVerifiedEmail returns the accounts with a sign-in identity whose
-// verified address is one of emails (already normalized).
-func UsersWithVerifiedEmail(emails []string) ([]string, error) {
+// verified address is one of emails (already normalized), as that identity
+// last reported it at a sign-in since since. An address is only as current
+// as the identity's last sign-in: the provider may have given it to someone
+// else since, so an old one does not count.
+func UsersWithVerifiedEmail(emails []string, since time.Time) ([]string, error) {
 	rows, err := DB.Query(`
 		SELECT DISTINCT user_id FROM user_identities
-		WHERE email_verified AND email = ANY($1)
-	`, pq.Array(emails))
+		WHERE email_verified AND email = ANY($1) AND last_login_at >= $2
+	`, pq.Array(emails), since)
 	if err != nil {
 		return nil, err
 	}

@@ -7,8 +7,11 @@ import (
 	"strconv"
 	"strings"
 
+	"go.opentelemetry.io/otel/attribute"
+
 	"github.com/Jumpst3r/amberglow/backend/llm"
 	"github.com/Jumpst3r/amberglow/backend/logging"
+	"github.com/Jumpst3r/amberglow/backend/tracing"
 )
 
 // RequestDecision is the only policy decision that can authorize answer
@@ -101,7 +104,14 @@ func routeRequest(ctx context.Context, query string, scope routeScope) RequestDe
 	if strings.TrimSpace(query) == "" {
 		return RequestClarify
 	}
+	ctx, span := tracing.Tracer().Start(ctx, "prompt.route", traceAttrs("chat", "route"))
+	defer span.End()
+	decision := routeRequestTraced(ctx, query, scope)
+	span.SetAttributes(attribute.String("rag.policy.decision", string(decision)))
+	return decision
+}
 
+func routeRequestTraced(ctx context.Context, query string, scope routeScope) RequestDecision {
 	response, _, err := llm.ChatCompletionWithModel(ctx, []llm.Message{
 		{Role: "system", Content: scope.systemPrompt()},
 		{Role: "user", Content: query},

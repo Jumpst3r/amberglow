@@ -61,7 +61,7 @@ export default function AutoFileSection() {
   return (
     <Section
       title="Auto-filing"
-      description="File new papers into your existing collections. Shared collections always ask first."
+      description="Into your existing collections. Shared collections always ask first."
     >
       <Card>
         <div className="settings-options" role="radiogroup" aria-label="Auto-filing for new papers">

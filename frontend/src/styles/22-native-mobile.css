@@ -288,7 +288,10 @@
     color: var(--text-secondary);
     font-size: inherit;
   }
-  .lib-card--phone .lib-card__byline .lib-card__venue { flex: 0 1 auto; }
+  /* Who wrote it is what a row is scanned for; the venue is the long, least
+     load-bearing fact. It gives way first (a far larger shrink weight) and
+     keeps a few letters; only then do the authors clip. */
+  .lib-card--phone .lib-card__byline .lib-card__venue { flex: 0 1000 auto; min-width: 2.5em; }
   .lib-card--phone .lib-card__byline .lib-card__cites {
     display: inline-flex;
     align-items: center;
@@ -312,14 +315,16 @@
     color: var(--text-tertiary);
     gap: 0.3125rem;
   }
+  /* The collection's own colour dot, as the sheet and the picker show it. An
+     outlined square here read as an unticked checkbox, right under the real
+     ones in select mode. */
   .lib-card--phone .lib-card__collection-chip::before {
     content: "";
     flex: none;
-    width: 11px;
-    height: 9px;
-    border: 1.5px solid currentColor;
-    border-radius: 2px;
-    opacity: 0.8;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--col, var(--text-tertiary));
   }
   .lib-card--phone .lib-card__tag::before {
     content: "";
@@ -701,6 +706,10 @@
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 1;
     overflow: hidden;
+    /* Room inside the clip for the names' 44px hit areas
+       (19-library-phone.css), without moving the line. */
+    padding-block: 0.6rem;
+    margin-block: -0.6rem;
   }
 }
 

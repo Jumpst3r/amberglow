@@ -46,8 +46,8 @@ func TestFromDocument_RowAndBibtexOutrankCSL(t *testing.T) {
 		RawBibtex:   "@article{lecun2015deep, journal = {Nature (dblp)}, volume = {999}, year = {2016}}",
 		RawCSL:      crossrefArticle,
 	})
-	if r.Venue != "Nature (row)" || r.Volume != "999" || r.Year != "2016" {
-		t.Errorf("venue/volume/year = %q %q %q", r.Venue, r.Volume, r.Year)
+	if r.Venue != "Nature" || r.Volume != "999" || r.Year != "2016" {
+		t.Errorf("venue/volume/year = %q %q %q, want the DOI record's venue and the row's rest", r.Venue, r.Volume, r.Year)
 	}
 	if r.Month != 0 {
 		t.Errorf("Month = %d, want none: the record's month belongs to 2015, not the row's 2016", r.Month)
@@ -105,5 +105,39 @@ func TestParseCSL_IsForgiving(t *testing.T) {
 	names := rec.names(rec.Author, db.RoleAuthor)
 	if len(names) != 1 || names[0].Last != "van der Maaten" || !strings.HasPrefix(names[0].First, "Laurens") {
 		t.Errorf("names = %+v", names)
+	}
+}
+
+// DBLP's booktitle for an AAAI paper lists the co-located events, the place
+// and the dates; the DOI's record names the proceedings once.
+func TestFromDocument_DOIRecordVenueOverDBLPBooktitle(t *testing.T) {
+	const booktitle = "Thirty-Sixth AAAI Conference on Artificial Intelligence, AAAI 2022, Thirty-Fourth Conference on Innovative Applications of Artificial Intelligence, IAAI 2022, The Twelveth Symposium on Educational Advances in Artificial Intelligence, EAAI 2022 Virtual Event, February 22 - March 1, 2022"
+	d := db.Document{
+		Description: "Edge-Aware Guidance Fusion Network for RGB-Thermal Scene Parsing",
+		Venue:       booktitle,
+		VenueType:   "conference",
+		DOI:         "10.1609/aaai.v36i3.20269",
+		RawBibtex:   "@inproceedings{DBLP:conf/aaai/ZhouDXQ22, booktitle = {" + booktitle + "}, year = {2022}}",
+		RawCSL: `{"type":"article-journal","title":"Edge-Aware Guidance Fusion Network for RGB–Thermal Scene Parsing",
+			"container-title":"Proceedings of the AAAI Conference on Artificial Intelligence","volume":"36","issue":"3",
+			"page":"3571-3579","DOI":"10.1609/aaai.v36i3.20269"}`,
+	}
+	if r := FromDocument(d); r.Venue != "Proceedings of the AAAI Conference on Artificial Intelligence" {
+		t.Errorf("Venue = %q, want the DOI record's", r.Venue)
+	}
+
+	// The owner's venue stays.
+	d.Venue = "AAAI 2022"
+	d.FieldSources = map[string]string{"venue": db.FieldSourceUser}
+	if r := FromDocument(d); r.Venue != "AAAI 2022" {
+		t.Errorf("Venue = %q, want the owner's", r.Venue)
+	}
+
+	// A record of another DOI (the row's DOI was changed since) says nothing.
+	d.FieldSources = nil
+	d.Venue = booktitle
+	d.DOI = "10.1000/other"
+	if r := FromDocument(d); r.Venue != booktitle {
+		t.Errorf("Venue = %q, want the row's: the cached record is another DOI's", r.Venue)
 	}
 }

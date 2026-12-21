@@ -16,7 +16,9 @@ import {
   itemLanes,
   laneSeedHeading,
   LANE_TAGS,
+  feedCountLabel,
   feedHasSimilarity,
+  feedPoolTitle,
   similarityMeter,
   noDiscoveryFilters,
   sortDiscoveries,
@@ -245,6 +247,8 @@ export default function DiscoverFeed({ collection, collectionNames, onBack, refr
     [collapsed, filtered]
   );
   const hiddenCount = filtered.length - visible.length;
+  // Every row on screen is a pick: a "Pick" mark on each would say nothing.
+  const picksOnly = collapsed || filters.recommendedOnly;
 
   // Memoised because the keyboard cursor's listener depends on it: a fresh
   // array every render would re-attach the document handler every render.
@@ -652,8 +656,9 @@ export default function DiscoverFeed({ collection, collectionNames, onBack, refr
       year: parseInt(selected.pub_year, 10) || 0,
       venue: selected.venue,
       type: "",
-      // The feed already carries the cached count, so the pane shows it at
-      // once; the lazy OpenAlex lookup refreshes it when it lands.
+      // The feed's own count, the one its list and its "Widely cited" signal
+      // were made from: one paper, one number on this page. The live lookup
+      // only fills in a count the feed never had.
       ...(selected.cited_by >= 0 ? { cited_by_count: selected.cited_by } : {}),
     };
     const e = enrich[base.doi.toLowerCase()]?.data;
@@ -661,7 +666,12 @@ export default function DiscoverFeed({ collection, collectionNames, onBack, refr
     // A citer neither source titled leaves the cached row reading "Untitled
     // paper"; borrow the title from the lazy OpenAlex lookup. Never let an empty
     // enrichment title clobber one the row already had.
-    return { ...base, ...e, title: base.title.trim() || e.title || base.title };
+    return {
+      ...base,
+      ...e,
+      title: base.title.trim() || e.title || base.title,
+      cited_by_count: base.cited_by_count ?? e.cited_by_count,
+    };
   }, [selected, enrich]);
 
   const clearFilters = () => { setFilters(noDiscoveryFilters); setVenueIDs([]); };
@@ -730,13 +740,7 @@ export default function DiscoverFeed({ collection, collectionNames, onBack, refr
   if (desktop) {
     const open = !!selectedWork;
     const total = data.items.length;
-    const countLabel = loading
-      ? ""
-      : total === 0
-      ? "No new papers"
-      : visible.length === total
-      ? `${total} paper${total === 1 ? "" : "s"}`
-      : `${visible.length} of ${total}`;
+    const countLabel = loading ? "" : feedCountLabel(visible.length, total, collapsed);
 
     return (
       <>
@@ -763,6 +767,7 @@ export default function DiscoverFeed({ collection, collectionNames, onBack, refr
               ranking={ranking}
               rankingSince={rankingSince}
               rankError={rankError}
+              rankPaused={data.ranking_paused ? data.ranking_note ?? "AI ranking is paused." : null}
               hasPending={pending !== null}
               onTakeRanking={takeRanking}
               onRetryRanking={regenerate}
@@ -824,6 +829,8 @@ export default function DiscoverFeed({ collection, collectionNames, onBack, refr
                 accent={accent}
                 documents={data.collection.documents}
                 countLabel={countLabel}
+                total={total}
+                pool={data.total_candidates}
                 empty={total === 0}
                 loading={loading}
                 onBack={onBack}
@@ -879,6 +886,7 @@ export default function DiscoverFeed({ collection, collectionNames, onBack, refr
                             onFocus={() => setFocusedDoi(item.doi)}
                             onHide={() => hide(item)}
                             onPoint={mapOpen ? (over) => setPointedDoi(over ? item.doi : null) : undefined}
+                            showPick={!picksOnly}
                           />
                         ))}
                       </div>
@@ -897,6 +905,7 @@ export default function DiscoverFeed({ collection, collectionNames, onBack, refr
                       pool={data.total_candidates}
                       rankedAt={data.ranked_at}
                       ranking={ranking}
+                      paused={data.ranking_paused ? data.ranking_note ?? null : null}
                       onRegenerate={regenerate}
                     />
                   </>
@@ -951,6 +960,7 @@ export default function DiscoverFeed({ collection, collectionNames, onBack, refr
           ranking={ranking}
           rankingSince={rankingSince}
           rankError={rankError}
+          rankPaused={data.ranking_paused ? data.ranking_note ?? "AI ranking is paused." : null}
           hasPending={pending !== null}
           onTakeRanking={takeRanking}
           onRetryRanking={regenerate}
@@ -960,6 +970,8 @@ export default function DiscoverFeed({ collection, collectionNames, onBack, refr
           loading={loading}
           total={data.items.length}
           visible={visible.length}
+          picksOnly={collapsed}
+          pool={data.total_candidates}
           filterCount={appliedChips.length}
           newCount={data.new_count ?? 0}
           sortLabel={DISCOVERY_SORT_LABELS[sortMode]}
@@ -1028,6 +1040,7 @@ export default function DiscoverFeed({ collection, collectionNames, onBack, refr
                                 item={item}
                                 imported={imported}
                                 adding={adding}
+                                showPick={!picksOnly}
                                 selected={selectedDoi === item.doi}
                                 onSelect={() => {
                                   if (rowSwipe.isSuppressingClick()) return;
@@ -1070,6 +1083,7 @@ export default function DiscoverFeed({ collection, collectionNames, onBack, refr
                     pool={data.total_candidates}
                     rankedAt={data.ranked_at}
                     ranking={ranking}
+                    paused={data.ranking_paused ? data.ranking_note ?? null : null}
                     onRegenerate={regenerate}
                   />
                 </>
@@ -1158,10 +1172,12 @@ function PicksExpander({ collapsed, hiddenCount, onToggle }: {
  * The line over the first paper: counts, the link to Watching for this
  * collection, the current sort and the sort-and-filter sheet.
  */
-function PhoneMeta({ loading, total, visible, filterCount, newCount, sortLabel, onOpenSheet, watchCount, onWatchTopic }: {
+function PhoneMeta({ loading, total, visible, picksOnly, pool, filterCount, newCount, sortLabel, onOpenSheet, watchCount, onWatchTopic }: {
   loading: boolean;
   total: number;
   visible: number;
+  picksOnly: boolean;
+  pool: number;
   filterCount: number;
   newCount: number;
   sortLabel: string;
@@ -1172,8 +1188,8 @@ function PhoneMeta({ loading, total, visible, filterCount, newCount, sortLabel, 
   return (
     <div className="dsc-pmeta">
       {!loading && (
-        <span className="dsc-pmeta__count" aria-live="polite">
-          {visible === total ? `${total} ${total === 1 ? "paper" : "papers"}` : `${visible} of ${total}`}
+        <span className="dsc-pmeta__count" aria-live="polite" title={feedPoolTitle(total, pool) || undefined}>
+          {feedCountLabel(visible, total, picksOnly)}
         </span>
       )}
       {!loading && newCount > 0 && (
@@ -1191,7 +1207,10 @@ function PhoneMeta({ loading, total, visible, filterCount, newCount, sortLabel, 
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" />
         </svg>
-        {watchCount > 0 ? watchCount : <span className="dsc-pmeta__watch-plus">+</span>}
+        {/* Said in words: an eye and a "+" alone did not say "watch a topic". */}
+        <span className="dsc-pmeta__watch-label">
+          {watchCount > 0 ? `${watchCount} watched` : "Watch topic"}
+        </span>
       </button>
       <button type="button" className="dsc-pscope__sort" onClick={onOpenSheet} aria-haspopup="dialog" aria-label={`Sorted by ${sortLabel}. Sort and filter`}>
         {sortLabel}
@@ -1222,11 +1241,15 @@ function PhoneMeta({ loading, total, visible, filterCount, newCount, sortLabel, 
  * Which collection is open, as the first line of the list, styled like the
  * library's scope bar; the "Discover" crumb leads back out.
  */
-function FeedScope({ collection, accent, documents, countLabel, empty, loading, onBack }: {
+function FeedScope({ collection, accent, documents, countLabel, total, pool, empty, loading, onBack }: {
   collection: string;
   accent: string;
   documents: number;
   countLabel: string;
+  /** Papers in the feed. */
+  total: number;
+  /** Papers citing the collection at all: the sidebar's number. */
+  pool: number;
   /** The feed has no recommendations at all. */
   empty: boolean;
   loading: boolean;
@@ -1258,13 +1281,18 @@ function FeedScope({ collection, accent, documents, countLabel, empty, loading, 
         </span>
       </nav>
       {!loading && (
-        <span className="lib-scopebar__meta" aria-live="polite">
+        <span className="lib-scopebar__meta" aria-live="polite" title={feedPoolTitle(total, pool) || undefined}>
           {countLabel}
           {/* "citing the N papers here" qualifies a count of recommendations;
-              beside "No new papers" it reads as a contradiction. */}
+              beside "No new papers" it reads as a contradiction. When the
+              feed is a cut of a bigger pool, the pool is the sidebar's
+              number, so it is named here too. */}
           {!empty && (
             <span className="dsc-scope__sub">
-              {" · "}citing the {documents === 1 ? "one paper" : `${documents} papers`} here
+              {" · "}
+              {pool > total
+                ? `from ${pool.toLocaleString()} citing the ${documents === 1 ? "one paper" : `${documents} papers`} here`
+                : `citing the ${documents === 1 ? "one paper" : `${documents} papers`} here`}
             </span>
           )}
         </span>
@@ -1283,7 +1311,7 @@ function FeedScope({ collection, accent, documents, countLabel, empty, loading, 
 function Toolbar({
   filters, onFilters, laneOptions, onToggleLane, venueOptions, venueIDs, onVenueIDs,
   filtersActive, onClearFilters, searchInputRef, ranked, newCount,
-  ranking, rankingSince, rankError, hasPending, onTakeRanking, onRetryRanking,
+  ranking, rankingSince, rankError, rankPaused, hasPending, onTakeRanking, onRetryRanking,
   handledCount, handledOpen, onToggleHandled, mapAvailable, mapOpen, onToggleMap,
   watchCount, onWatchTopic,
 }: {
@@ -1304,6 +1332,8 @@ function Toolbar({
   ranking: boolean;
   rankingSince: number | null;
   rankError: string | null;
+  /** Why the model's ranking is paused (AI credits), when it is. */
+  rankPaused: string | null;
   hasPending: boolean;
   onTakeRanking: () => void;
   onRetryRanking: () => void;
@@ -1423,6 +1453,7 @@ function Toolbar({
           ranking={ranking}
           rankingSince={rankingSince}
           rankError={rankError}
+          rankPaused={rankPaused}
           hasPending={hasPending}
           onTake={onTakeRanking}
           onRetry={onRetryRanking}
@@ -1472,7 +1503,7 @@ function Toolbar({
 function PhoneToolbar({
   loading, filters, onFilters, searchInputRef,
   appliedChips, filtersActive, onClearFilters,
-  ranking, rankingSince, rankError, hasPending, onTakeRanking, onRetryRanking,
+  ranking, rankingSince, rankError, rankPaused, hasPending, onTakeRanking, onRetryRanking,
 }: {
   loading: boolean;
   filters: DiscoveryFilters;
@@ -1484,13 +1515,15 @@ function PhoneToolbar({
   ranking: boolean;
   rankingSince: number | null;
   rankError: string | null;
+  /** Why the model's ranking is paused (AI credits), when it is. */
+  rankPaused: string | null;
   hasPending: boolean;
   onTakeRanking: () => void;
   onRetryRanking: () => void;
 }) {
   // The second line only shows while there is a filter or ranking state.
   const showApplied = !loading && (
-    appliedChips.length > 0 || filtersActive || ranking || hasPending || !!rankError
+    appliedChips.length > 0 || filtersActive || ranking || hasPending || !!rankError || !!rankPaused
   );
 
   return (
@@ -1542,6 +1575,7 @@ function PhoneToolbar({
             ranking={ranking}
             rankingSince={rankingSince}
             rankError={rankError}
+            rankPaused={rankPaused}
             hasPending={hasPending}
             onTake={onTakeRanking}
             onRetry={onRetryRanking}
@@ -1576,10 +1610,11 @@ function useDismissable(open: boolean, ref: React.RefObject<HTMLElement | null>,
  * working longer than expected, finished but held back (so it does not
  * reshuffle a list being read), or failed. The pass can take up to a minute.
  */
-function RankStatus({ ranking, rankingSince, rankError, hasPending, onTake, onRetry }: {
+function RankStatus({ ranking, rankingSince, rankError, rankPaused, hasPending, onTake, onRetry }: {
   ranking: boolean;
   rankingSince: number | null;
   rankError: string | null;
+  rankPaused: string | null;
   hasPending: boolean;
   onTake: () => void;
   onRetry: () => void;
@@ -1611,6 +1646,12 @@ function RankStatus({ ranking, rankingSince, rankError, hasPending, onTake, onRe
           <span className="spinner" style={{ width: 11, height: 11, borderWidth: 2 }} aria-hidden="true" />
           {slow ? "Still ranking…" : "Ranking…"}
         </span>
+      ) : rankPaused ? (
+        // Not an error and nothing to retry: the feed below is in its own
+        // order until the credits renew.
+        <span className="discover-rank-status discover-rank-status--muted" title={rankPaused}>
+          AI ranking paused
+        </span>
       ) : rankError ? (
         <span className="discover-rank-status discover-rank-status--muted">
           Ranking unavailable
@@ -1627,11 +1668,13 @@ function RankStatus({ ranking, rankingSince, rankError, hasPending, onTake, onRe
  * Where the feed comes from and when it was last ranked, as a footnote below
  * the list.
  */
-function Provenance({ collection, pool, rankedAt, ranking, onRegenerate }: {
+function Provenance({ collection, pool, rankedAt, ranking, paused, onRegenerate }: {
   collection: string;
   pool: number;
   rankedAt?: string;
   ranking: boolean;
+  /** Why ranking is paused (AI credits), when it is. */
+  paused?: string | null;
   onRegenerate: () => void;
 }) {
   const [showSource, setShowSource] = useState(false);
@@ -1653,15 +1696,18 @@ function Provenance({ collection, pool, rankedAt, ranking, onRegenerate }: {
           </span>
         )}
         {/* The toolbar shows ranking progress; this stays a plain action. */}
-        <button
-          type="button"
-          className="discover-brief__link"
-          onClick={onRegenerate}
-          disabled={ranking}
-        >
-          Rank again
-        </button>
+        {!paused && (
+          <button
+            type="button"
+            className="discover-brief__link"
+            onClick={onRegenerate}
+            disabled={ranking}
+          >
+            Rank again
+          </button>
+        )}
       </p>
+      {paused && <p className="discover-brief__meta" role="note">{paused}</p>}
 
       {showSource && (
         <div className="discover-brief__source">
@@ -1697,9 +1743,11 @@ function relativeTime(iso: string): string {
  * there is one, and a tag line saying why it is here. Its one control is
  * "not relevant", so a recommendation can be answered in one tap.
  */
-export function DiscoveryCard({ item, imported, adding = false, selected, onSelect, onHide }: {
+export function DiscoveryCard({ item, imported, adding = false, selected, onSelect, onHide, showPick = true }: {
   item: DiscoveryItem;
   imported: boolean;
+  /** Mark the assistant's picks; off where every card is one. */
+  showPick?: boolean;
   /** Its import is being asked for right now (a swipe). */
   adding?: boolean;
   selected: boolean;
@@ -1745,10 +1793,10 @@ export function DiscoveryCard({ item, imported, adding = false, selected, onSele
           {laneTag && <span className="dsc-row__lane">{laneTag}</span>}
           {item.overlap > 0 && itemLane(item) === "cites" && (
             <span className="dsc-card__cites">
-              Cites {item.overlap} here
+              Cites {item.overlap} of your papers
             </span>
           )}
-          {reason && (
+          {reason && showPick && (
             <span className="dsc-row__pick">
               Pick
             </span>

@@ -344,3 +344,42 @@ func buildMessagesSystem(t *testing.T, msgs []llm.Message) string {
 	}
 	return msgs[0].Content
 }
+
+// A quote copied from the passage next to the one cited verifies through the
+// neighbour window. When that passage is a source of its own, the reference
+// is moved to it, so the reader is shown where the quote comes from.
+func TestVerifyCitationsReattributesQuoteToAdjacentSource(t *testing.T) {
+	first := "The enclave measures its code before any secret is provisioned to it."
+	second := "Attestation evidence is signed by a key fused into the processor at manufacture."
+	elsewhere := "An unrelated passage about memory encryption engines and their counters."
+	sources := []Source{
+		{DocID: "paper", ChunkIndex: 5, Text: first, Page: 3},
+		{DocID: "paper", ChunkIndex: 6, Text: second, Page: 4},
+		{DocID: "other", ChunkIndex: 6, Text: elsewhere, Page: 1},
+	}
+	neighbors := map[string]*rag.NeighborChunk{
+		neighborKey("paper", 5): {DocID: "paper", ChunkIndex: 5, Text: first},
+		neighborKey("paper", 6): {DocID: "paper", ChunkIndex: 6, Text: second},
+		neighborKey("paper", 7): {DocID: "paper", ChunkIndex: 7, Text: "Context after: the verifier checks the signature chain."},
+	}
+	answer := &CitedAnswer{Parts: []AnswerPart{{
+		Markdown: "Keys are fused in {cite:0}; the verifier checks the chain {cite:1}; code is measured {cite:2}.",
+		References: []AnswerReference{
+			// Cites Source 1, but the words are Source 2's.
+			{SourceIndex: 1, Quote: "signed by a key fused into the processor at manufacture"},
+			// Only in non-source context after Source 2: verified, left in place.
+			{SourceIndex: 2, Quote: "the verifier checks the signature chain"},
+			// Its own passage: untouched.
+			{SourceIndex: 1, Quote: "measures its code before any secret is provisioned"},
+		},
+	}}}
+
+	c := verifyCitationsCount(answer, sources, neighbors)
+	refs := answer.Parts[0].References
+	if c.kept != 3 || c.dropped != 0 || c.reattributed != 1 {
+		t.Fatalf("counts = %+v", c)
+	}
+	if refs[0].SourceIndex != 2 || refs[1].SourceIndex != 2 || refs[2].SourceIndex != 1 {
+		t.Errorf("source indices = %d, %d, %d; want 2, 2, 1", refs[0].SourceIndex, refs[1].SourceIndex, refs[2].SourceIndex)
+	}
+}

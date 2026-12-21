@@ -29,6 +29,7 @@ export default function AuthorDiscoverPage({ documents }: Props) {
       documents={documents}
       onChangeAuthor={(next, doi) => { navigate(authorPageUrl(next, doi)); }}
       onClose={() => navigate("/library")}
+      standalone
     />
   );
 }

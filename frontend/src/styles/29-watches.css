@@ -447,7 +447,6 @@
   box-shadow: 0 0 0 3px var(--ring);
 }
 
-.watch-dialog__select { cursor: pointer; }
 
 .watch-dialog__search {
   position: relative;
@@ -520,6 +519,70 @@
 
 .watch-dialog__chip:hover { border-color: var(--border-strong); }
 .watch-dialog__chip:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+/* The suggestion in the Topic field: kept in place (a chip that left would
+   reflow the rows), marked as the one in use. */
+.watch-dialog__chip.is-picked {
+  border-color: var(--accent);
+  background: var(--accent-subtle);
+  color: var(--accent-text);
+}
+
+/* Room for two rows of suggestions before they arrive, so the dialog does
+   not grow (and, centred, jump) when they do. */
+.watch-dialog__suggest-body { min-height: 3.5rem; }
+
+/* Grow downwards only on a desktop: centred, every line that appears (the
+   suggestions, a hint) would move the field being typed in. */
+.page-modal-backdrop:has(> .page-modal--watch:not(.page-modal--sheet)) {
+  align-items: flex-start;
+  padding-top: max(2.5rem, 12vh);
+}
+
+/* "Related collection": a field-shaped button over the library's listbox. */
+.watch-picker { position: relative; }
+
+.watch-picker__trigger {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.watch-picker__trigger:hover:not(:disabled) { border-color: var(--border-strong); }
+.watch-picker__trigger:disabled { cursor: default; opacity: 0.6; }
+
+.watch-picker__dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--watch-picker-col, var(--text-tertiary));
+}
+
+.watch-picker__value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.watch-picker__gone { color: var(--text-tertiary); }
+
+.watch-picker__chevron {
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+  transition: transform var(--dur-1) var(--ease-out);
+}
+
+.watch-picker__trigger.is-open .watch-picker__chevron { transform: rotate(180deg); }
+
+/* As wide as the field it hangs from. */
+.watch-picker__menu {
+  right: 0;
+  max-width: none;
+}
 
 .watch-dialog__list {
   display: flex;

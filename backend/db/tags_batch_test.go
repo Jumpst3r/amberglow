@@ -38,7 +38,7 @@ func TestListTagsForDocuments(t *testing.T) {
 		t.Fatalf("SetDocumentTags: %v", err)
 	}
 
-	got, err := ListTagsForDocuments(docs)
+	got, err := ListTagsForDocuments(user, docs)
 	if err != nil {
 		t.Fatalf("ListTagsForDocuments: %v", err)
 	}
@@ -51,7 +51,7 @@ func TestListTagsForDocuments(t *testing.T) {
 	if _, ok := got[docs[2]]; ok {
 		t.Errorf("untagged doc should be absent, got %+v", got[docs[2]])
 	}
-	if empty, err := ListTagsForDocuments(nil); err != nil || empty != nil {
+	if empty, err := ListTagsForDocuments(user, nil); err != nil || empty != nil {
 		t.Errorf("no ids: %v, %v", empty, err)
 	}
 }

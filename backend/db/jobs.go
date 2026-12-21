@@ -171,17 +171,107 @@ func scanJobRow(s scannable) (*JobRow, error) {
 	return &r, nil
 }
 
+// StagedFile is an upload staged for a job or a confirmation: a blob in the
+// blob store, a file on local disk, or neither (both empty).
+type StagedFile struct {
+	BlobName string
+	FilePath string
+}
+
 // PurgeFailedJobs deletes jobs with status='failed' whose updated_at is older
-// than the given age. Returns the number of rows removed.
-func PurgeFailedJobs(age time.Duration) (int, error) {
-	res, err := DB.Exec(`DELETE FROM jobs WHERE status = 'failed' AND updated_at < NOW() - $1::interval`,
+// than the given age, and returns how many went and the staged uploads they
+// leave behind, for the caller to delete.
+//
+// Those are what the jobs named (a PDF job's blob_name and file_path) and what
+// their import queue rows named, which go with the job by cascade. Nothing
+// else deletes them once the job row is gone, and a failed job's storage stops
+// counting against its owner, so without this they would pile up outside
+// every quota. A staged upload is kept while anything still uses it: a
+// document (trashed included) whose PDF it became, or another job, such as
+// the retry of a failed one, which reuses its upload.
+func PurgeFailedJobs(age time.Duration) (int, []StagedFile, error) {
+	tx, err := DB.Begin()
+	if err != nil {
+		return 0, nil, err
+	}
+	defer tx.Rollback() //nolint:errcheck
+	var ids []string
+	rows, err := tx.Query(`
+		SELECT id FROM jobs
+		WHERE status = 'failed' AND updated_at < NOW() - $1::interval
+		FOR UPDATE SKIP LOCKED`,
 		fmt.Sprintf("%d seconds", int(age.Seconds())),
 	)
 	if err != nil {
-		return 0, err
+		return 0, nil, err
+	}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return 0, nil, err
+		}
+		ids = append(ids, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return 0, nil, err
+	}
+	if len(ids) == 0 {
+		return 0, nil, nil
+	}
+
+	var staged []StagedFile
+	rows, err = tx.Query(`
+		WITH gone AS (SELECT unnest($1::uuid[]) AS id),
+		cand AS (
+			SELECT COALESCE(extra->>'blob_name', '') AS blob, COALESCE(extra->>'file_path', '') AS path
+			FROM jobs WHERE id IN (SELECT id FROM gone)
+			UNION
+			SELECT blob_name, file_path FROM zotero_import_queue WHERE job_id IN (SELECT id FROM gone)
+			UNION
+			SELECT blob_name, file_path FROM refimport_queue WHERE job_id IN (SELECT id FROM gone)
+			UNION
+			SELECT pdfs_blob, pdfs_path FROM refimport_queue WHERE job_id IN (SELECT id FROM gone)
+		)
+		SELECT
+			CASE WHEN cand.blob <> ''
+			      AND NOT EXISTS (SELECT 1 FROM documents d WHERE d.pdf_blob_name = cand.blob)
+			      AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.id NOT IN (SELECT id FROM gone)
+			                      AND j.extra->>'blob_name' = cand.blob)
+			     THEN cand.blob ELSE '' END,
+			CASE WHEN cand.path <> ''
+			      AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.id NOT IN (SELECT id FROM gone)
+			                      AND j.extra->>'file_path' = cand.path)
+			     THEN cand.path ELSE '' END
+		FROM cand`, pq.Array(ids))
+	if err != nil {
+		return 0, nil, err
+	}
+	for rows.Next() {
+		var f StagedFile
+		if err := rows.Scan(&f.BlobName, &f.FilePath); err != nil {
+			rows.Close()
+			return 0, nil, err
+		}
+		if f.BlobName != "" || f.FilePath != "" {
+			staged = append(staged, f)
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return 0, nil, err
+	}
+
+	res, err := tx.Exec(`DELETE FROM jobs WHERE id = ANY($1::uuid[])`, pq.Array(ids))
+	if err != nil {
+		return 0, nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, nil, err
 	}
 	n, _ := res.RowsAffected()
-	return int(n), nil
+	return int(n), staged, nil
 }
 
 // FailStalledJobs marks jobs that have not reported progress within the given

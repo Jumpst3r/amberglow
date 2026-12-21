@@ -12,13 +12,13 @@ import {
 } from "./tabs";
 import SettingsTabIcon from "./SettingsTabIcon";
 import AccountTab from "./AccountTab";
-import AICreditsTab from "./AICreditsTab";
 import AppearanceTab from "./AppearanceTab";
 import DataTab from "./DataTab";
 import ExtensionTab from "./ExtensionTab";
 import IntegrationsTab from "./IntegrationsTab";
 import McpTab from "./McpTab";
 import ProfileTab from "./ProfileTab";
+import UsageTab from "./UsageTab";
 import { useIsPhone } from "../../hooks/useMediaQuery";
 
 export interface SettingsUser {
@@ -181,8 +181,8 @@ export default function SettingsPage({ tab, user, profile, onProfileSave, onClos
     switch (active) {
       case "account":
         return <AccountTab user={user} />;
-      case "ai-credits":
-        return <AICreditsTab />;
+      case "usage":
+        return <UsageTab />;
       case "profile":
         return (
           <ProfileTab

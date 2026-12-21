@@ -1037,6 +1037,16 @@ func UserHasCollectionAccess(userID, collectionID, requiredPerm string) (bool, e
 	return requiredPerm == "read" || permission == "write", nil
 }
 
+// MayFileInto reports whether userID may file a paper into collectionID now.
+// Routes check write access when an upload or import starts, but the job can
+// file much later (queued, paused for review, retried), after the owner has
+// removed the member or made them a reader, so workers ask again at the moment
+// of filing. A failed lookup counts as no.
+func MayFileInto(userID, collectionID string) bool {
+	ok, err := UserHasCollectionAccess(userID, collectionID, "write")
+	return err == nil && ok
+}
+
 // GetCollectionForDocument resolves the collection for a document via collection_id.
 func GetCollectionForDocument(docID string) (*Collection, error) {
 	c, err := scanCollection(DB.QueryRow(`
@@ -1297,6 +1307,9 @@ func ListDocumentsByCollectionIDForUser(collectionID, userID string) ([]Document
 		return nil, err
 	}
 	if err := AttachDocumentCollections(out); err != nil {
+		return nil, err
+	}
+	if err := ScopeDocumentCollections(userID, out); err != nil {
 		return nil, err
 	}
 	return out, nil

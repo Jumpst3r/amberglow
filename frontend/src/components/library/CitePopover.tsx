@@ -330,14 +330,24 @@ export default function CitePopover({ bibtex, loading, bibUrl, onCiteKeySave, on
     const handler = (e: MouseEvent) => {
       if (popoverRef.current && !popoverRef.current.contains(e.target as Node)) onClose();
     };
+    // Escape closes this popover and nothing under it. The pane and the
+    // library page listen for Escape on `document` too and would close the
+    // paper, so this runs in the capture phase and stops the key there. A key
+    // pressed inside the popover is left to its own fields first (Escape in
+    // the style search or the cite-key edit only leaves that field); the
+    // root's onKeyDown below closes the popover when none of them took it.
     const keyHandler = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key !== "Escape") return;
+      if (popoverRef.current?.contains(e.target as Node)) return;
+      e.stopPropagation();
+      e.preventDefault();
+      onClose();
     };
     document.addEventListener("mousedown", handler);
-    document.addEventListener("keydown", keyHandler);
+    document.addEventListener("keydown", keyHandler, true);
     return () => {
       document.removeEventListener("mousedown", handler);
-      document.removeEventListener("keydown", keyHandler);
+      document.removeEventListener("keydown", keyHandler, true);
     };
   }, [onClose]);
 
@@ -466,7 +476,18 @@ export default function CitePopover({ bibtex, loading, bibUrl, onCiteKeySave, on
   );
 
   return (
-    <div ref={popoverRef} className="cite-popover" role="dialog" aria-label="Cite this document">
+    <div
+      ref={popoverRef}
+      className="cite-popover"
+      role="dialog"
+      aria-label="Cite this document"
+      onKeyDown={(e) => {
+        if (e.key !== "Escape") return;
+        e.stopPropagation();
+        e.preventDefault();
+        onClose();
+      }}
+    >
       {retraction && (
         <p className="cite-popover__retraction" title={retractionTitle(retraction)}>
           {retractionFact(retraction)}

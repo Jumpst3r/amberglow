@@ -85,7 +85,7 @@ func registerSearchLibrary(server *mcp.Server) {
 		for i, h := range hits {
 			hitIDs[i] = h.ID
 		}
-		tags, err := db.ListTagsForDocuments(hitIDs)
+		tags, err := db.ListTagsForDocuments(user.Email, hitIDs)
 		if err != nil {
 			logging.Ctx(ctx).Errorf("mcp search_library: tags: %v", err)
 		}
@@ -117,6 +117,11 @@ func registerSearchLibrary(server *mcp.Server) {
 				// Strip the highlight markers; an agent wants the text.
 				snippet := strings.NewReplacer("[[hl]]", "", "[[/hl]]", "").Replace(h.Snippet)
 				fmt.Fprintf(&b, "   …%s…\n", strings.TrimSpace(snippet))
+			}
+			if h.AbstractSnippet != "" {
+				// Already carries its own "…" where it is cut.
+				snippet := strings.NewReplacer("[[hl]]", "", "[[/hl]]", "").Replace(h.AbstractSnippet)
+				fmt.Fprintf(&b, "   abstract: %s\n", snippet)
 			}
 			fmt.Fprintf(&b, "   document_id: %s\n", h.ID)
 		}
@@ -170,7 +175,7 @@ func registerSetTags(server *mcp.Server) {
 			return errResult(err.Error()), nil, nil
 		}
 
-		current, err := db.ListTagsForDocument(doc.ID)
+		current, err := db.ListTagsForDocument(user.Email, doc.ID)
 		if err != nil {
 			logging.Ctx(ctx).Errorf("mcp set_tags: ListTagsForDocument: %v", err)
 			return errResult("failed to read the document's tags"), nil, nil

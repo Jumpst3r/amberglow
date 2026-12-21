@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { AgentStep, PipelineStage, StageStatus, StepPaper, StreamPlan } from "../../hooks/useStreamingConversation";
 import { displayTitle, formatPages, passagePreview } from "../../lib/sourceDisplay";
+import { shortAuthors } from "../../lib/authors";
 import { timelineNodes, type NodeState } from "../../lib/activityTimeline";
 
 /**
@@ -32,20 +33,13 @@ export interface OpenTarget {
 const STEP_PAPERS_SHOWN = 5;
 
 function paperMeta(p: StepPaper): string {
-  const who = [shortAuthors(p.authors), p.year].filter(Boolean).join(", ");
+  const who = [shortAuthors(p.authors ?? ""), p.year].filter(Boolean).join(", ");
   if (p.external) return [who, "abstract · not in your library"].filter(Boolean).join(" · ");
   const where = p.page ? `p. ${p.page}` : "";
   const count = p.passages > 1 ? `${p.passages} passages` : "";
   return [who, where, count].filter(Boolean).join(" · ");
 }
 
-function shortAuthors(authors?: string): string {
-  if (!authors) return "";
-  const list = authors.split(/,|;| and /).map((a) => a.trim()).filter(Boolean);
-  if (list.length === 0) return "";
-  const last = (name: string) => name.split(/\s+/).pop() ?? name;
-  return list.length > 2 ? `${last(list[0])} et al.` : list.map(last).join(" & ");
-}
 
 function NodeMark({ state }: { state: NodeState }) {
   return (
@@ -62,7 +56,7 @@ function NodeMark({ state }: { state: NodeState }) {
   );
 }
 
-function StepPapers({ papers, onOpen }: { papers: StepPaper[]; onOpen: (t: OpenTarget) => void }) {
+export function StepPapers({ papers, onOpen }: { papers: StepPaper[]; onOpen: (t: OpenTarget) => void }) {
   const shown = papers.slice(0, STEP_PAPERS_SHOWN);
   return (
     <ul className="timeline__papers">

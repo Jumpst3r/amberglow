@@ -256,6 +256,8 @@ export default function PaperGraphCanvas({
   const still = useRef(false);
   const reducedMotion = useRef(false);
   const overMap = useRef(false);
+  /** The same, as state: a map update waits for the pointer to leave. */
+  const [pointerInside, setPointerInside] = useState(false);
   useEffect(() => {
     if (typeof window.matchMedia !== "function") return;
     const query = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -270,7 +272,18 @@ export default function PaperGraphCanvas({
   const setOverMap = useCallback((over: boolean) => {
     overMap.current = over;
     still.current = reducedMotion.current || over;
+    setPointerInside(over);
   }, []);
+
+  /**
+   * Whether the reader has moved the view themselves: zoomed, panned, dragged
+   * a paper, or had one brought into view. Until they have, the map frames
+   * itself again whenever new papers arrive and the layout settles; after,
+   * their framing is theirs.
+   */
+  const viewTouched = useRef(false);
+  /** Frame the next settled layout whatever the reader did: they asked for it. */
+  const refitNext = useRef(false);
 
   /**
    * One colour per collection, plus the greys.
@@ -335,6 +348,13 @@ export default function PaperGraphCanvas({
    */
   const shape = useMemo(() => structureKey(view), [view]);
   /**
+   * The shape the renderer is drawing. A new shape (the citation backfill
+   * finding more, a reload) restarts the physics and moves every paper, so
+   * while the pointer is on the map it waits: whatever the reader is aiming
+   * at stays put. It lands as soon as the pointer leaves, or on request.
+   */
+  const [shownShape, setShownShape] = useState(shape);
+  /**
    * The data last handed to the renderer, and whether the current one took
    * its positions from it.
    *
@@ -376,6 +396,19 @@ export default function PaperGraphCanvas({
     lastData.current = data;
     return data;
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shownShape]);
+
+  /** A newer shape is waiting for the pointer to leave the map. */
+  const held = shape !== shownShape;
+  useEffect(() => {
+    if (!held) return;
+    // Nothing drawn yet means nothing to aim at: the first map lands at once.
+    if (pointerInside && graphData.nodes.length > 0) return;
+    setShownShape(shape);
+  }, [held, pointerInside, shape, graphData]);
+  const showHeld = useCallback(() => {
+    refitNext.current = true;
+    setShownShape(shape);
   }, [shape]);
   const live = useMemo(() => new Map(view.nodes.map((n) => [n.id, n])), [view]);
   const adjacency = useMemo(() => buildAdjacency(view), [view]);
@@ -644,7 +677,9 @@ export default function PaperGraphCanvas({
   useLayoutEffect(() => {
     stopDrifting();
     physics.current = null;
-    if (!carried.current) framed.current = false;
+    // Framed again once it settles, unless the reader has framed it.
+    if (!carried.current || !viewTouched.current || refitNext.current) framed.current = false;
+    refitNext.current = false;
   }, [graphData, stopDrifting]);
 
   /**
@@ -717,7 +752,7 @@ export default function PaperGraphCanvas({
 
   // A drag is the reader asking for the real thing, so they get it: the layout
   // forces come back before the first frame of the gesture is drawn.
-  const onNodeDrag = useCallback(() => { stopDrifting(); }, [stopDrifting]);
+  const onNodeDrag = useCallback(() => { viewTouched.current = true; stopDrifting(); }, [stopDrifting]);
 
   useImperativeHandle(handleRef, () => ({
     fit: () => fit(),
@@ -731,7 +766,10 @@ export default function PaperGraphCanvas({
       const at = g.graph2ScreenCoords(node.x, node.y);
       const inView = at.x > 32 && at.x < size.width - Math.min(340, size.width * 0.45)
         && at.y > 24 && at.y < size.height - 24;
-      if (!inView) g.centerAt(node.x, node.y, 500);
+      if (!inView) {
+        viewTouched.current = true;
+        g.centerAt(node.x, node.y, 500);
+      }
     },
     screenOf: (id: string) => {
       const g = graphRef.current;
@@ -914,6 +952,10 @@ export default function PaperGraphCanvas({
         }}
         onMouseEnter={() => setOverMap(true)}
         onMouseLeave={() => setOverMap(false)}
+        // A wheel or a press is the reader taking the view: zooming, panning
+        // or dragging a paper. Later layouts keep their framing.
+        onWheelCapture={() => { viewTouched.current = true; }}
+        onPointerDown={() => { viewTouched.current = true; }}
       >
         {loading && (
           <p className="paper-map__note" role="status">
@@ -969,6 +1011,12 @@ export default function PaperGraphCanvas({
             minZoom={0.05}
             maxZoom={12}
           />
+        )}
+
+        {drawn && held && (
+          <button type="button" className="paper-map__update" onClick={showHeld}>
+            New papers found · show them
+          </button>
         )}
 
         {lasso && (

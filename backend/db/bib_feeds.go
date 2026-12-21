@@ -7,10 +7,9 @@ import (
 )
 
 // BibFeed is a secret URL serving a bibliography without a session. The token
-// is stored as issued rather than hashed, unlike extension keys, so the owner
-// can copy the link again into a second Overleaf project: it unlocks nothing
-// but bibliographic metadata that anyone able to read this table already
-// holds, and re-issuing it on every copy would break every project using it.
+// is looked up by its hash, and kept sealed besides (see link_tokens.go), so
+// the owner can copy the link again into a second Overleaf project:
+// re-issuing it on every copy would break every project using it.
 type BibFeed struct {
 	ID     string `json:"id"`
 	UserID string `json:"-"`
@@ -30,13 +29,17 @@ type FeedScope struct {
 	TagID        string
 }
 
-const bibFeedColumns = `id, user_id, COALESCE(collection_id::text, ''), COALESCE(tag_id::text, ''), token, created_at, last_used_at`
+// bibFeedColumns lists a feed's columns in scanBibFeed's order: the sealed
+// token and, for a row from before hashing, the plaintext.
+const bibFeedColumns = `id, user_id, COALESCE(collection_id::text, ''), COALESCE(tag_id::text, ''), token_sealed, token, created_at, last_used_at`
 
 func scanBibFeed(row interface{ Scan(...any) error }) (*BibFeed, error) {
 	var f BibFeed
-	if err := row.Scan(&f.ID, &f.UserID, &f.CollectionID, &f.TagID, &f.Token, &f.CreatedAt, &f.LastUsedAt); err != nil {
+	var sealed, legacy sql.NullString
+	if err := row.Scan(&f.ID, &f.UserID, &f.CollectionID, &f.TagID, &sealed, &legacy, &f.CreatedAt, &f.LastUsedAt); err != nil {
 		return nil, err
 	}
+	f.Token = openLinkToken(linkPurposeBibFeed, sealed, legacy)
 	return &f, nil
 }
 
@@ -78,13 +81,14 @@ func ReplaceBibFeed(id, userID string, scope FeedScope, token string) (*BibFeed,
 		return nil, err
 	}
 	f, err := scanBibFeed(tx.QueryRow(`
-		INSERT INTO bib_feeds (id, user_id, collection_id, tag_id, token)
-		VALUES ($1, $2, $3, $4, $5)
+		INSERT INTO bib_feeds (id, user_id, collection_id, tag_id, token_hash, token_sealed)
+		VALUES ($1, $2, $3, $4, $5, $6)
 		RETURNING `+bibFeedColumns,
-		id, userID, nullableID(scope.CollectionID), nullableID(scope.TagID), token))
+		id, userID, nullableID(scope.CollectionID), nullableID(scope.TagID), HashLinkToken(token), sealLinkToken(linkPurposeBibFeed, token)))
 	if err != nil {
 		return nil, err
 	}
+	f.Token = token
 	return f, tx.Commit()
 }
 
@@ -110,12 +114,16 @@ func DeleteBibFeedsForUser(userID string) (int64, error) {
 // unknown or its owner is not an approved account. last_used_at is refreshed
 // on a hit so the owner can see whether a link is still being fetched.
 func LookupBibFeed(token string) (*BibFeed, error) {
+	if token == "" {
+		return nil, nil
+	}
+	// By hash, or a legacy row not converted yet by its plaintext.
 	f, err := scanBibFeed(DB.QueryRow(`
-		SELECT f.id, f.user_id, COALESCE(f.collection_id::text, ''), COALESCE(f.tag_id::text, ''), f.token, f.created_at, f.last_used_at
+		SELECT f.id, f.user_id, COALESCE(f.collection_id::text, ''), COALESCE(f.tag_id::text, ''), f.token_sealed, f.token, f.created_at, f.last_used_at
 		FROM bib_feeds f
 		JOIN users u ON u.user_id = f.user_id
-		WHERE f.token = $1 AND u.status = $2
-	`, token, UserStatusApproved))
+		WHERE (f.token_hash = $1 OR (f.token_hash IS NULL AND f.token = $3)) AND u.status = $2
+	`, HashLinkToken(token), UserStatusApproved, token))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -123,5 +131,6 @@ func LookupBibFeed(token string) (*BibFeed, error) {
 		return nil, err
 	}
 	_, _ = DB.Exec(`UPDATE bib_feeds SET last_used_at = now() WHERE id = $1`, f.ID)
+	f.Token = token
 	return f, nil
 }

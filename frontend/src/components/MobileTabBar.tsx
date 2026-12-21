@@ -5,6 +5,7 @@ import { DISCOVER_PATH, discoverSegmentOf, discoverTabTarget } from "../lib/disc
 import { useDiscoveryOverview } from "../lib/discoveryOverview";
 import { refreshWatchlistUnseen, useWatchlistState } from "../lib/watchlistStore";
 import { afterBoot } from "../lib/afterBoot";
+import { useWhatsNew } from "../lib/whatsNew";
 
 /* Bottom tab bar — phones only (hidden at >= 768px by CSS).
  *
@@ -88,6 +89,8 @@ export default function MobileTabBar() {
   const location = useLocation();
   const navigate = useNavigate();
   const { unread } = useNotificationsState();
+  const whatsNew = useWhatsNew();
+  const whatsNewUnread = !!whatsNew?.unread;
   const { unseen: watchUnseen } = useWatchlistState();
   const overview = useDiscoveryOverview();
   const discoverNew = watchUnseen + (overview.data?.new_total ?? 0);
@@ -191,9 +194,12 @@ export default function MobileTabBar() {
         type="button"
         className={`mobile-tabbar__tab${activeTab === "more" ? " mobile-tabbar__tab--active" : ""}`}
         onClick={() => window.dispatchEvent(new Event("mobilemenu:toggle"))}
-        aria-label="More"
+        aria-label={whatsNewUnread ? `More, new in ${whatsNew!.label}` : "More"}
       >
-        <span className="mobile-tabbar__icon"><IconMore /></span>
+        <span className="mobile-tabbar__icon">
+          <IconMore />
+          {whatsNewUnread && <span className="mobile-tabbar__dot" aria-hidden="true" />}
+        </span>
         <span className="mobile-tabbar__label">More</span>
       </button>
     </nav>

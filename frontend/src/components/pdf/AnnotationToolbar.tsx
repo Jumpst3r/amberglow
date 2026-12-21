@@ -28,6 +28,8 @@ interface AnnotationToolbarProps {
   onCancel: () => void;
   onCopy: () => void;
   onAnnotateAll?: () => void;
+  /** The pane the viewer sits in; the surface is kept inside it when it fits. */
+  boundsRef?: React.RefObject<HTMLElement | null>;
 }
 
 /**
@@ -54,12 +56,13 @@ export default function AnnotationToolbar({
   onCancel,
   onCopy,
   onAnnotateAll,
+  boundsRef,
 }: AnnotationToolbarProps) {
   const elRef = useRef<HTMLDivElement | null>(null);
   const noteRef = useRef<HTMLTextAreaElement | null>(null);
 
   const { rect, onScreen } = useTrackedAnchor(measureAnchor, draft.anchorRect, !compact);
-  const geometry = useFloatingGeometry(elRef, rect, !compact, `${draft.noteOpen}|${error}|${saving}`);
+  const geometry = useFloatingGeometry(elRef, rect, !compact, `${draft.noteOpen}|${error}|${saving}`, boundsRef);
 
   const locateError = draft.pendingItems.size === 0;
   const message = error ?? (locateError ? "Couldn't locate this selection on the page. Try selecting again." : null);

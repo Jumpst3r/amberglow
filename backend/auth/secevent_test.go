@@ -71,9 +71,9 @@ func TestAccountLifecycleIsRecorded(t *testing.T) {
 	}
 	// Revoking signed this browser out; sign in again, then out.
 	e.signIn(b, "google", "g", "")
-	e.do(b, http.MethodGet, "/api/auth/logout")
+	e.do(b, http.MethodPost, "/api/auth/logout")
 	// A sign-out from a browser with no session is not an event.
-	e.do(newBrowser(), http.MethodGet, "/api/auth/logout")
+	e.do(newBrowser(), http.MethodPost, "/api/auth/logout")
 
 	want := []string{
 		secevent.SignIn + ":success:github",

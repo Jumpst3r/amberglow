@@ -84,3 +84,17 @@ export function RefRowSkeletonList({ count = 5 }: { count?: number }) {
     </div>
   );
 }
+
+/** The notes tab before its editor arrives: the toolbar's band and a quiet
+ *  line where the text goes, so the tab is never blank while the editor's
+ *  code and the saved note load. */
+export function NotesSkeleton({ toolbar = true }: { toolbar?: boolean }) {
+  return (
+    <div className="notes-editor-container notes-skeleton" aria-busy="true" aria-label="Loading notes">
+      {toolbar && <div className="notes-toolbar notes-skeleton__toolbar" aria-hidden="true" />}
+      <div className="notes-editor-content">
+        <p className="notes-skeleton__hint">Loading notes…</p>
+      </div>
+    </div>
+  );
+}

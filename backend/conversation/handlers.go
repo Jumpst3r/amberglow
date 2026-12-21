@@ -13,6 +13,7 @@ import (
 	"github.com/Jumpst3r/amberglow/backend/aiusage"
 	"github.com/Jumpst3r/amberglow/backend/db"
 	"github.com/Jumpst3r/amberglow/backend/logging"
+	"github.com/Jumpst3r/amberglow/backend/logsafe"
 	"github.com/Jumpst3r/amberglow/backend/middleware"
 	"github.com/Jumpst3r/amberglow/backend/rag"
 	"github.com/Jumpst3r/amberglow/backend/tracing"
@@ -33,8 +34,10 @@ func RegisterRoutes(r *gin.RouterGroup, rateLimiter gin.HandlerFunc) {
 	r.PATCH("/conversation/:id", renameHandler)
 	r.DELETE("/conversation/:id", deleteHandler)
 	r.DELETE("/conversations", bulkDeleteHandler)
-	r.POST("/conversation/:id/feedback", feedbackHandler)
+	// Each rating may call LangSmith with the operator's key.
+	r.POST("/conversation/:id/feedback", middleware.RateLimiter(middleware.WriteLimit()), feedbackHandler)
 	r.POST("/conversation/:id/cancel", cancelHandler)
+	r.POST("/conversation/:id/answer-now", answerNowHandler)
 }
 
 type createRequest struct {
@@ -54,6 +57,10 @@ type createRequest struct {
 	// SelfCritique enables the more expensive answer generation: a draft, a
 	// review against the sources, and a revision when the review asks for one.
 	SelfCritique bool `json:"self_critique,omitempty"`
+	// Research asks for the question to be researched (Research deeper):
+	// several searches and, where the reader allows it, OpenAlex, whatever
+	// the first search finds.
+	Research bool `json:"research,omitempty"`
 }
 
 type Source struct {
@@ -179,20 +186,19 @@ func dedupeStrings(in []string) []string {
 // verifies the caller has at least read access. For collection scope it
 // returns the subtree filter to apply; otherwise the scope is empty.
 func ResolveSearchScope(callerEmail, docID, collectionID string) (searchUserID string, scope CollectionScope, err error) {
-	// Single-doc mode: look up the document's collection owner.
+	// Single-doc mode: the caller must be able to read the paper now, by the
+	// rules every document route uses (db.DocumentAccess: trashed papers
+	// refused, shares through any of its collections or their ancestors
+	// honoured), and the search runs as the paper's uploader, whose library
+	// its passages are indexed in. That is not always the owner of the
+	// collection it is filed in: a collaborator with write access uploads
+	// into someone else's collection.
 	if docID != "" {
-		col, err := db.GetCollectionForDocument(docID)
-		if err != nil {
-			return "", CollectionScope{}, fmt.Errorf("resolve collection for doc: %w", err)
+		owner, ok := db.ReadableDocumentOwner(callerEmail, docID)
+		if !ok {
+			return "", CollectionScope{}, fmt.Errorf("access denied")
 		}
-		if col != nil && col.OwnerID != callerEmail {
-			ok, err := db.UserHasCollectionAccess(callerEmail, col.ID, "read")
-			if err != nil || !ok {
-				return "", CollectionScope{}, fmt.Errorf("access denied")
-			}
-			return col.OwnerID, CollectionScope{}, nil
-		}
-		return callerEmail, CollectionScope{}, nil
+		return owner, CollectionScope{}, nil
 	}
 
 	// Collection-scoped mode: resolve the collection owner.
@@ -317,6 +323,9 @@ func streamHandler(c *gin.Context) {
 		c.JSON(http.StatusForbidden, gin.H{"error": resolveErr.Error()})
 		return
 	}
+	if !conversationFits(c, user.Email) {
+		return
+	}
 
 	id := uuid.New().String()
 
@@ -341,7 +350,7 @@ func streamHandler(c *gin.Context) {
 	// pipelineTimeout ends it early.
 	pipeCtx, cancelPipe := context.WithTimeout(context.WithoutCancel(c.Request.Context()), pipelineTimeout)
 	defer cancelPipe()
-	registerRunning(id, user.Email, cancelPipe)
+	researchStop := registerRunning(id, user.Email, cancelPipe)
 	defer unregisterRunning(id)
 	clientCtx := c.Request.Context()
 
@@ -455,7 +464,7 @@ func streamHandler(c *gin.Context) {
 		if req.DocID != "" {
 			result, err = RunPipelineSingleDocStream(usageCtx, id, req.Query, searchUserID, req.DocID, hist, req.SelfCritique, emit)
 		} else {
-			result, err = RunPipelineStream(usageCtx, id, req.Query, searchUserID, scope, hist, req.SelfCritique, requestResearchSettings(clientCtx, user.Email), emit)
+			result, err = RunPipelineStream(usageCtx, id, req.Query, searchUserID, scope, hist, req.SelfCritique, requestResearchSettings(clientCtx, user.Email, req.Research, researchStop), emit)
 		}
 	}
 	durationMs := int(time.Since(start).Milliseconds())
@@ -472,8 +481,11 @@ func streamHandler(c *gin.Context) {
 		}
 		if errors.Is(err, aiusage.ErrAICreditsExhausted) {
 			// Let in with credits left, then run out partway through.
-			body["error"], body["message"] = middleware.AICreditsExhaustedCode, db.AICreditsExhaustedMessage()
+			body["error"], body["message"] = middleware.AICreditsExhaustedCode, db.AICreditsRefusalMessage(err)
 			body["resets_at"] = db.AICreditsResetAt()
+		}
+		if errors.Is(err, aiusage.ErrAICreditsUnavailable) {
+			body["error"], body["message"] = middleware.AICreditsUnavailableCode, db.AICreditsUnavailableMessage
 		}
 		errData, _ := json.Marshal(body)
 		emit(SSEEvent{Event: "error", Data: string(errData)})
@@ -516,6 +528,23 @@ func streamHandler(c *gin.Context) {
 	logging.Ctx(clientCtx).Infof("[conversation %s] stream complete, trace_id=%s, duration=%dms, stages=%s", id, result.TraceID, durationMs, timer.String())
 }
 
+// conversationFits refuses a new conversation, with the storage-limit
+// refusal, when the reader's account is over its storage limit: a saved
+// conversation is stored data that counts against it. A usage read that
+// fails lets the question through; one conversation is small.
+func conversationFits(c *gin.Context, userID string) bool {
+	err := db.CheckStorageHeadroom(userID, 0)
+	var limitErr *db.StorageLimitError
+	if errors.As(err, &limitErr) {
+		c.JSON(http.StatusRequestEntityTooLarge, limitErr.ResponseBody())
+		return false
+	}
+	if err != nil {
+		logging.Ctx(c.Request.Context()).Warnf("conversation: storage check for %s: %v", logsafe.User(userID), err)
+	}
+	return true
+}
+
 // sseHeartbeat is how often a quiet conversation stream sends a keep-alive
 // comment: well inside a typical proxy's 100 s idle-response limit.
 const sseHeartbeat = 20 * time.Second
@@ -538,6 +567,9 @@ func createHandler(c *gin.Context) {
 	searchUserID, scope, resolveErr := resolveSearchUserID(user.Email, &req)
 	if resolveErr != nil {
 		c.JSON(http.StatusForbidden, gin.H{"error": resolveErr.Error()})
+		return
+	}
+	if !conversationFits(c, user.Email) {
 		return
 	}
 	// Wake Qdrant while the pipeline rewrites and embeds the query.
@@ -571,6 +603,15 @@ func createHandler(c *gin.Context) {
 		}
 	}
 	durationMs := int(time.Since(start).Milliseconds())
+	if errors.Is(err, aiusage.ErrAICreditsExhausted) {
+		// Let in with credits left, then run out partway through.
+		c.JSON(http.StatusTooManyRequests, middleware.AICreditsRefusalBody(err))
+		return
+	}
+	if errors.Is(err, aiusage.ErrAICreditsUnavailable) {
+		c.JSON(http.StatusServiceUnavailable, middleware.AICreditsUnavailableBody())
+		return
+	}
 	if err != nil {
 		_ = c.Error(err)
 		c.JSON(http.StatusInternalServerError, createResponse{
@@ -625,7 +666,23 @@ func getHandler(c *gin.Context) {
 		c.JSON(http.StatusForbidden, gin.H{"error": "access denied"})
 		return
 	}
-	c.JSON(http.StatusOK, conv)
+	out := conversationWithFollowUps{Conversation: conv}
+	if conv.ParentConversationID == "" {
+		followUps, err := db.ListFollowUps(conv.ID)
+		if err != nil {
+			// The answer itself is still worth showing.
+			logging.Ctx(c.Request.Context()).Warnf("[conversation %s] listing follow-ups failed: %v", id, err)
+		}
+		out.FollowUps = followUps
+	}
+	c.JSON(http.StatusOK, out)
+}
+
+// conversationWithFollowUps is a saved conversation with the follow-ups asked
+// under it, so a reload shows the whole thread and not only its first answer.
+type conversationWithFollowUps struct {
+	*db.Conversation
+	FollowUps []db.Conversation `json:"follow_ups,omitempty"`
 }
 
 func renameHandler(c *gin.Context) {
@@ -779,14 +836,18 @@ func feedbackHandler(c *gin.Context) {
 		logging.Ctx(c.Request.Context()).Errorf("[conversation %s] storing feedback: %v", id, err)
 	}
 
-	if conv.TraceID == "" {
+	// Only the operator's own activity goes to LangSmith (package tracing):
+	// answers stored before that rule reached their trace ids may carry one
+	// for an account that is not an admin, so it is checked again here.
+	exported := tracing.ExportAllowed(tracing.WithExportAccounts(c.Request.Context(), user.Email, conv.UserEmail))
+	if conv.TraceID == "" || !exported {
 		// Nothing to forward to; the rating is stored.
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})
 		return
 	}
 
 	logging.Ctx(c.Request.Context()).Infof("[conversation %s] submitting feedback to LangSmith (trace_id=%s, score=%s)", id, conv.TraceID, req.Score)
-	if err := sendLangSmithFeedback(c.Request.Context(), conv.TraceID, "user_feedback_overall", numericScore, req.Score); err != nil {
+	if err := sendFeedback(c.Request.Context(), conv.TraceID, "user_feedback_overall", numericScore, req.Score); err != nil {
 		logging.Ctx(c.Request.Context()).Errorf("[conversation %s] failed to send overall feedback to LangSmith: %v", id, err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to submit feedback"})
 		return
@@ -803,6 +864,9 @@ var ratingCategories = []langsmith.FeedbackCreateSchemaFeedbackConfigCategoryPar
 	{Value: langsmith.F(0.25), Label: langsmith.F("Poor")},
 	{Value: langsmith.F(0.0), Label: langsmith.F("Bad")},
 }
+
+// sendFeedback sends a rating to LangSmith; a variable so tests send none.
+var sendFeedback = sendLangSmithFeedback
 
 func sendLangSmithFeedback(ctx context.Context, traceID string, key string, score float64, value string) error {
 	client := langsmith.NewClient()
@@ -826,22 +890,23 @@ func sendLangSmithFeedback(ctx context.Context, traceID string, key string, scor
 
 // requestResearchSettings is what research may do for this reader: run at
 // all when the install allows it, and search OpenAlex unless they turned the
-// OpenAlex integration off (or their setting cannot be read).
+// OpenAlex integration, or research's use of it, off (or their settings
+// cannot be read).
 //
 // The setting is read in the background, alongside planning, and waited for
 // only when research first asks for it.
-func requestResearchSettings(ctx context.Context, email string) researchSettings {
-	rs := researchSettings{enabled: researchModeEnabled()}
+func requestResearchSettings(ctx context.Context, email string, requested bool, stop <-chan struct{}) researchSettings {
+	rs := researchSettings{enabled: researchModeEnabled(), requested: requested, stop: stop}
 	if !rs.enabled {
 		return rs
 	}
 	done := make(chan bool, 1)
 	go func() {
-		_, _, _, disableOpenAlex, err := db.GetIntegrationPrefs(email)
+		allowed, err := db.ResearchMaySearchOpenAlex(email)
 		if err != nil {
 			logging.Ctx(ctx).Warnf("[research] reading integration settings failed (library only): %v", err)
 		}
-		done <- err == nil && !disableOpenAlex
+		done <- err == nil && allowed
 	}()
 	var once sync.Once
 	var allowed bool

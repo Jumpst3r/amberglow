@@ -19,9 +19,24 @@ const tdxText = "TD Migration does not migrate the HKIDs – a free HKID is assi
 
 func withDocs(t *testing.T, docs map[string]string) {
 	t.Helper()
-	prev := docTextFetcher
-	docTextFetcher = func(_ context.Context, _ string, id string) (string, error) { return docs[id], nil }
-	t.Cleanup(func() { docTextFetcher = prev })
+	chunks := map[string][]docChunk{}
+	for id, text := range docs {
+		chunks[id] = []docChunk{{text: text, page: 1}}
+	}
+	withChunks(t, chunks)
+}
+
+func withChunks(t *testing.T, docs map[string][]docChunk) {
+	t.Helper()
+	prevChunks, prevMeta := docChunksFetcher, docMetaFetcher
+	docChunksFetcher = func(_ context.Context, _ string, id string) ([]docChunk, error) { return docs[id], nil }
+	docMetaFetcher = func(id string) (*docMeta, error) {
+		if _, ok := docs[id]; !ok {
+			return nil, nil
+		}
+		return &docMeta{fileName: id + ".pdf", description: "Title of " + id, authors: "A. Author", version: "v2", pageCount: 10}, nil
+	}
+	t.Cleanup(func() { docChunksFetcher, docMetaFetcher = prevChunks, prevMeta })
 }
 
 func TestValidateAnswerAcceptsAFaithfulAnswer(t *testing.T) {
@@ -79,6 +94,58 @@ func TestValidateAnswerRequiresCitations(t *testing.T) {
 	problems, _ := validateAnswer(context.Background(), "me", []mcpSource{{DocID: "doc-1", Text: tdxText}}, "No citations here.", nil)
 	if len(problems) != 1 || !strings.Contains(problems[0], "cites nothing") {
 		t.Errorf("problems = %v", problems)
+	}
+}
+
+func TestValidateAnswerRequiresSources(t *testing.T) {
+	withDocs(t, map[string]string{})
+	problems, _ := validateAnswer(context.Background(), "me", nil, "A claim with no source.", nil)
+	joined := strings.Join(problems, "\n")
+	if !strings.Contains(joined, "no sources") || !strings.Contains(joined, "cites nothing") {
+		t.Errorf("problems = %v", problems)
+	}
+}
+
+// What a page shows about a source comes from the library, whatever the
+// caller sent.
+func TestValidateAnswerTakesSourceMetadataFromTheLibrary(t *testing.T) {
+	second := "All TD private memory is protected during transport from the source platform to the destination platform using an intermediate encryption performed using the MSK negotiated via the Migration TDs."
+	withChunks(t, map[string][]docChunk{"doc-1": {
+		{text: "TD Migration does not migrate the HKIDs – a free HKID is assigned to the TD created on the destination platform.", page: 4, sectionHeading: "Keys"},
+		{text: second, page: 5, sectionHeading: "Transport"},
+	}})
+	sources := []mcpSource{
+		{DocID: "doc-1", Text: second, Page: 99, SectionHeading: "Forged", FileName: "forged.pdf", Description: "A paper nobody wrote", Authors: "Someone Famous", Version: "x"},
+		{DocID: "doc-1", Text: second, Page: 5, SectionHeading: "Transport"},
+	}
+	md := "Memory is re-encrypted in transit [^1|All TD private memory is protected during transport] [^2|using an intermediate encryption]."
+	problems, err := validateAnswer(context.Background(), "me", sources, md, nil)
+	if err != nil || len(problems) != 0 {
+		t.Fatalf("problems = %v, err = %v", problems, err)
+	}
+	got := sources[0]
+	if got.FileName != "doc-1.pdf" || got.Description != "Title of doc-1" || got.Authors != "A. Author" || got.Version != "v2" {
+		t.Errorf("metadata not replaced: %+v", got)
+	}
+	if got.Page != 5 || got.SectionHeading != "Transport" {
+		t.Errorf("page/section = %d %q; want the chunk's 5 \"Transport\"", got.Page, got.SectionHeading)
+	}
+	if sources[1].Page != 5 {
+		t.Errorf("a correct page was changed to %d", sources[1].Page)
+	}
+}
+
+func TestStripRawHTML(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{
+		{`Claim <sup data-cite="1" data-src="1">1</sup> here.`, "Claim 1 here."},
+		{`<img src="/api/auth/logout">Text<!-- hidden -->.`, "Text."},
+		{"Keep `<div>` in code, a < b, and <https://example.org>.", "Keep `<div>` in code, a < b, and <https://example.org>."},
+		{"```html\n<p>kept</p>\n```\n<p>dropped</p>", "```html\n<p>kept</p>\n```\ndropped"},
+		{"Line one<br>\nline <span\nclass=\"x\">two</span>", "Line one\nline two"},
+	} {
+		if got := stripRawHTML(tc.in); got != tc.want {
+			t.Errorf("stripRawHTML(%q) = %q; want %q", tc.in, got, tc.want)
+		}
 	}
 }
 

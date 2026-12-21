@@ -63,24 +63,24 @@ func createExtensionTokenHandler(c *gin.Context) {
 	var body struct {
 		Name          string `json:"name"`
 		ExpiresInDays int    `json:"expires_in_days"`
-		// Purpose picks the scope set: "" for the browser extension,
-		// "citations" for the Word add-in. The caller
-		// names a purpose, never scopes, so no key can be asked into
-		// holding both jobs at once.
+		// Purpose picks the scope set. Only "citations" (the Word add-in,
+		// whose sign-in dialog creates the key) is issued: the browser
+		// extension signs in through OAuth (package mcpauth) and no longer
+		// takes a pasted setup key. Keys issued for it before keep working
+		// until they expire or are revoked. The caller names a purpose,
+		// never scopes, so no key can be asked into holding another job.
 		Purpose string `json:"purpose"`
 	}
 	_ = c.ShouldBindJSON(&body)
-	scopes := middleware.DefaultExtensionScopes
-	defaultName := "Browser extension"
-	switch body.Purpose {
-	case "":
-	case "citations":
-		scopes = middleware.CitationAddinScopes
-		defaultName = "Microsoft Word"
-	default:
-		c.JSON(http.StatusBadRequest, gin.H{"error": `purpose must be empty or "citations"`})
+	if body.Purpose != "citations" {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "the browser extension signs in from its Options page; setup keys are no longer issued",
+			"code":  "setup_keys_retired",
+		})
 		return
 	}
+	scopes := middleware.CitationAddinScopes
+	defaultName := "Microsoft Word"
 	if body.Name == "" {
 		body.Name = defaultName
 	}
@@ -103,6 +103,10 @@ func createExtensionTokenHandler(c *gin.Context) {
 	if err != nil {
 		logging.Ctx(c.Request.Context()).Errorf("user createExtensionToken: token version for %q: %v", logsafe.User(user.Email), err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create token"})
+		return
+	}
+	if !middleware.SameGeneration(c, user, tokenVersion) {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "session has been revoked", "code": "session_revoked"})
 		return
 	}
 
@@ -178,7 +182,7 @@ func extensionImportHandler(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "this page is too large to save (40 MB)"})
 		return
 	}
-	if !enforceStorageQuota(c, user.Email, file.Size) {
+	if !enforceStorageQuota(c, user.Email, file.Size, 1) {
 		return
 	}
 
@@ -336,8 +340,17 @@ func extensionImportHandler(c *gin.Context) {
 	pageCount := 0
 
 	newDocID := uuid.New().String()
+	newDocs := 1
 	if attachTo != "" {
 		newDocID = attachTo
+		newDocs = 0
+	}
+	// The room is set aside until the job takes it over, so a burst of saves
+	// cannot all pass the check above before any of them is recorded.
+	reservation, releaseReservation, ok := reserveIngest(c, user.Email, file.Size, newDocs)
+	if !ok {
+		os.Remove(tmpPath)
+		return
 	}
 	blobName := ""
 	if blob.Enabled() {
@@ -370,6 +383,8 @@ func extensionImportHandler(c *gin.Context) {
 		ImportedVia:     "extension",
 		AutoCollection:  autoCollection,
 		AutoRoute:       "extension",
+
+		StorageReservation: reservation,
 	}
 	if attachTo != "" {
 		// The row exists: its title, dates and filing stay as the reader set
@@ -397,6 +412,7 @@ func extensionImportHandler(c *gin.Context) {
 	// while still populating fields the enrichment steps depend on.
 	jobID, err := rag.SubmitJob(tmpPath, meta)
 	if err != nil {
+		releaseReservation()
 		_ = c.Error(err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create processing job"})
 		return

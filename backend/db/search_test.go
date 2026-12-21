@@ -2,6 +2,8 @@ package db
 
 import (
 	"os"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -107,8 +109,42 @@ func TestSearchLibrary(t *testing.T) {
 		if !ok {
 			t.Fatalf("abstract text was not searchable; got %+v", hits)
 		}
-		if len(h.MatchedIn) == 0 {
-			t.Error("hit did not say where it matched")
+		if !slices.Contains(h.MatchedIn, "abstract") {
+			t.Errorf("MatchedIn = %v, want it to include \"abstract\"", h.MatchedIn)
+		}
+		if !strings.Contains(h.AbstractSnippet, "[[hl]]Transformer[[/hl]]") {
+			t.Errorf("AbstractSnippet = %q, want the matched word marked", h.AbstractSnippet)
+		}
+		if h.Snippet != "" {
+			t.Errorf("Snippet = %q, want the abstract kept out of the notes' snippet", h.Snippet)
+		}
+	})
+
+	t.Run("matches an abstract word still being typed", func(t *testing.T) {
+		hits, err := SearchLibrary(userID, "partitio", 50)
+		if err != nil {
+			t.Fatalf("SearchLibrary: %v", err)
+		}
+		h, ok := ids(hits)["A Note About Sharding"]
+		if !ok {
+			t.Fatalf("a prefix of an abstract word found nothing; got %+v", hits)
+		}
+		if !strings.Contains(h.AbstractSnippet, "[[hl]]Partitioning[[/hl]]") {
+			t.Errorf("AbstractSnippet = %q, want the prefix-matched word marked", h.AbstractSnippet)
+		}
+	})
+
+	t.Run("a title match carries no abstract excerpt", func(t *testing.T) {
+		hits, err := SearchLibrary(userID, "sharding", 50)
+		if err != nil {
+			t.Fatalf("SearchLibrary: %v", err)
+		}
+		h, ok := ids(hits)["A Note About Sharding"]
+		if !ok {
+			t.Fatalf("title match missing; got %+v", hits)
+		}
+		if h.AbstractSnippet != "" {
+			t.Errorf("AbstractSnippet = %q, want none: the abstract does not say sharding", h.AbstractSnippet)
 		}
 	})
 

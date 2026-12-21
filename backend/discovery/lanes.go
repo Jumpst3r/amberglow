@@ -163,8 +163,41 @@ func laneScore(c db.DiscoveryCandidate) (float64, string) {
 		if n <= 0 {
 			return 0, ""
 		}
-		return weightOverlap * math.Log2(1+float64(n)), "Cites " + plural(n, "paper") + " in this collection"
+		return weightOverlap * math.Log2(1+specificOverlap(c)), "Cites " + plural(n, "paper") + " in this collection"
 	}
+}
+
+// seedCitationScale is the citation count at which citing a library paper
+// starts to count for less: below a few hundred citations a paper is a
+// particular piece of work, and citing it says the candidate is about it.
+const seedCitationScale = 1000.0
+
+// seedWeight is how much citing one library paper says about a candidate:
+// 1 for a niche paper (or one whose count is unknown), falling with how
+// widely the paper is cited. Citing a 100k-citation classic counts about a
+// sixth; almost everything in the field cites it.
+//
+//	1/log2(2 + citations/1000): 100 → 0.93, 1k → 0.63, 10k → 0.28, 100k → 0.15
+func seedWeight(citations *int) float64 {
+	if citations == nil || *citations <= 0 {
+		return 1
+	}
+	return math.Min(1, 1/math.Log2(2+float64(*citations)/seedCitationScale))
+}
+
+// specificOverlap is the cites lane's overlap with each library paper
+// weighted by seedWeight, so a paper citing two famous classics is not
+// scored as building on the collection twice over. A candidate without seed
+// rows counts its plain overlap.
+func specificOverlap(c db.DiscoveryCandidate) float64 {
+	if len(c.Seeds) == 0 {
+		return float64(c.Overlap)
+	}
+	var sum float64
+	for _, s := range c.Seeds {
+		sum += seedWeight(s.Citations)
+	}
+	return sum
 }
 
 // alsoFound names the other lanes that found a paper, as row signals.

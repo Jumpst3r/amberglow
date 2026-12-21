@@ -10,6 +10,13 @@ import BrandMark from "./BrandMark";
 
 interface Props {
   open: boolean;
+  /** The card's wording, for another reason to sign in than an expired
+   *  session (a follow-up on a shared answer). */
+  title?: string;
+  description?: string;
+  /** Makes the veil dismissable (Escape, a click beside the card, "Not now");
+   *  an expired session has no way out but signing in. */
+  onClose?: () => void;
 }
 
 /**
@@ -20,7 +27,7 @@ interface Props {
  * provider and back to this address, where the arrival veil (ArrivalVeil)
  * fades the frame out.
  */
-export default function SessionExpiredModal({ open }: Props) {
+export default function SessionExpiredModal({ open, title, description, onClose }: Props) {
   const dialogRef = useFocusTrap<HTMLDivElement>(open);
   // Only asked for once the modal opens: it is mounted for the whole session.
   const loaded = useSignInProviders(open);
@@ -37,6 +44,18 @@ export default function SessionExpiredModal({ open }: Props) {
     return () => document.body.classList.remove("session-expired");
   }, [open]);
 
+  useEffect(() => {
+    if (!open || !onClose) return;
+    const handler = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      onClose();
+    };
+    document.addEventListener("keydown", handler);
+    return () => document.removeEventListener("keydown", handler);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   const last = lastProvider();
@@ -44,7 +63,7 @@ export default function SessionExpiredModal({ open }: Props) {
   const redirect = window.location.pathname + window.location.search;
 
   return createPortal(
-    <div className="session-veil">
+    <div className="session-veil" onClick={onClose ? (e) => { if (e.target === e.currentTarget) onClose(); } : undefined}>
       <div className="login-brand" role="img" aria-label="Amberglow">
         <BrandMark className="logo__glyph login-brand__glyph" />
         <span className="login-brand__name" aria-hidden="true">amberglow</span>
@@ -58,16 +77,16 @@ export default function SessionExpiredModal({ open }: Props) {
         aria-labelledby="session-expired-title"
         aria-describedby="session-expired-desc"
       >
-        <h2 id="session-expired-title" className="auth-card__title">You’ve been signed out</h2>
+        <h2 id="session-expired-title" className="auth-card__title">{title ?? "You’ve been signed out"}</h2>
         <p id="session-expired-desc" className="auth-card__body">
-          Your session ran out. Sign in again and you’ll be back on this page, as you left it.
+          {description ?? "Your session ran out. Sign in again and you’ll be back on this page, as you left it."}
         </p>
         {mode === "password" ? (
           <div className="auth-card__providers">
             {/* Single-user: the password is asked for on the sign-in page,
                 which comes back here afterwards. */}
             <a href={`/login?redirect=${encodeURIComponent(redirect)}`} className="auth-provider-btn">
-              <span>Sign in again</span>
+              <span>{title ? "Sign in" : "Sign in again"}</span>
             </a>
           </div>
         ) : (
@@ -100,6 +119,9 @@ export default function SessionExpiredModal({ open }: Props) {
                 );
               })}
         </div>
+        )}
+        {onClose && (
+          <button type="button" className="session-veil__dismiss" onClick={onClose}>Not now</button>
         )}
       </div>
     </div>,

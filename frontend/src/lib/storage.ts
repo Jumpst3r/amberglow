@@ -12,9 +12,22 @@ export interface StorageUsage {
   library_bytes: number;
   trash_bytes: number;
   pending_bytes: number;
+  /** Notes, conversations and highlights, at their stored size. Older
+   *  servers leave it out. */
+  data_bytes?: number;
+  /** The flat allowance each paper's record counts (record_bytes_per_document
+   *  per paper, library and trash), already inside library and trash bytes. */
+  records_bytes?: number;
+  record_bytes_per_document?: number;
   limit_bytes: number;
   remaining_bytes: number;
   document_count: number;
+  trash_document_count?: number;
+  /** Papers being added right now, counted against document_limit. */
+  pending_document_count?: number;
+  /** Most papers the account can hold, library and trash together; 0 for
+   *  no cap. */
+  document_limit?: number;
   /** May exceed 100: a limit lowered under an existing library puts an
    *  account over it without anything having been uploaded. */
   percent_used: number;

@@ -1,4 +1,5 @@
 import { authFetch } from "./authFetch";
+import { emitAICreditsRefused, isCreditsRefusal } from "./aiCredits";
 import type {
   OrganizationApplyResult, OrganizationMove, OrganizationPlan, OrganizationScope,
 } from "../types/libraryAssistant";
@@ -28,6 +29,9 @@ export class AssistantError extends Error {
 
 async function responseError(res: Response): Promise<AssistantError> {
   const data = await res.json().catch(() => null) as { error?: string; code?: string } | null;
+  // Out of AI credits: the sentence says why and until when, and the rest
+  // of the app closes its composers too.
+  if (isCreditsRefusal(data)) emitAICreditsRefused();
   return new AssistantError(
     data?.error || "The assistant could not complete that request.",
     data?.code || "",

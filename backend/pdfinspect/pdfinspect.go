@@ -12,6 +12,9 @@
 // first pages, and the API does all of its interpretation (scanned-PDF check,
 // first-page text, paper-chat text) on that text.
 //
+// The endpoint takes the shared WORKER_INTERNAL_TOKEN when one is set
+// (package workerauth); this client sends it.
+//
 // Inspect parses in-process only when PDF_INSPECT_LOCAL=1 is set and no worker
 // URL is configured, for running the API alone during development. Otherwise
 // an API without INGESTION_WORKER_URL refuses rather than quietly parsing.
@@ -20,6 +23,8 @@ package pdfinspect
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -31,6 +36,7 @@ import (
 	"time"
 
 	"github.com/Jumpst3r/amberglow/backend/parserexec"
+	"github.com/Jumpst3r/amberglow/backend/workerauth"
 )
 
 // Path is where the worker serves inspections.
@@ -47,8 +53,16 @@ const MaxPages = 50
 // a few hundred kilobytes; this is only a backstop against a broken peer.
 const maxResponseBytes = 32 << 20
 
-// parseTimeout bounds the parsers for one inspection.
-const parseTimeout = 60 * time.Second
+// parseTimeout bounds the parsers for one inspection. An inspection is a
+// pdfinfo and a pdftotext over a few pages (at most MaxPages), which takes
+// well under a second on an ordinary paper; this only cuts off the PDFs made
+// to be slow, which would otherwise hold one of the worker's few slots for
+// everyone else.
+const parseTimeout = 20 * time.Second
+
+// AccountHeader carries an opaque key for the account an inspection is for,
+// so the worker can share its inspection slots fairly between accounts.
+const AccountHeader = "X-Inspect-Account"
 
 // defaultRequestTimeout bounds a whole remote inspection when the caller's
 // context has no deadline: a cold worker start, the upload, and the parse.
@@ -80,10 +94,26 @@ type Option func(*options)
 
 type options struct {
 	lastPage bool
+	account  string
 }
 
 // WithLastPage also returns the text of the PDF's last page (Result.LastPage).
 func WithLastPage() Option { return func(o *options) { o.lastPage = true } }
+
+// ForAccount names the account the inspection is for. The worker serves the
+// accounts waiting for an inspection in turn, so one account's burst of
+// uploads does not hold up another's. Only a keyed hash of the id is sent.
+func ForAccount(userID string) Option { return func(o *options) { o.account = accountKey(userID) } }
+
+// accountKey is the account's id as the worker sees it: stable, so the worker
+// can tell accounts apart, and not the id itself, which it has no use for.
+func accountKey(userID string) string {
+	if userID == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte("pdfinspect-account\x00" + userID))
+	return hex.EncodeToString(sum[:12])
+}
 
 // TextErr returns pdftotext's failure as an error, or nil.
 func (r Result) TextErr() error {
@@ -127,7 +157,7 @@ func Inspect(ctx context.Context, path string, pages int, opts ...Option) (Resul
 		opt(&o)
 	}
 	if base := workerURL(); base != "" {
-		return inspectRemote(ctx, base, path, pages, o.lastPage)
+		return inspectRemote(ctx, base, path, pages, o)
 	}
 	if localAllowed() {
 		return inspectFile(ctx, path, pages, o.lastPage), nil
@@ -145,7 +175,7 @@ func clampPages(pages int) int {
 	return pages
 }
 
-func inspectRemote(ctx context.Context, base, path string, pages int, lastPage bool) (Result, error) {
+func inspectRemote(ctx context.Context, base, path string, pages int, o options) (Result, error) {
 	if _, ok := ctx.Deadline(); !ok {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, defaultRequestTimeout)
@@ -165,12 +195,16 @@ func inspectRemote(ctx context.Context, base, path string, pages int, lastPage b
 	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
-		base+Path+"?pages="+strconv.Itoa(pages)+lastPageParam(lastPage), f)
+		base+Path+"?pages="+strconv.Itoa(pages)+lastPageParam(o.lastPage), f)
 	if err != nil {
 		return Result{}, err
 	}
 	req.ContentLength = fi.Size()
 	req.Header.Set("Content-Type", "application/pdf")
+	if o.account != "" {
+		req.Header.Set(AccountHeader, o.account)
+	}
+	workerauth.SetHeader(req)
 
 	resp, err := client.Do(req)
 	if err != nil {
@@ -209,7 +243,9 @@ func inspectFile(ctx context.Context, path string, pages int, lastPage bool) Res
 	defer cancel()
 	pageCount, info := parserexec.PDFInfo(ctx, path)
 	res := Result{PageCount: pageCount, Info: info}
-	out, err := parserexec.Output(ctx, "pdftotext", "-f", "1", "-l", strconv.Itoa(pages), path, "-")
+	// No more than the response can carry back.
+	textLimits := parserexec.Limits{StdoutBytes: maxResponseBytes / 2}
+	out, err := parserexec.OutputWithLimits(ctx, textLimits, "pdftotext", "-f", "1", "-l", strconv.Itoa(pages), path, "-")
 	if err != nil {
 		res.TextError = "pdftotext: " + err.Error()
 		return res
@@ -218,7 +254,7 @@ func inspectFile(ctx context.Context, path string, pages int, lastPage bool) Res
 	if lastPage && pageCount > pages {
 		n := strconv.Itoa(pageCount)
 		// Best effort: the first pages are what callers depend on.
-		if last, err := parserexec.Output(ctx, "pdftotext", "-f", n, "-l", n, path, "-"); err == nil {
+		if last, err := parserexec.OutputWithLimits(ctx, textLimits, "pdftotext", "-f", n, "-l", n, path, "-"); err == nil {
 			res.LastPage = string(last)
 		}
 	}

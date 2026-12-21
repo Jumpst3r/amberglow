@@ -138,3 +138,34 @@ func LiveDocumentIDs(userID string, ids []string) (map[string]bool, error) {
 	}
 	return live, rows.Err()
 }
+
+// DocumentIDsInCollections returns which of ids are filed, and not in the
+// trash, in any of collectionIDs: through the document_collections index or
+// the paper's primary collection. A follow-up that reuses an earlier answer's
+// passages checks them against the current question's collection scope with
+// it, so a scope narrowed since is not answered around.
+func DocumentIDsInCollections(ids, collectionIDs []string) (map[string]bool, error) {
+	in := make(map[string]bool, len(ids))
+	if len(ids) == 0 || len(collectionIDs) == 0 {
+		return in, nil
+	}
+	rows, err := DB.Query(`
+		SELECT d.id::text FROM documents d
+		WHERE d.id::text = ANY($1) AND d.deleted_at IS NULL
+		  AND (d.collection_id::text = ANY($2)
+		       OR EXISTS (SELECT 1 FROM document_collections dc
+		                  WHERE dc.document_id = d.id AND dc.collection_id::text = ANY($2)))
+	`, pq.Array(ids), pq.Array(collectionIDs))
+	if err != nil {
+		return nil, fmt.Errorf("documents in collections: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		in[id] = true
+	}
+	return in, rows.Err()
+}

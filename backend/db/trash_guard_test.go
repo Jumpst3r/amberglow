@@ -35,6 +35,9 @@ func TestEveryDocumentsReadIsGuardedAgainstTrash(t *testing.T) {
 
 		// Admin console aggregates where a trashed paper still counts.
 		"TopStorageUsers": "trashed PDFs count against storage until purged",
+		// Keeps a failed job's staged upload that a paper's PDF became; a
+		// trashed paper still restores with it.
+		"PurgeFailedJobs": "a trashed paper's PDF is still in use",
 
 		// Single-row lookups by primary key. Every route that reaches these
 		// goes through an access check that already rejects a trashed
@@ -88,6 +91,7 @@ func TestEveryDocumentsReadIsGuardedAgainstTrash(t *testing.T) {
 		// backfill that fills it in have to see trashed rows.
 		"SetDocumentFileSize":      "write by id; the trash is charged for too",
 		"DocumentsMissingFileSize": "the size backfill measures the trash as well",
+		"countStoredDocuments":     "the document cap counts the trash, which still holds its rows",
 		// Rewrites the denormalized collection path after a rename or a move.
 		// A paper in the trash has to be rewritten too, or restoring it would
 		// bring back a path that no longer names any collection.

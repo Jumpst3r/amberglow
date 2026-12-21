@@ -22,6 +22,7 @@ import (
 	"github.com/Jumpst3r/amberglow/backend/blob"
 	"github.com/Jumpst3r/amberglow/backend/db"
 	"github.com/Jumpst3r/amberglow/backend/dedup"
+	"github.com/Jumpst3r/amberglow/backend/fairshare"
 	"github.com/Jumpst3r/amberglow/backend/jobs"
 	"github.com/Jumpst3r/amberglow/backend/logging"
 	"github.com/Jumpst3r/amberglow/backend/notehtml"
@@ -62,18 +63,32 @@ var running sync.Once
 func StartWorker() {
 	running.Do(func() {
 		logging.Infof("[zotero-worker] starting")
-		logging.GoForever("zotero.pollLoop", func() { pollLoop() })
+		for slot := range importSlots {
+			logging.GoForever("zotero.pollLoop", func() { pollLoop(slot) })
+		}
 		logging.GoForever("zotero.maintenanceLoop", func() { maintenanceLoop() })
 	})
 }
 
-func pollLoop() {
+// importSlots is how many imports one worker process runs at once. An account
+// has one import running at a time (db.ClaimZoteroImportBatch), so a long one
+// holds one slot and other accounts' imports run in the rest.
+const importSlots = 2
+
+// snapshotGate bounds the web snapshot conversions running at once in this
+// process, across its imports, and shares them between accounts: one
+// import's thousand snapshots do not hold up another's few. It is the
+// dispatch fan-out of one import, as many as ran before imports ran side by
+// side.
+var snapshotGate = fairshare.NewGate(dispatchConcurrency)
+
+func pollLoop(slot int) {
 	host, _ := os.Hostname()
 	if host == "" {
 		host = "worker"
 	}
 	pid := strconv.Itoa(os.Getpid())
-	claimID := host + "-" + pid + "-zotero"
+	claimID := host + "-" + pid + "-zotero-" + strconv.Itoa(slot)
 
 	for {
 		items, err := db.ClaimZoteroImportBatch(1, claimID)
@@ -255,6 +270,13 @@ func processImport(item db.ZoteroImportQueueItem) {
 		// local registry so SetExtra etc. work.
 		job = jobs.R.Restore(*row)
 	}
+	if item.StaleClaims >= db.MaxImportStaleClaims {
+		// It took its worker down (or hung it) every time it was tried.
+		logging.Errorf("[zotero-worker] job %s: claim went stale %d times; giving up", item.JobID, item.StaleClaims)
+		var notCancelled atomic.Bool
+		failJob(job, &notCancelled, jobs.Public("this import stopped partway several times, so it was cancelled; try exporting fewer items at a time", nil))
+		return
+	}
 
 	// Reset progress in case this is a re-claim after a crashed worker;
 	// every counter is recomputed from scratch as we re-walk the items (the
@@ -325,11 +347,22 @@ func processImport(item db.ZoteroImportQueueItem) {
 	rdfFile.Close()
 	if err != nil {
 		logging.Errorf("[zotero-worker] parse rdf job %s: %v", item.JobID, err)
+		if errors.Is(err, ErrRDFTooLarge) {
+			failJob(job, &cancelled, jobs.Public("this Zotero export is too large to import in one go; export a few collections at a time and upload each", nil))
+			return
+		}
 		failJob(job, &cancelled, jobs.Public("this file is not a Zotero RDF export (export with the “Zotero RDF” format)", nil))
 		return
 	}
 	if len(items) == 0 {
 		failJob(job, &cancelled, jobs.Public("the export contains no items", nil))
+		return
+	}
+	// One import is held to a number of entries, so a huge export cannot
+	// fill the database; checked before the preview, which is the first
+	// thing that works through them.
+	if err := db.CheckImportEntries(row.UserID, len(items)); err != nil {
+		failJob(job, &cancelled, jobs.Public(err.Error(), nil))
 		return
 	}
 	logging.Infof("[zotero-worker] job %s parsed %d items from %s", item.JobID, len(items), rdfPath)
@@ -612,6 +645,17 @@ type importRun struct {
 // exports at once; one with a PDF (attached in the export, or an open-access
 // copy fetched for it) then has the PDF ingested into that same row through
 // the regular attach pipeline, whose progress shows in the importing tray.
+// convertSnapshot converts a web snapshot to PDF once this import's account
+// has its turn at snapshotGate.
+func (r *importRun) convertSnapshot(ctx context.Context, path string, hdr websnapshot.Header) (string, func(), error) {
+	release, err := snapshotGate.Acquire(ctx, r.userID)
+	if err != nil {
+		return "", func() {}, err
+	}
+	defer release()
+	return websnapshot.Convert(ctx, path, hdr)
+}
+
 func (r *importRun) importItem(ctx context.Context, it Item) itemResult {
 	if strings.TrimSpace(it.Title) == "" {
 		return itemResult{outcome: outcomeFailed, err: errors.New("no title")}
@@ -636,7 +680,9 @@ func (r *importRun) importItem(ctx context.Context, it Item) itemResult {
 		missing = missingFiles(r.rootDir, it)
 	}
 	if pdfPath == "" && r.autoFetch {
-		if p, u := oafetch.Fetch(ctx, it.DOI, it.ArxivID, true); p != "" {
+		// The hosts' budgets are shared between accounts, so this import
+		// takes turns with everyone else's rather than the whole budget.
+		if p, u := oafetch.Fetch(oafetch.ForRequester(ctx, r.userID), it.DOI, it.ArxivID, true); p != "" {
 			defer os.Remove(p)
 			pdfPath, sourceURL, fetched = p, u, true
 		}
@@ -647,7 +693,7 @@ func (r *importRun) importItem(ctx context.Context, it Item) itemResult {
 	var snapNote error
 	if pdfPath == "" && r.rootDir != "" && takesSnapshot(it) {
 		if snap := resolveSnapshot(r.rootDir, it.Snapshots); snap != nil {
-			p, done, err := websnapshot.Convert(ctx, snap.path, websnapshot.Header{Title: it.Title, URL: it.URL, Saved: snap.saved})
+			p, done, err := r.convertSnapshot(ctx, snap.path, websnapshot.Header{Title: it.Title, URL: it.URL, Saved: snap.saved})
 			if err != nil {
 				snapNote = fmt.Errorf("added without its web snapshot: %w", err)
 			} else {
@@ -692,6 +738,14 @@ func (r *importRun) importItem(ctx context.Context, it Item) itemResult {
 		}
 	}
 
+	// Every item is a document row: it needs room under the document cap
+	// and for its record, PDF or not.
+	if err := r.budget.ReserveDocument(); err != nil {
+		if stagedPath != "" {
+			os.Remove(stagedPath)
+		}
+		return itemResult{outcome: outcomeFailed, err: fmt.Errorf("not added: %w", err), missing: missing}
+	}
 	docID, primaryID, primaryPath, err := r.insertReference(it, sourceURL)
 	if err != nil {
 		if stagedPath != "" {
@@ -873,10 +927,18 @@ func (r *importRun) insertReference(it Item, sourceURL string) (docID, primaryID
 				parts = append(parts, clean)
 			}
 		}
-		if len(parts) > 0 {
+		notes := strings.Join(parts, "<hr>")
+		switch {
+		case len(parts) == 0:
+		case int64(len(notes)) > db.MaxNoteBytes:
+			// Held to the cap a note typed here has.
+			logging.Warnf("[zotero-worker] notes on %s left out: %d bytes, over the %d-byte cap", docID, len(notes), db.MaxNoteBytes)
+		case r.budget.ReserveData(int64(len(notes))) != nil:
+			logging.Warnf("[zotero-worker] notes on %s left out: no storage left", docID)
+		default:
 			// No editor state yet: the notes pane builds it from this HTML
 			// the first time the paper's notes are opened.
-			if err := db.UpsertDocumentNotes(docID, r.userID, []byte{}, strings.Join(parts, "<hr>")); err != nil {
+			if err := db.UpsertDocumentNotes(docID, r.userID, []byte{}, notes); err != nil {
 				logging.Errorf("[zotero-worker] notes on %s: %v", docID, err)
 			}
 		}
@@ -891,6 +953,14 @@ func (r *importRun) insertReference(it Item, sourceURL string) (docID, primaryID
 // PDF once that is ingested.
 func (r *importRun) restoreHighlights(it Item, docID string) {
 	if r.sidecar == nil {
+		return
+	}
+	var size int64
+	for _, h := range r.sidecar.Highlights[it.ID] {
+		size += int64(len(h.SelectedText) + len(h.Note) + len(h.ContextBefore) + len(h.ContextAfter))
+	}
+	if err := r.budget.ReserveData(size); err != nil {
+		logging.Warnf("[zotero-worker] highlights on %s left out: %v", docID, err)
 		return
 	}
 	for _, h := range r.sidecar.Highlights[it.ID] {
@@ -918,6 +988,11 @@ func (r *importRun) restoreHighlights(it Item, docID string) {
 // theirs to build inside someone else's collection.
 func (r *importRun) collectionsFor(it Item) ([]string, string) {
 	if r.collectionID != "" {
+		// Checked per item: the import can outlive the importer's write
+		// access, and what it files after that stays in their own library.
+		if !db.MayFileInto(r.userID, r.collectionID) {
+			return nil, ""
+		}
 		path, _ := db.CollectionPath(r.collectionID)
 		return []string{r.collectionID}, path
 	}

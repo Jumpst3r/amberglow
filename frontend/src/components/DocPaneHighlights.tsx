@@ -13,10 +13,12 @@ import {
   deleteHighlight,
 } from "../lib/highlights";
 import { getCachedUserEmail } from "../lib/currentUser";
+import { toCsv } from "../lib/csv";
 import { downloadText } from "../lib/download";
 import { downloadPdfWithAnnotations } from "../lib/pdfAnnotations/download";
 import AnnoMenu from "./pdf/AnnoMenu";
 import { showAnnoToast } from "./pdf/annoToast";
+import { joinSpace } from "./pdf/rangeText";
 import {
   CheckIcon,
   CopyIcon,
@@ -29,6 +31,7 @@ import {
   TrashIcon,
 } from "./pdf/annotationIcons";
 import { avatarSrc } from "../lib/avatar";
+import { formatWhen } from "../lib/dates";
 
 /** Inline preview of an excerpt, drawn the way the annotation is drawn on the page. */
 function excerptStyle(hl: Highlight): React.CSSProperties {
@@ -51,10 +54,7 @@ type SortMode = "newest" | "page";
 const CONTEXT_BELOW_LENGTH = 48;
 
 function formatDate(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  const sameYear = d.getFullYear() === new Date().getFullYear();
-  return d.toLocaleDateString(undefined, sameYear ? { month: "short", day: "numeric" } : { month: "short", day: "numeric", year: "numeric" });
+  return formatWhen(iso);
 }
 
 const byPage = (a: Highlight, b: Highlight) => a.page_number - b.page_number || a.created_at.localeCompare(b.created_at);
@@ -299,10 +299,11 @@ export default function DocPaneHighlights({
       downloadText(JSON.stringify(sorted, null, 2), `highlights-${docId}.json`, "application/json");
       return;
     }
-    const escape = (s: string) => `"${(s ?? "").replace(/"/g, '""')}"`;
+    // Quotes and notes are collaborators' text: toCsv keeps a cell that
+    // starts like a formula from running as one in a spreadsheet.
     const headers = ["id", "page_number", "color", "style", "selected_text", "note", "context_before", "context_after", "user_name", "created_at"];
-    const rows = sorted.map((h) => [h.id, h.page_number, h.color, h.style, h.selected_text, h.note, h.context_before, h.context_after, h.user_name ?? "", h.created_at].map((v) => escape(String(v))).join(","));
-    downloadText([headers.join(","), ...rows].join("\n"), `highlights-${docId}.csv`, "text/csv;charset=utf-8");
+    const rows = sorted.map((h) => [h.id, h.page_number, h.color, h.style, h.selected_text, h.note, h.context_before, h.context_after, h.user_name ?? "", h.created_at]);
+    downloadText(toCsv(headers, rows), `highlights-${docId}.csv`, "text/csv;charset=utf-8");
   }
 
   function copyQuote(hl: Highlight) {
@@ -667,9 +668,11 @@ export default function DocPaneHighlights({
                 disabled={!onNavigate}
                 title={onNavigate ? `Go to page ${hl.page_number}` : undefined}
               >
-                {showContext && hl.context_before && <span className="anno-item__context">…{hl.context_before.slice(-48)} </span>}
+                {/* The context is the page text right beside the quote, spaces
+                    included: "energy" + "-aware" stays one word. */}
+                {showContext && hl.context_before && <span className="anno-item__context">…{hl.context_before.slice(-48)}{joinSpace(hl.context_before, hl.selected_text)}</span>}
                 <span className={`anno-item__text anno-item__text--${hl.style}`} style={excerptStyle(hl)}>{hl.selected_text}</span>
-                {showContext && hl.context_after && <span className="anno-item__context"> {hl.context_after.slice(0, 48)}…</span>}
+                {showContext && hl.context_after && <span className="anno-item__context">{joinSpace(hl.selected_text, hl.context_after)}{hl.context_after.slice(0, 48)}…</span>}
               </button>
 
               {!isOwn ? (

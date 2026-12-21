@@ -272,6 +272,12 @@ interface SessionSummary {
   fraction: number;
   /** Expected time until the last file finishes (ms); 0 when idle. */
   remainingMs: number;
+  /** Whether remainingMs is worth showing: some file in flight is moving
+   *  through its stage on the clock or on the backend's count. While every
+   *  file is queued, or every one in flight has overrun its stage with no
+   *  count to go on, the estimate would stand still while time passes, so it
+   *  is better left unsaid. */
+  estimating: boolean;
   /** Earliest start among the session's files. */
   startedAt: number;
 }
@@ -279,6 +285,7 @@ interface SessionSummary {
 export function summarize(session: ImportSession, now: number): SessionSummary {
   const t = session.timings;
   let done = 0, failed = 0, sum = 0;
+  let estimating = false;
   const inFlight: number[] = [];
   const queued: number[] = [];
   let startedAt = session.startedAt;
@@ -291,13 +298,17 @@ export function summarize(session: ImportSession, now: number): SessionSummary {
     }
     const inStage = now - f.stageSince;
     sum += fileFraction(f.stage, inStage, t, f.reported);
-    if (normalizeStage(f.stage) === "queued") queued.push(totalWorkMs(t));
-    else inFlight.push(fileRemainingMs(f.stage, inStage, t, f.reported));
+    const stage = normalizeStage(f.stage);
+    if (stage === "queued") queued.push(totalWorkMs(t));
+    else {
+      inFlight.push(fileRemainingMs(f.stage, inStage, t, f.reported));
+      if (isWorkStage(stage) && (inStage < t[stage] || countedFraction(stage, f.reported) !== null)) estimating = true;
+    }
   }
   const total = session.files.size;
   const parallel = Math.max(session.maxParallel, inFlight.length, 1);
   const remainingMs = inFlight.length + queued.length > 0 ? scheduleMakespan(inFlight, queued, parallel) : 0;
-  return { total, done, failed, fraction: total > 0 ? sum / total : 0, remainingMs, startedAt };
+  return { total, done, failed, fraction: total > 0 ? sum / total : 0, remainingMs, estimating, startedAt };
 }
 
 /** Progress of one file still in the tray (for its row's bar). */

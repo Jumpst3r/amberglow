@@ -19,7 +19,7 @@ const STORE = "lists";
 /** Older than this is not worth painting: it would mostly be corrected. */
 const MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
 
-type ListKey = "documents" | "conversations";
+type ListKey = "documents" | "conversations" | "library-picks";
 
 interface Rec<T> { owner: string; at: number; data: T }
 

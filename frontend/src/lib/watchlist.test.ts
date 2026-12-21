@@ -58,6 +58,13 @@ describe("sortWatchlist and groupWatchlist", () => {
     expect(groupWatchlist(ITEMS.slice(1), "found")[0].label).toBe("");
     expect(groupWatchlist([], "found")).toEqual([]);
   });
+
+  it("draws no line over a list that is all new", () => {
+    const fresh = [ITEMS[0], item("10/d", { is_new: true })];
+    expect(groupWatchlist(fresh, "found")).toEqual([{ key: "new", label: "", items: fresh }]);
+    // Older papers past the shown page still get their heading.
+    expect(groupWatchlist(fresh, "found", true).map((g) => g.label)).toEqual(["New since your last visit"]);
+  });
 });
 
 describe("where a paper belongs", () => {

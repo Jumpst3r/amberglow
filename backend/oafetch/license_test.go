@@ -173,6 +173,31 @@ func TestCheckImportable(t *testing.T) {
 	if _, err := CheckImportable(ctx, "https://publisher.example/paper.pdf"); err == nil || errors.As(err, &restricted) {
 		t.Errorf("a non-import host is not a licence question, got %v", err)
 	}
+	// The licence checked is that of the paper the path names, never an id
+	// elsewhere in the URL: these download a paper with arXiv's default
+	// licence, so they are refused whatever the rest of the URL says.
+	for _, u := range []string{
+		"https://arxiv.org/pdf/1706.03762?x=arxiv:2101.00001",
+		"https://arxiv.org/pdf/1706.03762#2101.00001",
+		"https://arxiv.org/pdf/1706.03762/2101.00001",
+		"https://arxiv.org/pdf/2101.00001/../1706.03762",
+		"https://arxiv.org/pdf/cs/0101001?x=arxiv:2101.00001",
+		"https://2101.00001@arxiv.org/pdf/1706.03762",
+		"https://arxiv:2101.00001@arxiv.org/pdf/1706.03762",
+	} {
+		if lic, err := CheckImportable(ctx, u); err == nil {
+			t.Errorf("%s: should be refused, got %+v", u, lic)
+		}
+	}
+	if lic, err := CheckImportable(ctx, "https://arxiv.org/abs/2101.00001v2"); err != nil || lic.ID != LicenseCCBYSA {
+		t.Errorf("abs page with a version: %+v %v", lic, err)
+	}
+	if lic, err := CheckImportable(ctx, "https://arxiv.org/pdf/2101.00001v2.pdf"); err != nil || lic.ID != LicenseCCBYSA {
+		t.Errorf("pdf with a version and extension: %+v %v", lic, err)
+	}
+	if lic, err := WorkLicense(ctx, "", "", "https://arxiv.org/list/cs.LG?x=arxiv:2101.00001"); err != nil || lic.Source != "" {
+		t.Errorf("an arXiv URL naming no paper has no licence, got %+v %v", lic, err)
+	}
 	// Download refuses before fetching anything.
 	if _, _, err := Download(ctx, "https://arxiv.org/pdf/1706.03762"); !errors.As(err, &restricted) {
 		t.Errorf("Download should refuse a restricted copy, got %v", err)

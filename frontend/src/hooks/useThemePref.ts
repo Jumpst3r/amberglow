@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { onSyncedPref, readSyncedPref, writeSyncedPref } from "../lib/uiPrefs";
 
-// The user's stored preference. New readers begin in dark mode; an explicit
-// "system" preference still follows the OS while the app is open.
+// The user's stored preference. With none stored, signed-in readers begin in
+// dark mode and a signed-out visitor follows the OS (public/theme-init.js
+// resolves the same way before first paint); "system" follows the OS while
+// the app is open.
 export type ThemePref = "light" | "dark" | "system";
 
 const DARK_QUERY = "(prefers-color-scheme: dark)";
@@ -20,10 +22,22 @@ function asThemePref(stored: string | null): ThemePref | null {
   return null;
 }
 
+/** Signed in, by the server's readable cookie (see public/theme-init.js). */
+function signedIn(): boolean {
+  return typeof document !== "undefined" && /(?:^|;\s*)signed_in=1(?:;|$)/.test(document.cookie);
+}
+
+/** The theme of someone who has not chosen one: the app's dark for a reader,
+ *  the OS's for a visitor meeting the public pages. Never stored, so a
+ *  visitor's first look at the sign-in page does not decide their theme. */
+function defaultPref(): ThemePref {
+  return signedIn() ? "dark" : "system";
+}
+
 function getStoredPref(): ThemePref {
   // Private mode / blocked site data reads as null, and falls through to the
-  // product default rather than the OS preference.
-  return asThemePref(readSyncedPref("theme")) ?? "dark";
+  // default rather than to whatever was last applied.
+  return asThemePref(readSyncedPref("theme")) ?? defaultPref();
 }
 
 /**
@@ -45,10 +59,6 @@ export function useThemePref(): [ThemePref, (next: ThemePref) => void] {
     };
     apply();
 
-    // Saved to the account as well as this browser, so the reader does not
-    // arrive on their laptop in a theme they turned off on their desktop.
-    writeSyncedPref("theme", pref);
-
     if (pref !== "system" || typeof window.matchMedia !== "function") return;
     const mq = window.matchMedia(DARK_QUERY);
     mq.addEventListener("change", apply);
@@ -58,13 +68,17 @@ export function useThemePref(): [ThemePref, (next: ThemePref) => void] {
   // The account's theme lands once the session is known, which on a second
   // machine is a different theme from the one this browser defaulted to.
   useEffect(() => onSyncedPref("theme", (value) => {
-    setPref(asThemePref(value) ?? "dark");
+    setPref(asThemePref(value) ?? defaultPref());
   }), []);
 
   const choose = useCallback((next: ThemePref) => {
     const root = document.documentElement;
     root.classList.add("theme-transitioning");
     setPref(next);
+    // Only a choice is saved, to the account as well as this browser, so the
+    // reader does not arrive on their laptop in a theme they turned off on
+    // their desktop.
+    writeSyncedPref("theme", next);
     // Remove after transitions complete (must outlast the 0.18s cross-fade)
     setTimeout(() => root.classList.remove("theme-transitioning"), 220);
   }, []);

@@ -74,9 +74,16 @@ func refetchMetadataHandler(c *gin.Context) {
 	u := middleware.GetUser(c)
 	docID := c.Param("id")
 
-	// Access check (owner or shared-collection member).
-	if access := checkDocAccess(u.Email, docID); access == "" {
+	// A refetch rewrites the paper's citation data, so it takes the right to
+	// edit the paper: its owner or a collaborator with write access. A reader
+	// is told it is not theirs to change; a stranger that it does not exist.
+	access := checkDocAccess(u.Email, docID)
+	if access == "" {
 		c.JSON(http.StatusNotFound, gin.H{"error": "document not found"})
+		return
+	}
+	if !canWriteDocument(access) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "write access required"})
 		return
 	}
 	doc, err := db.GetDocument(docID)
@@ -107,9 +114,10 @@ func refetchMetadataHandler(c *gin.Context) {
 	}
 
 	// Resolve source opt-outs (OpenCitations / OpenAlex). Crossref/DBLP are not
-	// involved in citation data, so their prefs are ignored here.
-	disableOC, _, _, disableOA, _ := db.GetIntegrationPrefs(u.Email)
-	useOC, useOA := !disableOC, !disableOA
+	// involved in citation data, so their prefs are ignored here. The paper
+	// is the owner's, so their opt-outs apply whoever asks, and so do the
+	// caller's own.
+	useOC, useOA := citationSourcesAllowed(doc.UserID, u.Email)
 
 	// Announce the full checklist up-front so the modal renders every row (even
 	// the ones that will be skipped) before any network call starts.
@@ -159,10 +167,31 @@ func refetchMetadataHandler(c *gin.Context) {
 	// this refetch is logged with the exact URL, scoped to this operation.
 	ctx := reqlog.WithTag(c.Request.Context(), fmt.Sprintf("refetch-metadata user=%s doc=%s doi=%s", logsafe.User(u.Email), docID, doc.DOI))
 	logging.Ctx(ctx).Infof("[refetch-metadata] start user=%s doc=%s doi=%s useOC=%v useOA=%v", logsafe.User(u.Email), docID, doc.DOI, useOC, useOA)
-	refreshed := RefreshDocumentCitations(ctx, docID, u.Email, doc.DOI, useOC, useOA, step)
+	refreshed := RefreshDocumentCitations(ctx, docID, doc.UserID, doc.DOI, useOC, useOA, step)
 
 	logging.Ctx(ctx).Infof("[refetch-metadata] done user=%s doc=%s refreshed=%v", logsafe.User(u.Email), docID, refreshed)
 	send("done", gin.H{"refreshed": refreshed})
+}
+
+// citationSourcesAllowed reports whether OpenCitations and OpenAlex may be
+// queried on behalf of every one of userIDs: a source any of them has turned
+// off stays off. An unreadable preference counts as off.
+func citationSourcesAllowed(userIDs ...string) (useOC, useOA bool) {
+	useOC, useOA = true, true
+	seen := map[string]bool{}
+	for _, id := range userIDs {
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		disableOC, _, _, disableOA, err := db.GetIntegrationPrefs(id)
+		if err != nil {
+			return false, false
+		}
+		useOC = useOC && !disableOC
+		useOA = useOA && !disableOA
+	}
+	return useOC, useOA
 }
 
 // RefreshDocumentCitations re-pulls one document's references, cited-by count

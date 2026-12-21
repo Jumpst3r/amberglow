@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import BatchImportRow from "../components/library/BatchImportRow";
-import { batchAdded, batchFraction, batchProgressText, batchTally, missingFilesPhrase, previewTally } from "./zoteroImport";
+import { batchAdded, batchDoneText, batchFraction, batchProgressText, batchTally, missingFilesPhrase, previewTally } from "./zoteroImport";
 import type { UploadJob } from "../types/library";
 
 function job(over: Partial<UploadJob>): UploadJob {
@@ -63,5 +63,29 @@ describe("missing files", () => {
     expect(previewTally(p)).toContain("6 with PDF (2 from web snapshots)");
     const b = { processed: 10, total: 10, with_pdf: 6, fetched_pdf: 1, snapshot_pdf: 2, references: 4, duplicates: 0, error_count: 0 };
     expect(batchTally(b)[0]).toBe("6 with PDF (1 open-access, 2 from web snapshots)");
+  });
+});
+
+describe("reference-file imports", () => {
+  const noop = () => {};
+  const refs = (over: Partial<UploadJob>) => job({ type: "refimport", file_name: "refs.bib", ...over });
+  it("count a paper added without its PDF as one, and the skipped duplicate apart", () => {
+    const b = { processed: 2, total: 2, with_pdf: 0, fetched_pdf: 0, references: 1, duplicates: 1, error_count: 0 };
+    expect(batchTally(b)).toEqual(["1 without PDF", "1 already in library"]);
+    const html = renderToStaticMarkup(<BatchImportRow job={refs({ stage: "done", batch: b })} onCancel={noop} onDismiss={noop} />);
+    expect(html).toContain("Added 1 paper");
+    expect(html).toContain("1 without PDF");
+    expect(html).not.toContain("with PDF");
+  });
+  it("report merged duplicates without calling them added", () => {
+    const b = { processed: 1, total: 1, with_pdf: 0, fetched_pdf: 0, references: 0, merged: 1, duplicates: 0, error_count: 0 };
+    expect(batchAdded(b)).toBe(0);
+    expect(batchDoneText(b)).toBe("No new papers added");
+    expect(batchTally(b)).toEqual(["1 merged into an existing paper"]);
+  });
+  it("show what was added while the duplicates wait for review", () => {
+    const b = { processed: 2, total: 3, with_pdf: 0, fetched_pdf: 0, references: 2, duplicates: 0, error_count: 0, conflicts: 1 };
+    expect(batchProgressText(refs({ stage: "awaiting_review", batch: b }))).toBe("1 to review · 2 added");
+    expect(batchProgressText(refs({ stage: "awaiting_review", batch: { ...b, references: 0 } }))).toBe("1 to review");
   });
 });

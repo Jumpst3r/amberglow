@@ -59,6 +59,9 @@ func (c *Client) WorkUpdates(ctx context.Context, doi string) ([]Update, error) 
 	if doi == "" {
 		return nil, fmt.Errorf("crossref: empty DOI")
 	}
+	if !plausibleDOI(doi) {
+		return nil, fmt.Errorf("crossref: %q is not a DOI", doi)
+	}
 	body, err := c.get(ctx, baseURL+"/works/"+strings.ReplaceAll(url.PathEscape(doi), "%2F", "/"))
 	if err != nil || body == nil {
 		return nil, err

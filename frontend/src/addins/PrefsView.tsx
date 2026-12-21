@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   CITATION_LOCALES,
   type CitationLocale,
@@ -75,6 +75,8 @@ export default function PrefsView({ current, links, noteStyles, notesHint, sampl
   const [filter, setFilter] = useState("");
   const [preview, setPreview] = useState<{ cite: string; bib: string } | null>(null);
   const [previewFailed, setPreviewFailed] = useState("");
+  const dockRef = useRef<HTMLDivElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   // Every style of the CSL project, loaded the first time someone searches.
   const [index, setIndex] = useState<StyleIndex | null>(null);
   const [indexError, setIndexError] = useState("");
@@ -131,6 +133,16 @@ export default function PrefsView({ current, links, noteStyles, notesHint, sampl
     return ids.map((id): StyleMeta => index?.byId.get(id) ?? styleMeta(id) ?? { id, label: id.slice(4), kind: "author-date", bundled: false });
   }, [current.style, draft.style, index]);
 
+  // The preview pinned under the list changes height with the style; the
+  // style just picked must not end up under it.
+  useLayoutEffect(() => {
+    const picked = formRef.current?.querySelector<HTMLElement>(".style--on");
+    const dock = dockRef.current;
+    if (!picked || !dock) return;
+    const hidden = picked.getBoundingClientRect().bottom - dock.getBoundingClientRect().top;
+    if (hidden > 0) formRef.current?.closest(".pane__main")?.scrollBy({ top: hidden + 8 });
+  }, [draft.style, preview, previewFailed]);
+
   const option = (s: { id: DocumentStyleId; label: string; short?: string; kind: StyleKind }, detail?: boolean) => (
     <label key={s.id} className={`style${draft.style === s.id ? " style--on" : ""}`}>
       <input
@@ -165,6 +177,7 @@ export default function PrefsView({ current, links, noteStyles, notesHint, sampl
 
   return (
     <form
+      ref={formRef}
       className="pv"
       onSubmit={(e) => { e.preventDefault(); if (dirty) onApply(changed); else onCancel(); }}
       // Escape on the language list closes the list, not the preferences.
@@ -258,7 +271,7 @@ export default function PrefsView({ current, links, noteStyles, notesHint, sampl
       </div>
 
       {/* Pinned under the list, so each style picked shows at once. */}
-      <div className="pv__dock">
+      <div className="pv__dock" ref={dockRef}>
         <section className="pv__preview" aria-labelledby="pv-preview">
           <h2 id="pv-preview" className="sample__k">
             Preview{sample ? " · from this document" : ""}

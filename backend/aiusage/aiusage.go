@@ -28,11 +28,14 @@ func WithAttribution(ctx context.Context, chargedUserID, operation, subjectID st
 	})
 }
 
+// unattributedOperation marks a call whose context carries no attribution.
+const unattributedOperation = "unattributed"
+
 func attributionFrom(ctx context.Context) Attribution {
 	if a, ok := ctx.Value(attributionKey{}).(Attribution); ok {
 		return a
 	}
-	return Attribution{ChargedUserID: "system", Operation: "unattributed"}
+	return Attribution{ChargedUserID: "system", Operation: unattributedOperation}
 }
 
 type Event struct {
@@ -47,6 +50,9 @@ type Event struct {
 	CacheWriteTokens int64
 	BilledUnits      int64
 	BillingUnit      string
+	// Estimated marks usage the provider never reported (a stream stopped
+	// before its usage chunk), counted from what was sent and received.
+	Estimated bool
 }
 
 // Record stores one successful provider response. Observation must never
@@ -65,8 +71,11 @@ func Record(ctx context.Context, e Event) {
 	}
 	cost, priced := Cost(e.Model, pu)
 	basis := db.CostBasisExact
-	if !priced {
+	switch {
+	case !priced:
 		basis = db.CostBasisUnpriced
+	case e.Estimated:
+		basis = db.CostBasisEstimate
 	}
 	if t, ok := ctx.Value(tallyKey{}).(*Tally); ok {
 		t.add(e, cost)

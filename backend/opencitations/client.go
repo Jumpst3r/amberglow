@@ -99,10 +99,16 @@ func (c *Client) get(ctx context.Context, url string) ([]byte, error) {
 // getWithRetry is the internal implementation of get that handles HTTP 429
 // responses by honouring the Retry-After header (or falling back to
 // exponential backoff) and retrying up to maxRetries times.
+// maxRetryAfter is the longest Retry-After a request waits out before it
+// retries.
+const maxRetryAfter = 2 * time.Minute
+
 func (c *Client) getWithRetry(ctx context.Context, url string, retries int) ([]byte, error) {
 	// Fail fast while the breaker is open so we stop hammering an endpoint that
-	// is consistently erroring. Checked before each (re)try.
-	if !c.breaker.Allow() {
+	// is consistently erroring. Checked once per call: a retry after a 429 or
+	// 503 goes on with the same decision, as asking again would refuse a
+	// half-open breaker's own trial call.
+	if retries == 0 && !c.breaker.Allow() {
 		return nil, fmt.Errorf("opencitations: circuit open, skipping request to avoid hammering upstream")
 	}
 
@@ -143,6 +149,14 @@ func (c *Client) getWithRetry(ctx context.Context, url string, retries int) ([]b
 			if secs, parseErr := strconv.Atoi(ra); parseErr == nil && secs > 0 {
 				wait = time.Duration(secs) * time.Second
 			}
+		}
+		// A wait longer than maxRetryAfter is not sat out: it would hold the
+		// caller (a worker shared by every account) for as long as the host
+		// asked, however long that is.
+		if wait > maxRetryAfter {
+			c.breaker.Failure()
+			io.Copy(io.Discard, resp.Body) //nolint:errcheck
+			return nil, fmt.Errorf("%s: status %d, asked to wait %v; giving up", "opencitations", resp.StatusCode, wait)
 		}
 		logging.Ctx(ctx).Infof("opencitations: rate limited (429), waiting %v before retry (retry %d/%d)", wait, retries+1, maxRetries)
 

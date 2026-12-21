@@ -9,6 +9,13 @@ export interface PaneNav {
   total: number;
   onPrev?: () => void;
   onNext?: () => void;
+  /** Steps that lie outside the count, before its first item and after its
+   *  last: the library's picks lead its papers, and "3 of 16" counts papers
+   *  only, yet previous from the first paper still reaches them. */
+  extraBefore?: number;
+  extraAfter?: number;
+  /** Says the position when "index of total" would not ("Pick 2 of 3"). */
+  label?: string;
 }
 
 interface Props {
@@ -36,7 +43,7 @@ export default function DocPaneNavbar({ nav, actions, onClose, closeProps }: Pro
               type="button"
               className="doc-pane-navbtn"
               onClick={nav.onPrev}
-              disabled={!nav.onPrev || nav.index <= 1}
+              disabled={!nav.onPrev || (nav.index <= 1 && !nav.extraBefore)}
               title="Previous paper (k)"
               aria-label="Previous paper"
             >
@@ -46,14 +53,14 @@ export default function DocPaneNavbar({ nav, actions, onClose, closeProps }: Pro
               type="button"
               className="doc-pane-navbtn"
               onClick={nav.onNext}
-              disabled={!nav.onNext || nav.index >= nav.total}
+              disabled={!nav.onNext || (nav.index >= nav.total && !nav.extraAfter)}
               title="Next paper (j)"
               aria-label="Next paper"
             >
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19" /><polyline points="19 12 12 19 5 12" /></svg>
             </button>
             <span className="doc-pane-navbar__pos" aria-live="polite">
-              {nav.index} of {nav.total.toLocaleString()}
+              {nav.label ?? `${nav.index} of ${nav.total.toLocaleString()}`}
             </span>
           </>
         )}

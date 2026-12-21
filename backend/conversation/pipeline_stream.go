@@ -7,11 +7,13 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"time"
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	oteltrace "go.opentelemetry.io/otel/trace"
 
+	"github.com/Jumpst3r/amberglow/backend/aiusage"
 	"github.com/Jumpst3r/amberglow/backend/db"
 	"github.com/Jumpst3r/amberglow/backend/logging"
 	"github.com/Jumpst3r/amberglow/backend/rag"
@@ -20,7 +22,7 @@ import (
 
 // SSEEvent represents a server-sent event emitted by the streaming pipeline.
 type SSEEvent struct {
-	Event string // "stage", "sources", "tldr", "markdown_delta", "part_end", "warning", "done", "error"
+	Event string // "stage", "sources", "tldr", "markdown_delta", "part_end", "tldr_pending", "part_pending", "pending_reset", "warning", "done", "error"
 	Data  string // JSON-encoded payload
 }
 
@@ -43,6 +45,7 @@ func RunPipelineStream(ctx context.Context, id, query, userID string, scope Coll
 	defer func() {
 		rootSpan.End()
 	}()
+	emit = traceFirstText(rootSpan, emit)
 	rootSpan.SetAttributes(
 		attribute.String("gen_ai.operation.name", "chat"),
 		attribute.String("conversation.id", id),
@@ -50,9 +53,7 @@ func RunPipelineStream(ctx context.Context, id, query, userID string, scope Coll
 		attribute.Bool("rag.self_critique", selfCritique),
 	)
 
-	spanHex := rootSpan.SpanContext().SpanID().String()
-	traceUUID := fmt.Sprintf("00000000-0000-0000-%s-%s",
-		spanHex[0:4], spanHex[4:16])
+	traceUUID := langsmithRunID(ctx, rootSpan)
 
 	decision := &guardDecision{ch: routeRequestAsync(ctx, query, routeScope{Collection: !scope.Empty(), FollowUp: hist.isFollowUp()})}
 
@@ -117,6 +118,13 @@ func RunPipelineStream(ctx context.Context, id, query, userID string, scope Coll
 	if trigger != "" && decision.wait() != RequestAllow {
 		trigger = ""
 	}
+	// Research spends several model calls before the answer's own. An
+	// allowance with too little left for both answers from the first search,
+	// as it would without research, rather than running out halfway.
+	if trigger != "" && !aiusage.Affords(ctx, researchReserveMicros()) {
+		trigger = ""
+		emitWarning(emit, researchCreditsMessage)
+	}
 	if trigger != "" {
 		// Research answers draw on more, and more varied, sources.
 		ctx = withAnswerEffort(ctx, synthesisReasoningEffort)
@@ -124,7 +132,7 @@ func RunPipelineStream(ctx context.Context, id, query, userID string, scope Coll
 		// search's score (selectResearchSources), so the answer is judged on
 		// those: the reader is warned, the evidence gate is not bypassed.
 		var rankDegraded bool
-		sources, rankDegraded = researchFurther(ctx, id, scope, hist, plan, ret, trigger, external, run, emit)
+		sources, rankDegraded = researchFurther(ctx, id, scope, hist, plan, ret, trigger, external, rs, run, emit)
 		if rankDegraded {
 			emitWarning(emit, rerankDegradedMessage)
 		}
@@ -437,6 +445,7 @@ func RunPipelineSingleDocStream(ctx context.Context, id, query, userID, docID st
 	defer func() {
 		rootSpan.End()
 	}()
+	emit = traceFirstText(rootSpan, emit)
 	rootSpan.SetAttributes(
 		attribute.String("gen_ai.operation.name", "chat"),
 		attribute.String("conversation.id", id),
@@ -445,8 +454,7 @@ func RunPipelineSingleDocStream(ctx context.Context, id, query, userID, docID st
 		attribute.Bool("rag.self_critique", selfCritique),
 	)
 
-	spanHex := rootSpan.SpanContext().SpanID().String()
-	traceUUID := fmt.Sprintf("00000000-0000-0000-%s-%s", spanHex[0:4], spanHex[4:16])
+	traceUUID := langsmithRunID(ctx, rootSpan)
 
 	decisionCh := routeRequestAsync(ctx, query, routeScope{SingleDoc: true, FollowUp: hist.isFollowUp()})
 
@@ -640,4 +648,23 @@ func RunPipelineSingleDocStream(ctx context.Context, id, query, userID, docID st
 		Sources:          sources,
 		TraceID:          traceUUID,
 	}, nil
+}
+
+// traceFirstText records on a pipeline's root span when the reader first saw
+// answer text (rag.first_text_ms: provisional or verified) and when the first
+// verified part was shown (rag.first_verified_ms), in ms from the span's
+// start, so traces can be filtered on what the reader waits for.
+func traceFirstText(span oteltrace.Span, emit func(SSEEvent)) func(SSEEvent) {
+	start := time.Now()
+	var text, verified sync.Once
+	return func(ev SSEEvent) {
+		switch ev.Event {
+		case "tldr_pending", "part_pending", "tldr", "markdown_delta":
+			text.Do(func() { span.SetAttributes(attribute.Int64("rag.first_text_ms", time.Since(start).Milliseconds())) })
+			if ev.Event == "markdown_delta" {
+				verified.Do(func() { span.SetAttributes(attribute.Int64("rag.first_verified_ms", time.Since(start).Milliseconds())) })
+			}
+		}
+		emit(ev)
+	}
 }

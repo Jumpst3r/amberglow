@@ -270,6 +270,12 @@ type builder struct {
 	cur       *block
 	textBytes int
 	stopped   bool
+	// tail holds text that continues the current block's last run, joined
+	// onto it by settle: appending each text node to the run's string would
+	// copy the whole run every time, quadratic in a page of many nodes.
+	tail []string
+	// endsNL is whether the current block's text so far ends in a newline.
+	endsNL bool
 
 	bold, italic, mono int
 	pre                int
@@ -464,7 +470,7 @@ func (b *builder) appendText(s string) {
 		b.start(block{kind: blockPara})
 	}
 	// No leading space at the start of a block or after a line break.
-	if len(b.cur.runs) == 0 || strings.HasSuffix(b.cur.runs[len(b.cur.runs)-1].text, "\n") {
+	if len(b.cur.runs) == 0 || b.endsNL {
 		if b.pre == 0 {
 			s = strings.TrimLeft(s, " ")
 		}
@@ -478,12 +484,24 @@ func (b *builder) appendText(s string) {
 		return
 	}
 	b.textBytes += len(s)
+	b.endsNL = strings.HasSuffix(s, "\n")
 	st := b.style()
 	if last := len(b.cur.runs) - 1; last >= 0 && b.cur.runs[last].st == st {
-		b.cur.runs[last].text += s
+		b.tail = append(b.tail, s)
 		return
 	}
+	b.settle()
 	b.cur.runs = append(b.cur.runs, run{text: s, st: st})
+}
+
+// settle joins tail onto the current block's last run.
+func (b *builder) settle() {
+	if len(b.tail) == 0 {
+		return
+	}
+	last := &b.cur.runs[len(b.cur.runs)-1]
+	last.text += strings.Join(b.tail, "")
+	b.tail = b.tail[:0]
 }
 
 // flush ends the current block, keeping it only when it says something.
@@ -491,6 +509,8 @@ func (b *builder) flush() {
 	if b.cur == nil {
 		return
 	}
+	b.settle()
+	b.endsNL = false
 	cur := b.cur
 	b.cur = nil
 	if cur.kind != blockCode {

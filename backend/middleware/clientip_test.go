@@ -40,6 +40,29 @@ func TestClientIPWithoutResolverIsTheConnectionAddress(t *testing.T) {
 	}
 }
 
+// Without a resolver an IPv6 connection address is still reduced to its /64
+// for rate-limit keys, and kept whole by ClientAddr.
+func TestClientIPWithoutResolverReducesIPv6(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	cases := []struct{ remote, ip, addr string }{
+		{"[2001:db8:1:2:aaaa:bbbb:cccc:dddd]:4321", "2001:db8:1:2::/64", "2001:db8:1:2:aaaa:bbbb:cccc:dddd"},
+		{"[2001:db8:1:2::9]:4321", "2001:db8:1:2::/64", "2001:db8:1:2::9"},
+		{"203.0.113.7:4321", "203.0.113.7", "203.0.113.7"},
+	}
+	for _, tc := range cases {
+		c, _ := gin.CreateTestContext(httptest.NewRecorder())
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		req.RemoteAddr = tc.remote
+		c.Request = req
+		if got := ClientIP(c); got != tc.ip {
+			t.Errorf("ClientIP, remote %q: got %q, want %q", tc.remote, got, tc.ip)
+		}
+		if got := ClientAddr(c); got != tc.addr {
+			t.Errorf("ClientAddr, remote %q: got %q, want %q", tc.remote, got, tc.addr)
+		}
+	}
+}
+
 func TestClientIPUsesResolver(t *testing.T) {
 	useHeaderResolver(t)
 	cases := []struct{ header, ip, addr string }{

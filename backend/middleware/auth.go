@@ -4,8 +4,10 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -42,7 +44,41 @@ const (
 	// MCPAudience marks a token minted for an MCP agent. Only the /mcp
 	// endpoint accepts it; it is never valid as a session cookie.
 	MCPAudience = "techno-rag-mcp"
+	// ExtensionOAuthAudience marks the access token the browser extension
+	// gets by signing in (package mcpauth, scope OAuthScopeExtension). Only
+	// Auth() accepts it, in the Authorization header, and only as an
+	// extension principal that ExtensionScopeGuard confines.
+	ExtensionOAuthAudience = "amberglow-extension"
 )
+
+// OAuth scopes the authorization server (package mcpauth) grants. A client
+// gets exactly one, decided by which client it is, never by what it asks for.
+const (
+	// OAuthScopeMCP is the MCP tools, as the person: what an agent that
+	// registered itself is granted.
+	OAuthScopeMCP = "mcp"
+	// OAuthScopeExtension is the browser extension's job:
+	// DefaultExtensionScopes, as the setup keys it used to take carried.
+	OAuthScopeExtension = "extension"
+)
+
+// oauthGrantTokenPrefix starts the token ID (jti) of an access token issued
+// under an OAuth grant.
+const oauthGrantTokenPrefix = "mcpgrant:"
+
+// OAuthGrantTokenID is the token ID an access token of grant id carries.
+func OAuthGrantTokenID(grantID string) string { return oauthGrantTokenPrefix + grantID }
+
+// OAuthGrantOfToken returns the grant an access token was issued under, from
+// its token ID; ok is false for a token that names no grant (one minted by
+// hand on the MCP page). A token ID with the prefix and nothing after it
+// names the empty grant, which no lookup finds: it fails closed.
+func OAuthGrantOfToken(jti string) (grantID string, ok bool) {
+	if !strings.HasPrefix(jti, oauthGrantTokenPrefix) {
+		return "", false
+	}
+	return strings.TrimPrefix(jti, oauthGrantTokenPrefix), true
+}
 
 // ParseJWT verifies a token's signature, issuer, expiry and audience and
 // returns its claims. audience must be SessionAudience or MCPAudience: a
@@ -83,15 +119,139 @@ type UserClaims struct {
 	// A "revoke all sessions" action bumps that counter server-side, so any
 	// token carrying an older value is rejected on validation.
 	TokenVersion int `json:"tv"`
+	// AuthTime is when the person signed in. Renewing a session
+	// (RenewSessionJWT) carries it over unchanged, so no chain of renewals
+	// outlives SessionMaxAge. Tokens minted before it existed lack it; see
+	// SessionStart.
+	AuthTime *jwt.NumericDate `json:"auth_time,omitempty"`
 	jwt.RegisteredClaims
+}
+
+// SessionTTL is how long one session token is valid; renewing it mints
+// another, up to SessionMaxAge after sign-in.
+const SessionTTL = 24 * time.Hour
+
+// DefaultSessionMaxAge bounds a browser session when SESSION_MAX_AGE_DAYS is
+// unset: after this long since signing in, the person signs in again however
+// often the session was renewed.
+const DefaultSessionMaxAge = 30 * 24 * time.Hour
+
+// SessionMaxAge reads SESSION_MAX_AGE_DAYS (whole days, at least 1), or
+// DefaultSessionMaxAge when it is unset or not a positive number
+// (SessionMaxAgeProblem says which).
+func SessionMaxAge() time.Duration {
+	if d, ok := parseSessionMaxAge(os.Getenv("SESSION_MAX_AGE_DAYS")); ok {
+		return d
+	}
+	return DefaultSessionMaxAge
+}
+
+// SessionMaxAgeProblem describes an unusable SESSION_MAX_AGE_DAYS, for the
+// startup log; "" when it is unset or valid.
+func SessionMaxAgeProblem() string {
+	v := os.Getenv("SESSION_MAX_AGE_DAYS")
+	if _, ok := parseSessionMaxAge(v); ok || strings.TrimSpace(v) == "" {
+		return ""
+	}
+	return fmt.Sprintf("SESSION_MAX_AGE_DAYS=%q is not a whole number of days between 1 and 3650; using %d days", v, int(DefaultSessionMaxAge/(24*time.Hour)))
+}
+
+func parseSessionMaxAge(v string) (time.Duration, bool) {
+	n, err := strconv.Atoi(strings.TrimSpace(v))
+	if err != nil || n < 1 || n > 3650 {
+		return 0, false
+	}
+	return time.Duration(n) * 24 * time.Hour, true
+}
+
+// SessionStart is when the session these claims belong to began: the
+// auth_time claim, or for a token minted before that claim existed, its
+// issue time. Such a token was minted at most SessionTTL ago, so sessions
+// open when the claim was introduced run for SessionMaxAge from their last
+// renewal rather than ending at once.
+func (c *UserClaims) SessionStart() time.Time {
+	if c.AuthTime != nil {
+		return c.AuthTime.Time
+	}
+	if c.IssuedAt != nil {
+		return c.IssuedAt.Time
+	}
+	return time.Time{}
+}
+
+// LiveUntil is when these session claims stop being accepted: the token's
+// expiry or the end of its session's SessionMaxAge, whichever comes first.
+// Zero when neither is known. A long-lived connection opened with them
+// (a stream, a socket) should end then; the client reconnects with its
+// renewed cookie.
+func (c *UserClaims) LiveUntil() time.Time {
+	var until time.Time
+	if c.ExpiresAt != nil {
+		until = c.ExpiresAt.Time
+	}
+	if start := c.SessionStart(); !start.IsZero() {
+		if end := start.Add(SessionMaxAge()); until.IsZero() || end.Before(until) {
+			until = end
+		}
+	}
+	return until
+}
+
+// ErrSessionTooOld refuses to renew a session that has reached SessionMaxAge.
+var ErrSessionTooOld = errors.New("session has reached its maximum age; sign in again")
+
+// sessionWithinMaxAge reports whether a session that began at start may still
+// be used at now.
+func sessionWithinMaxAge(start, now time.Time) bool {
+	return !start.IsZero() && now.Before(start.Add(SessionMaxAge()))
+}
+
+// RenewSessionJWT mints the successor of a session token with the account's
+// current status and token generation. It keeps the original sign-in time,
+// and the new token expires no later than SessionMaxAge after it; a session
+// already that old gets ErrSessionTooOld. It returns the token and its
+// lifetime, for the cookie.
+func RenewSessionJWT(old *UserClaims, role, status string, tokenVersion int) (string, time.Duration, error) {
+	start := old.SessionStart()
+	now := time.Now()
+	if !sessionWithinMaxAge(start, now) {
+		return "", 0, ErrSessionTooOld
+	}
+	ttl := SessionTTL
+	if left := start.Add(SessionMaxAge()).Sub(now); left < ttl {
+		ttl = left
+	}
+	tok, err := mintJWT(SessionAudience, old.Name, old.Email, old.AvatarURL, role, status, tokenVersion, start, now, ttl)
+	return tok, ttl, err
+}
+
+// MintSessionBoundJWT mints a token for another audience from a session: it
+// keeps the session's sign-in time and expires within maxTTL, and no later
+// than the session's own SessionMaxAge, so it cannot outlive the session it
+// came from. A session already that old gets ErrSessionTooOld. It returns the
+// token and its lifetime.
+func MintSessionBoundJWT(session *UserClaims, audience, role, status string, tokenVersion int, maxTTL time.Duration) (string, time.Duration, error) {
+	start := session.SessionStart()
+	now := time.Now()
+	if !sessionWithinMaxAge(start, now) {
+		return "", 0, ErrSessionTooOld
+	}
+	ttl := maxTTL
+	if left := start.Add(SessionMaxAge()).Sub(now); left < ttl {
+		ttl = left
+	}
+	tok, err := mintJWT(audience, session.Name, session.Email, session.AvatarURL, role, status, tokenVersion, start, now, ttl)
+	return tok, ttl, err
 }
 
 const userClaimsKey = "user"
 
-// ExtensionAuth describes a request authenticated by a browser-extension token
-// rather than a session cookie or JWT.
+// ExtensionAuth describes a request authenticated by a browser-extension
+// credential rather than a session cookie: a pasted key (TokenID) or the
+// access token of a sign-in from the extension (GrantID). Exactly one is set.
 type ExtensionAuth struct {
 	TokenID string
+	GrantID string
 	Scopes  []string
 }
 
@@ -109,6 +269,22 @@ func GetExtensionAuth(c *gin.Context) *ExtensionAuth {
 		return nil
 	}
 	return ext
+}
+
+// SameGeneration reports whether the credential of this request still
+// belongs to the account's current token generation, given the token_version
+// just read from the database (uncached). A route that mints a new credential
+// or renews a session must check it: Auth compares the token against a
+// per-replica cache (db.GetStatusAndTokenVersionCached), so for a few seconds
+// after a revocation on another replica a revoked token still passes Auth,
+// and a route that copied the current version into a new credential would
+// carry it across the revocation. An extension key is resolved against the
+// row with no cache (db.LookupExtensionToken), so it is current.
+func SameGeneration(c *gin.Context, user *UserClaims, dbVersion int) bool {
+	if GetExtensionAuth(c) != nil {
+		return true
+	}
+	return user != nil && user.TokenVersion == dbVersion
 }
 
 // Auth is a middleware that extracts and validates the JWT from the auth_token cookie.
@@ -148,6 +324,18 @@ func Auth() gin.HandlerFunc {
 			}
 		}
 
+		// Browser extension signed in through OAuth: a short-lived access
+		// token for ExtensionOAuthAudience that names its grant.
+		if hdr := c.GetHeader("Authorization"); strings.HasPrefix(hdr, "Bearer ") && !strings.HasPrefix(hdr, "Bearer "+ExtensionTokenPrefix) {
+			if claims, ext := extensionOAuthPrincipal(strings.TrimPrefix(hdr, "Bearer ")); claims != nil {
+				c.Set(userClaimsKey, claims)
+				c.Request = c.Request.WithContext(logging.WithUser(c.Request.Context(), claims.Email))
+				c.Set(extensionAuthKey, ext)
+				c.Next()
+				return
+			}
+		}
+
 		cookie, err := c.Cookie("auth_token")
 		if err != nil || cookie == "" {
 			c.Next()
@@ -158,6 +346,13 @@ func Auth() gin.HandlerFunc {
 		// session, however it reaches this cookie.
 		claims, err := ParseJWT(cookie, SessionAudience)
 		if err != nil {
+			c.Next()
+			return
+		}
+		// A session ends SessionMaxAge after sign-in, however it was
+		// renewed. Renewal already caps each token's expiry; this also ends
+		// sessions at once when the maximum is lowered.
+		if !sessionWithinMaxAge(claims.SessionStart(), time.Now()) {
 			c.Next()
 			return
 		}
@@ -190,6 +385,45 @@ func Auth() gin.HandlerFunc {
 	}
 }
 
+// extensionOAuthPrincipal resolves the access token of an extension that
+// signed in through OAuth, or returns nils. A valid signature is not enough:
+// the grant it names must still exist, belong to the token's account and
+// carry the extension scope, and the account must still be on the grant's
+// token generation. All of it is read uncached, as an extension key is, so
+// disconnecting the browser or signing out everywhere ends the token at once
+// on every replica (SameGeneration relies on this).
+func extensionOAuthPrincipal(raw string) (*UserClaims, *ExtensionAuth) {
+	claims, err := ParseJWT(raw, ExtensionOAuthAudience)
+	if err != nil {
+		return nil, nil
+	}
+	grantID, ok := OAuthGrantOfToken(claims.ID)
+	if !ok {
+		return nil, nil
+	}
+	g, err := db.LookupOAuthGrantAccess(grantID)
+	if err != nil || g == nil || g.UserID != claims.Email || g.Scope != OAuthScopeExtension {
+		return nil, nil
+	}
+	if g.GrantVersion != g.UserVersion || g.UserVersion != claims.TokenVersion {
+		return nil, nil
+	}
+	name := g.UserID
+	if u, _ := db.GetUserByID(g.UserID); u != nil {
+		name = u.Username
+	}
+	return &UserClaims{
+			Name:   name,
+			Email:  g.UserID,
+			Role:   ResolveRole(g.UserID),
+			Status: g.UserStatus,
+		}, &ExtensionAuth{
+			GrantID: grantID,
+			// Copied, so that no request can change the shared list.
+			Scopes: append([]string(nil), DefaultExtensionScopes...),
+		}
+}
+
 // GetUser returns the authenticated user's claims, or nil if not authenticated.
 func GetUser(c *gin.Context) *UserClaims {
 	v, exists := c.Get(userClaimsKey)
@@ -207,9 +441,27 @@ func GetUser(c *gin.Context) *UserClaims {
 // one audience (SessionAudience or MCPAudience) only.
 // The token expires after the given duration. tokenVersion pins the token to
 // the user's current session generation so it can be revoked server-side.
+// The token records now as the sign-in time (auth_time); renew a session with
+// RenewSessionJWT instead, which keeps the original one.
 func MintJWT(audience, name, email, avatarURL, role, status string, tokenVersion int, expiry time.Duration) (string, error) {
-	secret := os.Getenv("JWT_SECRET")
 	now := time.Now()
+	return mintJWT(audience, name, email, avatarURL, role, status, tokenVersion, now, now, expiry)
+}
+
+// MintJWTWithID is MintJWT for a token that carries a token ID (jti), which
+// its verifier can look up: an MCP access token names the OAuth grant it was
+// issued under, so disconnecting the app ends it at once.
+func MintJWTWithID(audience, id, name, email, avatarURL, role, status string, tokenVersion int, expiry time.Duration) (string, error) {
+	now := time.Now()
+	return mintJWTWithID(audience, id, name, email, avatarURL, role, status, tokenVersion, now, now, expiry)
+}
+
+func mintJWT(audience, name, email, avatarURL, role, status string, tokenVersion int, authTime, now time.Time, expiry time.Duration) (string, error) {
+	return mintJWTWithID(audience, "", name, email, avatarURL, role, status, tokenVersion, authTime, now, expiry)
+}
+
+func mintJWTWithID(audience, id, name, email, avatarURL, role, status string, tokenVersion int, authTime, now time.Time, expiry time.Duration) (string, error) {
+	secret := os.Getenv("JWT_SECRET")
 	claims := UserClaims{
 		Name:         name,
 		Email:        email,
@@ -217,10 +469,12 @@ func MintJWT(audience, name, email, avatarURL, role, status string, tokenVersion
 		Role:         role,
 		Status:       status,
 		TokenVersion: tokenVersion,
+		AuthTime:     jwt.NewNumericDate(authTime),
 		RegisteredClaims: jwt.RegisteredClaims{
 			Issuer:    jwtIssuer,
 			Audience:  jwt.ClaimStrings{audience},
 			Subject:   email,
+			ID:        id,
 			IssuedAt:  jwt.NewNumericDate(now),
 			ExpiresAt: jwt.NewNumericDate(now.Add(expiry)),
 		},
@@ -229,68 +483,81 @@ func MintJWT(audience, name, email, avatarURL, role, status string, tokenVersion
 	return token.SignedString([]byte(secret))
 }
 
-// granted holds accounts that are admins whatever ADMIN_USERS says: the
-// single user of a password install, accounts whose verified email is listed
-// in ADMIN_EMAILS.
+// MinJWTSecretBytes is the shortest JWT_SECRET that is not reported as weak.
+// Every session, MCP token, unsubscribe link and upload ticket is signed with
+// it (HMAC-SHA256), so a short one can be guessed offline from any token and
+// used to forge an admin session.
+const MinJWTSecretBytes = 32
+
+// JWTSecretProblem describes a JWT_SECRET shorter than MinJWTSecretBytes, for
+// the startup log; "" when it is long enough. It never includes the secret.
+func JWTSecretProblem() string {
+	n := len(os.Getenv("JWT_SECRET"))
+	if n >= MinJWTSecretBytes {
+		return ""
+	}
+	return fmt.Sprintf("JWT_SECRET is %d bytes; use at least %d random bytes (e.g. `openssl rand -base64 32`). "+
+		"A short secret can be guessed offline from any session token and used to sign in as anyone, admins included. "+
+		"Changing it signs everyone out once.", n, MinJWTSecretBytes)
+}
+
+// granted holds the accounts that are admins whatever ADMIN_USERS says, for
+// the life of the process: the single user of a password install. Accounts
+// that are admins by a sign-in identity or a verified address are resolved
+// from the database on each check instead (ResolveRole), so that unlinking
+// the identity, losing the address or deleting the account ends it.
+//
+// briefly holds the accounts a sign-in just showed to be admins, until the
+// database lookups, cached for adminIdentityTTL, see them too: an account
+// being created is an admin before its identity row exists.
 var (
 	grantedMu sync.RWMutex
 	granted   = map[string]bool{}
+	briefly   = map[string]time.Time{}
 )
 
-// GrantAdmin makes an account an admin for the life of the process.
+// GrantAdmin makes an account an admin for the life of the process. Only for
+// an account no sign-in identity stands behind: the password install's owner.
 func GrantAdmin(userID string) {
 	grantedMu.Lock()
 	granted[userID] = true
 	grantedMu.Unlock()
 }
 
+// GrantAdminBriefly makes an account an admin for adminIdentityTTL, for a
+// sign-in by an identity or a verified address that ADMIN_USERS or
+// ADMIN_EMAILS lists. It also drops the cached lookups, so they see the
+// sign-in's identity row as soon as it is written.
+func GrantAdminBriefly(userID string) {
+	grantedMu.Lock()
+	briefly[userID] = time.Now().Add(adminIdentityTTL)
+	grantedMu.Unlock()
+	ForgetAdminLookups()
+}
+
+// ForgetAdmin ends a brief grant to userID and drops the cached lookups,
+// when its account is deleted or one of its identities unlinked.
+func ForgetAdmin(userID string) {
+	grantedMu.Lock()
+	delete(briefly, userID)
+	grantedMu.Unlock()
+	ForgetAdminLookups()
+}
+
 func isGranted(userID string) bool {
 	grantedMu.RLock()
 	defer grantedMu.RUnlock()
-	return granted[userID]
-}
-
-// ResolveRole returns "admin" if the username matches a known admin, otherwise "user".
-// Admins are the accounts listed in ADMIN_USERS (comma-separated account keys)
-// and those granted with GrantAdmin. With neither, no one is an admin.
-func ResolveRole(username string) string {
-	if strings.TrimSpace(username) == "" {
-		return "user"
+	if granted[userID] {
+		return true
 	}
-	if isGranted(username) {
-		return "admin"
-	}
-	adminList := os.Getenv("ADMIN_USERS")
-	for _, admin := range strings.Split(adminList, ",") {
-		if strings.TrimSpace(admin) == username {
-			return "admin"
-		}
-	}
-	return "user"
+	until, ok := briefly[userID]
+	return ok && time.Now().Before(until)
 }
 
 func init() {
 	// Administrators are never limited by AI credits, wherever this process
 	// knows them as such.
 	aiusage.Exempt = func(userID string) bool { return ResolveRole(userID) == "admin" }
-}
-
-// AdminUsernames lists the admins (ADMIN_USERS and GrantAdmin), for
-// addressing admin notifications.
-func AdminUsernames() []string {
-	adminList := os.Getenv("ADMIN_USERS")
-	var out []string
-	grantedMu.RLock()
-	for id := range granted {
-		out = append(out, id)
-	}
-	grantedMu.RUnlock()
-	for _, a := range strings.Split(adminList, ",") {
-		if a = strings.TrimSpace(a); a != "" {
-			out = append(out, a)
-		}
-	}
-	return out
 }
 
 // AuthRequired aborts with 401 if the user is not authenticated.

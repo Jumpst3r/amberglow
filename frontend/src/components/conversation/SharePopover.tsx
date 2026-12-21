@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import type { ConversationShareLink, RestrictedSource } from "../../lib/conversationSharing";
+import { Link } from "react-router-dom";
+import { restrictedSourceReason, type ConversationShareLink, type RestrictedSource } from "../../lib/conversationSharing";
 import { legalLinks } from "../../legalLinks";
 
 /**
@@ -13,7 +14,11 @@ import { legalLinks } from "../../legalLinks";
  * A conversation that cites a paper whose licence does not allow it to be
  * republished (anything but CC BY, CC BY-SA, CC0 or public domain, or a
  * licence not known) cannot be shared publicly: the popover names those
- * papers instead. Sharing a collection with named people is not affected.
+ * papers instead, and says what the owner can do where they can (a paper
+ * with no DOI is never looked up until it has one). Only the papers the
+ * answer cites count: one research read and set aside is not shown or
+ * served by the link. Sharing a collection with named people is not
+ * affected.
  */
 export default function SharePopover({
   link,
@@ -79,18 +84,22 @@ export default function SharePopover({
         <>
           <p className="share-pop__title">This conversation can’t be shared publicly</p>
           <p className="share-pop__notice">
-            A public link shows the cited papers to anyone, so every paper it
-            draws on needs a licence that allows republishing it: CC BY, CC
-            BY-SA, CC0 or public domain. These don’t have one:
+            A public link shows the cited papers to anyone, so every paper the
+            answer cites needs a licence that allows republishing it: CC BY,
+            CC BY-SA, CC0 or public domain. These don’t have one:
           </p>
           <ul className="share-pop__restricted">
             {restricted.map((r) => (
               <li key={r.doc_id}>
                 <span className="share-pop__restricted-title">{r.title || "Untitled paper"}</span>
                 <span className="share-pop__hint">
-                  {r.pending
-                    ? "Licence not checked yet"
-                    : r.license_label || "No open licence found"}
+                  {restrictedSourceReason(r)}
+                  {r.needs_identifier && (
+                    <>
+                      {" "}
+                      <Link to={`/library/doc/${encodeURIComponent(r.doc_id)}`} onClick={onClose}>Open the paper</Link>
+                    </>
+                  )}
                 </span>
               </li>
             ))}

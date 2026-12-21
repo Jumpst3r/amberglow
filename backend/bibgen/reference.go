@@ -292,6 +292,16 @@ func FromDocument(d db.Document) Reference {
 	venue := or(pick(d.Venue, "journal", "booktitle"), csl.ContainerTitle)
 	r.Type = entryType(d.VenueType, or(cached.entryType, flexString(entryTypeFromCSL(string(csl.Type)))), venue)
 	r.Venue = or(pick(d.Venue, venueField(r.Type), "journal", "booktitle"), csl.ContainerTitle)
+	// The DOI's own record names the venue as its publisher does
+	// ("Proceedings of the AAAI Conference on Artificial Intelligence"),
+	// where DBLP's booktitle can list co-located events, a place and dates
+	// ("…, AAAI 2022, …, IAAI 2022, … Virtual Event, February 22 - March 1,
+	// 2022") and its journal names are abbreviated. It wins over every
+	// venue but the owner's.
+	if v := strings.TrimSpace(string(csl.ContainerTitle)); v != "" && !csl.isPreprint() &&
+		d.FieldSources["venue"] != db.FieldSourceUser && normalizeDOI(string(csl.DOI)) == r.DOI {
+		r.Venue = v
+	}
 	// Structured creators are exact. Without them, the upstream record's name
 	// list is next best, and the author string is a heuristic re-parse that
 	// only stands in for documents neither has reached.
@@ -350,10 +360,14 @@ func FromDocument(d db.Document) Reference {
 	// The stored key wins: it is what the user's LaTeX already cites. Before
 	// one is assigned, an imported entry's key is kept so existing \cite
 	// commands keep resolving, and only a paper with neither gets a new one.
+	// A key that is not safe to write into a .bib file (one set before keys
+	// were checked, or through a path that does not check them) is passed
+	// over: a brace or comma in it would end the entry's header and let the
+	// rest of the key write fields or entries of its own.
 	switch {
-	case strings.TrimSpace(d.CitationKey) != "":
+	case ValidCitationKey(strings.TrimSpace(d.CitationKey)):
 		r.Key = strings.TrimSpace(d.CitationKey)
-	case cached.key != "":
+	case ValidCitationKey(cached.key):
 		r.Key = cached.key
 	default:
 		r.Key = BuildKey(r.credit(), r.Year, r.Title)
@@ -738,7 +752,7 @@ func BuildKey(authors []Author, year, title string) string {
 			break
 		}
 	}
-	key := surname + strings.TrimSpace(year) + word
+	key := surname + asciiWord(year) + word
 	if key == "" {
 		return "untitled"
 	}

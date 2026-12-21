@@ -97,3 +97,12 @@
 
 /* Fingers: every control and stand-alone link at least 44px tall. Links
    inside a sentence (the paper credits) are exempt, as WCAG 2.5.8 allows. */
+
+/* ── Public chrome (components/PublicChrome.tsx) ──────────────
+   The site's bar and footer around an app page: their `.lp` boxes take no
+   room of their own, so the bar sticks to the window and the page between
+   keeps the app's own element styles. */
+.public-chrome { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; background: var(--bg); }
+.public-chrome__top,
+.public-chrome__foot { display: contents; }
+.public-chrome__main { flex: 1 0 auto; min-width: 0; }

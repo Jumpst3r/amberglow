@@ -88,13 +88,18 @@ type TitleQuery struct {
 	Title    string
 	Surnames []string // lower-cased, accent-free
 	Year     string
+	// ArxivID is the paper's arXiv identifier when it is known to be an arXiv
+	// preprint (a page-1 stamp, an arxiv.org address, an arXiv file name).
+	// Its first four digits date the work far more reliably than a year read
+	// off the pages, which is often the date of the latest version.
+	ArxivID string
 }
 
 // TitleQueryFor builds the query from a document row: the exact family names
 // when the paper has structured creators, otherwise the surnames read out of
 // its author string.
 func TitleQueryFor(d *db.Document) TitleQuery {
-	q := TitleQuery{Title: strings.TrimSpace(d.Description), Year: strings.TrimSpace(d.PubYear)}
+	q := TitleQuery{Title: strings.TrimSpace(d.Description), Year: strings.TrimSpace(d.PubYear), ArxivID: ArxivIDOfDocument(d)}
 	for _, c := range d.Creators {
 		if c.Role != "" && c.Role != db.RoleAuthor {
 			continue
@@ -162,11 +167,23 @@ func verify(q TitleQuery, c candidate) (TitleMatch, bool) {
 		}
 	}
 
+	// The arXiv DOI of the very preprint the paper is: its identifier already
+	// says which work it is, so the title is all there is left to check.
+	sameArxiv := q.ArxivID != "" && sameArxivID(arxivIDFromDOI(m.DOI), q.ArxivID)
+
 	m.AuthorsMatched, m.AuthorsCompared = surnameOverlap(q.Surnames, c.Surnames)
 	switch {
-	case m.AuthorsCompared > 0 && m.AuthorsMatched == 0:
+	case m.AuthorsCompared > 0 && m.AuthorsMatched < authorsNeeded(m.AuthorsCompared, distinctSurnames(c.Surnames)):
+		// One shared surname out of several is what an unrelated record with
+		// the same title and a common name looks like.
 		return m, false
 	case m.AuthorsCompared == 0:
+		// A preprint's authors are known to arXiv: a record that names nobody
+		// (or a paper whose names could not be read) is not evidence enough
+		// to replace its identity with another.
+		if q.ArxivID != "" && !sameArxiv {
+			return m, false
+		}
 		// Nothing to cross-check: only an unmistakable title will do, and never
 		// one that differs by its subtitle.
 		if m.SubtitleOnly || m.TitleSimilarity < 0.97 || len(a) < minUnattributedTitleLen {
@@ -174,10 +191,62 @@ func verify(q TitleQuery, c candidate) (TitleMatch, bool) {
 		}
 	}
 
-	if !yearsAgree(q.Year, c.Year) {
+	switch {
+	case sameArxiv:
+		// The preprint's own record: its date is its first version's, which
+		// a year read off the latest version's pages need not match.
+	case q.ArxivID != "":
+		// A preprint's published version follows it within a few years. A
+		// record of the same title a decade later is a reprint, a copy or
+		// another work. The posting date is the yardstick, not the paper's
+		// year, which is often its latest version's.
+		if !followsPreprint(q.ArxivID, c.Year) {
+			return m, false
+		}
+	case !yearsAgree(q.Year, c.Year):
 		return m, false
 	}
 	return m, true
+}
+
+// authorsNeeded is how many of the paper's surnames a record must share to
+// count as the same work, given how many were compared and how many distinct
+// names the record lists: a majority of the shorter list, and at least two
+// when both lists name two or more people. A miss here only leaves the paper
+// without a DOI; a false match puts a stranger's DOI in every citation of it.
+func authorsNeeded(compared, theirs int) int {
+	n := min(compared, theirs)
+	if n <= 1 {
+		return 1
+	}
+	return max(2, (n+1)/2)
+}
+
+func distinctSurnames(names []string) int {
+	seen := map[string]bool{}
+	for _, s := range names {
+		if s = normSurname(s); s != "" {
+			seen[s] = true
+		}
+	}
+	return len(seen)
+}
+
+// maxPreprintToPublicationYears is how long after its arXiv posting a
+// preprint's formally published version is still taken for it.
+const maxPreprintToPublicationYears = 3
+
+// followsPreprint reports whether a record dated year can be the published
+// version of the arXiv preprint id: from the year before its posting (an
+// accepted paper posted late) to a few years after. An undated record, or an
+// id with no date in it, has nothing to contradict.
+func followsPreprint(id, year string) bool {
+	ay := arxivYear(id)
+	cy, err := strconv.Atoi(strings.TrimSpace(year))
+	if ay == 0 || err != nil || cy == 0 {
+		return true
+	}
+	return cy >= ay-1 && cy <= ay+maxPreprintToPublicationYears
 }
 
 // better reports whether match x should be preferred over y when both verify.
@@ -470,7 +539,10 @@ func LookupDOIByTitle(ctx context.Context, tag, docID string, q TitleQuery, useC
 // title and, on a verified match, store it and the citation sources' metadata.
 // Returns the adopted DOI, or "". A lookup that got an answer, match or not, is
 // recorded, so the backfill does not repeat it for nothing.
-func findAndAdoptDOIByTitle(ctx context.Context, jobID, docID string, useCrossref, useOC, useOA bool) string {
+//
+// page1Text is the first page's text, read for an arXiv stamp the row does not
+// record anywhere else.
+func findAndAdoptDOIByTitle(ctx context.Context, jobID, docID, page1Text string, useCrossref, useOC, useOA bool) string {
 	doc, err := db.GetDocument(docID)
 	if err != nil || doc == nil {
 		logging.Ctx(ctx).Errorf("[enrich %s] reload doc %s for title search: %v", jobID, docID, err)
@@ -479,8 +551,12 @@ func findAndAdoptDOIByTitle(ctx context.Context, jobID, docID string, useCrossre
 	if HasAuthoritativeRecord(doc) {
 		return ""
 	}
+	q := TitleQueryFor(doc)
+	if q.ArxivID == "" {
+		q.ArxivID = ArxivIDFromStamp(page1Text)
+	}
 	sctx, cancel := context.WithTimeout(ctx, 45*time.Second)
-	m, ok, err := LookupDOIByTitle(sctx, "enrich "+jobID, docID, TitleQueryFor(doc), useCrossref, useOA)
+	m, ok, err := LookupDOIByTitle(sctx, "enrich "+jobID, docID, q, useCrossref, useOA)
 	cancel()
 	if err != nil {
 		return ""

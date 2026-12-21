@@ -78,7 +78,7 @@ func TestFetchCountsOnlyInScopeLibraryFinds(t *testing.T) {
 			return []Source{{DocID: "d1", Description: "In scope", Text: "passage", Score: 0.6}}
 		},
 	}
-	f, err := fetchAction(context.Background(), tools, "q", researchAction{Action: actSearchExternal, Query: "x"}, nil)
+	f, err := fetchAction(context.Background(), tools, "q", researchAction{Action: actSearchExternal, Query: "x"}, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

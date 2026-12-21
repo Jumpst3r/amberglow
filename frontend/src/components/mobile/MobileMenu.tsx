@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { EMPTY_SCOPE } from "../../lib/chatScope";
 import MobileScreen from "./MobileScreen";
 import ErrorBoundary from "../ErrorBoundary";
 import ThemeToggle from "../ThemeToggle";
 import { useBackDismiss } from "../../hooks/useBackDismiss";
-import StorageMeter from "../StorageMeter";
-import AICreditsMeter from "../AICreditsMeter";
+import UsageMeter from "../UsageMeter";
+import { bugReportUrl } from "../../lib/bugReportTarget";
 import CollectionTree from "../library/CollectionTree";
 import { ClearNotificationsButton, NotificationFeed } from "../NotificationInbox";
 import { useNotificationsState } from "../../hooks/NotificationsContext";
@@ -15,6 +16,7 @@ import { useStorageUsage } from "../../hooks/useStorageUsage";
 import { useAICredits } from "../../hooks/useAICredits";
 import { timeAgo } from "../../lib/timeAgo";
 import { avatarSrc } from "../../lib/avatar";
+import { useWhatsNew } from "../../lib/whatsNew";
 
 /**
  * Everything the phone's tab bar does not carry, as a stack of screens: a
@@ -62,11 +64,13 @@ const IconChevron = () => (
 );
 
 /** One row of a settings-style list: icon, label, optional value, chevron. */
-function Row({ icon, label, value, badge, onClick, danger }: {
+function Row({ icon, label, value, badge, dot, onClick, danger }: {
   icon: ReactNode;
   label: string;
   value?: string;
   badge?: number;
+  /** Something unseen behind the row, without a count. */
+  dot?: boolean;
   onClick: () => void;
   danger?: boolean;
 }) {
@@ -74,6 +78,8 @@ function Row({ icon, label, value, badge, onClick, danger }: {
     <button type="button" className={`mrow${danger ? " mrow--danger" : ""}`} onClick={onClick}>
       <span className="mrow__icon" aria-hidden="true">{icon}</span>
       <span className="mrow__label">{label}</span>
+      {dot && <span className="mrow__dot" aria-hidden="true" />}
+      {dot && <span className="sr-only">, new</span>}
       {badge !== undefined && badge > 0 && <span className="mrow__badge">{badge}</span>}
       {value && <span className="mrow__value">{value}</span>}
       <IconChevron />
@@ -95,6 +101,7 @@ export default function MobileMenu({ user, isAdmin, conversations, onDeleteConve
   const { usage } = useStorageUsage();
   const { credits } = useAICredits();
   const { count: pendingApprovals } = usePendingApprovals(isAdmin);
+  const whatsNew = useWhatsNew();
 
   const screen = stack.length > 0 ? stack[stack.length - 1] : null;
 
@@ -168,7 +175,9 @@ export default function MobileMenu({ user, isAdmin, conversations, onDeleteConve
           above the list. Upload (the library header's "+") and the inbox (a
           tab of its own) are deliberately not repeated here. */}
       <div className="mquick">
-        <button type="button" className="mquick__btn mquick__btn--primary" onClick={() => go("/search")}>
+        {/* A new chat starts from the whole library, not from the last
+            chat's scope (App adopts a scope handed over). */}
+        <button type="button" className="mquick__btn mquick__btn--primary" onClick={() => { close(); navigate("/search", { state: { scope: EMPTY_SCOPE } }); }}>
           <Stroke><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></Stroke>
           New chat
         </button>
@@ -209,6 +218,25 @@ export default function MobileMenu({ user, isAdmin, conversations, onDeleteConve
         {(hosted.pages ?? []).filter((p) => p.menuLabel).map((p) => (
           <Row key={p.path} label={p.menuLabel!} onClick={() => go(p.path)} icon={p.icon} />
         ))}
+        {whatsNew && (
+          <Row
+            label={whatsNew.label}
+            dot={whatsNew.unread}
+            onClick={() => {
+              whatsNew.markSeen();
+              if (whatsNew.internal) go(whatsNew.href);
+              else window.open(whatsNew.href, "_blank", "noopener,noreferrer");
+            }}
+            icon={<Stroke><path d="M12 3l1.8 4.9L19 9.7l-5.2 1.8L12 16.4l-1.8-4.9L5 9.7l5.2-1.8z" /><path d="M19 15l.7 1.8 1.8.7-1.8.7L19 20l-.7-1.8-1.8-.7 1.8-.7z" /></Stroke>}
+          />
+        )}
+        {bugReportUrl() && (
+          <Row
+            label="Report a bug"
+            onClick={() => window.open(bugReportUrl()!, "_blank", "noopener,noreferrer")}
+            icon={<Stroke><path d="M9 7.13v-1a3 3 0 1 1 6 0v1" /><path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6M12 20v-9" /><path d="M6 13H2M22 13h-4" /></Stroke>}
+          />
+        )}
         <Row
           label="Open-source licenses"
           onClick={() => go("/licenses")}
@@ -234,8 +262,7 @@ export default function MobileMenu({ user, isAdmin, conversations, onDeleteConve
       {/* Storage closes the list rather than being pinned over it, where it
           would hide the groups on a short phone. */}
       <section className="mgroup mstorage" aria-label="Storage and AI credits">
-        <StorageMeter usage={usage} />
-        <AICreditsMeter credits={credits} />
+        <UsageMeter usage={usage} credits={credits} />
       </section>
 
       <a className="msignout" href="/api/auth/logout">
@@ -281,10 +308,11 @@ export default function MobileMenu({ user, isAdmin, conversations, onDeleteConve
       onBack={stack.length > 1 ? pop : undefined}
       onClose={close}
       className={`mscreen--${screen}`}
+      actions={screen === "inbox" ? <ClearNotificationsButton className="mscreen__action" /> : undefined}
     >
       {screen === "root" && root}
       {screen === "chats" && chats}
-      {screen === "inbox" && <div className="minbox"><div className="minbox__actions"><ClearNotificationsButton /></div><ErrorBoundary label="Inbox" variant="inline"><NotificationFeed onNavigate={close} /></ErrorBoundary></div>}
+      {screen === "inbox" && <div className="minbox"><ErrorBoundary label="Inbox" variant="inline"><NotificationFeed onNavigate={close} /></ErrorBoundary></div>}
       {screen === "collections" && (
         <div className="mcollections">
           <CollectionTree variant="sheet" onPick={close} />

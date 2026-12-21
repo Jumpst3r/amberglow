@@ -130,7 +130,7 @@ func gatherAccountExport(userID, name string) (*accountExport, map[string]db.Doc
 	if err != nil {
 		return fail("failed to gather the library", err)
 	}
-	tags, err := db.ListTagsForDocuments(ids)
+	tags, err := db.ListTagsForDocuments(userID, ids)
 	if err != nil {
 		return fail("failed to gather tags", err)
 	}

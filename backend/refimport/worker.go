@@ -41,18 +41,25 @@ var running sync.Once
 func StartWorker() {
 	running.Do(func() {
 		logging.Infof("[refimport-worker] starting")
-		logging.GoForever("refimport.pollLoop", func() { pollLoop() })
+		for slot := range importSlots {
+			logging.GoForever("refimport.pollLoop", func() { pollLoop(slot) })
+		}
 		logging.GoForever("refimport.maintenanceLoop", func() { maintenanceLoop() })
 	})
 }
 
-func pollLoop() {
+// importSlots is how many imports one worker process runs at once. An account
+// has one import running at a time (db.ClaimRefImportBatch), so a long one
+// holds one slot and other accounts' imports run in the rest.
+const importSlots = 2
+
+func pollLoop(slot int) {
 	host, _ := os.Hostname()
 	if host == "" {
 		host = "worker"
 	}
 	pid := strconv.Itoa(os.Getpid())
-	claimID := host + "-" + pid + "-refimport"
+	claimID := host + "-" + pid + "-refimport-" + strconv.Itoa(slot)
 
 	for {
 		items, err := db.ClaimRefImportBatch(1, claimID)
@@ -108,24 +115,28 @@ func processImport(item db.RefImportQueueItem) {
 	if job == nil {
 		job = jobs.R.Restore(*row)
 	}
+	if item.StaleClaims >= db.MaxImportStaleClaims {
+		// It took its worker down (or hung it) every time it was tried.
+		logging.Errorf("[refimport-worker] job %s: claim went stale %d times; giving up", item.JobID, item.StaleClaims)
+		failAndCleanup(item, job, jobs.Public("this import stopped partway several times, so it was cancelled; try importing fewer references at a time", nil))
+		return
+	}
 
 	stage := strFromExtra(row.Extra, "stage")
 	switch stage {
 	case "awaiting_review":
 		// Returning from a pause — confirm the user has finished resolving
 		// before doing any more work.
-		unresolved, err := db.CountUnresolvedRefImportEntries(item.JobID)
-		if err != nil {
-			logging.Errorf("[refimport-worker] count unresolved %s: %v", item.JobID, err)
-			_ = db.ReleaseRefImportClaim(item.JobID)
+		if holdForReview(item.JobID) {
+			// Not ready yet: held until the next resolution arrives.
 			return
 		}
-		if unresolved > 0 {
-			// Not ready yet: hold it until the next resolution arrives.
-			_ = db.HoldRefImport(item.JobID)
+		if cancelled(item.JobID) {
+			_ = db.DeleteRefImportItem(item.JobID)
+			cleanupUpload(item)
 			return
 		}
-		runImporting(item, row, job)
+		runImporting(item, row, job, countersFromExtra(row.Extra))
 		return
 	default:
 		runParseAndMatch(item, row, job)
@@ -190,6 +201,12 @@ func runParseAndMatch(item db.RefImportQueueItem, row *db.JobRow, job *jobs.Job)
 		failAndCleanup(item, job, jobs.Public("no entries could be read from this file", nil))
 		return
 	}
+	// Checked before a row is written for any of them: one import is held to
+	// a number of entries, so a huge file cannot fill the database.
+	if err := db.CheckImportEntries(row.UserID, len(entries)); err != nil {
+		failAndCleanup(item, job, jobs.Public(err.Error(), nil))
+		return
+	}
 
 	job.SetExtra("total_items", len(entries))
 	job.SetExtra("stage", "matching")
@@ -227,25 +244,175 @@ func runParseAndMatch(item db.RefImportQueueItem, row *db.JobRow, job *jobs.Job)
 	}
 
 	if conflicts > 0 {
+		// The owner is asked about the duplicates at once, and the entries
+		// that are new to the library are added while they decide: holding
+		// those back until every duplicate is settled would leave nothing
+		// in the library for as long as the review sits unanswered.
 		job.SetExtra("stage", "awaiting_review")
 		job.SetExtra("conflict_count", conflicts)
 		job.PersistExtra()
-		// Hold the row until the owner resolves the conflicts; the resolve
-		// handler releases it and the next pickup re-enters processImport
-		// via the awaiting_review branch.
-		_ = db.HoldRefImport(item.JobID)
+		logging.Infof("[refimport-worker] job %s: %d conflict(s) need review; importing the new entries meanwhile", item.JobID, conflicts)
+
+		c := &importCounters{}
+		if rows, err := db.ListRefImportEntriesByJob(item.JobID); err != nil {
+			logging.Errorf("[refimport-worker] list entries %s: %v", item.JobID, err)
+		} else {
+			run := newImportRun(item, row, job, pdfsRoot)
+			run.importEntries(rows, func(e db.RefImportEntry) bool { return len(e.Matches) == 0 }, c, false)
+		}
+
+		if !holdForReview(item.JobID) {
+			// Answered (or cancelled) while the new entries went in: carry
+			// on with this claim rather than wait for the next one.
+			if cancelled(item.JobID) {
+				_ = db.DeleteRefImportItem(item.JobID)
+				cleanupUpload(item)
+				return
+			}
+			runImporting(item, row, job, c)
+			return
+		}
 		logging.Infof("[refimport-worker] job %s paused: %d conflict(s) need review", item.JobID, conflicts)
 		return
 	}
 
 	// No conflicts — proceed straight to importing.
-	runImporting(item, row, job)
+	runImporting(item, row, job, &importCounters{})
+}
+
+// holdForReview parks a job whose duplicates are still unanswered, and
+// reports whether it did (or otherwise left the job for a later poll). It
+// does not when every duplicate has been answered or the job was cancelled
+// since. An answer can land while the hold is being written (the resolve
+// handler unholds before the hold is in), so it looks once more afterwards
+// and lifts the hold itself: the job is never left parked with nothing left
+// to wait for.
+func holdForReview(jobID string) bool {
+	settled, err := reviewSettled(jobID)
+	if err != nil {
+		logging.Errorf("[refimport-worker] count unresolved %s: %v", jobID, err)
+		// Tried again on the next poll.
+		_ = db.ReleaseRefImportClaim(jobID)
+		return true
+	}
+	if settled {
+		return false
+	}
+	if err := db.HoldRefImport(jobID); err != nil {
+		logging.Errorf("[refimport-worker] hold %s: %v", jobID, err)
+	}
+	if settled, err := reviewSettled(jobID); err != nil || settled {
+		// The claim is already released: the next poll picks it up again.
+		if err := db.UnholdRefImport(jobID); err != nil {
+			logging.Errorf("[refimport-worker] unhold %s: %v", jobID, err)
+		}
+	}
+	return true
+}
+
+// reviewSettled reports whether nothing is left for the owner to answer:
+// every duplicate has a resolution, or the job was cancelled.
+func reviewSettled(jobID string) (bool, error) {
+	if cancelled(jobID) {
+		return true, nil
+	}
+	n, err := db.CountUnresolvedRefImportEntries(jobID)
+	return n == 0, err
+}
+
+// cancelled reports whether the job has been stopped by its owner.
+func cancelled(jobID string) bool {
+	row, err := db.GetJobByID(jobID)
+	return err == nil && row != nil && (jobs.IsTerminalStatus(row.Status) || row.Status == "abandoned")
+}
+
+// importCounters is the running tally of an import, persisted on the job
+// after every entry so the tray can show it while the import runs.
+type importCounters struct {
+	imported, skipped, replaced, merged, failed int
+	// withPDF and references split the papers added (imported or replaced)
+	// by whether a PDF went with them; fetchedPDF of withPDF were fetched
+	// as open-access copies.
+	withPDF, fetchedPDF, references int
+	errors                          []string
+}
+
+// countersFromExtra picks up the tally a paused import persisted before it
+// stopped for review.
+func countersFromExtra(extra map[string]any) *importCounters {
+	return &importCounters{
+		imported:   intFromExtra(extra, "imported"),
+		skipped:    intFromExtra(extra, "skipped"),
+		replaced:   intFromExtra(extra, "replaced"),
+		merged:     intFromExtra(extra, "merged"),
+		failed:     intFromExtra(extra, "failed"),
+		withPDF:    intFromExtra(extra, "with_pdf"),
+		fetchedPDF: intFromExtra(extra, "fetched_pdf"),
+		references: intFromExtra(extra, "references"),
+		errors:     stringsFromExtra(extra, "errors"),
+	}
+}
+
+// added counts a paper put in the library, by whether its PDF came with it.
+func (c *importCounters) added(pdf pdfOutcome) {
+	switch pdf {
+	case pdfFetched:
+		c.withPDF++
+		c.fetchedPDF++
+	case pdfAttached:
+		c.withPDF++
+	default:
+		c.references++
+	}
+}
+
+func (c *importCounters) addError(s string) {
+	if len(c.errors) < 50 {
+		c.errors = append(c.errors, s)
+	}
+}
+
+// importRun is what walking the entries of one import needs.
+type importRun struct {
+	item           db.RefImportQueueItem
+	job            *jobs.Job
+	pdfsRoot       string
+	userID         string
+	userName       string
+	collectionName string
+	collectionID   string
+	autoFetch      bool
+	// One budget for the whole import: entries are handed to the ingestion
+	// pipeline faster than they come out of it, so the storage limit has to
+	// be applied against what this import has already committed as well as
+	// against what is recorded against the account.
+	budget *db.StorageBudget
+	// Every log line about this import carries job_id, job_type and
+	// user_ref, so one filter on job_id shows the whole run.
+	logCtx logging.Logger
+}
+
+func newImportRun(item db.RefImportQueueItem, row *db.JobRow, job *jobs.Job, pdfsRoot string) *importRun {
+	return &importRun{
+		item:           item,
+		job:            job,
+		pdfsRoot:       pdfsRoot,
+		userID:         row.UserID,
+		userName:       strFromExtra(row.Extra, "user_name"),
+		collectionName: strFromExtra(row.Extra, "collection"),
+		collectionID:   strFromExtra(row.Extra, "collection_id"),
+		autoFetch:      boolFromExtra(row.Extra, "auto_fetch"),
+		budget:         db.NewStorageBudget(row.UserID),
+		logCtx:         logging.Ctx(job.Context(context.Background())),
+	}
 }
 
 // runImporting walks every entry, applies the user's resolution, and
 // dispatches imports through the rag pipeline. Always runs on a freshly
-// re-claimed job so we hold the lock for the whole import phase.
-func runImporting(item db.RefImportQueueItem, row *db.JobRow, job *jobs.Job) {
+// re-claimed job so we hold the lock for the whole import phase. Entries
+// already handled (the new ones, added while the duplicates were reviewed)
+// are passed over; c carries their tally.
+func runImporting(item db.RefImportQueueItem, row *db.JobRow, job *jobs.Job, c *importCounters) {
 	defer func() {
 		if err := db.DeleteRefImportItem(item.JobID); err != nil {
 			logging.Errorf("[refimport-worker] delete queue row %s: %v", item.JobID, err)
@@ -270,139 +437,185 @@ func runImporting(item db.RefImportQueueItem, row *db.JobRow, job *jobs.Job) {
 		return
 	}
 
-	collectionName := strFromExtra(row.Extra, "collection")
-	collectionID := strFromExtra(row.Extra, "collection_id")
-	userID := row.UserID
-	userName := strFromExtra(row.Extra, "user_name")
-	autoFetch := boolFromExtra(row.Extra, "auto_fetch")
-
-	// One budget for the whole import: entries are handed to the ingestion
-	// pipeline faster than they come out of it, so the storage limit has to be
-	// applied against what this import has already committed as well as
-	// against what is recorded against the account.
-	budget := db.NewStorageBudget(userID)
-
-	imported, skipped, replaced, merged, failed := 0, 0, 0, 0, 0
-	var errStrs []string
-	apnd := func(s string) {
-		if len(errStrs) < 50 {
-			errStrs = append(errStrs, s)
-		}
-	}
-	// Every log line about this import carries job_id, job_type and
-	// user_ref, so one filter on job_id shows the whole run.
-	logCtx := logging.Ctx(job.Context(context.Background()))
-	// entryFailed records one entry that could not be imported. The job's
-	// own errors list is capped at 50 for the UI and the entry row is only in
-	// the database, so this log line is the one complete record of every
-	// failure and why.
-	entryFailed := func(e db.RefImportEntry, resolution, title string, err error) {
-		failed++
-		if title != "" {
-			apnd(fmt.Sprintf("%s: %v", title, err))
-		} else {
-			apnd(fmt.Sprintf("entry %d: %v", e.EntryIndex, err))
-		}
-		logCtx.Errorf("[refimport-worker] job %s entry %d (%s) %q failed: %v",
-			item.JobID, e.EntryIndex, resolution, title, err)
-		if dbErr := db.MarkRefImportEntryDone(e.ID, "failed", "", err.Error()); dbErr != nil {
-			logCtx.Errorf("[refimport-worker] job %s entry %d: record failure: %v", item.JobID, e.EntryIndex, dbErr)
-		}
-	}
-
-	for i, e := range rows {
-		var entry RefEntry
-		if err := json.Unmarshal(e.Parsed, &entry); err != nil {
-			entryFailed(e, "parse", "", fmt.Errorf("parse: %w", err))
-			continue
-		}
-
-		resolution := ""
-		if e.Resolution.Valid {
-			resolution = e.Resolution.String
-		}
-		// "skip" is also the implicit choice when the user never resolved
-		// the entry but it had no matches; new entries always run "import".
-		hasMatches := len(e.Matches) > 0
-		if !hasMatches {
-			resolution = "import"
-		}
-
-		switch resolution {
-		case "skip":
-			skipped++
-			_ = db.MarkRefImportEntryDone(e.ID, "skipped", "", "")
-		case "replace":
-			docID, err := importEntry(entry, pdfsRoot, autoFetch, userID, userName, collectionName, collectionID, budget)
-			if err != nil {
-				entryFailed(e, resolution, entry.Title, err)
-				continue
-			}
-			// Delete the existing matched documents only after the new one
-			// is queued, so a failed import leaves them where they were.
-			deleteMatchedDocs(e.Matches, userID)
-			replaced++
-			_ = db.MarkRefImportEntryDone(e.ID, "imported", docID, "")
-		case "merge":
-			if err := mergeIntoExisting(entry, e); err != nil {
-				entryFailed(e, resolution, entry.Title, err)
-				continue
-			}
-			merged++
-			_ = db.MarkRefImportEntryDone(e.ID, "imported", "", "")
-		case "keep_both", "import":
-			docID, err := importEntry(entry, pdfsRoot, autoFetch, userID, userName, collectionName, collectionID, budget)
-			if err != nil {
-				entryFailed(e, resolution, entry.Title, err)
-				continue
-			}
-			imported++
-			_ = db.MarkRefImportEntryDone(e.ID, "imported", docID, "")
-		default:
-			// Treat unresolved-but-with-matches entries as skip for safety.
-			skipped++
-			_ = db.MarkRefImportEntryDone(e.ID, "skipped", "", "no resolution")
-		}
-
-		job.SetProgress(i+1, len(rows), "")
-		persistCounters(job, len(rows), imported, skipped, replaced, merged, failed, errStrs)
+	run := newImportRun(item, row, job, pdfsRoot)
+	if !run.importEntries(rows, func(db.RefImportEntry) bool { return true }, c, true) {
+		run.logCtx.Infof("[refimport-worker] job %s cancelled after imported=%d replaced=%d merged=%d",
+			item.JobID, c.imported, c.replaced, c.merged)
+		return
 	}
 
 	job.SetExtra("stage", "completed")
 	job.PersistExtra()
 	job.Complete("completed")
-	done := logCtx.Infof
-	if failed > 0 {
-		done = logCtx.Warnf
+	done := run.logCtx.Infof
+	if c.failed > 0 {
+		done = run.logCtx.Warnf
 	}
-	done("[refimport-worker] job %s done: total=%d imported=%d skipped=%d replaced=%d merged=%d failed=%d",
-		item.JobID, len(rows), imported, skipped, replaced, merged, failed)
+	done("[refimport-worker] job %s done: total=%d imported=%d skipped=%d replaced=%d merged=%d failed=%d with_pdf=%d references=%d",
+		item.JobID, len(rows), c.imported, c.skipped, c.replaced, c.merged, c.failed, c.withPDF, c.references)
 }
 
+// importEntries handles each entry still pending that want selects, applying
+// the owner's resolution to those that matched a paper in the library, and
+// persists the tally after each one. showProgress moves the job's progress
+// bar; the entries added while a review is open leave it alone. It stops, and
+// returns false, when the owner cancels the import: the papers already added
+// stay.
+func (r *importRun) importEntries(rows []db.RefImportEntry, want func(db.RefImportEntry) bool, c *importCounters, showProgress bool) bool {
+	// entryFailed records one entry that could not be imported. The job's
+	// own errors list is capped at 50 for the UI and the entry row is only in
+	// the database, so this log line is the one complete record of every
+	// failure and why.
+	entryFailed := func(e db.RefImportEntry, resolution, title string, err error) {
+		c.failed++
+		if title != "" {
+			c.addError(fmt.Sprintf("%s: %v", title, err))
+		} else {
+			c.addError(fmt.Sprintf("entry %d: %v", e.EntryIndex, err))
+		}
+		r.logCtx.Errorf("[refimport-worker] job %s entry %d (%s) %q failed: %v",
+			r.item.JobID, e.EntryIndex, resolution, title, err)
+		if dbErr := db.MarkRefImportEntryDone(e.ID, "failed", "", err.Error()); dbErr != nil {
+			r.logCtx.Errorf("[refimport-worker] job %s entry %d: record failure: %v", r.item.JobID, e.EntryIndex, dbErr)
+		}
+	}
+
+	for i, e := range rows {
+		if e.Status != "" && e.Status != "pending" {
+			// Handled already, before the review was answered.
+			if showProgress {
+				r.job.SetProgress(i+1, len(rows), "")
+			}
+			continue
+		}
+		if !want(e) {
+			continue
+		}
+		if cancelled(r.item.JobID) {
+			return false
+		}
+		r.importOne(e, c, entryFailed)
+		if showProgress {
+			r.job.SetProgress(i+1, len(rows), "")
+		}
+		persistCounters(r.job, len(rows), c)
+	}
+	return true
+}
+
+func (r *importRun) importOne(e db.RefImportEntry, c *importCounters, entryFailed func(db.RefImportEntry, string, string, error)) {
+	var entry RefEntry
+	if err := json.Unmarshal(e.Parsed, &entry); err != nil {
+		entryFailed(e, "parse", "", fmt.Errorf("parse: %w", err))
+		return
+	}
+
+	resolution := ""
+	if e.Resolution.Valid {
+		resolution = e.Resolution.String
+	}
+	// "skip" is also the implicit choice when the user never resolved
+	// the entry but it had no matches; new entries always run "import".
+	if len(e.Matches) == 0 {
+		resolution = "import"
+	}
+
+	switch resolution {
+	case "skip":
+		c.skipped++
+		_ = db.MarkRefImportEntryDone(e.ID, "skipped", "", "")
+	case "replace":
+		docID, pdf, err := addEntry(entry, r.pdfsRoot, r.autoFetch, r.userID, r.userName, r.collectionName, r.collectionID, r.budget)
+		if err != nil {
+			entryFailed(e, resolution, entry.Title, err)
+			return
+		}
+		// Delete the existing matched documents only after the new one
+		// is queued, so a failed import leaves them where they were.
+		deleteMatchedDocs(e.Matches, r.userID)
+		c.replaced++
+		c.added(pdf)
+		_ = db.MarkRefImportEntryDone(e.ID, "imported", docID, "")
+	case "merge":
+		if err := mergeIntoExisting(entry, e); err != nil {
+			entryFailed(e, resolution, entry.Title, err)
+			return
+		}
+		c.merged++
+		_ = db.MarkRefImportEntryDone(e.ID, "imported", "", "")
+	case "keep_both", "import":
+		docID, pdf, err := addEntry(entry, r.pdfsRoot, r.autoFetch, r.userID, r.userName, r.collectionName, r.collectionID, r.budget)
+		if err != nil {
+			entryFailed(e, resolution, entry.Title, err)
+			return
+		}
+		c.imported++
+		c.added(pdf)
+		_ = db.MarkRefImportEntryDone(e.ID, "imported", docID, "")
+	default:
+		// Treat unresolved-but-with-matches entries as skip for safety.
+		c.skipped++
+		_ = db.MarkRefImportEntryDone(e.ID, "skipped", "", "no resolution")
+	}
+}
+
+// addEntry adds one entry to the library; tests replace it to follow the
+// order entries are added in without running the ingestion pipeline.
+var addEntry = importEntry
+
+// pdfOutcome says whether an added paper came with its PDF.
+type pdfOutcome int
+
+const (
+	// pdfNone: added as a reference, with no PDF.
+	pdfNone pdfOutcome = iota
+	// pdfAttached: the PDF came with the import.
+	pdfAttached
+	// pdfFetched: an open-access copy was fetched for it.
+	pdfFetched
+)
+
 // importEntry stages a PDF (from the upload, or via auto-fetch) and hands
-// it off to the existing rag pipeline. Returns the new document ID.
+// it off to the existing rag pipeline. Returns the new document ID and
+// whether its PDF went with it.
 // When no PDF can be obtained we still create a metadata-only document
 // row so the user sees the entry in their library; the standard pipeline
 // is skipped because there is nothing to chunk.
-func importEntry(e RefEntry, pdfsRoot string, autoFetch bool, userID, userName, collectionName, collectionID string, budget *db.StorageBudget) (string, error) {
+func importEntry(e RefEntry, pdfsRoot string, autoFetch bool, userID, userName, collectionName, collectionID string, budget *db.StorageBudget) (string, pdfOutcome, error) {
+	// The import can outlive the importer's write access to the collection
+	// it was started in (a review can wait indefinitely): what it adds after
+	// that stays in their own library, unfiled.
+	if collectionID != "" && !db.MayFileInto(userID, collectionID) {
+		collectionID, collectionName = "", ""
+	}
 	pdfPath := ""
+	outcome := pdfNone
 	if e.AttachmentPath != "" && pdfsRoot != "" {
 		pdfPath = resolveAttachment(pdfsRoot, e.AttachmentPath)
+		if pdfPath != "" {
+			outcome = pdfAttached
+		}
 	}
 	if pdfPath == "" && autoFetch {
-		if p := tryFetchPDF(e); p != "" {
+		if p := tryFetchPDF(e, userID); p != "" {
 			pdfPath = p
+			outcome = pdfFetched
 			defer os.Remove(pdfPath)
 		}
 	}
 
+	// Every entry is a document row: it needs room under the document cap
+	// and for its record, whether or not a PDF follows.
+	if err := budget.ReserveDocument(); err != nil {
+		return "", pdfNone, err
+	}
 	// The row goes in first, with everything the file says about the paper,
 	// so it cites and exports at once, and the PDF is then ingested into this
 	// same row. Written after the PDF job was submitted, the metadata could
 	// arrive before the pipeline created the row and update nothing.
 	docID, colID, colPath, err := insertMetadataOnlyDoc(e, userID, userName, collectionName, collectionID)
 	if err != nil {
-		return "", err
+		return "", pdfNone, err
 	}
 	// The row went in hidden (ImportStateWriting) and is whole now. A paper
 	// with a PDF on its way shows at once, marked as such; one without is
@@ -415,7 +628,7 @@ func importEntry(e RefEntry, pdfsRoot string, autoFetch bool, userID, userName, 
 	if pdfPath == "" {
 		rag.EnrichReference(docID, userID)
 		settle("")
-		return docID, nil
+		return docID, pdfNone, nil
 	}
 	// Before the job is submitted, so a quick ingest's attach (which clears
 	// the mark) cannot land first and be overwritten.
@@ -425,8 +638,9 @@ func importEntry(e RefEntry, pdfsRoot string, autoFetch bool, userID, userName, 
 		logging.Warnf("[refimport-worker] doc %s kept without its PDF: %v", docID, err)
 		settle("")
 		rag.EnrichReference(docID, userID)
+		return docID, pdfNone, nil
 	}
-	return docID, nil
+	return docID, outcome, nil
 }
 
 func dispatchWithPDF(docID string, e RefEntry, pdfPath, userID, userName, collectionPath, collectionID string, budget *db.StorageBudget) error {
@@ -670,13 +884,14 @@ func deleteMatchedDocs(matchesRaw json.RawMessage, userID string) {
 // tryFetchPDF downloads an open-access PDF for the entry through the shared
 // fetcher the Discover page uses: arXiv when the entry names an arXiv id or
 // URL, otherwise Unpaywall by DOI. Returns the path to a temp file on success,
-// or "" when there is none to be had.
-func tryFetchPDF(e RefEntry) string {
+// or "" when there is none to be had. The hosts' budgets are shared between
+// accounts, so a long list takes turns with everyone else's downloads.
+func tryFetchPDF(e RefEntry, userID string) string {
 	id := e.ArxivID
 	if id == "" && strings.Contains(e.URL, "arxiv.org") {
 		id = arxivIDFromURL(e.URL)
 	}
-	path, _ := oafetch.Fetch(context.Background(), e.DOI, id, true)
+	path, _ := oafetch.Fetch(oafetch.ForRequester(context.Background(), userID), e.DOI, id, true)
 	return path
 }
 
@@ -725,15 +940,20 @@ func failAndCleanup(item db.RefImportQueueItem, job *jobs.Job, err error) {
 	cleanupUpload(item)
 }
 
-func persistCounters(job *jobs.Job, total, imported, skipped, replaced, merged, failed int, errStrs []string) {
+func persistCounters(job *jobs.Job, total int, c *importCounters) {
 	job.SetExtraLocal("total_items", total)
-	job.SetExtraLocal("imported", imported)
-	job.SetExtraLocal("skipped", skipped)
-	job.SetExtraLocal("replaced", replaced)
-	job.SetExtraLocal("merged", merged)
-	job.SetExtraLocal("failed", failed)
-	if errStrs != nil {
-		job.SetExtraLocal("errors", errStrs)
+	job.SetExtraLocal("imported", c.imported)
+	job.SetExtraLocal("skipped", c.skipped)
+	job.SetExtraLocal("replaced", c.replaced)
+	job.SetExtraLocal("merged", c.merged)
+	job.SetExtraLocal("failed", c.failed)
+	// What the papers added came with: the tray tells those with a PDF from
+	// those added as references.
+	job.SetExtraLocal("with_pdf", c.withPDF)
+	job.SetExtraLocal("fetched_pdf", c.fetchedPDF)
+	job.SetExtraLocal("references", c.references)
+	if c.errors != nil {
+		job.SetExtraLocal("errors", c.errors)
 	}
 	job.PersistExtra()
 }
@@ -801,7 +1021,10 @@ func stagePDFsArchive(item db.RefImportQueueItem, _ map[string]any) (string, fun
 		}
 		return "", nil, err
 	}
-	cleanups = append(cleanups, func() { os.RemoveAll(dest) })
+	cleanups = append(cleanups, func() {
+		forgetAttachments(dest)
+		os.RemoveAll(dest)
+	})
 	return dest, func() {
 		for _, c := range cleanups {
 			c()
@@ -844,20 +1067,59 @@ func resolveAttachment(root, rel string) string {
 			return p
 		}
 	}
-	// Walk for a basename match — handles the common case where Mendeley
+	// Look for a basename match — handles the common case where Mendeley
 	// records absolute paths the worker cannot reproduce.
-	target := filepath.Base(rel)
-	var found string
-	_ = filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
-		if err != nil || info == nil || info.IsDir() {
+	return attachmentsIn(root).find(root, filepath.Base(rel))
+}
+
+// attachmentIndex maps the lower-cased names of the files in a staged PDF
+// archive to their paths, the first in walk order for a repeated name. It is
+// built once per archive, the first time an entry's attachment is not where
+// its path says: walking the archive for every entry instead took time in
+// the number of entries times the number of files.
+type attachmentIndex struct {
+	once   sync.Once
+	byName map[string]string
+}
+
+var (
+	attachmentIndexesMu sync.Mutex
+	attachmentIndexes   = map[string]*attachmentIndex{}
+)
+
+func attachmentsIn(root string) *attachmentIndex {
+	attachmentIndexesMu.Lock()
+	defer attachmentIndexesMu.Unlock()
+	ix, ok := attachmentIndexes[root]
+	if !ok {
+		ix = &attachmentIndex{}
+		attachmentIndexes[root] = ix
+	}
+	return ix
+}
+
+// forgetAttachments drops root's index once its archive is removed.
+func forgetAttachments(root string) {
+	attachmentIndexesMu.Lock()
+	delete(attachmentIndexes, root)
+	attachmentIndexesMu.Unlock()
+}
+
+func (ix *attachmentIndex) find(root, name string) string {
+	ix.once.Do(func() {
+		ix.byName = map[string]string{}
+		_ = filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
+			if err != nil || info == nil || info.IsDir() {
+				return nil
+			}
+			key := strings.ToLower(info.Name())
+			if _, seen := ix.byName[key]; !seen {
+				ix.byName[key] = path
+			}
 			return nil
-		}
-		if strings.EqualFold(info.Name(), target) && found == "" {
-			found = path
-		}
-		return nil
+		})
 	})
-	return found
+	return ix.byName[strings.ToLower(name)]
 }
 
 func strFromExtra(extra map[string]any, key string) string {
@@ -868,6 +1130,34 @@ func strFromExtra(extra map[string]any, key string) string {
 func boolFromExtra(extra map[string]any, key string) bool {
 	v, _ := extra[key].(bool)
 	return v
+}
+
+// intFromExtra reads a count as the job holds it in memory (int) or as it
+// comes back from the job's stored JSON (float64).
+func intFromExtra(extra map[string]any, key string) int {
+	switch v := extra[key].(type) {
+	case int:
+		return v
+	case float64:
+		return int(v)
+	}
+	return 0
+}
+
+func stringsFromExtra(extra map[string]any, key string) []string {
+	switch v := extra[key].(type) {
+	case []string:
+		return v
+	case []any:
+		out := make([]string, 0, len(v))
+		for _, e := range v {
+			if s, ok := e.(string); ok {
+				out = append(out, s)
+			}
+		}
+		return out
+	}
+	return nil
 }
 
 func firstNonEmpty(values ...string) string {

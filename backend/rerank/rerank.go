@@ -131,12 +131,24 @@ func Rerank(ctx context.Context, query string, documents []string, topK int) ([]
 		}
 	}
 
-	aiusage.Record(ctx, aiusage.Event{
+	aiusage.Record(ctx, usageEvent(meta, searchUnitEstimate(query, documents)))
+	return results, &meta, nil
+}
+
+// usageEvent is the usage to record for a rerank whose response reported
+// meta. A response that reports neither search units nor tokens is still
+// billed: it is counted as the estimate the hold was made with, rather than
+// as free.
+func usageEvent(meta Meta, estimate int64) aiusage.Event {
+	e := aiusage.Event{
 		Provider: providerTag, Model: model,
 		InputTokens: int64(meta.InputTokens), OutputTokens: int64(meta.OutputTokens),
 		BilledUnits: int64(meta.SearchUnits), BillingUnit: "search_unit",
-	})
-	return results, &meta, nil
+	}
+	if meta.SearchUnits == 0 && meta.InputTokens == 0 && meta.OutputTokens == 0 {
+		e.BilledUnits, e.Estimated = estimate, true
+	}
+	return e
 }
 
 // searchUnitEstimate bounds the search units a rerank bills: one per hundred

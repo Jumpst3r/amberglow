@@ -21,26 +21,15 @@ func checkDocAccess(userEmail, docID string) string {
 	return string(documentAccess(authz.Subject{UserID: userEmail}, docID))
 }
 
-// documentAccess is the shared lookup behind every document permission check.
+// checkDocAccessReadable reports whether the caller may read the document.
+func checkDocAccessReadable(userEmail, docID string) bool {
+	return documentAccess(authz.Subject{UserID: userEmail}, docID).CanRead()
+}
+
+// documentAccess is the shared lookup behind every document permission check
+// (db.DocumentAccess, which also refuses a trashed document).
 func documentAccess(subject authz.Subject, docID string) authz.Access {
-	// One query for every fact the rule needs (db.GetDocumentAccessFacts).
-	f, err := db.GetDocumentAccessFacts(docID, subject.UserID)
-	if err != nil {
-		return authz.None
-	}
-	// A trashed document is out of reach for everyone, owner included: this is
-	// the one check every access-gated read path shares, so gating it here is
-	// what keeps a paper in the trash out of the reader, the exports, the
-	// highlights and the per-paper chat. The trash's own handlers load the row
-	// directly, because they are the routes that are supposed to see it.
-	if f.Deleted {
-		return authz.None
-	}
-	facts := authz.DocumentFacts{OwnerID: f.OwnerID, MemberPermission: f.MemberPermission}
-	if f.OwnsCollection {
-		facts.CollectionOwnerID = subject.UserID
-	}
-	return authz.DocumentAccess(subject, facts)
+	return db.DocumentAccess(subject, docID)
 }
 
 // listHighlightsHandler returns all highlights for a document.
@@ -65,8 +54,9 @@ func listHighlightsHandler(c *gin.Context) {
 		// The owner sees only their own highlights.
 		highlights, err = db.ListHighlightsByDocument(docID, u.Email)
 	} else {
-		// Shared access: show all users' highlights.
-		highlights, err = db.ListHighlightsByDocumentAllUsers(docID)
+		// Shared access: their own highlights and those of the people they
+		// share a collection holding this paper with.
+		highlights, err = db.ListSharedHighlights(docID, u.Email)
 	}
 	if err != nil {
 		logging.Ctx(c.Request.Context()).Errorf("list highlights: %v", err)
@@ -104,6 +94,13 @@ func createHighlightHandler(c *gin.Context) {
 	access := checkDocAccess(u.Email, body.DocumentID)
 	if access == "" || access == "read" {
 		c.JSON(http.StatusNotFound, gin.H{"error": "document not found"})
+		return
+	}
+
+	// A highlight is stored data, charged to its author: refused when their
+	// account has no room for it.
+	size := int64(len(body.SelectedText) + len(body.Note) + len(body.ContextBefore) + len(body.ContextAfter))
+	if !dataFits(c, u.Email, size) {
 		return
 	}
 
@@ -165,6 +162,14 @@ func updateHighlightHandler(c *gin.Context) {
 	if err := c.ShouldBindJSON(&body); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request"})
 		return
+	}
+	if body.Note != nil {
+		old, err := db.HighlightNoteBytes(id, u.Email)
+		if err != nil {
+			logging.Ctx(c.Request.Context()).Warnf("update highlight: read note size: %v", err)
+		} else if !dataFits(c, u.Email, int64(len(*body.Note))-old) {
+			return
+		}
 	}
 	h, err := db.UpdateHighlight(id, u.Email, db.HighlightPatch{
 		Color: body.Color,

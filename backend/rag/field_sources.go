@@ -2,6 +2,7 @@ package rag
 
 import (
 	"context"
+	"strconv"
 	"strings"
 
 	"github.com/Jumpst3r/amberglow/backend/bibgen"
@@ -24,6 +25,9 @@ func inferredValues(meta Metadata) map[string]string {
 		out["number"] = meta.Number
 		if d := bibgen.ParseDate(meta.PubDate); d.Year > 0 {
 			out["pub_date"] = d.ISO()
+			// The year is written from the same date (storeWorkFields), so it
+			// is as much a guess, and a record of the paper replaces it.
+			out["pub_year"] = strconv.Itoa(d.Year)
 		}
 		work, cols := splitWorkExtra(meta)
 		for k, v := range work {

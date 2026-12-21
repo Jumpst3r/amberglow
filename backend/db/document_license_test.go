@@ -41,7 +41,7 @@ func TestDocumentLicenseRecordAndRecheck(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 4 || got[0].License != "cc-by" || !got[0].Checked || got[0].Title != "A paper" {
+	if len(got) != 4 || got[0].License != "cc-by" || !got[0].Checked || got[0].Title != "A paper" || !got[0].Lookupable {
 		t.Fatalf("got %+v", got)
 	}
 	for _, g := range got[1:] {

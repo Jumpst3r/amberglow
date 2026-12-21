@@ -10,14 +10,16 @@ import ThemeToggle from "./ThemeToggle";
 import NotificationInbox from "./NotificationInbox";
 import ModelIndicator from "./ModelIndicator";
 import CollectionTree from "./library/CollectionTree";
+import { IconSearch, IconX } from "./library/icons";
 import SidebarDiscoverPanel from "./library/SidebarDiscoverPanel";
 import { useUserEvents } from "../lib/userEvents";
 import SidebarWatchesPanel from "./watches/SidebarWatchesPanel";
 import { WatchMark } from "./watches/watchParts";
 import { WATCHES_PATH, watchesUrl } from "../lib/watchlist";
 import { refreshWatchlistUnseen, useWatchlistState } from "../lib/watchlistStore";
-import StorageMeter from "./StorageMeter";
-import AICreditsMeter from "./AICreditsMeter";
+import UsageMeter from "./UsageMeter";
+import ReportBugLink from "./ReportBugLink";
+import { useWhatsNew, type WhatsNewEntry } from "../lib/whatsNew";
 import WorkspaceBootstrap from "./WorkspaceBootstrap";
 import { useLibraryScope } from "../hooks/LibraryScopeContext";
 import { useDocuments } from "../lib/documentsStore";
@@ -28,6 +30,7 @@ import { prefetchConversation } from "../lib/conversationCache";
 import { usePendingChats } from "../lib/pendingChats";
 import { avatarSrc } from "../lib/avatar";
 import { afterBoot } from "../lib/afterBoot";
+import { formatMoment, formatWhen } from "../lib/dates";
 
 interface ConversationSummary {
   id: string;
@@ -54,26 +57,14 @@ interface Props {
   profileIncomplete?: boolean;
 }
 
-/** The row's timestamp, as short as it can be and still mean something. The
- *  group heading above already says which stretch of time this is, so the row
- *  only has to place itself within it — and every character spent on "ago" is
- *  one taken off the title, which is the part being scanned. The full date is
+/** The row's timestamp, as every list in the app says it. The full date is
  *  on the element's tooltip. */
 function timeAgo(dateStr: string): string {
-  const seconds = Math.floor((Date.now() - new Date(dateStr).getTime()) / 1000);
-  if (seconds < 60) return "now";
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h`;
-  const days = Math.floor(hours / 24);
-  if (days < 30) return `${days}d`;
-  return new Date(dateStr).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  return formatWhen(dateStr);
 }
 
 function fullDate(dateStr: string): string {
-  const d = new Date(dateStr);
-  return Number.isNaN(d.getTime()) ? "" : d.toLocaleString();
+  return formatMoment(dateStr);
 }
 
 /** Group conversations into time buckets (only when 5+ conversations) */
@@ -190,6 +181,32 @@ function PendingRowText({ query }: { query: string }) {
   );
 }
 
+/** The deployment's "What's new" in the account menu, with its dot. */
+function WhatsNewMenuItem({ entry, onOpen }: { entry: WhatsNewEntry; onOpen: () => void }) {
+  const location = useLocation();
+  const open = () => { entry.markSeen(); onOpen(); };
+  const content = (
+    <>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M12 3l1.8 4.9L19 9.7l-5.2 1.8L12 16.4l-1.8-4.9L5 9.7l5.2-1.8z" />
+        <path d="M19 15l.7 1.8 1.8.7-1.8.7L19 20l-.7-1.8-1.8-.7 1.8-.7z" />
+      </svg>
+      {entry.label}
+      {entry.unread && <span className="account-menu__dot" aria-hidden="true" />}
+      {entry.unread && <span className="sr-only">, new</span>}
+    </>
+  );
+  return entry.internal ? (
+    <NavLink to={entry.href} state={overlayLinkState(location)} replace={isOverlayPath(location.pathname)} className="account-menu__item" role="menuitem" onClick={open}>
+      {content}
+    </NavLink>
+  ) : (
+    <a href={entry.href} target="_blank" rel="noopener noreferrer" className="account-menu__item" role="menuitem" onClick={open}>
+      {content}
+    </a>
+  );
+}
+
 export default function ConversationSidebar({ conversations, onDelete, onBulkDelete, onRename, user, isAdmin, profileIncomplete = false }: Props) {
   const pendingChats = usePendingChats();
   // Accounts waiting for approval. Admin-only; the hook stays inert for
@@ -234,6 +251,7 @@ export default function ConversationSidebar({ conversations, onDelete, onBulkDel
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(() => new Set());
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [accountMenuPos, setAccountMenuPos] = useState<{ bottom: number; left: number } | null>(null);
+  const whatsNew = useWhatsNew();
   const [inboxOpen, setInboxOpen] = useState(false);
   const [modelPanelOpen, setModelPanelOpen] = useState(false);
   // The account menu and the inbox and model panels are portalled outside the aside, so
@@ -715,7 +733,8 @@ export default function ConversationSidebar({ conversations, onDelete, onBulkDel
             the glow on its icon, without a fill competing with the mark. */}
         <button
           type="button"
-          className="sidebar-rail__new"
+          className={`sidebar-rail__new${section === "chats" ? " active" : ""}`}
+          aria-current={section === "chats" ? "true" : undefined}
           onClick={() => {
             // Asking also brings the past-chats list up beside the page.
             chooseSection("chats");
@@ -824,7 +843,7 @@ export default function ConversationSidebar({ conversations, onDelete, onBulkDel
             className={`sidebar-rail__account${accountMenuPos ? " active" : ""}`}
             onClick={toggleAccountMenu}
             title={user.email || user.name}
-            aria-label={`Account: ${user.name}`}
+            aria-label={whatsNew?.unread ? `Account: ${user.name}, new in ${whatsNew.label}` : `Account: ${user.name}`}
             aria-haspopup="menu"
             aria-expanded={!!accountMenuPos}
           >
@@ -842,6 +861,7 @@ export default function ConversationSidebar({ conversations, onDelete, onBulkDel
                 {user.name.trim().charAt(0).toUpperCase() || "?"}
               </span>
             )}
+            {whatsNew?.unread && <span className="sidebar-account__badge" aria-hidden="true" />}
           </button>
           {/* The dot is decorative; this is what a screen reader gets. */}
           {pendingApprovals > 0 && (
@@ -939,26 +959,22 @@ export default function ConversationSidebar({ conversations, onDelete, onBulkDel
               {/* Search input — only when the list is long enough to warrant it */}
               {conversations.length >= 8 && (
                 <div className="sidebar-search-row">
-                  <div className="sidebar-search-input-wrap">
-                    <svg className="sidebar-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <circle cx="11" cy="11" r="8" />
-                      <line x1="21" y1="21" x2="16.65" y2="16.65" />
-                    </svg>
+                  {/* The library's search field, at the sidebar's width. */}
+                  <div className="lib-searchbar__input-wrap lib-searchbar__input-wrap--signature sidebar-search-input-wrap">
+                    <span className="lib-searchbar__icon" aria-hidden="true"><IconSearch /></span>
                     <input
                       ref={searchRef}
-                      className="sidebar-search-input"
-                      type="text"
+                      className="lib-searchbar__input"
+                      type="search"
                       placeholder="Search chats…"
+                      aria-label="Search chats"
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
                       onKeyDown={(e) => { if (e.key === "Escape") setSearchQuery(""); }}
                     />
                     {searchQuery && (
-                      <button className="sidebar-search-clear" onClick={() => setSearchQuery("")} title="Clear search">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                          <line x1="18" y1="6" x2="6" y2="18" />
-                          <line x1="6" y1="6" x2="18" y2="18" />
-                        </svg>
+                      <button type="button" className="lib-searchbar__clear" onClick={() => setSearchQuery("")} title="Clear search" aria-label="Clear search">
+                        <IconX />
                       </button>
                     )}
                   </div>
@@ -1067,8 +1083,8 @@ export default function ConversationSidebar({ conversations, onDelete, onBulkDel
 
         {/* Below every section, because the limit is on the account rather
             than on the shelf being looked at. */}
-        <StorageMeter usage={storageUsage} />
-        <AICreditsMeter credits={aiCredits} />
+        <UsageMeter usage={storageUsage} credits={aiCredits} />
+        <ReportBugLink />
       </div>
 
       {/* Undo-delete toast */}
@@ -1180,6 +1196,7 @@ export default function ConversationSidebar({ conversations, onDelete, onBulkDel
             {p.menuLabel}
           </NavLink>
         ))}
+        {whatsNew && <WhatsNewMenuItem entry={whatsNew} onOpen={closeAccountMenu} />}
         <NavLink to="/licenses" state={overlayLinkState(location)} replace={isOverlayPath(location.pathname)} className="account-menu__item" role="menuitem" onClick={closeAccountMenu}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <polyline points="16 18 22 12 16 6" />

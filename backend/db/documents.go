@@ -3,6 +3,7 @@ package db
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -170,16 +171,70 @@ type Document struct {
 
 // InsertDocument creates a new document row. If doc.ID is set it is used as the
 // primary key; otherwise the database generates a UUID.
+//
+// It enforces the owner's limits as the last line behind the checks the
+// ingest routes make first: a row that would take the owner past their
+// document cap (MaxDocumentsFor, live and trashed rows counted) is refused
+// with a *StorageLimitError, checked and inserted under a per-account lock
+// so parallel imports cannot overshoot it; and a row without a PDF (a
+// reference: no content hash, blob or size) is refused when the owner has no
+// room left for its record (DocumentRecordBytes). A row made by PDF
+// ingestion is not checked for bytes: its job's storage reservation holds
+// them already.
 func InsertDocument(doc *Document) error {
+	if doc.UserID != "" && doc.ContentHash == "" && doc.PDFBlobName == "" && doc.FileSizeBytes == 0 {
+		if err := CheckStorageHeadroom(doc.UserID, DocumentRecordBytes); err != nil {
+			var limitErr *StorageLimitError
+			if errors.As(err, &limitErr) {
+				return err
+			}
+			// An unreadable usage does not stop one row; the cap below
+			// still applies.
+		}
+	}
+	limit := MaxDocumentsFor(doc.UserID)
+	if doc.UserID == "" || limit <= 0 {
+		return insertDocumentRow(DB, doc)
+	}
+	tx, err := DB.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback() //nolint:errcheck // a no-op once committed
+	if _, err := tx.Exec(`SELECT pg_advisory_xact_lock(hashtext('documents:' || $1))`, doc.UserID); err != nil {
+		return err
+	}
+	n, err := countStoredDocuments(tx, doc.UserID)
+	if err != nil {
+		return err
+	}
+	if n >= limit {
+		return &StorageLimitError{Usage: UserStorage{DocumentCount: n, DocumentLimit: limit}, Documents: true}
+	}
+	if err := insertDocumentRow(tx, doc); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// countStoredDocuments counts every document row userID owns, trashed ones
+// included: the document cap counts the trash, which still holds its rows.
+func countStoredDocuments(q rowQuerier, userID string) (int, error) {
+	var n int
+	err := q.QueryRow(`SELECT COUNT(*) FROM documents WHERE user_id = $1`, userID).Scan(&n)
+	return n, err
+}
+
+func insertDocumentRow(q rowQuerier, doc *Document) error {
 	if doc.ID != "" {
-		return DB.QueryRow(`
+		return q.QueryRow(`
 			INSERT INTO documents (id, file_name, description, authors, version, user_name, user_id, page_count, chunk_count, processing_duration_ms, queue_duration_ms, extraction_duration_ms, fetch_duration_ms, parser_wait_ms, metadata_duration_ms, embedding_duration_ms, indexing_duration_ms, is_research_paper, collection, content_hash, pdf_blob_name, source_url, imported_via, file_size_bytes, import_state)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25)
 			RETURNING created_at, updated_at
 		`, doc.ID, doc.FileName, doc.Description, doc.Authors, doc.Version, doc.UserName, doc.UserID, doc.PageCount, doc.ChunkCount, doc.ProcessingDurationMs, doc.QueueDurationMs, doc.ExtractionDurationMs, doc.FetchDurationMs, doc.ParserWaitMs, doc.MetadataDurationMs, doc.EmbeddingDurationMs, doc.IndexingDurationMs, doc.IsResearchPaper, doc.Collection, doc.ContentHash, doc.PDFBlobName, doc.SourceURL, doc.ImportedVia, doc.FileSizeBytes, doc.ImportState,
 		).Scan(&doc.CreatedAt, &doc.UpdatedAt)
 	}
-	return DB.QueryRow(`
+	return q.QueryRow(`
 		INSERT INTO documents (file_name, description, authors, version, user_name, user_id, page_count, chunk_count, processing_duration_ms, queue_duration_ms, extraction_duration_ms, fetch_duration_ms, parser_wait_ms, metadata_duration_ms, embedding_duration_ms, indexing_duration_ms, is_research_paper, collection, content_hash, pdf_blob_name, source_url, imported_via, file_size_bytes, import_state)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24)
 		RETURNING id, created_at, updated_at
@@ -275,6 +330,11 @@ func ListDocumentsWithVersion(userID string) ([]Document, LibraryVersion, error)
 	if err := AttachDocumentCollections(docs); err != nil {
 		return nil, version, err
 	}
+	// Papers others filed into userID's collections keep their own
+	// collections private.
+	if err := ScopeDocumentCollections(userID, docs); err != nil {
+		return nil, version, err
+	}
 	return docs, version, nil
 }
 
@@ -314,6 +374,50 @@ func ListDocumentDOIsByUserID(userID string) (map[string]string, error) {
 		}
 	}
 	return index, rows.Err()
+}
+
+// LibraryPaperKey is what tells one paper the user can reach apart from
+// another: enough to recognise a paper found elsewhere (on OpenAlex, in a
+// reference list) as one the library already holds, by DOI, by arXiv id or
+// by title and authors.
+type LibraryPaperKey struct {
+	ID        string
+	DOI       string
+	Title     string
+	Authors   string
+	PubYear   string
+	SourceURL string
+	FileName  string
+}
+
+// ListLibraryPaperKeysByUserID returns LibraryPaperKey for every live
+// document the user can reach, over the same documents as
+// ListDocumentDOIsByUserID (their own, those in collections they own, and
+// those in collections shared with them), in the same order: the user's own
+// copy first, then the oldest.
+func ListLibraryPaperKeysByUserID(userID string) ([]LibraryPaperKey, error) {
+	rows, err := DB.Query(`
+		SELECT id, COALESCE(doi, ''), COALESCE(description, ''), COALESCE(authors, ''), COALESCE(pub_year, ''),
+		       COALESCE(source_url, ''), file_name
+		FROM documents
+		WHERE deleted_at IS NULL
+		  AND (id IN `+ownLibraryDocIDs+`
+		       OR id IN (SELECT dc.document_id FROM document_collections dc WHERE dc.collection_id IN `+memberCollectionIDs+`))
+		ORDER BY (user_id = $1) DESC, created_at ASC
+	`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []LibraryPaperKey
+	for rows.Next() {
+		var k LibraryPaperKey
+		if err := rows.Scan(&k.ID, &k.DOI, &k.Title, &k.Authors, &k.PubYear, &k.SourceURL, &k.FileName); err != nil {
+			return nil, err
+		}
+		out = append(out, k)
+	}
+	return out, rows.Err()
 }
 
 // UpdateReadingProgress idempotently raises the read_pages_max counter for
@@ -597,11 +701,100 @@ const PDFOriginWebSnapshot = "web_snapshot"
 // one document may hold, so it was stored without being embedded.
 const EmbeddingSkippedTooLarge = "too_large"
 
+// EmbeddingSkippedAICredits marks a document stored without being embedded
+// because its owner's AI credits could not cover it. It is indexed once they
+// can (ClaimCreditsReindexTargets).
+const EmbeddingSkippedAICredits = "ai_credits"
+
 // SetDocumentEmbeddingSkipped records why a row's PDF was not embedded, or
 // clears the reason with "" once it has been.
 func SetDocumentEmbeddingSkipped(id, reason string) error {
-	_, err := DB.Exec(`UPDATE documents SET embedding_skipped = $2 WHERE id = $1 AND deleted_at IS NULL`, id, reason)
+	_, err := DB.Exec(`UPDATE documents SET embedding_skipped = $2,
+		-- Indexed: start counting afresh. Held back for credits again: that
+		-- attempt did not fail, it waited, so it does not count either.
+		reindex_attempts = CASE WHEN $2 = '' THEN 0
+			WHEN $2 = 'ai_credits' THEN GREATEST(reindex_attempts - 1, 0)
+			ELSE reindex_attempts END
+		WHERE id = $1 AND deleted_at IS NULL`, id, reason)
 	return err
+}
+
+// creditsReindexRetry is how long a queued re-index waits before another
+// sweep may queue it again (it failed, or the worker never got to it), and
+// creditsReindexMaxAttempts how many times it is queued at most.
+const (
+	creditsReindexRetry       = "6 hours"
+	creditsReindexMaxAttempts = 5
+)
+
+// CreditsReindexOwners lists the accounts with documents waiting to be
+// indexed for want of AI credits that a sweep may queue now.
+func CreditsReindexOwners(limit int) ([]string, error) {
+	rows, err := DB.Query(`
+		SELECT DISTINCT user_id FROM documents
+		WHERE embedding_skipped = $1 AND deleted_at IS NULL
+		  AND COALESCE(pdf_blob_name, '') <> ''
+		  AND reindex_attempts < $2
+		  AND (reindex_requested_at IS NULL OR reindex_requested_at < NOW() - INTERVAL '`+creditsReindexRetry+`')
+		LIMIT $3`, EmbeddingSkippedAICredits, creditsReindexMaxAttempts, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
+// ClaimCreditsReindexTargets marks up to limit of userID's documents waiting
+// for AI credits as queued and returns them to be re-embedded. The claim is
+// one UPDATE, so sweeps running at once in several processes queue each
+// document once. docID, when set, claims that document only, unless it was
+// queued in the last ten minutes (the reader asked for it; the job queued
+// then is likely still running). Either way a document is claimed at most
+// creditsReindexMaxAttempts times, so one whose re-index keeps failing is not
+// parsed again and again at the reader's request.
+func ClaimCreditsReindexTargets(userID, docID string, limit int) ([]ReembedTarget, error) {
+	rows, err := DB.Query(`
+		UPDATE documents SET reindex_requested_at = NOW(), reindex_attempts = reindex_attempts + 1
+		WHERE id IN (
+			SELECT id FROM documents
+			WHERE user_id = $1 AND embedding_skipped = $2 AND deleted_at IS NULL
+			  AND COALESCE(pdf_blob_name, '') <> ''
+			  AND reindex_attempts < $4
+			  AND ($3 <> '' AND id::text = $3
+			       AND (reindex_requested_at IS NULL OR reindex_requested_at < NOW() - INTERVAL '10 minutes')
+			       OR $3 = ''
+			          AND (reindex_requested_at IS NULL OR reindex_requested_at < NOW() - INTERVAL '`+creditsReindexRetry+`'))
+			ORDER BY created_at ASC
+			LIMIT $5
+			FOR UPDATE SKIP LOCKED)
+		AND deleted_at IS NULL
+		RETURNING id, file_name, description, authors, version, user_name, user_id,
+		       page_count, is_research_paper, collection, collection_id,
+		       COALESCE(content_hash, ''), COALESCE(pdf_blob_name, '')`,
+		userID, EmbeddingSkippedAICredits, docID, creditsReindexMaxAttempts, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []ReembedTarget
+	for rows.Next() {
+		var t ReembedTarget
+		if err := rows.Scan(&t.ID, &t.FileName, &t.Description, &t.Authors, &t.Version,
+			&t.UserName, &t.UserID, &t.PageCount, &t.IsResearchPaper,
+			&t.Collection, &t.CollectionID, &t.ContentHash, &t.PDFBlobName); err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
 }
 
 // SetDocumentPDFOrigin records where a row's PDF comes from.
@@ -650,6 +843,62 @@ func FindDocumentBySourceURLAndUser(sourceURL, userID string) (*Document, error)
 
 // UpdateDocumentFields updates any subset of description, authors, version by UUID.
 // Column names are resolved from a fixed map — user-supplied keys never appear in SQL.
+// documentFieldMaxBytes bounds what an edit may write into each field. Every
+// one is far past a real value (an author list of thousands of names fits),
+// and short enough that the text processing run over these fields on every
+// render and export stays cheap, for the owner and for whoever the paper is
+// shared with.
+var documentFieldMaxBytes = map[string]int{
+	"description":  4 << 10,
+	"authors":      256 << 10,
+	"abstract":     64 << 10,
+	"venue":        1 << 10,
+	"publisher":    1 << 10,
+	"collection":   4 << 10,
+	"source_url":   8 << 10,
+	"doi":          256,
+	"version":      256,
+	"pub_year":     64,
+	"volume":       256,
+	"number":       256,
+	"pages":        256,
+	"access_date":  64,
+	"pub_date":     64,
+	"citation_key": 256,
+}
+
+// MaxCreatorsPerDocument and maxCreatorNameBytes bound a hand-edited creator
+// list the same way.
+const (
+	MaxCreatorsPerDocument = 10000
+	maxCreatorNameBytes    = 1 << 10
+)
+
+// TooLongDocumentField returns a field of fields whose value is past what an
+// edit may write into it, or "" when every one fits. Fields it does not know
+// are left to the writer, which ignores them.
+func TooLongDocumentField(fields map[string]string) string {
+	for k, v := range fields {
+		if max, ok := documentFieldMaxBytes[k]; ok && len(v) > max {
+			return k
+		}
+	}
+	return ""
+}
+
+// CreatorsFit reports whether a hand-edited creator list is within bounds.
+func CreatorsFit(creators []Creator) bool {
+	if len(creators) > MaxCreatorsPerDocument {
+		return false
+	}
+	for _, c := range creators {
+		if len(c.Family) > maxCreatorNameBytes || len(c.Given) > maxCreatorNameBytes || len(c.Literal) > maxCreatorNameBytes {
+			return false
+		}
+	}
+	return true
+}
+
 func UpdateDocumentFields(id string, fields map[string]string) error {
 	// Map from request field names to verified SQL column names.
 	columnMap := map[string]string{
@@ -1099,7 +1348,8 @@ func GetSampleQuestionsByCollections(userID string, collections []string) ([]str
 		rows, err = DB.Query(`SELECT sample_questions FROM documents d
 			WHERE d.user_id = $1 AND d.deleted_at IS NULL AND d.sample_questions != ''
 			  AND NOT EXISTS (SELECT 1 FROM document_collections dc JOIN collections c ON c.id = dc.collection_id
-			                  WHERE dc.document_id = d.id AND c.archived_at IS NOT NULL)`, userID)
+			                  WHERE dc.document_id = d.id AND c.archived_at IS NOT NULL)
+			ORDER BY d.created_at DESC, d.id`, userID)
 	} else {
 		// A collection's questions include those of the collections nested
 		// inside it: the chat is scoped to the same subtree, so the prompts it
@@ -1108,7 +1358,8 @@ func GetSampleQuestionsByCollections(userID string, collections []string) ([]str
 			WHERE d.user_id = $1 AND d.deleted_at IS NULL AND d.sample_questions != ''
 			  AND NOT EXISTS (SELECT 1 FROM document_collections dc JOIN collections c ON c.id = dc.collection_id
 			                  WHERE dc.document_id = d.id AND c.archived_at IS NOT NULL)
-			  AND ` + InCollectionSubtreeByPath("collection", "$2")
+			  AND ` + InCollectionSubtreeByPath("collection", "$2") + `
+			ORDER BY d.created_at DESC, d.id`
 		rows, err = DB.Query(query, userID, pq.Array(collections))
 	}
 	if err != nil {
@@ -1116,7 +1367,7 @@ func GetSampleQuestionsByCollections(userID string, collections []string) ([]str
 	}
 	defer rows.Close()
 
-	var all []string
+	var perDoc [][]string
 	for rows.Next() {
 		var raw string
 		if err := rows.Scan(&raw); err != nil {
@@ -1127,9 +1378,29 @@ func GetSampleQuestionsByCollections(userID string, collections []string) ([]str
 		if err := json.Unmarshal([]byte(raw), &questions); err != nil {
 			continue
 		}
-		all = append(all, questions...)
+		perDoc = append(perDoc, questions)
 	}
-	return all, rows.Err()
+	return interleaveQuestions(perDoc), rows.Err()
+}
+
+// interleaveQuestions lists one question from each paper before a second
+// from any. Each paper's questions are about that paper, so taken in order
+// the first few suggestions were all one paper's (three about batch
+// normalization); taken in turn, they span the library, newest papers first.
+func interleaveQuestions(perDoc [][]string) []string {
+	var all []string
+	for round := 0; ; round++ {
+		added := false
+		for _, questions := range perDoc {
+			if round < len(questions) {
+				all = append(all, questions[round])
+				added = true
+			}
+		}
+		if !added {
+			return all
+		}
+	}
 }
 
 // SetDocumentDblpRec updates the dblp_rec for a document.

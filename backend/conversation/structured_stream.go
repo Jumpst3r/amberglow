@@ -3,6 +3,8 @@ package conversation
 import (
 	"encoding/json"
 	"strconv"
+	"unicode/utf16"
+	"unicode/utf8"
 )
 
 // StructuredStreamEmitter is a JSON-aware state machine that processes the
@@ -20,6 +22,12 @@ type StructuredStreamEmitter struct {
 	inString   bool // currently inside a JSON string value
 	escaping   bool // the previous char was a backslash inside a string
 	afterColon bool // true after ':' — next token is a value, not a key
+
+	// A \uXXXX escape being read: its hex digits so far (they may arrive in
+	// separate chunks), and a high surrogate waiting for its low half.
+	inUnicode     bool
+	unicodeHex    []byte
+	highSurrogate rune
 
 	// String being collected (always, for both keys and values)
 	stringBuf []byte
@@ -72,9 +80,23 @@ func (e *StructuredStreamEmitter) Write(chunk string) {
 		e.buf = append(e.buf, c)
 
 		if e.inString {
+			if e.inUnicode {
+				if decoded, done := e.readUnicodeEscape(c); done && decoded != "" {
+					e.stringBuf = append(e.stringBuf, decoded...)
+					if e.inMarkdown {
+						e.emitMarkdownDelta(decoded)
+					}
+				}
+				continue
+			}
 			if e.escaping {
 				e.escaping = false
-				decoded := e.decodeEscape(c, chunk, &i)
+				if c == 'u' {
+					e.inUnicode = true
+					e.unicodeHex = e.unicodeHex[:0]
+					continue
+				}
+				decoded := decodeEscape(c)
 				e.stringBuf = append(e.stringBuf, decoded...)
 				if e.inMarkdown {
 					e.emitMarkdownDelta(decoded)
@@ -108,10 +130,12 @@ func (e *StructuredStreamEmitter) Write(chunk string) {
 				e.afterColon = false
 				continue
 			}
-			// Regular character inside a string — always collect
+			// Regular byte inside a string — always collect. A character of
+			// several bytes is passed on byte by byte, as bytes: string(c)
+			// would read each one as a character of its own.
 			e.stringBuf = append(e.stringBuf, c)
 			if e.inMarkdown {
-				e.emitMarkdownDelta(string(c))
+				e.emitMarkdownDelta(string([]byte{c}))
 			}
 			continue
 		}
@@ -222,9 +246,8 @@ func (e *StructuredStreamEmitter) Write(chunk string) {
 	}
 }
 
-// decodeEscape processes a JSON escape character after backslash and returns the decoded string.
-// For \uXXXX escapes, it advances i past the hex digits.
-func (e *StructuredStreamEmitter) decodeEscape(c byte, chunk string, i *int) string {
+// decodeEscape returns what a JSON escape other than \uXXXX stands for.
+func decodeEscape(c byte) string {
 	switch c {
 	case '"':
 		return "\""
@@ -236,24 +259,45 @@ func (e *StructuredStreamEmitter) decodeEscape(c byte, chunk string, i *int) str
 		return "\t"
 	case 'r':
 		return "\r"
+	case 'b':
+		return "\b"
+	case 'f':
+		return "\f"
 	case '/':
 		return "/"
-	case 'u':
-		if *i+4 < len(chunk) {
-			hexStr := chunk[*i+1 : *i+5]
-			codePoint, err := strconv.ParseInt(hexStr, 16, 32)
-			if err == nil {
-				for j := 0; j < 4; j++ {
-					*i++
-					e.buf = append(e.buf, chunk[*i])
-				}
-				return string(rune(codePoint))
-			}
-		}
-		return ""
 	default:
 		return string(c)
 	}
+}
+
+// readUnicodeEscape takes the next hex digit of a \uXXXX escape. Once it has
+// all four it reports done, with the character, or "" for the high half of a
+// surrogate pair (the character comes with the low half, the next escape).
+func (e *StructuredStreamEmitter) readUnicodeEscape(c byte) (string, bool) {
+	e.unicodeHex = append(e.unicodeHex, c)
+	if len(e.unicodeHex) < 4 {
+		return "", false
+	}
+	e.inUnicode = false
+	cp, err := strconv.ParseUint(string(e.unicodeHex), 16, 32)
+	if err != nil {
+		e.highSurrogate = 0
+		return "", true
+	}
+	r := rune(cp)
+	high := e.highSurrogate
+	e.highSurrogate = 0
+	switch {
+	case r >= 0xD800 && r < 0xDC00:
+		e.highSurrogate = r
+		return "", true
+	case r >= 0xDC00 && r < 0xE000:
+		if high == 0 {
+			return string(utf8.RuneError), true
+		}
+		return string(utf16.DecodeRune(high, r)), true
+	}
+	return string(r), true
 }
 
 func (e *StructuredStreamEmitter) finalizePendingNumber() {

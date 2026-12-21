@@ -82,3 +82,22 @@ describe("textFromItemRanges", () => {
     expect(textFromItemRanges(items2, ranges2)).toBe("end of line Next one");
   });
 });
+
+describe("findMatchingItemRanges on a crafted long text run", () => {
+  it("maps a match inside one long item back to its characters quickly", () => {
+    const filler = "Ab, cd. ".repeat(20_000);
+    const long = [{ str: `${filler}needle in the haystack${filler}` }, { str: "after" }];
+    const startedAt = performance.now();
+    const ranges = findMatchingItemRanges(long, "needle in the haystack");
+    expect(performance.now() - startedAt).toBeLessThan(3000);
+    const r = ranges.get(0)!;
+    expect(long[0].str.slice(r[0], r[1])).toBe("needle in the haystack");
+  });
+
+  it("finds the same characters for punctuation, ligatures and accents", () => {
+    const tricky = [{ str: "(e\u0301tude) — the ﬁnal re-sult, ok." }, { str: "next" }];
+    const ranges = findMatchingItemRanges(tricky, "étude) — the final re-sult");
+    const r = ranges.get(0)!;
+    expect(tricky[0].str.slice(r[0], r[1])).toBe("e\u0301tude) — the ﬁnal re-sult");
+  });
+});

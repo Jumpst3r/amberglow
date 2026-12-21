@@ -223,3 +223,127 @@ func TestTitleSimilarity(t *testing.T) {
 		t.Fatalf("truncated title similarity = %v; want below the bar", s)
 	}
 }
+
+// "Auto-Encoding Variational Bayes" (Kingma & Welling, arXiv:1312.6114) was
+// once given 10.61603/ceas.v2i1.33, a 2024 record of the same title in an
+// unrelated journal. The paper's year, read off the arXiv stamp of its latest
+// version, was 2022, close enough to the record's for the year check alone.
+const vaeTitle = "Auto-Encoding Variational Bayes"
+
+func vaeQuery() TitleQuery {
+	return TitleQuery{Title: vaeTitle, Surnames: []string{"kingma", "welling"}, Year: "2022", ArxivID: "1312.6114"}
+}
+
+func TestFindDOIByTitleRejectsUnrelatedRecordOfAnArxivPaper(t *testing.T) {
+	const wrong = "10.61603/ceas.v2i1.33"
+	cases := []struct {
+		name string
+		q    TitleQuery
+		work crossref.Work
+	}{
+		{
+			name: "same names, a decade after the preprint",
+			q:    vaeQuery(),
+			work: crossref.Work{DOI: wrong, Title: vaeTitle, Type: "journal-article", Year: 2023,
+				Creators: []crossref.Name{{Given: "Diederik P.", Family: "Kingma"}, {Given: "Max", Family: "Welling"}}},
+		},
+		{
+			name: "a record that names nobody",
+			q:    vaeQuery(),
+			work: crossref.Work{DOI: wrong, Title: vaeTitle, Type: "journal-article", Year: 2023},
+		},
+		{
+			name: "one shared surname of two",
+			q:    TitleQuery{Title: vaeTitle, Surnames: []string{"kingma", "welling"}},
+			work: crossref.Work{DOI: wrong, Title: vaeTitle, Type: "journal-article", Year: 2023,
+				Creators: []crossref.Name{{Given: "A.", Family: "Welling"}, {Given: "B.", Family: "Okafor"}}},
+		},
+		{
+			name: "a paper whose names were not read, known as an arXiv preprint",
+			q:    TitleQuery{Title: vaeTitle, ArxivID: "1312.6114"},
+			work: crossref.Work{DOI: wrong, Title: vaeTitle, Type: "journal-article", Year: 2014},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			stubTitleSearch(t, func(string) ([]crossref.Work, error) { return []crossref.Work{tc.work}, nil },
+				func(string) ([]openalex.SearchHit, error) { return nil, nil })
+			if m, ok, err := FindDOIByTitle(context.Background(), tc.q, true, true); ok || err != nil {
+				t.Fatalf("FindDOIByTitle = %+v, %v, %v; want no match", m, ok, err)
+			}
+		})
+	}
+}
+
+func TestFindDOIByTitleAcceptsAnArxivPapersOwnRecords(t *testing.T) {
+	// The arXiv DOI of the preprint itself, from OpenAlex.
+	stubTitleSearch(t,
+		func(string) ([]crossref.Work, error) { return nil, nil },
+		func(string) ([]openalex.SearchHit, error) {
+			return []openalex.SearchHit{{WorkRef: openalex.WorkRef{DOI: "10.48550/arxiv.1312.6114", Title: vaeTitle,
+				Authors: "Diederik P. Kingma; Max Welling", PubYear: "2013"}, Type: "preprint"}}, nil
+		})
+	m, ok, err := FindDOIByTitle(context.Background(), vaeQuery(), true, true)
+	if err != nil || !ok || m.DOI != "10.48550/arxiv.1312.6114" {
+		t.Fatalf("FindDOIByTitle = %+v, %v, %v; want the preprint's arXiv DOI", m, ok, err)
+	}
+
+	// A published version a year after the posting, by the same authors.
+	q := vaeQuery()
+	q.Year = "2014"
+	stubTitleSearch(t, func(string) ([]crossref.Work, error) {
+		return []crossref.Work{{DOI: "10.1/published", Title: vaeTitle, Type: "proceedings-article", Year: 2014,
+			Creators: []crossref.Name{{Family: "Kingma"}, {Family: "Welling"}}}}, nil
+	}, nil)
+	if m, ok, _ := FindDOIByTitle(context.Background(), q, true, false); !ok || m.DOI != "10.1/published" {
+		t.Fatalf("match = %+v, %v; want the published version", m, ok)
+	}
+}
+
+func TestAuthorsNeeded(t *testing.T) {
+	for _, c := range []struct{ compared, theirs, want int }{
+		{1, 1, 1}, {1, 5, 1}, {5, 1, 1}, {2, 2, 2}, {3, 2, 2}, {3, 3, 2}, {4, 4, 2}, {5, 5, 3}, {6, 8, 3}, {10, 10, 5},
+	} {
+		if got := authorsNeeded(c.compared, c.theirs); got != c.want {
+			t.Errorf("authorsNeeded(%d, %d) = %d, want %d", c.compared, c.theirs, got, c.want)
+		}
+	}
+}
+
+func TestTitleQueryForReadsTheArxivID(t *testing.T) {
+	cases := []struct {
+		name string
+		doc  db.Document
+		want string
+	}{
+		{"arXiv file name", db.Document{FileName: "1312.6114v11.pdf"}, "1312.6114"},
+		{"arxiv.org address", db.Document{SourceURL: "https://arxiv.org/pdf/1312.6114v11"}, "1312.6114"},
+		{"old-style address", db.Document{SourceURL: "https://arxiv.org/abs/hep-th/9901001"}, "hep-th/9901001"},
+		{"placeholder entry's eprint", db.Document{RawBibtex: "@misc{kingma2013,\n  title = {Auto-Encoding Variational Bayes},\n  eprint = {1312.6114},\n  archivePrefix = {arXiv}\n}"}, "1312.6114"},
+		{"another repository's eprint", db.Document{RawBibtex: "@misc{x,\n  eprint = {1312.6114},\n  archivePrefix = {HAL}\n}"}, ""},
+		{"an ordinary file name", db.Document{FileName: "kingma-vae.pdf", SourceURL: "https://example.org/1312.6114.pdf"}, ""},
+	}
+	for _, c := range cases {
+		c.doc.Description = vaeTitle
+		if got := TitleQueryFor(&c.doc).ArxivID; got != c.want {
+			t.Errorf("%s: ArxivID = %q, want %q", c.name, got, c.want)
+		}
+	}
+	if got := ArxivIDFromStamp("arXiv:1312.6114v11  [stat.ML]  10 Dec 2022\nAuto-Encoding Variational Bayes"); got != "1312.6114" {
+		t.Errorf("stamp = %q", got)
+	}
+}
+
+func TestArxivYear(t *testing.T) {
+	for id, want := range map[string]int{
+		"1312.6114": 2013, "1312.6114v11": 2013, "2301.01234": 2023, "0704.0001": 2007,
+		"hep-th/9901001": 1999, "math.GT/0309136": 2003, "": 0, "nonsense": 0,
+	} {
+		if got := arxivYear(id); got != want {
+			t.Errorf("arxivYear(%q) = %d, want %d", id, got, want)
+		}
+	}
+	if !followsPreprint("1312.6114", "2016") || followsPreprint("1312.6114", "2017") || followsPreprint("1312.6114", "2011") || !followsPreprint("1312.6114", "") {
+		t.Error("followsPreprint bounds")
+	}
+}

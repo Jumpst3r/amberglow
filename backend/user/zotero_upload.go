@@ -19,6 +19,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Jumpst3r/amberglow/backend/blob"
+	"github.com/Jumpst3r/amberglow/backend/db"
 	"github.com/Jumpst3r/amberglow/backend/logging"
 	"github.com/Jumpst3r/amberglow/backend/logsafe"
 	"github.com/Jumpst3r/amberglow/backend/middleware"
@@ -330,7 +331,7 @@ func zoteroUploadStartHandler(c *gin.Context) {
 		c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": zoteroTooLargeMessage, "code": "file_too_large"})
 		return
 	}
-	if !enforceStorageQuota(c, user.Email, req.Size) {
+	if !enforceStorageQuota(c, user.Email, 0, 1) {
 		return
 	}
 
@@ -341,8 +342,15 @@ func zoteroUploadStartHandler(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to start the upload"})
 		return
 	}
+	// An open upload holds its size against the storage limit until it is
+	// completed or expires, so several started at once cannot each claim
+	// the same room and park gigabytes in staging.
+	if !reserveZoteroUpload(c, user.Email, u) {
+		return
+	}
 	if !blob.Enabled() {
 		if err := beginLocalZoteroUpload(user.Email, u); err != nil {
+			releaseZoteroUpload(c, u)
 			_ = c.Error(err)
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to prepare staging directory"})
 			return
@@ -355,15 +363,59 @@ func zoteroUploadStartHandler(c *gin.Context) {
 	})
 }
 
-// zoteroUploadFromRequest reads the upload id in the path. On failure it has
-// already answered.
+// zoteroUploadFromRequest reads the upload id in the path, and checks that
+// the upload's storage reservation still holds: an upload completed, or
+// expired, takes no more pieces. On failure it has already answered.
 func zoteroUploadFromRequest(c *gin.Context, userID string) (zoteroUpload, bool) {
 	u, err := parseZoteroUploadToken(userID, c.Param("uploadId"), time.Now())
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "unknown or expired upload; start the import again", "code": "upload_gone"})
 		return u, false
 	}
+	active, err := db.StorageReservationActive(zoteroReservationKey(u), userID)
+	if err != nil {
+		logging.Ctx(c.Request.Context()).Errorf("import-zotero: read upload reservation for %s: %v", logsafe.User(userID), err)
+		writeQuotaUnavailable(c)
+		return u, false
+	}
+	if !active {
+		c.JSON(http.StatusNotFound, gin.H{"error": "unknown or expired upload; start the import again", "code": "upload_gone"})
+		return u, false
+	}
 	return u, true
+}
+
+// zoteroReservationKey names an upload's storage reservation.
+func zoteroReservationKey(u zoteroUpload) string {
+	return "zotero-upload:" + u.id.String()
+}
+
+// reserveZoteroUpload sets an upload's size aside against the reader's
+// storage limit for as long as its id is valid. On refusal it has answered.
+func reserveZoteroUpload(c *gin.Context, userID string, u zoteroUpload) bool {
+	_, _ = db.PurgeStorageReservations()
+	err := db.ReserveStorage(c.Request.Context(), db.Reservation{
+		Key: zoteroReservationKey(u), UserID: userID, Bytes: u.size, TTL: time.Until(u.expires),
+	})
+	if err == nil {
+		return true
+	}
+	var limitErr *db.StorageLimitError
+	if errors.As(err, &limitErr) {
+		writeStorageLimitResponse(c, limitErr)
+		return false
+	}
+	logging.Ctx(c.Request.Context()).Errorf("import-zotero: reserve upload for %s: %v", logsafe.User(userID), err)
+	writeQuotaUnavailable(c)
+	return false
+}
+
+// releaseZoteroUpload ends an upload's reservation: it was completed, or
+// can no longer be.
+func releaseZoteroUpload(c *gin.Context, u zoteroUpload) {
+	if err := db.ReleaseStorageReservation(zoteroReservationKey(u)); err != nil {
+		logging.Ctx(c.Request.Context()).Warnf("import-zotero: release upload reservation: %v", err)
+	}
 }
 
 // zoteroUploadChunkHandler stores one piece of an export.
@@ -447,7 +499,9 @@ func zoteroUploadCompleteHandler(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if !enforceStorageQuota(c, user.Email, u.size) {
+	// The upload's bytes were set aside when it started; only the document
+	// cap is left to check.
+	if !enforceDocumentCap(c, user.Email) {
 		return
 	}
 
@@ -469,15 +523,19 @@ func zoteroUploadCompleteHandler(c *gin.Context) {
 		}
 		if size != u.size {
 			_ = blob.DeletePDF(name)
+			releaseZoteroUpload(c, u)
 			c.JSON(http.StatusBadRequest, gin.H{"error": "the uploaded file is not the size announced; start the import again"})
 			return
 		}
+		// From here the import's own budget counts what it stores.
+		releaseZoteroUpload(c, u)
 		startZoteroImport(c, user.Email, user.Name, opts, name, "")
 		return
 	}
 
 	path, missing, err := finishLocalZoteroUpload(user.Email, u)
 	if err != nil {
+		releaseZoteroUpload(c, u)
 		c.JSON(http.StatusNotFound, gin.H{"error": err.Error(), "code": "upload_gone"})
 		return
 	}
@@ -485,5 +543,6 @@ func zoteroUploadCompleteHandler(c *gin.Context) {
 		incomplete(missing)
 		return
 	}
+	releaseZoteroUpload(c, u)
 	startZoteroImport(c, user.Email, user.Name, opts, "", path)
 }

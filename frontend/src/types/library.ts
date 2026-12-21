@@ -214,6 +214,9 @@ export interface BatchImportProgress {
   snapshot_pdf?: number;
   /** Papers added without a PDF; they cite and export like any other. */
   references: number;
+  /** Duplicates whose details were merged into the paper already in the
+   *  library (reference files): nothing new was added for them. */
+  merged?: number;
   duplicates: number;
   error_count: number;
   errors?: string[];

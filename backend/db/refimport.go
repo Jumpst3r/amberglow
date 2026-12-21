@@ -11,13 +11,16 @@ import (
 // Mirrors ZoteroImportQueueItem; pdfs_blob / pdfs_path optionally point at a
 // companion archive of PDFs the user uploaded alongside the .bib/.ris file.
 type RefImportQueueItem struct {
-	JobID     string
-	BlobName  string
-	FilePath  string
-	PDFsBlob  string
-	PDFsPath  string
-	ClaimedAt *time.Time
-	ClaimedBy string
+	// StaleClaims counts the claims on it that went stale: the worker
+	// holding it died or hung.
+	StaleClaims int
+	JobID       string
+	BlobName    string
+	FilePath    string
+	PDFsBlob    string
+	PDFsPath    string
+	ClaimedAt   *time.Time
+	ClaimedBy   string
 }
 
 func EnqueueRefImport(jobID, blobName, filePath, pdfsBlob, pdfsPath string) error {
@@ -29,32 +32,21 @@ func EnqueueRefImport(jobID, blobName, filePath, pdfsBlob, pdfsPath string) erro
 	return err
 }
 
+// ClaimRefImportBatch claims up to batchSize unclaimed, unheld reference-list
+// imports for claimedBy (see claimImports for the order they are taken in).
 func ClaimRefImportBatch(batchSize int, claimedBy string) ([]RefImportQueueItem, error) {
-	rows, err := DB.Query(`
-		UPDATE refimport_queue
-		SET claimed_at = NOW(), claimed_by = $2
-		WHERE job_id IN (
-			SELECT job_id FROM refimport_queue
-			WHERE claimed_at IS NULL AND NOT held
-			ORDER BY job_id
-			LIMIT $1
-			FOR UPDATE SKIP LOCKED
-		)
-		RETURNING job_id, blob_name, file_path, pdfs_blob, pdfs_path
-	`, batchSize, claimedBy)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
 	var items []RefImportQueueItem
-	for rows.Next() {
-		var it RefImportQueueItem
-		if err := rows.Scan(&it.JobID, &it.BlobName, &it.FilePath, &it.PDFsBlob, &it.PDFsPath); err != nil {
-			return nil, err
-		}
-		items = append(items, it)
-	}
-	return items, rows.Err()
+	err := claimImports("refimport_queue", batchSize, claimedBy,
+		"u.job_id, u.blob_name, u.file_path, u.pdfs_blob, u.pdfs_path, u.stale_claims",
+		func(rows *sql.Rows) error {
+			var it RefImportQueueItem
+			if err := rows.Scan(&it.JobID, &it.BlobName, &it.FilePath, &it.PDFsBlob, &it.PDFsPath, &it.StaleClaims); err != nil {
+				return err
+			}
+			items = append(items, it)
+			return nil
+		})
+	return items, err
 }
 
 func DeleteRefImportItem(jobID string) error {
@@ -78,7 +70,7 @@ func ReleaseRefImportClaim(jobID string) error {
 func ReclaimStaleRefImport(staleAfter time.Duration) (int, error) {
 	res, err := DB.Exec(`
 		UPDATE refimport_queue
-		SET claimed_at = NULL, claimed_by = ''
+		SET claimed_at = NULL, claimed_by = '', stale_claims = stale_claims + 1
 		WHERE claimed_at IS NOT NULL AND claimed_at < NOW() - $1::interval
 	`, staleAfter.String())
 	if err != nil {

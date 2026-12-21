@@ -3,6 +3,7 @@ package db
 import (
 	"database/sql"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/Jumpst3r/amberglow/backend/logging"
@@ -251,6 +252,95 @@ func AttachDocumentCollections(docs []Document) error {
 		}
 		if doc.CollectionIDs == nil {
 			doc.CollectionIDs = []string{}
+		}
+	}
+	return nil
+}
+
+// ScopeDocumentCollections narrows what docs say about their collections to
+// what viewer may see. A paper viewer did not upload can also be filed in
+// its uploader's private collections, whose names, paths and ids are not
+// viewer's to learn: for such a paper only the collections viewer owns or is
+// a member of (directly or through an ancestor) are kept, and its primary
+// collection becomes the first of those when it is not one of them. Papers
+// viewer uploaded are left as they are.
+func ScopeDocumentCollections(viewer string, docs []Document) error {
+	var ids []string
+	seen := map[string]bool{}
+	note := func(id string) {
+		if id != "" && !seen[id] {
+			seen[id] = true
+			ids = append(ids, id)
+		}
+	}
+	for i := range docs {
+		if docs[i].UserID == viewer {
+			continue
+		}
+		for _, id := range docs[i].CollectionIDs {
+			note(id)
+		}
+		if docs[i].CollectionID != nil {
+			note(*docs[i].CollectionID)
+		}
+	}
+	visible := map[string]bool{}
+	if len(ids) > 0 {
+		rows, err := DB.Query(`SELECT id::text, owner_id FROM collections WHERE id::text = ANY($1)`, pq.Array(ids))
+		if err != nil {
+			return err
+		}
+		var others []string
+		for rows.Next() {
+			var id, owner string
+			if err := rows.Scan(&id, &owner); err != nil {
+				rows.Close()
+				return err
+			}
+			if owner == viewer {
+				visible[id] = true
+			} else {
+				others = append(others, id)
+			}
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		for _, id := range others {
+			perm, err := EffectiveMemberPermission(viewer, id)
+			if err != nil {
+				return err
+			}
+			visible[id] = perm != ""
+		}
+	}
+	for i := range docs {
+		d := &docs[i]
+		if d.UserID == viewer {
+			continue
+		}
+		paths, colIDs := []string{}, []string{}
+		for j, id := range d.CollectionIDs {
+			if visible[id] && j < len(d.Collections) {
+				paths = append(paths, d.Collections[j])
+				colIDs = append(colIDs, id)
+			}
+		}
+		d.Collections, d.CollectionIDs = paths, colIDs
+		// A list that reads the primary collection's id shows it only if
+		// visible; one that reads only its path shows that only if it is
+		// one of the visible ones. Either way the first visible collection
+		// stands in.
+		hadID := d.CollectionID != nil
+		if (hadID && !visible[*d.CollectionID]) || (!hadID && !slices.Contains(paths, d.Collection)) {
+			d.Collection, d.CollectionID = "", nil
+			if len(paths) > 0 {
+				d.Collection = paths[0]
+				if hadID {
+					d.CollectionID = &colIDs[0]
+				}
+			}
 		}
 	}
 	return nil

@@ -345,3 +345,23 @@ func TestAddOutsidePapersWithoutAKnownSetKeepsEveryEdge(t *testing.T) {
 		t.Errorf("links = %+v, want citer → paper and paper → reference", out.Links)
 	}
 }
+
+// A library paper carries its own citation count, the one its library pane
+// shows, so the map does not give the same paper a second total. A paper never
+// looked up sends none rather than a zero.
+func TestBuildPaperMapCarriesLibraryCitationCount(t *testing.T) {
+	n := 187
+	resp := buildPaperMap(db.PaperGraph{
+		Papers: []db.PaperGraphPaper{
+			{ID: "a", Title: "Counted", Citers: 131, CitationCount: &n},
+			{ID: "b", Title: "Never looked up"},
+		},
+	}, defaultCiterCap)
+
+	if a := nodeByID(t, resp, "a"); a.Citations == nil || *a.Citations != 187 || a.CitedBy != 131 {
+		t.Errorf("a = %+v, want citations 187 and cited_by 131", a)
+	}
+	if b := nodeByID(t, resp, "b"); b.Citations != nil {
+		t.Errorf("b.Citations = %d, want none", *b.Citations)
+	}
+}

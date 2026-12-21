@@ -9,6 +9,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/Jumpst3r/amberglow/backend/authz"
 	"github.com/Jumpst3r/amberglow/backend/bibgen"
 	"github.com/Jumpst3r/amberglow/backend/conversation"
 	"github.com/Jumpst3r/amberglow/backend/db"
@@ -44,17 +45,11 @@ func readableDocument(callerEmail, docID string) (*db.Document, string, error) {
 	if err != nil || doc == nil {
 		return nil, "", fmt.Errorf("document %s not found", docID)
 	}
-	if doc.UserID != callerEmail {
-		col, cerr := db.GetCollectionForDocument(doc.ID)
-		if cerr != nil || col == nil {
-			return nil, "", fmt.Errorf("document %s not found", docID)
-		}
-		if col.OwnerID != callerEmail {
-			ok, aerr := db.UserHasCollectionAccess(callerEmail, col.ID, "read")
-			if aerr != nil || !ok {
-				return nil, "", fmt.Errorf("document %s not found", docID)
-			}
-		}
+	// Someone else's paper goes through the lookup every document route
+	// shares (db.DocumentAccess). It also refuses a trashed paper, which only
+	// its owner is told about below: a collaborator cannot restore it.
+	if doc.UserID != callerEmail && !db.DocumentAccess(authz.Subject{UserID: callerEmail}, doc.ID).CanRead() {
+		return nil, "", fmt.Errorf("document %s not found", docID)
 	}
 	if doc.DeletedAt != nil {
 		return nil, "", fmt.Errorf("document %s is in the trash; restore_documents brings it back", docID)
@@ -121,14 +116,18 @@ func registerGetDocument(server *mcp.Server) {
 		field("DOI", doc.DOI)
 		field("Version", doc.Version)
 		field("File", doc.FileName)
-		field("Collection", doc.Collection)
+		// Another uploader's paper shows only collections the caller may see.
+		shown := []db.Document{*doc}
+		if err := db.ScopeDocumentCollections(caller.Email, shown); err == nil {
+			field("Collection", shown[0].Collection)
+		}
 		if doc.CitationCount != nil {
 			fmt.Fprintf(&b, "Citations: %d\n", *doc.CitationCount)
 		}
 		if doc.PageCount > 0 {
 			fmt.Fprintf(&b, "Page count: %d\n", doc.PageCount)
 		}
-		if tags, err := db.ListTagsForDocument(doc.ID); err == nil && len(tags) > 0 {
+		if tags, err := db.ListTagsForDocument(caller.Email, doc.ID); err == nil && len(tags) > 0 {
 			fmt.Fprintf(&b, "Tags: %s\n", strings.Join(tagNames(tags), ", "))
 		}
 		if doc.CitationKey != "" {
@@ -344,7 +343,7 @@ func registerFindDuplicates(server *mcp.Server) {
 		if len(groups) == 0 {
 			return textResult(fmt.Sprintf("No duplicates among your %d document(s).", len(own))), nil, nil
 		}
-		tags, _ := db.ListTagsForDocuments(documentIDs(own))
+		tags, _ := db.ListTagsForDocuments(caller.Email, documentIDs(own))
 
 		var b strings.Builder
 		fmt.Fprintf(&b, "%d group(s) of duplicates:\n", len(groups))
@@ -546,7 +545,7 @@ func registerMergeDocuments(server *mcp.Server) {
 		}
 
 		// Tags: the union, in the kept copy's order first.
-		keepTags, err := db.ListTagsForDocument(keep.ID)
+		keepTags, err := db.ListTagsForDocument(caller.Email, keep.ID)
 		if err != nil {
 			return errResult("failed to read tags"), nil, nil
 		}
@@ -558,7 +557,7 @@ func registerMergeDocuments(server *mcp.Server) {
 		}
 		var gained []string
 		for _, d := range dups {
-			ts, _ := db.ListTagsForDocument(d.ID)
+			ts, _ := db.ListTagsForDocument(caller.Email, d.ID)
 			for _, t := range ts {
 				if !have[t.ID] {
 					have[t.ID] = true

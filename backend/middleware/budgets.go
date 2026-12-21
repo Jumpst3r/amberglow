@@ -13,26 +13,26 @@ package middleware
 // AskLimit covers a conversation turn: retrieval, reranking and a full
 // generation.
 func AskLimit() Limit {
-	return Limit{Name: "ai.ask", RPS: 0.2, Burst: 2, Cost: 1}
+	return Limit{Name: "ai.ask", Credits: CreditsAnswer, RPS: 0.2, Burst: 2, Cost: 1}
 }
 
 // LibraryAssistantLimit covers the library assistant's planning and
 // organizing turns, which run several model calls per request.
 func LibraryAssistantLimit() Limit {
-	return Limit{Name: "ai.library-assistant", RPS: 0.2, Burst: 2, Cost: 1}
+	return Limit{Name: "ai.library-assistant", Credits: CreditsAnswer, RPS: 0.2, Burst: 2, Cost: 1}
 }
 
 // AIAuxLimit covers the smaller model calls that sit behind a single click:
 // resolving one bibliography entry, ranking one discovery feed, summarizing
 // one document. Cheaper than a conversation turn but not free.
 func AIAuxLimit() Limit {
-	return Limit{Name: "ai.aux", RPS: 0.5, Burst: 10, Cost: 1}
+	return Limit{Name: "ai.aux", Credits: CreditsLight, RPS: 0.5, Burst: 10, Cost: 1}
 }
 
 // DiscoveryInsightsLimit covers an explicit re-rank of a discovery feed,
 // which is a batch of model calls over a whole collection.
 func DiscoveryInsightsLimit() Limit {
-	return Limit{Name: "ai.discovery-insights", RPS: 0.05, Burst: 3, Cost: 1}
+	return Limit{Name: "ai.discovery-insights", Credits: CreditsLight, RPS: 0.05, Burst: 3, Cost: 1}
 }
 
 // ── Ingest and parser budgets ───────────────────────────────
@@ -54,6 +54,32 @@ func IngestLimit() Limit {
 // so the steady-state rate is deliberately a handful per hour.
 func BulkImportLimit() Limit {
 	return Limit{Name: "ingest.bulk-import", RPS: 1.0 / 900.0, Burst: 4, Cost: 1}
+}
+
+// ZoteroChunkLimit covers one piece of a chunked Zotero export upload: up to
+// 32 MB written to staging storage. A full-size export is two dozen pieces, so
+// the burst carries a couple of them with retries; past that, a few a minute.
+func ZoteroChunkLimit() Limit {
+	return Limit{Name: "ingest.zotero-chunk", RPS: 1.0 / 30.0, Burst: 60, Cost: 1}
+}
+
+// ZoteroCompleteLimit covers assembling a chunked Zotero export and starting
+// its import. Each upload is started under BulkImportLimit; this bounds how
+// often an assembled upload can be turned into an import.
+func ZoteroCompleteLimit() Limit {
+	return Limit{Name: "ingest.zotero-complete", RPS: 1.0 / 300.0, Burst: 6, Cost: 1}
+}
+
+// JobRetryLimit covers re-running a failed upload: another parse and
+// embedding pass over a stored file.
+func JobRetryLimit() Limit {
+	return Limit{Name: "ingest.retry", RPS: 1.0 / 30.0, Burst: 10, Cost: 1}
+}
+
+// ReindexLimit covers a reader asking for a document held back for AI
+// credits to be indexed now: a parse and an embedding pass.
+func ReindexLimit() Limit {
+	return Limit{Name: "ingest.reindex", RPS: 1.0 / 60.0, Burst: 10, Cost: 1}
 }
 
 // ExtensionImportLimit is the browser extension's import budget: one per
@@ -100,6 +126,13 @@ func PublicShareLimit() Limit {
 	return Limit{Name: "public.share", RPS: 1, Burst: 60, Cost: 1}
 }
 
+// AvatarLimit bounds the public avatar proxy per client. A cache miss is an
+// upstream fetch, and the browser caches each picture for a day, so a reader
+// needs few: the burst covers a page full of members.
+func AvatarLimit() Limit {
+	return Limit{Name: "public.avatar", RPS: 1, Burst: 120, Cost: 1}
+}
+
 // PublicSharePDFLimit bounds PDF downloads through a public conversation share
 // per client IP. Each request streams a whole file out of blob storage
 // uncached, so this is the expensive half of a share link. The burst lets a
@@ -140,6 +173,13 @@ const MCPExpensiveToolCost = 10
 // a thousand, and the endpoint is open to anyone.
 func ClientErrorLimit() Limit {
 	return Limit{Name: "client.errors", RPS: 0.2, Burst: 20, Cost: 1}
+}
+
+// SignInLimit bounds starting a provider sign-in and returning from it, per
+// client: a start stores a state row and a return exchanges a code with the
+// provider. Generous enough for a shared address (a campus, a carrier NAT).
+func SignInLimit() Limit {
+	return Limit{Name: "auth.signin", RPS: 1, Burst: 30, Cost: 1}
 }
 
 // PasswordLoginLimit bounds password guesses at the single-user sign-in, per

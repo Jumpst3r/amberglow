@@ -36,9 +36,15 @@ export function usePaperGraph(refreshKey = 0, enabled = true, citerCap?: number)
   // A response from a superseded request must not overwrite a newer one.
   const generation = useRef(0);
 
+  // Whether a map has been drawn. A reload (the citation backfill finding
+  // more) keeps it on screen rather than tearing the canvas down to a
+  // "Drawing…" note: the reader may be pointing at it, and a canvas drawn
+  // again from nothing loses its framing.
+  const hasData = useRef(false);
+
   const load = useCallback(async () => {
     const gen = ++generation.current;
-    setLoading(true);
+    if (!hasData.current) setLoading(true);
     setError(false);
     try {
       const query = citerCap ? `?citer_cap=${citerCap}` : "";
@@ -46,6 +52,7 @@ export function usePaperGraph(refreshKey = 0, enabled = true, citerCap?: number)
       if (!r.ok) throw new Error(`Paper graph failed (${r.status})`);
       const next = (await r.json()) as PaperGraphResponse;
       if (gen !== generation.current) return;
+      hasData.current = (next.nodes ?? []).length > 0;
       setData({
         nodes: next.nodes ?? [],
         links: next.links ?? [],
@@ -53,6 +60,9 @@ export function usePaperGraph(refreshKey = 0, enabled = true, citerCap?: number)
       });
     } catch {
       if (gen !== generation.current) return;
+      // A failed reload keeps the map already drawn; only a first load that
+      // failed has nothing to show but the error.
+      if (hasData.current) return;
       setData(emptyPaperGraph);
       setError(true);
     } finally {

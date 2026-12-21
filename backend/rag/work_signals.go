@@ -2,7 +2,10 @@ package rag
 
 import (
 	"regexp"
+	"strconv"
 	"strings"
+
+	"github.com/Jumpst3r/amberglow/backend/bibgen"
 )
 
 // workSignals are what the leading pages show about the kind of work by
@@ -20,6 +23,11 @@ type workSignals struct {
 	ISBN string
 	// ArXivID is an arXiv identifier stamped on page 1 ("2301.01234").
 	ArXivID string
+	// StampYears are the years in a publisher's download stamp on any of the
+	// leading pages ("Downloaded on December 10,2026 at 10:04:33 UTC from
+	// IEEE Xplore", "This content downloaded from … on Thu, 10 Dec 2026"):
+	// the day a copy was fetched, never when the work was published.
+	StampYears map[int]bool
 }
 
 // headerLines is how many non-empty lines from the top of page 1 count as its
@@ -40,6 +48,11 @@ var (
 	isbnPattern  = regexp.MustCompile(`(?i)\bISBN(?:-1[03])?[:\s]*((?:97[89][\s-]?)?(?:\d[\s-]?){9}[\dX])\b`)
 	arxivPattern = regexp.MustCompile(`(?i)\barXiv:\s*(\d{4}\.\d{4,5})(?:v\d+)?\b`)
 	spaceRuns    = regexp.MustCompile(`\s+`)
+
+	// downloadStamp is the rest of a line after "downloaded" (or "accessed
+	// on"), where publishers print when the copy was fetched.
+	downloadStamp = regexp.MustCompile(`(?i)\b(?:downloaded|accessed\s+on)\b[^\n]{0,160}`)
+	stampYear     = regexp.MustCompile(`\b(19[5-9]\d|20\d\d)\b`)
 )
 
 // detectSignals reads the patterns out of the leading pages (Pages[0] is page
@@ -97,7 +110,35 @@ func detectSignals(text docText) workSignals {
 	if m := arxivPattern.FindStringSubmatch(pages[0]); m != nil {
 		s.ArXivID = m[1]
 	}
+	s.StampYears = downloadStampYears(pages)
 	return s
+}
+
+// downloadStampYears collects the years printed in download stamps on the
+// pages. Addresses and DOIs in the stamp ("Downloaded from
+// https://…/doi/10.1111/j.1365-2486.2009.02052.x") are skipped: a year inside
+// one is the work's own.
+func downloadStampYears(pages []string) map[int]bool {
+	var out map[int]bool
+	for _, page := range pages {
+		for _, span := range downloadStamp.FindAllString(page, -1) {
+			for _, word := range strings.Fields(span) {
+				lw := strings.ToLower(word)
+				if strings.Contains(lw, "://") || strings.Contains(lw, "doi") || strings.Contains(lw, "@") ||
+					strings.HasPrefix(strings.TrimLeft(lw, "([<"), "10.") {
+					continue
+				}
+				for _, y := range stampYear.FindAllString(word, -1) {
+					if out == nil {
+						out = map[int]bool{}
+					}
+					n, _ := strconv.Atoi(y)
+					out[n] = true
+				}
+			}
+		}
+	}
+	return out
 }
 
 // pageHeader is the first n non-empty lines of a page.
@@ -199,5 +240,12 @@ func (m *InferredMetadata) applySignals(s workSignals) {
 
 	if s.ArXivID != "" && vague("manuscript") {
 		m.ItemType = "preprint"
+	}
+
+	// A date in the year the copy was downloaded is the stamp's, read as the
+	// publication date. Dropped: a work published that same year gets its
+	// date from its record instead, which is better than a guess either way.
+	if d := bibgen.ParseDate(strings.TrimSpace(m.Date)); d.Year > 0 && s.StampYears[d.Year] {
+		m.Date = ""
 	}
 }

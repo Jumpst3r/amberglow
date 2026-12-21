@@ -213,7 +213,7 @@ Fields:
 - publisher: who issued or published it: a book's publisher, the institution or company behind a report, the university awarding a thesis, the body issuing a standard, the magazine or newspaper of a press article. Empty for research papers, and empty when the pages do not say.
 - number: the report, standard, RFC or patent number exactly as printed ("RFC 9110", "TR-2021-04", "TS 23.501", "ISO/IEC 27001:2022", "US 10,123,456 B2"). Empty if none. Never a version, a date, a DOI or an ISBN.
 - version: the revision of the document itself ("v2.3", "Rev B", "Issue 4", "Draft 3", "Release 17"). Empty if none. Never a date: dates go in date.
-- date: when this version was published, as precisely as the pages give it, in ISO form: "2021", "2021-04" or "2021-04-08". Empty if none. Not a copyright year of a template, not a date cited in the text.
+- date: when this version was published, as precisely as the pages give it, in ISO form: "2021", "2021-04" or "2021-04-08". Empty if none. Not a copyright year of a template, not a date cited in the text, and never the date in a download or access stamp ("Downloaded on December 10, 2026 … from IEEE Xplore", "This content downloaded from … on …"): that is when a copy was fetched.
 - genre: for a report or thesis, its own type as the document calls it, in a few words ("Technical report", "White paper", "Datasheet", "Application note", "User manual", "PhD thesis", "Master's thesis"). Empty for everything else.
 
 These fields only apply to some kinds; leave them empty otherwise, and whenever the pages do not print them:

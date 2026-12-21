@@ -116,6 +116,8 @@ func createFeed(t *testing.T, r *gin.Engine, scope string) string {
 
 func TestBibFeedServesCollectionWithoutSession(t *testing.T) {
 	requireTestDB(t)
+	// The link is shown again from its sealed copy, keyed from JWT_SECRET.
+	t.Setenv("JWT_SECRET", "bib-feed-test-secret-bib-feed-test-secret")
 	thesisID, _, _ := seedBibFeedFixture(t)
 	r := bibFeedRouter(feedOwner)
 

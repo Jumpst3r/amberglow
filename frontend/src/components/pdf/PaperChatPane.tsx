@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AI_CREDITS_EXHAUSTED, creditsExhaustedMessage, emitAICreditsChanged } from "../../lib/aiCredits";
+import { AI_CREDITS_EXHAUSTED, creditsBlockAnswers, creditsExhaustedMessage, emitAICreditsChanged, emitAICreditsRefused } from "../../lib/aiCredits";
+import { useAICredits } from "../../hooks/useAICredits";
+import AICreditsBlockedNote from "../AICreditsBlockedNote";
 import ReactMarkdown from "react-markdown";
+import AnswerLink, { MODEL_MARKDOWN_DISALLOWED } from "../conversation/AnswerLink";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import { rehypeKatexLazy, useKatexReady } from "../../lib/lazyKatex";
@@ -46,6 +49,8 @@ interface PaperChatPaneProps {
 }
 
 export default function PaperChatPane({ docId }: PaperChatPaneProps) {
+  const { credits } = useAICredits();
+  const outOfCredits = creditsBlockAnswers(credits);
   // Re-render with KaTeX once an answer with math has loaded it (lib/lazyKatex).
   useKatexReady();
   const [messages, setMessages] = useState<ChatMessage[]>(() => sessions.get(docId)?.messages ?? []);
@@ -104,7 +109,10 @@ export default function PaperChatPane({ docId }: PaperChatPaneProps) {
           : "Something went wrong. Try again.";
         try {
           const body = await response.json();
-          if (body?.code === AI_CREDITS_EXHAUSTED) message = creditsExhaustedMessage(body);
+          if (body?.code === AI_CREDITS_EXHAUSTED) {
+            message = creditsExhaustedMessage(body);
+            emitAICreditsRefused();
+          }
           else if (response.status !== 429 && typeof body?.error === "string") message = body.error;
         } catch { /* not JSON */ }
         throw new Error(message);
@@ -142,6 +150,7 @@ export default function PaperChatPane({ docId }: PaperChatPaneProps) {
             setMessages([...history, { role: "assistant", content: partial }]);
           } else if (event === "error") {
             failed = String(parsed.message ?? "Something went wrong.");
+            if (parsed.code === AI_CREDITS_EXHAUSTED) emitAICreditsRefused();
             done = true;
           } else if (event === "done") {
             done = true;
@@ -216,7 +225,7 @@ export default function PaperChatPane({ docId }: PaperChatPaneProps) {
           <div key={i} className={`paper-chat-msg paper-chat-msg--${m.role}`}>
             {m.role === "assistant" ? (
               <div className="paper-chat-md">
-                <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatexLazy]}>
+                <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatexLazy]} disallowedElements={MODEL_MARKDOWN_DISALLOWED} components={{ a: AnswerLink }}>
                   {preprocessMath(m.content)}
                 </ReactMarkdown>
               </div>
@@ -237,7 +246,7 @@ export default function PaperChatPane({ docId }: PaperChatPaneProps) {
         {error && (
           <div className="paper-chat-error" role="alert">
             <span>{error}</span>
-            {lastIsUnanswered && (
+            {lastIsUnanswered && !outOfCredits && (
               <button
                 className="paper-chat-retry"
                 onClick={() => send(messages[messages.length - 1].content)}
@@ -253,7 +262,9 @@ export default function PaperChatPane({ docId }: PaperChatPaneProps) {
         className="paper-chat-composer"
         onSubmit={(e) => { e.preventDefault(); send(input); }}
       >
-        {atLimit ? (
+        {outOfCredits && !streaming ? (
+          <AICreditsBlockedNote credits={credits} />
+        ) : atLimit ? (
           <div className="paper-chat-limit">
             This chat has reached its length limit.
             <button type="button" className="paper-chat-retry" onClick={reset}>Start a new chat</button>

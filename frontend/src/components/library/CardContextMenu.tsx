@@ -44,6 +44,9 @@ export default function CardContextMenu({
     const arm = requestAnimationFrame(() => { live = true; });
     const onDown = (e: MouseEvent) => {
       if (!live || ref.current?.contains(e.target as Node)) return;
+      // The row's ⋯ toggles this menu on click; closing here on the press
+      // would let that click reopen it.
+      if (e.target instanceof Element && e.target.closest("[data-card-menu-trigger]")) return;
       onClose();
     };
     const onScroll = (e: Event) => {
@@ -76,10 +79,6 @@ export default function CardContextMenu({
       el.style.top = `${y}px`;
     }
   }, [position, isPhone]);
-
-  // A paper's BibTeX waits for its DBLP match; anything else is written from
-  // its own fields (bibgen), so it can be copied straight away.
-  const hasDblp = !!doc.dblp_rec || kindOf(doc) !== "paper";
 
   const copyBibtex = useCallback(() => {
     authFetch(`/api/user/documents/${doc.id}/bib`, { credentials: "include" })
@@ -155,10 +154,10 @@ export default function CardContextMenu({
       </button>
       )}
       <div className="paper-context-menu__sep" />
-      {/* A greyed-out row explains itself by tooltip, which a touchscreen
-          has no way to show — so a phone leaves out what cannot be done. */}
-      {(hasDblp || !isPhone) && (<>
-      <button type="button" role="menuitem" className={`lib-tab-menu__item${!hasDblp ? " paper-context-menu__item--disabled" : ""}`} disabled={!hasDblp} title={!hasDblp ? "Available once the paper's citation details are found" : undefined} onClick={copyBibtex}>
+      {/* The entry is written from the paper's own fields when no DBLP or
+          Crossref record is matched (the same one the Cite popover formats),
+          so it can always be copied. */}
+      <button type="button" role="menuitem" className="lib-tab-menu__item" onClick={copyBibtex}>
         {copied === "bibtex" ? (
           <svg className="check-draw" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
         ) : (
@@ -166,7 +165,7 @@ export default function CardContextMenu({
         )}
         {copied === "bibtex" ? "Copied" : "Copy BibTeX"}
       </button>
-      <button type="button" role="menuitem" className={`lib-tab-menu__item${!hasDblp ? " paper-context-menu__item--disabled" : ""}`} disabled={!hasDblp} title={!hasDblp ? "Available once the paper's citation details are found" : undefined} onClick={copyBibtexKey}>
+      <button type="button" role="menuitem" className="lib-tab-menu__item" onClick={copyBibtexKey}>
         {copied === "key" ? (
           <svg className="check-draw" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
         ) : (
@@ -174,7 +173,6 @@ export default function CardContextMenu({
         )}
         {copied === "key" ? "Copied" : "Copy BibTeX key"}
       </button>
-      </>)}
       {doc.has_pdf !== false && (
       <a className="lib-tab-menu__item" href={`/api/documents/${doc.id}/download`} onClick={onClose} role="menuitem">
         <IconDownload />

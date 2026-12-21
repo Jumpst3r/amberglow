@@ -114,6 +114,16 @@ type createWatchRequest struct {
 	Query      string  `json:"query"`
 }
 
+// watchLookupContext is the context of a lookup made while the reader waits:
+// its embedding calls are charged to the reader, held against their AI
+// credits first like any model call, and traced on their consent. A reader
+// out of credits gets the watch, looked up by the daily sweep once they
+// have some again.
+func watchLookupContext(c *gin.Context, userID, collection string) context.Context {
+	ctx := aiusage.WithAttribution(c.Request.Context(), userID, "discovery_watch", collection)
+	return tracing.WithContentConsent(ctx, db.TraceContentConsent(userID), userID)
+}
+
 func createWatchHandler(c *gin.Context) {
 	user := middleware.GetUser(c)
 	var req createWatchRequest
@@ -140,7 +150,11 @@ func createWatchHandler(c *gin.Context) {
 		c.JSON(http.StatusConflict, gin.H{"error": fmt.Sprintf("you can watch up to %d topics", maxTopicWatches)})
 		return
 	}
-	w, err := db.CreateDiscoveryWatch(user.Email, collection, query)
+	w, err := db.CreateDiscoveryWatchUpTo(user.Email, collection, query, maxTopicWatches)
+	if errors.Is(err, db.ErrWatchLimit) {
+		c.JSON(http.StatusConflict, gin.H{"error": fmt.Sprintf("you can watch up to %d topics", maxTopicWatches)})
+		return
+	}
 	if errors.Is(err, db.ErrWatchExists) {
 		c.JSON(http.StatusConflict, gin.H{"error": "you already watch that topic for this collection"})
 		return
@@ -152,7 +166,7 @@ func createWatchHandler(c *gin.Context) {
 	}
 	// Look it up now so its matches are in the feed when the reader returns
 	// to it. Short and best-effort: the sweep catches up on anything missed.
-	ctx, cancel := context.WithTimeout(c.Request.Context(), watchCreateTimeout)
+	ctx, cancel := context.WithTimeout(watchLookupContext(c, user.Email, collection), watchCreateTimeout)
 	if err := refreshWatch(ctx, *w, false); err != nil {
 		logging.Ctx(ctx).Warnf("[discovery-watches] first lookup for %s: %v", logsafe.User(user.Email), err)
 	}
@@ -216,7 +230,7 @@ func updateWatchHandler(c *gin.Context) {
 	// is looked up now, as a new watch is.
 	if after, err := db.GetDiscoveryWatch(user.Email, id); err == nil && after != nil && !after.Paused &&
 		(after.CheckedAt == nil || time.Since(*after.CheckedAt) >= watchCheckInterval) {
-		ctx, cancel := context.WithTimeout(c.Request.Context(), watchCreateTimeout)
+		ctx, cancel := context.WithTimeout(watchLookupContext(c, user.Email, after.Collection), watchCreateTimeout)
 		if err := refreshWatch(ctx, *after, false); err != nil {
 			logging.Ctx(ctx).Warnf("[discovery-watches] lookup after an edit for %s: %v", logsafe.User(user.Email), err)
 		}

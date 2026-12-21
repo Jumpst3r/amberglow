@@ -31,6 +31,7 @@ import (
 	"github.com/Jumpst3r/amberglow/backend/libraryassistant"
 	"github.com/Jumpst3r/amberglow/backend/llm"
 	"github.com/Jumpst3r/amberglow/backend/logging"
+	"github.com/Jumpst3r/amberglow/backend/mcpauth"
 	"github.com/Jumpst3r/amberglow/backend/mcpserver"
 	"github.com/Jumpst3r/amberglow/backend/middleware"
 	"github.com/Jumpst3r/amberglow/backend/modelcheck"
@@ -43,6 +44,7 @@ import (
 	"github.com/Jumpst3r/amberglow/backend/rerank"
 	"github.com/Jumpst3r/amberglow/backend/signup"
 	"github.com/Jumpst3r/amberglow/backend/user"
+	"github.com/Jumpst3r/amberglow/backend/workerauth"
 
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
@@ -53,6 +55,16 @@ func main() {
 	bootstrap.MustHaveEnv(append(bootstrap.CommonRequired,
 		"JWT_SECRET",
 	)...)
+	// A short JWT_SECRET is reported loudly rather than refused: production
+	// and installs configured by hand set their own, and its length is not
+	// known here, so refusing could stop a running site on upgrade. The
+	// compose setup generates 32 random bytes (backend/docker/secrets.sh).
+	if problem := middleware.JWTSecretProblem(); problem != "" {
+		logging.Errorf("SECURITY: %s", problem)
+	}
+	if problem := middleware.SessionMaxAgeProblem(); problem != "" {
+		logging.Errorf("%s", problem)
+	}
 
 	// Before anything stages a file: from here on every temp file this
 	// process makes lands in the unlistable staging root.
@@ -63,6 +75,17 @@ func main() {
 
 	shutdown := bootstrap.InitInfra(bootstrap.Options{JobEventsListener: true})
 	defer shutdown()
+	// Link tokens from before they were hashed: seal them and clear the
+	// plaintext (see db/link_tokens.go). Until then they still resolve.
+	logging.Go("db.SealLegacyLinkTokens", func() {
+		n, err := db.SealLegacyLinkTokens()
+		if err != nil {
+			logging.Errorf("link tokens: converting stored plaintext: %v", err)
+		}
+		if n > 0 {
+			logging.Infof("link tokens: %d stored as hashes, plaintext cleared", n)
+		}
+	})
 
 	auth.Init()
 	if !auth.SignInConfigured() {
@@ -157,6 +180,12 @@ func main() {
 			}
 			return middleware.OriginAllowed(origin, allowedOrigins)
 		},
+		// MCP clients that run in a browser (an inspector, a web agent) call
+		// the OAuth discovery, registration and token endpoints from their
+		// own origin. None of those reads the session cookie.
+		AllowOriginWithContextFunc: func(c *gin.Context, _ string) bool {
+			return mcpauth.PublicPath(c.Request.URL.Path)
+		},
 		AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
 		AllowHeaders:     []string{"Content-Type", "Authorization", shareViewerHeader},
 		ExposeHeaders:    []string{middleware.RequestIDHeader, bibgen.HeaderCitationBasis},
@@ -172,17 +201,23 @@ func main() {
 	// MCP server endpoint (bearer-token auth handled by the handler).
 	// upload_document carries a PDF as base64 inside one JSON-RPC message;
 	// anything larger than that tool accepts is refused before it is read.
-	r.Any("/mcp", middleware.MaxBody(mcpserver.MaxRequestBytes), gin.WrapH(mcpserver.Handler()))
+	// mcpauth.Challenge lets a 401 name the OAuth metadata that leads an MCP
+	// client to sign-in; RegisterWellKnown serves that metadata.
+	r.Any("/mcp", middleware.MaxBody(mcpserver.MaxRequestBytes), mcpauth.Challenge(), gin.WrapH(mcpserver.Handler()))
+	mcpauth.RegisterWellKnown(r)
 
 	api := r.Group("/api")
 	// Per-route request counts, error rates and latency for the console.
 	api.Use(reqstats.Middleware())
 	auth.RegisterRoutes(api)
+	// OAuth for MCP clients: registration, authorization, tokens, and the
+	// connected apps in settings.
+	mcpauth.RegisterRoutes(api)
 	// Public: share pages show their owner's avatar to signed-out visitors.
-	api.GET("/avatar", avatarproxy.Handler)
+	api.GET("/avatar", middleware.RateLimiter(middleware.AvatarLimit()), avatarproxy.Handler)
 
 	// Public endpoint: share link preview (no sensitive data, no auth required).
-	api.GET("/share/preview/:token", func(c *gin.Context) {
+	api.GET("/share/preview/:token", middleware.RateLimiter(middleware.PublicShareLimit()), func(c *gin.Context) {
 		token := c.Param("token")
 		sl, err := db.GetShareLinkByToken(token)
 		if err != nil || sl == nil {
@@ -200,6 +235,9 @@ func main() {
 		col, err := db.GetCollectionByID(sl.CollectionID)
 		if err != nil || col == nil {
 			c.JSON(http.StatusNotFound, gin.H{"error": "collection not found"})
+			return
+		}
+		if !ownerSharing(c, col.OwnerID) {
 			return
 		}
 		docCount, _ := db.CountDocumentsByCollectionID(sl.CollectionID)
@@ -260,6 +298,13 @@ func main() {
 		if !ok {
 			return
 		}
+		// The owner's own file names stay private, as on the PDF route.
+		// So do the sources the answer does not cite.
+		sources, err := user.PublicConversationSources(json.RawMessage(conv.Sources), conv.StructuredAnswer)
+		if err != nil {
+			c.JSON(http.StatusNotFound, gin.H{"error": "conversation share not found"})
+			return
+		}
 		c.Header("Cache-Control", "no-store")
 		c.JSON(http.StatusOK, gin.H{
 			"id":                conv.ID,
@@ -267,7 +312,7 @@ func main() {
 			"rewritten_query":   conv.RewrittenQuery,
 			"answer":            conv.Answer,
 			"structured_answer": conv.StructuredAnswer,
-			"sources":           json.RawMessage(conv.Sources),
+			"sources":           sources,
 			"error":             conv.Error,
 			"message":           conv.Message,
 			"created_at":        conv.CreatedAt,
@@ -276,7 +321,8 @@ func main() {
 	})
 
 	// Public PDF endpoint: a conversation share may serve only documents that
-	// appear in that conversation's persisted source list. It never turns the
+	// appear in that conversation's persisted source list and that its answer
+	// shows. It never turns the
 	// document library's authenticated PDF endpoints into public endpoints.
 	api.GET("/share/conversation/:token/pdf/:docID", middleware.RateLimiter(middleware.PublicSharePDFLimit()), func(c *gin.Context) {
 		// Only the share page's own viewer may fetch this. Opened directly in a
@@ -291,16 +337,11 @@ func main() {
 		if !ok {
 			return
 		}
-		var sources []struct {
-			DocID string `json:"doc_id"`
-		}
-		if err := json.Unmarshal(conv.Sources, &sources); err != nil {
-			c.JSON(http.StatusNotFound, gin.H{"error": "source not found"})
-			return
-		}
+		// Only the papers the shared answer shows, whose licences the link
+		// was checked against (user.ConversationRestrictedSources).
 		allowed := false
-		for _, source := range sources {
-			if source.DocID == c.Param("docID") {
+		for _, id := range user.PublicConversationDocIDs(conv) {
+			if id == c.Param("docID") {
 				allowed = true
 				break
 			}
@@ -318,7 +359,7 @@ func main() {
 		// outlive a revocation in any cache. The owner's own file name stays
 		// private: the reader gets a neutral one.
 		anon := *doc
-		anon.FileName = "source.pdf"
+		anon.FileName = user.PublicSourceFileName
 		c.Header("X-Content-Type-Options", "nosniff")
 		serveDocumentPDF(c, &anon, "inline", "no-store")
 	})
@@ -327,9 +368,16 @@ func main() {
 	// :idx. Streams a low-res PNG pre-rendered by the ingestion worker. Returns
 	// 404 when the share is gone or no thumbnail exists yet, so the landing page
 	// falls back to its metadata facsimile. :idx must match the preview ordering.
-	api.GET("/share/preview/:token/thumb/:idx", func(c *gin.Context) {
+	api.GET("/share/preview/:token/thumb/:idx", middleware.RateLimiter(middleware.PublicShareLimit()), func(c *gin.Context) {
 		sl, err := db.GetShareLinkByToken(c.Param("token"))
 		if err != nil || sl == nil || !sl.IsLive() {
+			c.Status(http.StatusNotFound)
+			return
+		}
+		if col, err := db.GetCollectionByID(sl.CollectionID); err != nil || col == nil {
+			c.Status(http.StatusNotFound)
+			return
+		} else if off, err := db.SharesSwitchedOff(col.OwnerID); err != nil || off {
 			c.Status(http.StatusNotFound)
 			return
 		}
@@ -419,18 +467,11 @@ func main() {
 		if doc.UserID == u.Email {
 			return doc
 		}
-		facts := authz.DocumentFacts{OwnerID: doc.UserID}
-		if col, err := db.GetCollectionForDocument(docID); err == nil && col != nil {
-			facts.CollectionOwnerID = col.OwnerID
-			// Resolved over the collection's ancestors, not just the
-			// collection itself: a share on a parent reaches every paper
-			// filed anywhere below it.
-			if perm, err := db.EffectiveMemberPermission(u.Email, col.ID); err == nil {
-				facts.MemberPermission = perm
-			}
-		}
+		// Everyone else goes through the lookup every document route shares:
+		// a share on any collection the paper is filed in, or on one above
+		// it, lets them read it.
 		subject := authz.Subject{UserID: u.Email, IsAdmin: u.Role == "admin"}
-		if !authz.DocumentAccess(subject, facts).CanRead() {
+		if !db.DocumentAccess(subject, docID).CanRead() {
 			return nil
 		}
 		return doc
@@ -566,6 +607,10 @@ func main() {
 	// its queue is empty, so a sweeper that only ran when there was already
 	// work would never fill it. The passes themselves run in the worker.
 	user.StartDiscoveryRankingScheduler(stopSweeper)
+	// Documents stored without embedding while their owner's AI credits
+	// could not cover it are indexed once they can; the sweep lives here for
+	// the same reason.
+	rag.StartCreditsReindexScheduler(stopSweeper)
 
 	// Admin console: overdue-signup alerts, the daily size snapshot and the
 	// scheduled metadata jobs.
@@ -610,8 +655,10 @@ func main() {
 	// Public health check for liveness/readiness probes; no auth.
 	r.GET("/healthz", func(c *gin.Context) {
 		if err := db.DB.PingContext(c.Request.Context()); err != nil {
+			// The driver's error names the database host and user: it goes
+			// to the log (c.Error), not to whoever asked.
 			_ = c.Error(err)
-			c.JSON(http.StatusServiceUnavailable, gin.H{"status": "unhealthy", "error": err.Error()})
+			c.JSON(http.StatusServiceUnavailable, gin.H{"status": "unhealthy"})
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})
@@ -688,6 +735,9 @@ func hardenAgainstParsers() {
 	default:
 		logging.Infof("PDF parsing: %s", mode)
 	}
+	if strings.HasPrefix(mode, "remote") {
+		workerauth.WarnIfUnset("api")
+	}
 	if strings.HasPrefix(mode, "in-process") {
 		if status := parserexec.SandboxStatus(); status != "seccomp+landlock" {
 			logging.Warnf("PDF parser sandbox is degraded: %s", status)
@@ -727,6 +777,21 @@ const shareViewerHeader = "X-Share-Viewer"
 // liveConversationShare resolves and validates a public conversation token.
 // Errors intentionally collapse to the same not-found response so a revoked
 // or expired token cannot be used to probe conversation existence.
+// ownerSharing answers 410, as for a revoked link, and reports false when the
+// collection owner's share links are switched off (db.SharesSwitchedOff).
+func ownerSharing(c *gin.Context, ownerID string) bool {
+	off, err := db.SharesSwitchedOff(ownerID)
+	if err != nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "share link unavailable"})
+		return false
+	}
+	if off {
+		c.JSON(http.StatusGone, gin.H{"error": "this share link is no longer available"})
+		return false
+	}
+	return true
+}
+
 func liveConversationShare(c *gin.Context) (*db.ConversationShareLink, *db.Conversation, bool) {
 	link, err := db.GetConversationShareLinkByToken(c.Param("token"))
 	if err != nil || link == nil || !link.IsLive() {
@@ -738,11 +803,19 @@ func liveConversationShare(c *gin.Context) (*db.ConversationShareLink, *db.Conve
 		c.JSON(http.StatusNotFound, gin.H{"error": "conversation share not found"})
 		return nil, nil, false
 	}
-	// Checked on every request, not only when the link was made: a link whose
-	// paper's licence is (or has since been found to be) restrictive stops
-	// serving. Which papers is not said: this response goes to anyone holding
-	// the link.
-	restricted, err := user.ConversationRestrictedSources(conv)
+	if off, err := db.SharesSwitchedOff(link.CreatedBy); err != nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "conversation share unavailable"})
+		return nil, nil, false
+	} else if off {
+		c.JSON(http.StatusNotFound, gin.H{"error": "conversation share not found"})
+		return nil, nil, false
+	}
+	// Checked on every request, not only when the link was made: a link stops
+	// serving once a cited paper's licence is (or has since been found to be)
+	// restrictive, or once its creator can no longer read a cited paper
+	// (trashed, deleted, or in a collection they have left). Which papers is
+	// not said: this response goes to anyone holding the link.
+	restricted, err := user.ConversationRestrictedSources(conv, link.CreatedBy)
 	if err != nil {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "conversation share unavailable"})
 		return nil, nil, false
@@ -750,7 +823,7 @@ func liveConversationShare(c *gin.Context) (*db.ConversationShareLink, *db.Conve
 	if len(restricted) > 0 {
 		c.Header("Cache-Control", "no-store")
 		c.JSON(http.StatusForbidden, gin.H{
-			"error": "This conversation is no longer shared publicly: it draws on papers whose licence doesn't allow them to be republished.",
+			"error": "This conversation is no longer shared publicly: it draws on papers that are no longer available or whose licence doesn't allow them to be republished.",
 			"code":  "license_restricted",
 		})
 		return nil, nil, false

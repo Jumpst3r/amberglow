@@ -46,6 +46,27 @@ feat(extension): save the open tab with a shortcut
 
 A check enforces the format and reruns when you edit the title.
 
+People who use Amberglow read the changelog, not only people who work on it,
+so write a `feat` or `fix` title as what changes for them ("cited papers stay
+in the rail after a reload"), not how the code changed ("move rail state into
+the store"). Scope it by the part of the app people notice it in, not by
+`frontend` or `backend`: `library`, `reader` (the PDF reader), `ask` (answers
+and chats), `discover`, `import`, `account` (sign-in, settings, AI credits),
+`sharing`, `extension` (the browser extension) or `word` (the Word add-in).
+Leave the scope out when a change spans several.
+
+Two scopes mark what most of an instance's users never see, so a changelog
+page for them can leave it out: `self-host` for what only someone running
+their own instance notices (the installer, Docker images, Compose, nginx,
+configuration), and `admin` for what only its administrators notice (the
+admin console, admin notifications):
+
+```text
+fix(reader): keep the page you were on when the PDF reloads
+fix(self-host): keep the installer's .env readable by its owner only
+feat(admin): tell admins about every new account
+```
+
 ## Contributor License Agreement
 
 Before your first pull request can be merged, you sign the
