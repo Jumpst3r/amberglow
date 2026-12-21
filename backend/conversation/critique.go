@@ -289,10 +289,18 @@ func runCritiqueLoop(ctx context.Context, originalQuery, draftJSON string, sourc
 			revise = reviseAnswer
 		}
 		revised, err := revise(ctx, originalQuery, contextStr, current, revisionInstructions, deps.model)
-		if err != nil {
+		switch {
+		case err != nil:
 			logging.Ctx(ctx).Errorf("[self_critique] final revision failed, keeping draft: %v", err)
 			span.SetAttributes(attribute.Bool("rag.self_critique.degraded", true))
-		} else {
+		case !answerGrounds(revised, sources, neighbors) && answerGrounds(current, sources, neighbors):
+			// The revision is meant to fix the draft, not to lose it: a
+			// rewrite whose citations no longer verify (markers in the wrong
+			// format, quotes paraphrased) would be refused as ungrounded
+			// while the draft it replaced would have been shown.
+			logging.Ctx(ctx).Warnf("[self_critique] revision has no verified evidence, keeping draft")
+			span.SetAttributes(attribute.Bool("rag.self_critique.revision_rejected", true))
+		default:
 			current = revised
 		}
 	}
@@ -343,6 +351,30 @@ func critiquePass(ctx context.Context, originalQuery, contextStr, answerJSON str
 	return &verdict, nil
 }
 
+// reviseSystemPrompt restates the parts of the answer contract that the
+// grounding check enforces. The revision call sees only this prompt, not the
+// answer contract, and without it the model rewrites {cite:N} markers as
+// "[1]", which removes every part of an otherwise sound answer.
+const reviseSystemPrompt = `Return a complete replacement answer as the required JSON schema. Use only the retrieved sources. Preserve correct content, apply the required corrections, and do not add commentary.
+
+Keep the citation format of the current answer exactly:
+- Each part's "markdown" carries inline {cite:N} markers, where N is the 0-based index into that same part's "references" array. Never write citations as [1], [Source 3] or (Author, Year) instead.
+- Each reference is {"source_index": <the 1-based [Source N] number>, "quote": <1-2 sentences copied character-for-character from that source's [primary] block>}. The paper headers and the [context before]/[context after] blocks may not be quoted.
+- Every part, and every section under a heading, needs at least one {cite:N} marker backed by a reference; uncited parts are removed before the answer is shown.`
+
+// answerGrounds reports whether answerJSON would survive citation
+// verification and the grounding check against these sources. It works on a
+// copy, so the caller's verification of the final answer is unaffected.
+func answerGrounds(answerJSON string, sources []Source, neighbors map[string]*rag.NeighborChunk) bool {
+	var answer CitedAnswer
+	if err := json.Unmarshal([]byte(answerJSON), &answer); err != nil {
+		return false
+	}
+	verifyCitationsCount(&answer, sources, neighbors)
+	ok, _ := groundAnswerCounts(&answer)
+	return ok
+}
+
 // reviseAnswer is the only full-answer call made after inspection. It sees the
 // possibly expanded source context and the concise list of material fixes.
 func reviseAnswer(ctx context.Context, originalQuery, contextStr, answerJSON string, instructions []string, model string) (string, error) {
@@ -359,7 +391,7 @@ func reviseAnswer(ctx context.Context, originalQuery, contextStr, answerJSON str
 		}
 	}
 	messages := []llm.Message{
-		{Role: "system", Content: "Return a complete replacement answer as the required JSON schema. Use only the retrieved sources. Preserve correct content, apply the required corrections, and ensure every citation quote is verbatim from its cited source. Do not add commentary."},
+		{Role: "system", Content: reviseSystemPrompt},
 		{Role: "user", Content: b.String()},
 	}
 	span.SetAttributes(

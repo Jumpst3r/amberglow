@@ -8,7 +8,12 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	oteltrace "go.opentelemetry.io/otel/trace"
+
 	"github.com/Jumpst3r/amberglow/backend/llm"
+	"github.com/Jumpst3r/amberglow/backend/tracing"
 )
 
 const (
@@ -224,8 +229,16 @@ func GenerateRanking(ctx context.Context, profile Profile, items []Item) (*Ranki
 		{Role: "user", Content: buildPrompt(profile, win)},
 	}
 
+	// A named parent span, so the call reads as the library picks in traces
+	// rather than as an anonymous completion at the top level.
+	ctx, span := tracing.Tracer().Start(ctx, "discovery.ranking", oteltrace.WithAttributes(
+		attribute.String("feature", "library_picks"),
+		attribute.Int("discovery.candidates", len(win)),
+	))
+	defer span.End()
 	content, _, err := llm.ChatCompletionWithModel(ctx, messages, "light", llm.WithResponseFormat(rankingSchema))
 	if err != nil {
+		span.SetStatus(codes.Error, err.Error())
 		return nil, fmt.Errorf("discovery: ranking call: %w", err)
 	}
 

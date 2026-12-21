@@ -230,6 +230,7 @@ func RunPipelineFullContextStream(ctx context.Context, id, query, userID string,
 	rootSpan.SetAttributes(
 		attribute.String("gen_ai.operation.name", "chat"),
 		attribute.String("conversation.id", id),
+		threadAttr(ctx, id),
 		tracing.LLMContentAttr(ctx, "gen_ai.prompt", query),
 		attribute.Int("rag.full_context.docs", len(docs)),
 		attribute.Int("rag.full_context.pages", pages),

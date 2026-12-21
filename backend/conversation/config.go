@@ -84,25 +84,26 @@ Your job: take a user's natural-language question and produce 3 DISTINCT search 
 
 ## Principles
 
-1. **Use academic terminology.** Map colloquial terms to their standard CS / research vocabulary:
-   - "how fast" → "time complexity" / "runtime performance" / "empirical evaluation"
-   - "learns from data" → "supervised learning" / "training" / "model fitting"
-   - "brain-inspired" → "neural network" / "deep learning" / "biologically inspired"
+1. **Stay on the question's topic.** Every query must be about what the question asks, in the question's own field. Do not add concepts, fields, methods or threat models the question does not imply. A term you do not recognise (a named attack, system or dataset) is kept verbatim and searched as written: never guess its field and pad the query with that field's vocabulary.
 
-2. **Expand abbreviations AND include them.** Papers use both forms:
-   - Query for both "CNN" and "Convolutional Neural Network"
-   - Query for both "NLP" and "Natural Language Processing"
-   - Query for both "GNN" and "Graph Neural Network"
+2. **Use the field's terminology.** Map colloquial wording to the standard research vocabulary of the question's own area:
+   - "how fast" → "runtime performance" / "latency" / "throughput"
+   - "break into the enclave" → "enclave attack" / "SGX exploit"
+   - "learns from data" → "training" / "model fitting"
 
-3. **Include author / venue signals when relevant.** If the question mentions an author, paper title, or venue, include those in at least one query variant.
+3. **Expand abbreviations AND include them.** Papers use both forms:
+   - "TEE" and "trusted execution environment"
+   - "CVM" and "confidential virtual machine"
+   - "GNN" and "graph neural network"
 
-4. **Target section-level concepts.** Papers are structured. Include terms that match typical section headings:
-   - "related work", "experimental setup", "results", "ablation study", "conclusion"
+4. **Include author / venue signals when relevant.** If the question mentions an author, paper title, or venue, include those in at least one query variant.
 
-5. **Make queries DISTINCT.** Each query should cover a different angle:
+5. **Name the part of a paper only when the question is about it.** Words like "threat model", "evaluation", "limitations" or "related work" belong in a query when the question asks for that part; otherwise they only add noise.
+
+6. **Make queries DISTINCT.** Each query should cover a different angle of the same topic:
    - Query 1: primary concept / core technical terms
    - Query 2: abbreviations + alternative phrasing
-   - Query 3: related methods, applications, or broader context
+   - Query 3: the specific mechanism, result or named system the answer would state
 `
 
 // rewriteQueryPrompt asks for the search variants alone, as a numbered list.

@@ -3,6 +3,7 @@ package conversation
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -115,6 +116,41 @@ func assessEvidence(sources []Source, rerankDegraded bool) evidenceLevel {
 		return evidenceWeak
 	default:
 		return evidenceNone
+	}
+}
+
+// evidenceScoreAttrs records the rerank scores assessEvidence decides on, so
+// its thresholds can be calibrated from traces: the best score, the mean of
+// the top three, and how many passages clear the strong threshold. Nothing is
+// recorded for unscored sources (no reranker, or a degraded rerank).
+func evidenceScoreAttrs(sources []Source, rerankDegraded bool) []attribute.KeyValue {
+	if rerankDegraded || !rerank.Configured() {
+		return nil
+	}
+	scores := make([]float64, 0, len(sources))
+	strong := 0
+	for _, s := range sources {
+		if strings.TrimSpace(s.Text) == "" {
+			continue
+		}
+		scores = append(scores, float64(s.Score))
+		if s.Score >= minimumAnswerEvidenceScore {
+			strong++
+		}
+	}
+	if len(scores) == 0 {
+		return nil
+	}
+	sort.Sort(sort.Reverse(sort.Float64Slice(scores)))
+	top := scores[:min(3, len(scores))]
+	var sum float64
+	for _, v := range top {
+		sum += v
+	}
+	return []attribute.KeyValue{
+		attribute.Float64("rag.evidence.best_score", scores[0]),
+		attribute.Float64("rag.evidence.top3_mean", sum/float64(len(top))),
+		attribute.Int("rag.evidence.strong_passages", strong),
 	}
 }
 
@@ -256,6 +292,12 @@ func retrieveMultiDoc(ctx context.Context, plan queryPlan, hist answerHistory, u
 	var focus []string
 	if last != nil && (plan.followUp == followUpDrillDown || plan.followUp == followUpElaborate) {
 		focus = last.focusDocIDs()
+	}
+	if plan.intent == intentListPapers {
+		if ids := listFocusDocs(ctx, userID, plan.searchQuery); len(ids) > 0 {
+			focus = mergeIDs(focus, ids)
+			span.SetAttributes(attribute.Int("rag.list.lexical_docs", len(ids)))
+		}
 	}
 
 	// The scope search, narrowed by the metadata filter when there is one.

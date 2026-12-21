@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"go.opentelemetry.io/otel/attribute"
 	oteltrace "go.opentelemetry.io/otel/trace"
@@ -260,6 +261,7 @@ If the sources do not contain what the question asks for, say so: a "tldr" stati
 ## Citations
 
 - "quote" is a 1-2 sentence extract copied character-for-character from the cited source's [primary] block — including parentheticals, cross-references, bracketed reference markers such as [12], and inline annotations. Copy it exactly as printed; no character needs stripping, escaping, or cleaning up.
+- Quote the sentence that states the claim, not the passage around it: a quote is rarely longer than 300 characters. A whole paragraph, an abstract or a reference-format block quoted as evidence buries the point and is wrong even when it is copied exactly; cite two short quotes instead of one long one when a claim rests on two sentences.
 - Quotes are checked against the source text automatically after you answer. A quote that was edited, trimmed, stitched together from two places, or recalled rather than copied fails that check and the citation is discarded — taking the reader's evidence for that claim with it.
 - Which claims carry a marker, and how many a part ends up with, is your judgement. Cite what bears evidentiary weight — a finding, a number, a mechanism, a claim a reader might push back on. Connective prose, your own synthesis, and a sentence that restates what you have just cited need no marker; a marker on every sentence buries the ones that matter. The unit that must carry evidence is the section: the text before a part's first heading, and each heading together with the text under it, needs at least one {cite:N} marker backed by a verified quote. A section with none is removed before the answer is shown — so do not split an argument so that its uncited synthesis sits under a heading of its own, and do not give a mermaid diagram uncited prose of its own (a heading plus only a diagram is fine).
 - Place each {cite:N} immediately after the sentence, clause, or list item that states the fact it supports, before you write the next sentence.
@@ -333,6 +335,7 @@ If the excerpts do not contain what the question asks for, say so: a "tldr" stat
 ## Citations
 
 - "quote" is a 1-2 sentence extract copied character-for-character from the cited excerpt's [primary] block — including parentheticals, cross-references, bracketed reference markers such as [12], and inline annotations. Copy it exactly as printed; no character needs stripping, escaping, or cleaning up.
+- Quote the sentence that states the claim, not the passage around it: a quote is rarely longer than 300 characters. A whole paragraph, an abstract or a reference-format block quoted as evidence buries the point and is wrong even when it is copied exactly; cite two short quotes instead of one long one when a claim rests on two sentences.
 - Quotes are checked against the source text automatically after you answer. A quote that was edited, trimmed, stitched together from two places, or recalled rather than copied fails that check and the citation is discarded — taking the reader's evidence for that claim with it.
 - Which claims carry a marker, and how many a part ends up with, is your judgement. Cite what bears evidentiary weight — a finding, a number, a mechanism, a claim a reader might push back on. Connective prose, your own synthesis, and a sentence that restates what you have just cited need no marker; a marker on every sentence buries the ones that matter. The unit that must carry evidence is the section: the text before a part's first heading, and each heading together with the text under it, needs at least one {cite:N} marker backed by a verified quote. A section with none is removed before the answer is shown — so do not split an argument so that its uncited synthesis sits under a heading of its own, and do not give a mermaid diagram uncited prose of its own (a heading plus only a diagram is fine).
 - Place each {cite:N} immediately after the sentence, clause, or list item that states the fact it supports, before you write the next sentence.
@@ -689,7 +692,15 @@ type citationCounts struct {
 	// indices; markersInvalid counts markers that pointed at no reference of
 	// their part and were removed.
 	markersRemapped, markersInvalid int
+	// long counts kept quotes over longQuoteRunes: a paragraph or a whole
+	// abstract quoted where the contract asks for the sentence or two that
+	// state the claim.
+	long int
 }
+
+// longQuoteRunes is the length past which a quote counts as long: about
+// three ordinary sentences.
+const longQuoteRunes = 400
 
 func (c *citationCounts) add(o citationCounts) {
 	c.kept += o.kept
@@ -698,6 +709,7 @@ func (c *citationCounts) add(o citationCounts) {
 	c.reattributed += o.reattributed
 	c.markersRemapped += o.markersRemapped
 	c.markersInvalid += o.markersInvalid
+	c.long += o.long
 }
 
 func setCitationCounts(span oteltrace.Span, c citationCounts) {
@@ -715,6 +727,9 @@ func setCitationCounts(span oteltrace.Span, c citationCounts) {
 		// Citations that only matched after typography folding. A rising
 		// count means the model is editing quotes it was told to copy.
 		span.SetAttributes(attribute.Int("rag.recovered_citations", c.recovered))
+	}
+	if c.long > 0 {
+		span.SetAttributes(attribute.Int("rag.long_quotes", c.long))
 	}
 	if c.reattributed > 0 {
 		span.SetAttributes(attribute.Int("rag.reattributed_citations", c.reattributed))
@@ -765,6 +780,7 @@ func verifyCitationsCount(answer *CitedAnswer, sources []Source, neighbors map[s
 	recovered := 0
 	kept := 0
 	reattributed := 0
+	long := 0
 	var remapped, invalid int
 	for pi := range answer.Parts {
 		part := &answer.Parts[pi]
@@ -808,11 +824,14 @@ func verifyCitationsCount(answer *CitedAnswer, sources []Source, neighbors map[s
 			indexMap[ri] = len(keptRefs)
 			keptRefs = append(keptRefs, ref)
 			kept++
+			if utf8.RuneCountInString(ref.Quote) > longQuoteRunes {
+				long++
+			}
 		}
 		part.References = keptRefs
 		part.Markdown = remapCiteMarkers(part.Markdown, indexMap)
 	}
-	return citationCounts{kept: kept, dropped: dropped, recovered: recovered, reattributed: reattributed, markersRemapped: remapped, markersInvalid: invalid}
+	return citationCounts{kept: kept, dropped: dropped, recovered: recovered, reattributed: reattributed, markersRemapped: remapped, markersInvalid: invalid, long: long}
 }
 
 // adjacentOwner returns the index of the source whose own passage holds a

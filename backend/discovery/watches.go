@@ -7,7 +7,12 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	oteltrace "go.opentelemetry.io/otel/trace"
+
 	"github.com/Jumpst3r/amberglow/backend/llm"
+	"github.com/Jumpst3r/amberglow/backend/tracing"
 )
 
 // ── Suggested topic watches ─────────────────────────────────────────────────
@@ -55,11 +60,16 @@ func SuggestWatchQueries(ctx context.Context, p Profile) ([]string, error) {
 	if prompt == "" {
 		return nil, fmt.Errorf("discovery: the collection has no titles to suggest watches from")
 	}
+	ctx, span := tracing.Tracer().Start(ctx, "discovery.watch_suggestions", oteltrace.WithAttributes(
+		attribute.String("feature", "watch_suggestions"),
+	))
+	defer span.End()
 	content, _, err := llm.ChatCompletionWithModel(ctx, []llm.Message{
 		{Role: "system", Content: watchSuggestionPrompt},
 		{Role: "user", Content: prompt},
 	}, "light", llm.WithResponseFormat(watchSuggestionSchema))
 	if err != nil {
+		span.SetStatus(codes.Error, err.Error())
 		return nil, fmt.Errorf("discovery: suggestion call: %w", err)
 	}
 	return ParseWatchSuggestions(content)

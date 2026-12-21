@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"time"
 
 	cohere "github.com/cohere-ai/cohere-go/v2"
 	cohereclient "github.com/cohere-ai/cohere-go/v2/client"
@@ -80,6 +81,11 @@ func SetConfiguredForTest(v bool) func() {
 	return func() { forced = prev }
 }
 
+// callBudget bounds one Rerank call with all its retries. A rerank of a
+// hundred passages takes well under a second; the rest is room for a retry
+// or two after a brief throttle.
+const callBudget = 8 * time.Second
+
 // Model returns the configured reranker model name.
 func Model() string { return model }
 
@@ -96,6 +102,12 @@ func Rerank(ctx context.Context, query string, documents []string, topK int) ([]
 	}
 	defer release()
 
+	// Bound the call, retries included. A throttled reranker answers 429 and
+	// the SDK backs off between attempts, which ran to 30 s and more under
+	// load; every caller has a fallback (retrieval order), and a question is
+	// better answered from it at once than after the wait.
+	ctx, cancel := context.WithTimeout(ctx, callBudget)
+	defer cancel()
 	resp, err := client.V2.Rerank(ctx, &cohere.V2RerankRequest{
 		Model:     model,
 		Query:     query,
