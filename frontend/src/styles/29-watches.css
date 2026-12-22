@@ -226,6 +226,7 @@
 
 /* ── Controls shared by the page and its dialogs ────────────────── */
 .wch-btn {
+  text-decoration: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;

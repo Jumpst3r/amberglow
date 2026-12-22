@@ -1915,6 +1915,8 @@ span.lib-th__note {
 }
 
 .lib-list-end__more {
+  flex-shrink: 0;
+  white-space: nowrap;
   min-height: var(--ctl-sm);
   padding: 0 0.875rem;
   border: 1px solid var(--border);

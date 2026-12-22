@@ -325,7 +325,8 @@
   .lib-sticky-controls:has(.lib-overflow__menu)::after {
     content: "";
     position: absolute;
-    inset: 0;
+    /* Over the bar's bottom border too. */
+    inset: 0 0 -1px;
     z-index: 1;
     background: var(--overlay-backdrop);
   }
