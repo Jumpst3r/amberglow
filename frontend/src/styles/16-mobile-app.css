@@ -991,7 +991,6 @@
   .move-collection-dialog,
   .refetch-meta-dialog,
   .share-dialog,
-  .error-modal,
   .zotero-help__panel,
   .upload-dialog {
     position: fixed;
@@ -1019,6 +1018,8 @@
     --ud-pb: var(--safe-bottom);
     --ud-safe: var(--safe-bottom);
     height: 92dvh;
+    /* The grab handle brings its own space. */
+    padding-top: 0;
     overflow: hidden;
     display: flex;
     flex-direction: column;
@@ -1040,13 +1041,23 @@
     padding: 1.5rem 1.25rem;
   }
 
+  /* A Zotero import has options under its target: one row, so they fit. */
+  .upload-dialog .upload-v2__dropzone--compact:not(.upload-v2__dropzone--slim) {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0.125rem 0.875rem;
+    min-height: 0;
+    padding: 0.875rem 1rem;
+    text-align: left;
+  }
+  .upload-dialog .upload-v2__dropzone--compact .upload-v2__dropzone-badge { grid-row: span 2; margin: 0; }
+
   /* Backdrops centre their dialog by default, which on a bottom-anchored
      sheet leaves it floating with a gap under it. */
   .move-collection-backdrop,
   .refetch-meta-backdrop,
   .share-dialog-backdrop,
   .paper-chat-backdrop,
-  .error-modal-backdrop,
   .upload-dialog-backdrop {
     align-items: flex-end;
     padding: 0;
@@ -1441,6 +1452,7 @@
 
   .ask-composer__send {
     flex: 0 0 2.5rem;
+    margin-left: auto;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -1769,11 +1781,21 @@
 
   /* The cite sheet: tabs wide enough to hit, and the citation itself legible
      rather than set in the 12px it uses inside a 360px popover. */
+  /* The search has the row to itself; beside its buttons it was cut short. */
+  .anno-list__bar { flex-wrap: wrap; }
+  .anno-list__search { flex: 1 0 100%; }
+
+  /* The styles scroll sideways: sharing a phone's width cut the last ones off. */
+  .cite-popover__tabs { overflow-x: auto; scrollbar-width: none; }
+  .cite-popover__tabs::-webkit-scrollbar { display: none; }
   .cite-popover__tab {
-    flex: 1 1 0;
+    flex: 1 0 auto;
     min-height: var(--tap-min);
+    margin-bottom: 0;
+    padding: 0.5rem 0.75rem;
     font-size: var(--fs-sm);
   }
+  .cite-popover__tab--extra { max-width: 9rem; }
   .cite-popover__body {
     font-size: var(--fs-sm);
   }

@@ -298,11 +298,10 @@ function SourceTag({ source: s, onClick }: { source: WatchlistSource; onClick: (
 
 // ── Topics ─────────────────────────────────────────────────────────
 
-export function TopicRow({ watch: w, cols, known, allCollections, ...base }: RowBase & {
+export function TopicRow({ watch: w, cols, known, ...base }: RowBase & {
   watch: WatchlistWatch;
   cols: TopicColumn[];
   known: ReadonlySet<string> | null;
-  allCollections: string[];
 }) {
   const has = (c: TopicColumn) => cols.includes(c);
   const status = statusOf(w, known);
@@ -315,7 +314,7 @@ export function TopicRow({ watch: w, cols, known, allCollections, ...base }: Row
       </div>
       {has("collection") && (
         <div className="dsc-cell dsc-cell--venue">
-          <CollectionLabel name={w.collection} all={allCollections} missing={status?.key === "orphaned"} />
+          <CollectionLabel name={w.collection} missing={status?.key === "orphaned"} />
         </div>
       )}
       {has("status") && <div className="dsc-cell wch-cell--status">{status ? <StatusTag status={status} /> : empty}</div>}
@@ -335,12 +334,12 @@ function StatusTag({ status }: { status: { key: string; label: string; note: str
 }
 
 /** A collection's name behind its own colour, as the sidebar's tree draws it. */
-function CollectionLabel({ name, all, missing }: { name: string | null; all: string[]; missing?: boolean }): ReactNode {
+function CollectionLabel({ name, missing }: { name: string | null; missing?: boolean }): ReactNode {
   if (name === null) return empty;
   return (
     <span
       className={`wch-coll${missing ? " wch-coll--missing" : ""}`}
-      style={{ "--wch-col": getCollectionColor(name, all).solid } as CSSProperties}
+      style={{ "--wch-col": getCollectionColor(name).solid } as CSSProperties}
       title={missing ? `${name || "Unfiled papers"} is no longer in your library` : name || "Unfiled papers"}
     >
       <span className="wch-coll__dot" aria-hidden="true" />

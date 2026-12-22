@@ -13,9 +13,13 @@ cd backend && go build ./... && go vet ./... && go test ./...
 cd frontend && npm ci && npm run lint && npm test && npm run build
 ```
 
-Database tests need `TEST_POSTGRES_URL` pointing at an empty Postgres (they
-skip without it). Recreate the database before a full run; tests don't clean
-up after each other. Run the backend suite with `-p 1`.
+CI runs the full suite on every pull request. Locally, run the build, vet,
+lint and the tests for what you changed. Run everything locally only for
+migrations, wide refactors, or hosted code combined with core changes that
+aren't synced yet.
+
+Database tests need `TEST_POSTGRES_URL` (they skip without it). Each backend
+package creates its own test database, so that role needs `CREATEDB`.
 
 ## Core and deployment extensions
 

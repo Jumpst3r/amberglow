@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { authFetch } from "../../lib/authFetch";
 import { useSignInMode } from "../../hooks/useSignInProviders";
-import { Card, Row, Section, Status } from "./ui";
+import { Card, EmptyRow, Row, Section, Status } from "./ui";
 
 interface OwnedLink {
   id: string;
@@ -68,7 +68,7 @@ export default function PublicLinksSection() {
     <Section title="Public links" description="Anyone with one of these can open what it points to.">
       <Card>
         {links.length === 0 ? (
-          <Row label="None" help="Links you share to a conversation or collection show up here." />
+          <EmptyRow label="No public links yet" help="Links you share to a conversation or collection are listed here." />
         ) : (
           links.map((link) => (
             <Row

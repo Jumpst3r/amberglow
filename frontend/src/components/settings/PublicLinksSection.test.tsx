@@ -62,7 +62,7 @@ describe("PublicLinksSection", () => {
   });
 
   it("says there are none on a server that can share", async () => {
-    expect((await mount([])).textContent).toContain("None");
+    expect((await mount([])).textContent).toContain("No public links yet");
   });
 
   it("stays out of a single-user install with no links", async () => {

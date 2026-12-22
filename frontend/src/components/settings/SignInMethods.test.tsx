@@ -57,6 +57,6 @@ describe("SignInMethods link_error", () => {
         </MemoryRouter>,
       );
     });
-    expect(host!.textContent).toContain("Connecting was cancelled.");
+    expect(host!.textContent).toContain("Connecting was canceled.");
   });
 });

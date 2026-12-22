@@ -9,6 +9,7 @@ import { MAP_PARAMS, decodeMapState, encodeMapState, type MapState } from "../..
 import { authFetch } from "../../lib/authFetch";
 import { splitAuthors } from "../../lib/authors";
 import { buildAdjacency, type GraphNode } from "../../lib/paperGraph";
+import ProfileNudgeCard from "./ProfileNudgeCard";
 import CitationMapPanel from "./CitationMapPanel";
 import type { DiscoverWork } from "./DiscoverDetailPane";
 import { UndoVerdict } from "./DiscoverFeed";
@@ -355,7 +356,7 @@ function DiscoverHome({
     <div className="dsc dsc--home">
       <header className="dsc-bar dsc-bar--home">
         <div className="dsc-home__heading">
-          {/* Sent here from the library by "Show on discovery map": one click
+          {/* Sent here from the library by "Show on citation map": one click
               back to the list as it was left — shelf, filters, scroll and the
               open paper (lib/libraryReturn). */}
           {returnView && (
@@ -381,6 +382,7 @@ function DiscoverHome({
         )}
       </header>
 
+      <ProfileNudgeCard />
       <div className="dsc-home__body">
         <CitationMapPanel
           view={map.view}

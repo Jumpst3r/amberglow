@@ -169,7 +169,7 @@ func unsubscribePageHandler(c *gin.Context) {
 		return
 	}
 	renderUnsubscribe(c, http.StatusOK, unsubscribeView{
-		Title: "Stop the weekly discovery digest?",
+		Title: "Stop the weekly Discover digest?",
 		Body:  "You'll stop getting the weekly email of new papers for your collections. Everything else stays as it is.",
 		Token: tok,
 	})
@@ -204,6 +204,6 @@ func unsubscribeHandler(c *gin.Context) {
 	}
 	renderUnsubscribe(c, http.StatusOK, unsubscribeView{
 		Title: "You're unsubscribed",
-		Body:  "You won't get the weekly discovery digest any more.",
+		Body:  "You won't get the weekly Discover digest any more.",
 	})
 }

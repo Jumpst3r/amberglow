@@ -19,6 +19,7 @@ import (
 	"github.com/Jumpst3r/amberglow/backend/jobevents"
 	"github.com/Jumpst3r/amberglow/backend/jobs"
 	"github.com/Jumpst3r/amberglow/backend/middleware"
+	"github.com/Jumpst3r/amberglow/backend/testdb"
 )
 
 var streamTestInit sync.Once
@@ -177,7 +178,7 @@ func initStreamTest(t *testing.T) {
 	t.Helper()
 	requireTestDB(t)
 	streamTestInit.Do(func() {
-		os.Setenv("POSTGRES_URL", os.Getenv("TEST_POSTGRES_URL"))
+		os.Setenv("POSTGRES_URL", testdb.DSN(t))
 		if jobs.R == nil {
 			jobs.Init()
 		}

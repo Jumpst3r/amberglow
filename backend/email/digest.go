@@ -162,7 +162,7 @@ func renderDigest(e db.OutboxEmail, appURL string, recipient *db.UserRecord) (Me
 	view := digestView{
 		frame: frame{
 			Subject: subject,
-			Footer:  "You get this email every week because you turned on the discovery digest in " + appName + " settings.",
+			Footer:  "You get this email every week because you turned on the Discover digest in " + appName + " settings.",
 			Links:   footerLinks(appURL, extra...),
 		},
 		Headline:    plural(n, "new paper", "new papers") + " this week",

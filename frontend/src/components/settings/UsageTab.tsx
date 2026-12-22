@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { authFetch } from "../../lib/authFetch";
-import { formatBytes, storageLevel, type StorageUsage } from "../../lib/storage";
+import { formatBytes, slicePercent, storageLevel, type StorageUsage } from "../../lib/storage";
 import { creditsLeft, creditsLevel, creditsPercent, renewalDay, renewalMoment, type AICredits } from "../../lib/aiCredits";
 import { emitStorageChanged, useStorageUsage } from "../../hooks/useStorageUsage";
 import { useAICredits } from "../../hooks/useAICredits";
@@ -105,14 +105,6 @@ function CreditsBar({ credits }: { credits: AICredits }) {
   );
 }
 
-/** A share of the limit as a bar width, floored so a sliver is still visible.
- *  With no limit (limit_bytes 0) the bar is the breakdown of what is used. */
-function share(bytes: number, usage: StorageUsage): number {
-  const whole = usage.limit_bytes || usage.used_bytes;
-  if (!whole || bytes <= 0) return 0;
-  return Math.max(1, Math.min(100, (bytes / whole) * 100));
-}
-
 /** The storage breakdown and the one action that recovers space, in the
  *  same card. */
 function StorageSection({ usage }: { usage: StorageUsage | null }) {
@@ -168,10 +160,10 @@ function StorageSection({ usage }: { usage: StorageUsage | null }) {
                   : `${formatBytes(usage.used_bytes)} used, no limit`}
                 aria-label="Storage used"
               >
-                <span className="settings-storage__fill settings-storage__fill--library" style={{ width: `${share(usage.library_bytes, usage)}%` }} />
-                <span className="settings-storage__fill settings-storage__fill--data" style={{ width: `${share(usage.data_bytes ?? 0, usage)}%` }} />
-                <span className="settings-storage__fill settings-storage__fill--pending" style={{ width: `${share(usage.pending_bytes, usage)}%` }} />
-                <span className="settings-storage__fill settings-storage__fill--trash" style={{ width: `${share(usage.trash_bytes, usage)}%` }} />
+                <span className="settings-storage__fill settings-storage__fill--library" style={{ width: `${slicePercent(usage.library_bytes, usage)}%` }} />
+                <span className="settings-storage__fill settings-storage__fill--data" style={{ width: `${slicePercent(usage.data_bytes ?? 0, usage)}%` }} />
+                <span className="settings-storage__fill settings-storage__fill--pending" style={{ width: `${slicePercent(usage.pending_bytes, usage)}%` }} />
+                <span className="settings-storage__fill settings-storage__fill--trash" style={{ width: `${slicePercent(usage.trash_bytes, usage)}%` }} />
               </div>
               <ul className="settings-storage__legend">
                 <li>

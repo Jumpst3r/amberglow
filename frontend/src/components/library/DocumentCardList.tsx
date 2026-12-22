@@ -100,7 +100,6 @@ interface DocumentCardListProps {
   /** A new account's example shelf is still arriving: the progress view
    *  stands in for the list until every paper is in. */
   exampleArriving?: boolean;
-  collections: string[];
   selectedDocId: string | null;
   focusedDocId: string | null;
   sharedDocOwners?: Map<string, string>;
@@ -237,7 +236,7 @@ function emptyShelfCopy(scope: string): { title: string; hint: string; canAdd: b
     return { title: "Nothing to read later", hint: "Save a paper for later from its menu, or swipe its row.", canAdd: false };
   }
   if (scope === "__archive") {
-    return { title: "Nothing archived", hint: "Archive a collection from its menu to keep it out of chat and discovery.", canAdd: false };
+    return { title: "Nothing archived", hint: "Archive a collection from its menu to keep it out of chat and Discover.", canAdd: false };
   }
   if (!scope) {
     return { title: "Nothing to show here", hint: "Papers in archived collections are listed under Archive.", canAdd: true };
@@ -249,7 +248,7 @@ function emptyShelfCopy(scope: string): { title: string; hint: string; canAdd: b
 }
 
 export default function DocumentCardList({
-  documents, filteredDocs, visibleDocs, hasActiveImports, exampleArriving, collections,
+  documents, filteredDocs, visibleDocs, hasActiveImports, exampleArriving,
   selectedDocId, focusedDocId, sharedDocOwners, newDocIds,
   hasMore, autoLoadMore = true, onLoadMore, totalCount,
   onCardClick, onCardDoubleClick, onCardContextMenu, onCardLongPress, onUploadClick, onImportZoteroClick, onFilesPicked, onLinkImported,
@@ -913,7 +912,7 @@ export default function DocumentCardList({
               {(otherCollections.length > 0 || doc.tags?.length > 0) && (
                 <div className="lib-card__chips">
                   {otherCollections.slice(0, 1).map((path) => (
-                    <span key={path} className="lib-card__collection-chip" title={otherCollections.join("\n")} style={{ "--col": getCollectionColor(path, collections).solid } as React.CSSProperties}>
+                    <span key={path} className="lib-card__collection-chip" title={otherCollections.join("\n")} style={{ "--col": getCollectionColor(path).solid } as React.CSSProperties}>
                       <span className="lib-card__collection-label">{collectionChipLabel(path)}</span>
                     </span>
                   ))}

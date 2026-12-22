@@ -698,7 +698,7 @@ export default function DiscoverFeed({ collection, collectionNames, onBack, refr
     });
   }, [handled]);
 
-  const accent = getCollectionColor(collection, collectionNames).solid;
+  const accent = getCollectionColor(collection).solid;
 
   // The pane's own previous/next, over the same list the keyboard walks.
   const selectedAt = selected ? paged.findIndex((it) => it.doi === selected.doi) : -1;
@@ -740,7 +740,7 @@ export default function DiscoverFeed({ collection, collectionNames, onBack, refr
   if (desktop) {
     const open = !!selectedWork;
     const total = data.items.length;
-    const countLabel = loading ? "" : feedCountLabel(visible.length, total, collapsed);
+    const countLabel = loading || error ? "" : feedCountLabel(visible.length, total, collapsed);
 
     return (
       <>
@@ -817,7 +817,7 @@ export default function DiscoverFeed({ collection, collectionNames, onBack, refr
                 // what the pane does not cover.
                 cardFor={(node) => node.in_library || !visibleIds.has(node.id)}
                 layouts={FEED_MAP_LAYOUTS}
-                hint="Each grey dot is a row below · click one to open it, or one of yours to see what cites it"
+                hint="Each gray dot is a row below · click one to open it, or one of yours to see what cites it"
               />
             </div>
           )}
@@ -827,11 +827,9 @@ export default function DiscoverFeed({ collection, collectionNames, onBack, refr
               <FeedScope
                 collection={collection}
                 accent={accent}
-                documents={data.collection.documents}
                 countLabel={countLabel}
                 total={total}
                 pool={data.total_candidates}
-                empty={total === 0}
                 loading={loading}
                 onBack={onBack}
               />
@@ -847,7 +845,7 @@ export default function DiscoverFeed({ collection, collectionNames, onBack, refr
                     <p>{error}</p>
                     <p className="discover-empty-hint">
                       <button type="button" className="discover-import-retry" onClick={reload}>Try again</button>
-                      {" "}
+                      {" · "}
                       <button type="button" className="discover-import-retry" onClick={onBack}>Back to Discover</button>
                     </p>
                   </div>
@@ -967,7 +965,7 @@ export default function DiscoverFeed({ collection, collectionNames, onBack, refr
         />
 
         <PhoneMeta
-          loading={loading}
+          loading={loading || !!error}
           total={data.items.length}
           visible={visible.length}
           picksOnly={collapsed}
@@ -976,8 +974,6 @@ export default function DiscoverFeed({ collection, collectionNames, onBack, refr
           newCount={data.new_count ?? 0}
           sortLabel={DISCOVERY_SORT_LABELS[sortMode]}
           onOpenSheet={() => setShowFilterSheet(true)}
-          watchCount={watchCount}
-          onWatchTopic={openWatching}
         />
 
         {showHandled && (
@@ -1000,7 +996,7 @@ export default function DiscoverFeed({ collection, collectionNames, onBack, refr
                   <p>{error}</p>
                   <p className="discover-empty-hint">
                     <button type="button" className="discover-import-retry" onClick={reload}>Try again</button>
-                    {" "}
+                    {" · "}
                     <button type="button" className="discover-import-retry" onClick={onBack}>Back to Discover</button>
                   </p>
                 </div>
@@ -1169,10 +1165,10 @@ function PicksExpander({ collapsed, hiddenCount, onToggle }: {
 }
 
 /**
- * The line over the first paper: counts, the link to Watching for this
- * collection, the current sort and the sort-and-filter sheet.
+ * The line over the first paper: counts, the current sort and the
+ * sort-and-filter sheet.
  */
-function PhoneMeta({ loading, total, visible, picksOnly, pool, filterCount, newCount, sortLabel, onOpenSheet, watchCount, onWatchTopic }: {
+function PhoneMeta({ loading, total, visible, picksOnly, pool, filterCount, newCount, sortLabel, onOpenSheet }: {
   loading: boolean;
   total: number;
   visible: number;
@@ -1182,8 +1178,6 @@ function PhoneMeta({ loading, total, visible, picksOnly, pool, filterCount, newC
   newCount: number;
   sortLabel: string;
   onOpenSheet: () => void;
-  watchCount: number;
-  onWatchTopic: () => void;
 }) {
   return (
     <div className="dsc-pmeta">
@@ -1195,23 +1189,6 @@ function PhoneMeta({ loading, total, visible, picksOnly, pool, filterCount, newC
       {!loading && newCount > 0 && (
         <span className="dsc-pmeta__new"><span className="wch-card__dot" aria-hidden="true" />{newCount} new</span>
       )}
-      <button
-        type="button"
-        className="dsc-pmeta__watch"
-        onClick={onWatchTopic}
-        aria-label={watchCount > 0
-          ? `${watchCount} watched topic${watchCount === 1 ? "" : "s"} · Open Watching`
-          : "Watch a topic for this collection"}
-        title={watchCount > 0 ? "Topics watched for this collection" : "Watch a topic for this collection"}
-      >
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" />
-        </svg>
-        {/* Said in words: an eye and a "+" alone did not say "watch a topic". */}
-        <span className="dsc-pmeta__watch-label">
-          {watchCount > 0 ? `${watchCount} watched` : "Watch topic"}
-        </span>
-      </button>
       <button type="button" className="dsc-pscope__sort" onClick={onOpenSheet} aria-haspopup="dialog" aria-label={`Sorted by ${sortLabel}. Sort and filter`}>
         {sortLabel}
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -1241,17 +1218,14 @@ function PhoneMeta({ loading, total, visible, picksOnly, pool, filterCount, newC
  * Which collection is open, as the first line of the list, styled like the
  * library's scope bar; the "Discover" crumb leads back out.
  */
-function FeedScope({ collection, accent, documents, countLabel, total, pool, empty, loading, onBack }: {
+function FeedScope({ collection, accent, countLabel, total, pool, loading, onBack }: {
   collection: string;
   accent: string;
-  documents: number;
   countLabel: string;
   /** Papers in the feed. */
   total: number;
   /** Papers citing the collection at all: the sidebar's number. */
   pool: number;
-  /** The feed has no recommendations at all. */
-  empty: boolean;
   loading: boolean;
   onBack: () => void;
 }) {
@@ -1261,7 +1235,7 @@ function FeedScope({ collection, accent, documents, countLabel, total, pool, emp
 
   return (
     <div className="dsc-scope" style={{ "--scope-col": accent } as React.CSSProperties}>
-      <nav className="dsc-scope__crumbs" aria-label="Discovery">
+      <nav className="dsc-scope__crumbs" aria-label="Discover">
         <button type="button" className="lib-scopebar__crumb dsc-scope__home" onClick={onBack} title="Back to every collection">
           <DiscoverMark />
           Discover
@@ -1283,18 +1257,6 @@ function FeedScope({ collection, accent, documents, countLabel, total, pool, emp
       {!loading && (
         <span className="lib-scopebar__meta" aria-live="polite" title={feedPoolTitle(total, pool) || undefined}>
           {countLabel}
-          {/* "citing the N papers here" qualifies a count of recommendations;
-              beside "No new papers" it reads as a contradiction. When the
-              feed is a cut of a bigger pool, the pool is the sidebar's
-              number, so it is named here too. */}
-          {!empty && (
-            <span className="dsc-scope__sub">
-              {" · "}
-              {pool > total
-                ? `from ${pool.toLocaleString()} citing the ${documents === 1 ? "one paper" : `${documents} papers`} here`
-                : `citing the ${documents === 1 ? "one paper" : `${documents} papers`} here`}
-            </span>
-          )}
         </span>
       )}
     </div>

@@ -10,16 +10,14 @@ import (
 
 	"github.com/Jumpst3r/amberglow/backend/db"
 	"github.com/Jumpst3r/amberglow/backend/jobs"
+	"github.com/Jumpst3r/amberglow/backend/testdb"
 )
 
 var workerTestInit sync.Once
 
 func requireWorkerDB(t *testing.T) {
 	t.Helper()
-	dsn := os.Getenv("TEST_POSTGRES_URL")
-	if dsn == "" {
-		t.Skip("TEST_POSTGRES_URL not set; skipping database integration test")
-	}
+	dsn := testdb.DSN(t)
 	workerTestInit.Do(func() {
 		if db.DB == nil {
 			if err := db.Connect(dsn); err != nil {

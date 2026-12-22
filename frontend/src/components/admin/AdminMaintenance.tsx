@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { authFetch } from "../../lib/authFetch";
 import { adminSend, useAdminData } from "./useAdminData";
-import { Badge, Chips, Details, PageHeader, Progress, SectionTitle } from "./ui";
+import { Badge, Chips, Details, Dialog, ErrorBanner, PageHeader, Progress, SectionTitle } from "./ui";
 import { fmtInt } from "./format";
 import { JobAction, JobCard, RunningBadge, ScheduleControl } from "./adminJobs";
 import RefreshMetadataJob from "./AdminRefreshMetadata";
@@ -58,7 +58,7 @@ function BackfillJob({ job }: { job: ReturnType<typeof useJob<BackfillStatus>> }
   return (
     <JobCard
       title="Complete missing metadata"
-      summary="Completes every paper’s record from DBLP, Crossref, OpenCitations and OpenAlex: venue and DOI (by title when DBLP has no match), author names, references, then citing papers. Every match is logged below with what it changed."
+      summary="Completes every paper’s record from DBLP, Crossref, OpenCitations and OpenAlex: venue and DOI (by title when DBLP has no match), author names, references, then citing papers."
       action={
         <JobAction
           running={running}
@@ -80,8 +80,8 @@ function BackfillJob({ job }: { job: ReturnType<typeof useJob<BackfillStatus>> }
               <> · DBLP index <strong>{s.index_version || "unknown"}</strong>{s.index_records ? ` (${fmtInt(s.index_records)} records)` : ""}</>
             ) : (
               <>
-                {" "}
-                · <Badge tone="warn">No DBLP index</Badge> the DBLP stage will be skipped (set <code>DBLP_INDEX_DIR</code>)
+                {lastRun(s) ? " · " : null}
+                <Badge tone="warn">No DBLP index</Badge> the DBLP stage will be skipped (set <code>DBLP_INDEX_DIR</code>)
               </>
             )}
           </>
@@ -113,7 +113,7 @@ function BackfillJob({ job }: { job: ReturnType<typeof useJob<BackfillStatus>> }
             <strong>Types</strong> then says what kind of work each untyped entry is, from its BibTeX entry or Crossref record, or for a
             stored PDF that is not a paper from its first page (up to 300 a run), so reports, standards and books are cited as such.
           </p>
-          <p>Stages run in this order because DBLP and the title search supply the DOI the citation stages need. Each owner’s integration opt-outs are honoured.</p>
+          <p>Stages run in this order because DBLP and the title search supply the DOI the citation stages need. Each owner’s integration opt-outs are honored.</p>
         </>
       }
     >
@@ -121,7 +121,7 @@ function BackfillJob({ job }: { job: ReturnType<typeof useJob<BackfillStatus>> }
         <Chips
           items={[
             ...(c.revert ? [{ label: "Title matches to revert", value: c.revert, tone: "bad" as const }] : []),
-            { label: "Queued · DBLP", value: c.dblp ?? "?" },
+            { label: "Waiting: DBLP", value: c.dblp ?? "?" },
             { label: "Title search", value: c.title ?? "?" },
             { label: "Authors", value: (c.creators ?? 0) + (c.creators_dblp ?? 0) },
             { label: "References", value: c.references ?? "?" },
@@ -300,6 +300,11 @@ function ReembedCard() {
     return () => clearInterval(iv);
   }, [polling, startedAt]);
 
+  const disarm = () => {
+    setArmed(false);
+    setConfirm("");
+  };
+
   const trigger = () => {
     setRunning(true);
     setError(null);
@@ -322,13 +327,11 @@ function ReembedCard() {
       title="Re-embed every PDF"
       summary="Drops the search index and re-processes every stored PDF. Search returns nothing for a document until it has been re-processed."
       action={
-        !armed ? (
-          <button type="button" className="admin-btn admin-btn--sm admin-btn--danger" onClick={() => setArmed(true)} disabled={running || polling}>
-            {polling ? "Re-embedding…" : "Re-embed all…"}
-          </button>
-        ) : null
+        <button type="button" className="admin-btn admin-btn--sm admin-btn--danger-ghost" onClick={() => setArmed(true)} disabled={running || polling}>
+          {polling ? "Re-embedding…" : "Re-embed all…"}
+        </button>
       }
-      error={error}
+      error={armed ? null : error}
       details={
         <p>
           Recreates the Qdrant <code>documents</code> collection and re-queues every document with a stored PDF for chunking, embedding and AI
@@ -338,18 +341,31 @@ function ReembedCard() {
       }
     >
       {armed && (
-        <div className="admin-reset__confirm" style={{ background: "var(--status-bad-bg)" }}>
-          <span>
-            Type <strong>re-embed</strong> to confirm:
-          </span>
-          <input className="admin-input" value={confirm} onChange={(e) => setConfirm(e.target.value)} aria-label="Type re-embed to confirm" autoFocus />
-          <button type="button" className="admin-btn admin-btn--sm admin-btn--danger" disabled={confirm.trim() !== "re-embed" || running} onClick={trigger}>
-            {running ? "Queuing…" : "Drop index and re-embed"}
-          </button>
-          <button type="button" className="admin-btn admin-btn--sm admin-btn--ghost" onClick={() => { setArmed(false); setConfirm(""); }}>
-            Cancel
-          </button>
-        </div>
+        <Dialog
+          title="Re-embed every PDF?"
+          onClose={disarm}
+          footer={
+            <>
+              <button type="button" className="admin-btn admin-btn--sm admin-btn--ghost" onClick={disarm}>
+                Cancel
+              </button>
+              <button type="button" className="admin-btn admin-btn--sm admin-btn--danger" disabled={confirm.trim() !== "re-embed" || running} onClick={trigger}>
+                {running ? "Queuing…" : "Drop index and re-embed"}
+              </button>
+            </>
+          }
+        >
+          <p>
+            The search index is dropped at once, for everyone. Until a document is processed again, search and answers can’t find it, and every PDF is embedded and summarized again at the model’s price.
+          </p>
+          <label className="admin-field">
+            <span>
+              Type <code>re-embed</code> to confirm
+            </span>
+            <input className="admin-input" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+          </label>
+          {error && <ErrorBanner message={error} />}
+        </Dialog>
       )}
       {result && (
         <>

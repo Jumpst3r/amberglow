@@ -2,20 +2,17 @@ package conversation
 
 import (
 	"context"
-	"os"
 	"sort"
 	"strings"
 	"testing"
 
 	"github.com/Jumpst3r/amberglow/backend/db"
+	"github.com/Jumpst3r/amberglow/backend/testdb"
 )
 
 func requireReuseTestDB(t *testing.T) {
 	t.Helper()
-	dsn := os.Getenv("TEST_POSTGRES_URL")
-	if dsn == "" {
-		t.Skip("TEST_POSTGRES_URL not set; skipping database integration test")
-	}
+	dsn := testdb.DSN(t)
 	if db.DB == nil {
 		if err := db.Connect(dsn); err != nil {
 			t.Fatalf("connecting to the test database: %v", err)

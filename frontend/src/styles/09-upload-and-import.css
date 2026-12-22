@@ -14,9 +14,9 @@
   transition: border-color var(--dur-1), box-shadow var(--dur-1);
 }
 
+/* The search field inside takes the focus, and shows it. */
 .upload-picker--open {
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
-  box-shadow: 0 0 0 3px var(--ring);
+  border-color: var(--border-strong);
 }
 
 .upload-picker__trigger {
@@ -214,6 +214,8 @@
 }
 
 .upload-v2__text-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
   padding: 0.125rem 0.375rem;
   border: none;
   border-radius: var(--radius-sm);
@@ -338,10 +340,6 @@
 }
 
 .upload-v2__frow-meta > .upload-v2__frow-status {
-  flex-shrink: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -355,7 +353,7 @@
 }
 
 .upload-v2__frow--queued .upload-v2__frow-status {
-  color: var(--success);
+  color: var(--success-text);
   font-weight: 600;
 }
 
@@ -364,8 +362,9 @@
   font-weight: 600;
 }
 
+/* Mixed toward the ink: the plain red is under 4.5:1 on the row's tint. */
 .upload-v2__frow--error .upload-v2__frow-status {
-  color: var(--danger);
+  color: color-mix(in srgb, var(--danger) 80%, var(--text));
   font-weight: 600;
 }
 
@@ -373,7 +372,7 @@
 .upload-v2__frow-error {
   font-size: var(--fs-2xs);
   line-height: var(--lh-snug);
-  color: var(--danger);
+  color: color-mix(in srgb, var(--danger) 80%, var(--text));
 }
 
 .upload-v2__frow-actions {
@@ -1293,7 +1292,7 @@
 .author-view__error {
   margin: 0.375rem 0 0;
   font-size: var(--fs-xs);
-  color: var(--danger);
+  color: var(--danger-text);
 }
 
 .author-view__body {
@@ -1360,7 +1359,7 @@
   border: 1px solid color-mix(in srgb, var(--danger) 30%, transparent);
   border-radius: var(--radius-md);
   background: var(--danger-muted);
-  color: var(--danger);
+  color: var(--danger-text);
   font-size: var(--fs-sm);
 }
 
@@ -1371,7 +1370,7 @@
   border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent);
   border-radius: var(--radius-md);
   background: transparent;
-  color: var(--danger);
+  color: var(--danger-text);
   font-family: var(--font-body);
   font-size: var(--fs-xs);
   font-weight: 500;
@@ -1683,7 +1682,7 @@
 
 .doc-pane-tag-dropdown__delete:hover,
 .doc-pane-tag-dropdown__manage-item:hover {
-  color: var(--danger);
+  color: var(--danger-text);
   background: var(--danger-muted);
 }
 
@@ -2212,6 +2211,7 @@
   color: var(--text);
   font-family: var(--font-body);
   font-size: var(--fs-sm);
+  text-overflow: ellipsis;
 }
 .import-link__input:focus {
   outline: none;
@@ -2243,7 +2243,7 @@
   color: var(--text-tertiary);
 }
 .import-link__msg--done {
-  color: var(--success, var(--text-secondary));
+  color: var(--success-text);
 }
 .import-link__msg--error {
   color: var(--danger);
@@ -2275,15 +2275,64 @@
   box-shadow: 0 0 0 3px var(--field-ring);
 }
 
-/* ── Auto destination ──
-   Where Auto filed a file. The destination only: no reasons are shown. */
+/* Links on their way in, or in: the title over what became of it. */
+.import-link__jobs {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0.25rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.import-link__job {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  min-width: 0;
+  color: var(--text-secondary);
+}
+.import-link__job-icon {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  height: calc(var(--fs-sm) * var(--lh-snug));
+}
+.import-link__job-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.import-link__job-title {
+  overflow: hidden;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  line-height: var(--lh-snug);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+.import-link__job-status {
+  font-size: var(--fs-xs);
+  line-height: var(--lh-snug);
+}
+.import-link__job--done .import-link__job-icon,
+.import-link__job--done .import-link__job-status { color: var(--success-text); }
+.import-link__job--failed .import-link__job-icon,
+.import-link__job--failed .import-link__job-status { color: color-mix(in srgb, var(--danger) 80%, var(--text)); }
+
+/* ── A file's destination ──
+   Where a file went. The destination only: Auto's reasons are not shown. */
 .upload-v2__frow-dest {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 0.375rem;
   min-width: 0;
   font-size: var(--fs-2xs);
   color: var(--text-secondary);
+}
+
+.upload-v2__frow-dest-path {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

@@ -15,6 +15,7 @@ import {
 import { useRowSwipe } from "../../hooks/useRowSwipe";
 import { WatchCard } from "../watches/WatchPhoneParts";
 import { DiscoveryCard, UndoVerdict } from "./DiscoverFeed";
+import ProfileNudgeCard from "./ProfileNudgeCard";
 import PaperSwipeShell from "./PaperSwipeShell";
 import { RefRowSkeletonList } from "./Skeletons";
 
@@ -168,6 +169,8 @@ export default function DiscoverDigest({ collectionNames, onOpenChip }: {
     <div className="dsc-digest" ref={rowSwipe.attach}>
       {notice && <p className="discover-verdict-error" role="alert">{notice}</p>}
 
+      {!firstLoad && <ProfileNudgeCard />}
+
       {watchNew.length > 0 && (
         <section className="dsc-dsec dsc-dsec--watch" aria-labelledby="dsc-dsec-watch">
           <header className="dsc-dsec__head">
@@ -233,7 +236,7 @@ export default function DiscoverDigest({ collectionNames, onOpenChip }: {
           <section key={s.name || "__unfiled"} className="dsc-dsec" aria-labelledby={headId}>
             <header className="dsc-dsec__head">
               <h2 className="dsc-dsec__title" id={headId} title={collectionLabel(s.name)}>
-                <span className="dsc-dsec__dot" style={{ background: getCollectionColor(s.name, collectionNames).solid }} aria-hidden="true" />
+                <span className="dsc-dsec__dot" style={{ background: getCollectionColor(s.name).solid }} aria-hidden="true" />
                 <span className="dsc-dsec__name">{collectionOwnLabel(s.name)}</span>
                 {s.new_count > 0 && <span className="dsc-dsec__new">{s.new_count} new</span>}
               </h2>
@@ -277,7 +280,7 @@ export default function DiscoverDigest({ collectionNames, onOpenChip }: {
         <div className="discover-empty">
           <p>Nothing waiting right now.</p>
           <p className="discover-empty-hint">
-            Discovery re-checks what cites your library as papers are added, and Watching looks for your topics every day.
+            Discover re-checks what cites your library as papers are added, and Watching looks for your topics every day.
           </p>
         </div>
       )}

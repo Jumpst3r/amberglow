@@ -498,8 +498,15 @@
   text-underline-offset: 2px;
 }
 
-.upload-v2__dest strong {
+.upload-v2__dest {
+  margin: 0;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-snug);
   color: var(--text-secondary);
+}
+
+.upload-v2__dest strong {
+  color: var(--text);
   font-weight: 600;
 }
 
@@ -582,6 +589,8 @@
 
 .upload-v2__zotero-option input {
   flex-shrink: 0;
+  width: 15px;
+  height: 15px;
   margin: 0.15rem 0 0;
   accent-color: var(--text);
 }
@@ -1004,13 +1013,8 @@ a.icon-btn {
   gap: 0.375rem;
 }
 
-/* Sign in from the agent / paste a token: above the client tabs, and apart
-   from them. */
-.mcp-auth-mode {
-  margin-bottom: 1rem;
-  padding-bottom: 1rem;
-  border-bottom: 1px solid var(--border);
-}
+/* Sign in from the agent / paste a token: above the client tabs. */
+.mcp-auth-mode { margin-bottom: 0.75rem; }
 
 .mcp-client-tab {
   min-height: var(--ctl-sm);
@@ -1039,6 +1043,8 @@ a.icon-btn {
 
 .mcp-client-note {
   margin: 0;
+  /* It names flags to type, such as --scope. */
+  font-variant-ligatures: none;
   font-size: var(--fs-sm);
   line-height: var(--lh-normal);
   color: var(--text-secondary);
@@ -1082,6 +1088,9 @@ a.icon-btn {
   line-height: var(--lh-normal);
   color: var(--text);
 }
+
+/* The end of a line that goes on with a backslash (McpServer commandText). */
+.mcp-code-block__continue { white-space: nowrap; }
 
 /* ── Copy button (shared) ───────────────────────────────── */
 
@@ -1286,14 +1295,6 @@ a.icon-btn {
   font-weight: 600;
   color: var(--text-tertiary);
   margin: 1.75rem 0 0.5rem;
-}
-
-.ext-tokens-empty {
-  font-family: var(--font-body);
-  font-style: italic;
-  font-size: var(--fs-md);
-  color: var(--text-tertiary);
-  margin: 0.25rem 0;
 }
 
 .ext-tokens-table {

@@ -1,5 +1,6 @@
-import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
+import { useRef, type CSSProperties, type ReactNode } from "react";
 import type { Flash, Tone } from "./useFlash";
+import { useReveal } from "./useReveal";
 
 /**
  * The parts every settings panel is built from, so the same kind of decision
@@ -80,6 +81,11 @@ export function Row({
   );
 }
 
+/** A list with nothing in it yet: what is missing, and how it fills up. */
+export function EmptyRow({ label, help }: { label: string; help?: ReactNode }) {
+  return <Row label={label} help={help} />;
+}
+
 export function Switch({
   checked,
   onChange,
@@ -126,11 +132,13 @@ export function Segmented<T extends string>({
   options,
   value,
   onChange,
+  label,
   labelledBy,
 }: {
   options: SegmentedOption<T>[];
   value: T | null;
   onChange: (key: T) => void;
+  label?: string;
   labelledBy?: string;
 }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -154,6 +162,7 @@ export function Segmented<T extends string>({
     <div
       className="settings-segmented"
       role="radiogroup"
+      aria-label={label}
       aria-labelledby={labelledBy}
       onKeyDown={onKeyDown}
     >
@@ -226,9 +235,11 @@ export function Confirm({
   onCancel: () => void;
 }) {
   const cancelRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => { cancelRef.current?.focus(); }, []);
+  const blockRef = useRef<HTMLDivElement>(null);
+  useReveal(blockRef, cancelRef);
   return (
     <div
+      ref={blockRef}
       className="settings-confirm"
       role="group"
       onKeyDown={(e) => {

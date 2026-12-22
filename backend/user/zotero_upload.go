@@ -315,16 +315,16 @@ func zoteroUploadStartHandler(c *gin.Context) {
 		Size     int64  `json:"size"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "file_name and size are required"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": msgBadRequest})
 		return
 	}
 	ext, ok := zoteroExportExt(req.FileName)
 	if !ok {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "expected a .zip or .rdf Zotero export"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": msgNotZotero})
 		return
 	}
 	if req.Size <= 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "the file is empty"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "That file is empty. Export from Zotero again and choose the new file."})
 		return
 	}
 	if req.Size > maxZoteroImportBytes {
@@ -339,7 +339,7 @@ func zoteroUploadStartHandler(c *gin.Context) {
 	token, err := makeZoteroUploadToken(user.Email, u)
 	if err != nil {
 		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to start the upload"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": msgImportFailed})
 		return
 	}
 	// An open upload holds its size against the storage limit until it is
@@ -352,7 +352,7 @@ func zoteroUploadStartHandler(c *gin.Context) {
 		if err := beginLocalZoteroUpload(user.Email, u); err != nil {
 			releaseZoteroUpload(c, u)
 			_ = c.Error(err)
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to prepare staging directory"})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": msgImportFailed})
 			return
 		}
 	}
@@ -369,7 +369,7 @@ func zoteroUploadStartHandler(c *gin.Context) {
 func zoteroUploadFromRequest(c *gin.Context, userID string) (zoteroUpload, bool) {
 	u, err := parseZoteroUploadToken(userID, c.Param("uploadId"), time.Now())
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "unknown or expired upload; start the import again", "code": "upload_gone"})
+		c.JSON(http.StatusNotFound, gin.H{"error": msgZoteroUploadGone, "code": "upload_gone"})
 		return u, false
 	}
 	active, err := db.StorageReservationActive(zoteroReservationKey(u), userID)
@@ -379,7 +379,7 @@ func zoteroUploadFromRequest(c *gin.Context, userID string) (zoteroUpload, bool)
 		return u, false
 	}
 	if !active {
-		c.JSON(http.StatusNotFound, gin.H{"error": "unknown or expired upload; start the import again", "code": "upload_gone"})
+		c.JSON(http.StatusNotFound, gin.H{"error": msgZoteroUploadGone, "code": "upload_gone"})
 		return u, false
 	}
 	return u, true
@@ -427,7 +427,7 @@ func zoteroUploadChunkHandler(c *gin.Context) {
 	}
 	index, err := strconv.Atoi(c.Param("index"))
 	if err != nil || index < 0 || index >= u.chunks() {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "chunk index out of range"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": msgZoteroUploadBroken})
 		return
 	}
 	want := u.chunkLen(index)
@@ -443,14 +443,14 @@ func zoteroUploadChunkHandler(c *gin.Context) {
 		middleware.RespondBodyTooLarge(c)
 		return
 	case errors.Is(err, errUploadGone):
-		c.JSON(http.StatusNotFound, gin.H{"error": err.Error(), "code": "upload_gone"})
+		c.JSON(http.StatusNotFound, gin.H{"error": msgZoteroUploadGone, "code": "upload_gone"})
 		return
 	case errors.Is(err, errWrongChunkLength) || (err == nil && n != want):
-		c.JSON(http.StatusBadRequest, gin.H{"error": "chunk " + strconv.Itoa(index) + " must be " + strconv.FormatInt(want, 10) + " bytes"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": msgZoteroUploadBroken})
 		return
 	case err != nil:
 		logging.Ctx(c.Request.Context()).Errorf("import-zotero: store chunk %d for %s: %v", index, logsafe.User(user.Email), err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to save this part of the upload"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": msgUploadFailed})
 		return
 	}
 	c.Status(http.StatusNoContent)
@@ -506,7 +506,7 @@ func zoteroUploadCompleteHandler(c *gin.Context) {
 	}
 
 	incomplete := func(missing []int) {
-		c.JSON(http.StatusConflict, gin.H{"error": "the upload is missing parts; send them and try again", "code": "upload_incomplete", "missing": missing})
+		c.JSON(http.StatusConflict, gin.H{"error": "Part of the file didn't arrive. Please try again.", "code": "upload_incomplete", "missing": missing})
 	}
 
 	if blob.Enabled() {
@@ -518,13 +518,13 @@ func zoteroUploadCompleteHandler(c *gin.Context) {
 		}
 		if err != nil {
 			logging.Ctx(c.Request.Context()).Errorf("import-zotero: commit upload for %s: %v", logsafe.User(user.Email), err)
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to save upload"})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": msgUploadFailed})
 			return
 		}
 		if size != u.size {
 			_ = blob.DeletePDF(name)
 			releaseZoteroUpload(c, u)
-			c.JSON(http.StatusBadRequest, gin.H{"error": "the uploaded file is not the size announced; start the import again"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": msgZoteroUploadBroken})
 			return
 		}
 		// From here the import's own budget counts what it stores.
@@ -536,7 +536,7 @@ func zoteroUploadCompleteHandler(c *gin.Context) {
 	path, missing, err := finishLocalZoteroUpload(user.Email, u)
 	if err != nil {
 		releaseZoteroUpload(c, u)
-		c.JSON(http.StatusNotFound, gin.H{"error": err.Error(), "code": "upload_gone"})
+		c.JSON(http.StatusNotFound, gin.H{"error": msgZoteroUploadGone, "code": "upload_gone"})
 		return
 	}
 	if path == "" {

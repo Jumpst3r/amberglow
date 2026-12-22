@@ -1,10 +1,11 @@
 package db
 
 import (
-	"os"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/Jumpst3r/amberglow/backend/testdb"
 )
 
 // requireTestDB connects the package to a scratch database and skips when one
@@ -12,10 +13,7 @@ import (
 // CI sets TEST_POSTGRES_URL against a service container.
 func requireTestDB(t *testing.T) {
 	t.Helper()
-	dsn := os.Getenv("TEST_POSTGRES_URL")
-	if dsn == "" {
-		t.Skip("TEST_POSTGRES_URL not set; skipping database integration test")
-	}
+	dsn := testdb.EmptyDSN(t)
 	if DB == nil {
 		if err := Connect(dsn); err != nil {
 			t.Fatalf("connecting to the test database: %v", err)

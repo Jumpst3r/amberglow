@@ -176,7 +176,7 @@ export default function AuthorDiscoverPanel({ author, paperDoi, documents, onCha
       else if (paperDoi) url += `&doi=${encodeURIComponent(paperDoi)}`;
       const r = await authFetch(url, { credentials: "include" });
       if (r.status === 429) throw new Error("You're querying too fast. Try again in a few seconds.");
-      if (!r.ok) throw new Error(`Lookup failed (${r.status})`);
+      if (!r.ok) throw new Error("");
       const data = (await r.json()) as ApiResponse;
       // The first page names the person; a later page only echoes the id.
       if (!identityRef.current && data.identity) {
@@ -188,7 +188,9 @@ export default function AuthorDiscoverPanel({ author, paperDoi, documents, onCha
       setItems(data.items);
       setPage(nextPage);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Lookup failed");
+      // A dropped connection throws the browser's own words ("Failed to fetch").
+      const said = e instanceof Error && !(e instanceof TypeError) ? e.message : "";
+      setError(said || "Couldn't look up this author's papers.");
     } finally {
       setLoading(false);
     }
@@ -481,8 +483,8 @@ function FollowButton({ identity, onError }: { identity: AuthorIdentity; onError
       disabled={loading || busy}
       onClick={() => void toggle()}
       title={following
-        ? "Stop following: their new papers will no longer reach your discovery feeds"
-        : "Follow: their new papers reach the discovery feed of each collection holding their work"}
+        ? "Stop following: their new papers will no longer reach your Discover feeds"
+        : "Follow: their new papers reach the Discover feed of each collection holding their work"}
     >
       {following ? <IconCheck /> : <IconPlus />}
       <span className="doc-pane-toolbar-btn__label">{following ? "Following" : "Follow"}</span>

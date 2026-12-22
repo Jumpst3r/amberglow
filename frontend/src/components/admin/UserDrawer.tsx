@@ -4,9 +4,14 @@ import { adminSend, useAdminData } from "./useAdminData";
 import { Badge, Drawer, Empty, ErrorBanner, SimpleTable } from "./ui";
 import { SOURCE_LABEL, STATUS_LABEL, STATUS_TONE } from "./userStatus";
 import { Sparkline } from "./charts";
-import { fmtBytes, fmtDate, fmtDateTime, fmtDuration, fmtInt, fmtPct, fmtRelative, fmtCost } from "./format";
+import { fmtBytes, fmtDate, fmtDateTime, fmtDuration, fmtInt, fmtPct, fmtRelative, fmtCost, plural } from "./format";
 import { ACTION_LABEL, actionsFor, useUserActions, type UserAction } from "./userActions";
 import { DenyDialog } from "./DenyDialog";
+import { DeleteUsersDialog } from "./DeleteUsersDialog";
+import { AccountConfirmDialog } from "./AccountConfirmDialog";
+import { needsConfirm, type ConfirmableAction } from "./userConfirm";
+import { actionText, detailText } from "./auditText";
+import { jobTypeLabel } from "./jobTypes";
 import { authFetch } from "../../lib/authFetch";
 import { emitPendingUsersChanged } from "../../hooks/usePendingApprovals";
 import type { AdminUserDetail } from "./types";
@@ -83,8 +88,7 @@ function LimitsEditor({ detail, onSaved }: { detail: AdminUserDetail; onSaved: (
   );
 }
 
-function DangerZone({ userId, onDeleted }: { userId: string; onDeleted: () => void }) {
-  const [confirm, setConfirm] = useState("");
+function DangerZone({ userId, name, onDeleted }: { userId: string; name: string; onDeleted: () => void }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -126,32 +130,19 @@ function DangerZone({ userId, onDeleted }: { userId: string; onDeleted: () => vo
         <button type="button" className="admin-btn admin-btn--sm" onClick={exportData} disabled={exporting}>
           {exporting ? "Exporting…" : "Export data (JSON)"}
         </button>
-        {!open && (
-          <button type="button" className="admin-btn admin-btn--sm admin-btn--danger" onClick={() => setOpen(true)}>
-            Delete account…
-          </button>
-        )}
+        <button type="button" className="admin-btn admin-btn--sm admin-btn--danger-ghost" onClick={() => setOpen(true)} disabled={busy}>
+          {busy ? "Deleting…" : "Delete account…"}
+        </button>
       </div>
       {open && (
-        <div className="admin-danger__confirm">
-          <p>
-            This permanently deletes the account, its library, conversations, notes and highlights. It cannot be undone. Export first if the person may want their data.
-          </p>
-          <label>
-            <span>
-              Type <code>{userId}</code> to confirm
-            </span>
-            <input className="admin-input" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoFocus />
-          </label>
-          <div className="admin-toolbar">
-            <button type="button" className="admin-btn admin-btn--sm admin-btn--danger" disabled={confirm !== userId || busy} onClick={del}>
-              {busy ? "Deleting…" : "Delete permanently"}
-            </button>
-            <button type="button" className="admin-btn admin-btn--sm admin-btn--ghost" onClick={() => setOpen(false)}>
-              Cancel
-            </button>
-          </div>
-        </div>
+        <DeleteUsersDialog
+          users={[{ user_id: userId, name }]}
+          onCancel={() => setOpen(false)}
+          onConfirm={() => {
+            setOpen(false);
+            del();
+          }}
+        />
       )}
       {error && <ErrorBanner message={error} />}
     </div>
@@ -165,10 +156,12 @@ export default function UserDrawer({ userId, isAdminAccount, onClose, onChanged 
     onChanged();
   });
   const [denying, setDenying] = useState(false);
+  const [confirming, setConfirming] = useState<ConfirmableAction | null>(null);
 
   const u = d?.user;
   const act = (a: UserAction) => {
     if (a === "reject") setDenying(true);
+    else if (needsConfirm(a)) setConfirming(a);
     else void actions.run([userId], a);
   };
   const available = u ? actionsFor(u.status).filter((a) => !isAdminAccount || a === "approve") : [];
@@ -203,11 +196,11 @@ export default function UserDrawer({ userId, isAdminAccount, onClose, onChanged 
                     <button
                       key={a}
                       type="button"
-                      className={`admin-btn admin-btn--sm${a === "approve" || a === "unsuspend" ? " admin-btn--primary" : a === "suspend" ? " admin-btn--danger" : ""}`}
+                      className={`admin-btn admin-btn--sm${a === "approve" || a === "unsuspend" ? " admin-btn--primary" : a === "suspend" ? " admin-btn--danger-ghost" : ""}`}
                       onClick={() => act(a)}
                       disabled={actions.busy.has(userId)}
                     >
-                      {actions.busy.get(userId) === a ? ACTION_LABEL[a].busy : ACTION_LABEL[a].verb}
+                      {actions.busy.get(userId) === a ? ACTION_LABEL[a].busy : `${ACTION_LABEL[a].verb}${a === "reject" || needsConfirm(a) ? "…" : ""}`}
                     </button>
                   ))}
                 </div>
@@ -219,7 +212,7 @@ export default function UserDrawer({ userId, isAdminAccount, onClose, onChanged 
               <dd>{u.email || "—"}</dd>
               <dt>Signed up</dt>
               <dd>
-                {fmtDateTime(u.created_at)} ({fmtRelative(u.created_at)})
+                {fmtRelative(u.created_at) === fmtDate(u.created_at) ? fmtDate(u.created_at) : `${fmtRelative(u.created_at)} · ${fmtDateTime(u.created_at)}`}
               </dd>
               <dt>How they joined</dt>
               <dd>
@@ -229,13 +222,13 @@ export default function UserDrawer({ userId, isAdminAccount, onClose, onChanged 
               {u.provider_created_at && (
                 <>
                   <dt>Sign-in account</dt>
-                  <dd>created {fmtDate(u.provider_created_at)} ({fmtRelative(u.provider_created_at)})</dd>
+                  <dd>created {fmtDate(u.provider_created_at)}</dd>
                 </>
               )}
               {u.approved_at && (
                 <>
                   <dt>Approved</dt>
-                  <dd>{fmtDateTime(u.approved_at)}</dd>
+                  <dd>{fmtDate(u.approved_at)}</dd>
                 </>
               )}
               {u.rejected_at && (
@@ -261,7 +254,7 @@ export default function UserDrawer({ userId, isAdminAccount, onClose, onChanged 
           <section className="admin-drawer__section">
             <h3>Activity · last 90 days</h3>
             <ActivityStrip days={d.activity_days} />
-            <div className="admin-note">Active on {d.activity_days.length} days.</div>
+            <div className="admin-note">Active on {plural(d.activity_days.length, "day")}.</div>
           </section>
 
           <section className="admin-drawer__section">
@@ -272,7 +265,7 @@ export default function UserDrawer({ userId, isAdminAccount, onClose, onChanged 
                 {d.storage.limit_bytes
                   ? `${fmtBytes(d.storage.used_bytes)} of ${fmtBytes(d.storage.limit_bytes)} (${fmtPct(d.storage.percent_used / 100)})`
                   : `${fmtBytes(d.storage.used_bytes)}, no limit`}{" "}
-                · {fmtInt(d.storage.document_count)} papers
+                · {plural(d.storage.document_count, "paper")}
                 {d.storage.trash_bytes > 0 ? ` · ${fmtBytes(d.storage.trash_bytes)} in trash` : ""}
               </dd>
               <dt>AI credits this month</dt>
@@ -318,7 +311,7 @@ export default function UserDrawer({ userId, isAdminAccount, onClose, onChanged 
 
           <section className="admin-drawer__section">
             <h3>Recent answers</h3>
-            <p className="admin-note">How each answer went. What was asked is never shown here.</p>
+            <p className="admin-note">Outcomes only. What was asked is never shown here.</p>
             <SimpleTable
               head={[{ label: "When" }, { label: "Outcome" }, { label: "Time", num: true }, { label: "Citations", num: true }, { label: "Rating" }]}
               rows={d.recent_conversations.map((c) => [
@@ -328,6 +321,7 @@ export default function UserDrawer({ userId, isAdminAccount, onClose, onChanged 
                 c.citations_kept ?? "—",
                 c.feedback || "—",
               ])}
+              limit={5}
               empty="No conversations yet."
             />
           </section>
@@ -337,7 +331,7 @@ export default function UserDrawer({ userId, isAdminAccount, onClose, onChanged 
               <h3>Failed jobs</h3>
               <SimpleTable
                 head={[{ label: "Type" }, { label: "Error" }, { label: "When" }]}
-                rows={d.failed_jobs.map((j) => [j.type, <span className="admin-cell-title" title={j.error} style={{ maxWidth: "20rem" }}>{j.error || "—"}</span>, fmtRelative(j.updated_at)])}
+                rows={d.failed_jobs.map((j) => [jobTypeLabel(j.type), <span className="admin-cell-title" title={j.error} style={{ maxWidth: "20rem" }}>{j.error || "—"}</span>, fmtRelative(j.updated_at)])}
               />
             </section>
           )}
@@ -350,7 +344,7 @@ export default function UserDrawer({ userId, isAdminAccount, onClose, onChanged 
               <ul className="admin-timeline">
                 {d.actions.map((a) => (
                   <li key={a.id}>
-                    <span>{a.action}</span>{" "}
+                    <span title={detailText(a.detail) || undefined}>{actionText(a.action)}</span>{" "}
                     <span className="admin-note">{a.actor ? `by ${a.actor} · ` : ""}{fmtDateTime(a.created_at)}</span>
                   </li>
                 ))}
@@ -366,6 +360,7 @@ export default function UserDrawer({ userId, isAdminAccount, onClose, onChanged 
               <h3>Data</h3>
               <DangerZone
                 userId={userId}
+                name={u.display_name || userId}
                 onDeleted={() => {
                   onChanged();
                   onClose();
@@ -374,6 +369,17 @@ export default function UserDrawer({ userId, isAdminAccount, onClose, onChanged 
             </section>
           )}
         </>
+      )}
+      {confirming && (
+        <AccountConfirmDialog
+          action={confirming}
+          names={[u?.display_name || userId]}
+          onCancel={() => setConfirming(null)}
+          onConfirm={() => {
+            setConfirming(null);
+            void actions.run([userId], confirming);
+          }}
+        />
       )}
       {denying && (
         <DenyDialog

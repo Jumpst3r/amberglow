@@ -13,9 +13,9 @@ export type AuthorColumn = "title" | "affiliation" | "papers" | "new" | "actions
 
 const TRACKS: Record<string, string> = {
   title: "minmax(10rem, 1fr)",
-  from: "minmax(6rem, 11rem)",
-  authors: "minmax(6rem, 10rem)",
-  venue: "minmax(5rem, 9rem)",
+  from: "minmax(6rem, 9rem)",
+  authors: "minmax(6rem, 9rem)",
+  venue: "minmax(5rem, 7.5rem)",
   year: "3.25rem",
   cited: "4.5rem",
   collection: "minmax(6rem, 12rem)",

@@ -782,7 +782,7 @@ button.lib-export-menu__item:disabled:not([aria-busy="true"]) {
 
 .lib-tab-menu__confirm-yes {
   border-color: var(--danger);
-  color: var(--danger);
+  color: var(--danger-text);
 }
 
 .lib-tab-menu__confirm-yes:hover {
@@ -2130,17 +2130,6 @@ button.lib-export-menu__item:disabled:not([aria-busy="true"]) {
 .lib-tab-menu__item--on {
   color: var(--text);
   font-weight: 600;
-}
-
-/* The note is prose and is meant to wrap. Give it a measure of its own: with
-   the menu sized to its content, an unconstrained sentence here would set the
-   menu's width and push it to the cap. */
-.lib-overflow__shortcuts-note {
-  margin: 0.375rem 0 0;
-  max-width: 15rem;
-  font-size: var(--fs-3xs);
-  line-height: var(--lh-snug);
-  color: var(--text-tertiary);
 }
 
 /* Full-text search is unavailable. A caveat on the field, not a banner: the

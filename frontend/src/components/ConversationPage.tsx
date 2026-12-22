@@ -29,7 +29,8 @@ import { useQuestionInView } from "./conversation/useQuestionInView";
 import SharePopover from "./conversation/SharePopover";
 import ReadingControls from "./conversation/ReadingControls";
 import SourcePane from "./conversation/SourcePane";
-import ErrorModal from "./conversation/ErrorModal";
+import CitedPapersRail from "./conversation/CitedPapersRail";
+import AnswerError from "./conversation/AnswerError";
 import { AI_CREDITS_EXHAUSTED } from "../lib/aiCredits";
 import { FollowUpTurn } from "./conversation/FollowUpSection";
 import { scrollToTopOfColumn } from "./conversation/scrollColumn";
@@ -40,6 +41,7 @@ import StoppedPanel from "./conversation/StoppedPanel";
 import ResearchTrail, { ResearchDeeperButton } from "./conversation/ResearchTrail";
 import type { OpenTarget } from "./conversation/ActivityTimeline";
 import { useAnswerParsing } from "../hooks/useAnswerParsing";
+import { citedItemsOf } from "../utils/citationHelpers";
 import { usePreloadCitedPdfs } from "../hooks/usePreloadCitedPdfs";
 import { polishQuery } from "../utils/polishQuery";
 import {
@@ -51,7 +53,7 @@ import {
   type ConversationShareLink,
   type RestrictedSource,
 } from "../lib/conversationSharing";
-import { forgetConversation, getConversation } from "../lib/conversationCache";
+import { forgetConversation, getConversation, isTemporaryFailure } from "../lib/conversationCache";
 import { displayTitle } from "../lib/sourceDisplay";
 import { ActivityTimeline, type ShortlistPaper } from "./conversation/ActivityTimeline";
 import { isExternalDocId, openExternalSource } from "../lib/externalSource";
@@ -118,6 +120,9 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
   // A public link refused because a cited paper's licence does not allow it:
   // the server's explanation, shown in place of "not found".
   const [shareRefusal, setShareRefusal] = useState<string | null>(null);
+  // It could not be read (no connection, a server error), which says nothing
+  // about whether it exists.
+  const [loadFailed, setLoadFailed] = useState(false);
   const [activePdf, setActivePdf] = useState<ActivePdf | null>(null);
   // On a phone the source covers the answer, so back returns to the answer.
   const isPhoneViewport = useIsPhone();
@@ -386,15 +391,16 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
       ? fetch(`/api/share/conversation/${encodeURIComponent(shareToken)}`)
         .then(async (res) => {
           if (res.ok) return res.json();
+          if (isTemporaryFailure(res.status)) throw new Error(`shared conversation: ${res.status}`);
           const body = await res.json().catch(() => ({}));
           if (body.code === "license_restricted" && typeof body.error === "string" && !cancelled) {
             setShareRefusal(body.error);
           }
           return null;
         })
-        .catch(() => null)
       : getConversation(id!);
-    request.then((d) => {
+    let failed = false;
+    request.catch(() => { failed = true; return null; }).then((d) => {
       if (cancelled) return;
       if (d) {
         setData(d);
@@ -414,6 +420,7 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
         return;
       }
       setStillWriting(false);
+      setLoadFailed(failed);
       setFetchError(true);
       setLoading(false);
     });
@@ -466,6 +473,12 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
   } = useAnswerParsing(data, stream);
 
   const displayQuery = polishQuery(data?.query ?? pendingQuery ?? "");
+
+  // The rail's list while no source is open: what every answer here cites.
+  const railTurns = data && !readOnly
+    ? [{ items: citedItems, sources: activeSources }, ...completedFollowUps.map((f) => ({ items: citedItemsOf(f.structured_answer), sources: f.sources ?? [] }))]
+      .filter((t) => t.items.length > 0)
+    : [];
 
   // Preload cited PDFs in the background (main answer + streaming follow-up)
   // so citation clicks open the viewer instantly.
@@ -589,11 +602,18 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
     const prev = rawState as PendingQuery;
     navigate("/conversation/pending", { replace: true, state: { ...prev, kind: "pending" as const, query: q } });
   }, [navigate, rawState]);
-  const dismissError = useCallback(() => { navigate(-1); }, [navigate]);
-  // A stream that failed (as opposed to an answer the server refused) can
-  // simply be tried again.
-  // Out of AI credits is not a failure another try would get past.
-  const canRetry = !!stream.error && isPending && !data && stream.error.error !== AI_CREDITS_EXHAUSTED;
+  // How the question was asked, kept for another try after the failure was
+  // saved under its own address. Null for a chat reopened from the list: what
+  // it searched is not stored with it.
+  const [askedAs] = useState<PendingQuery | null>(() => (isPending ? (rawState as PendingQuery) : null));
+  const handleRetryFailed = () => {
+    if (stream.error && isPending && !data) { handleAskAgain(); return; }
+    const query = data?.query ?? pendingQuery;
+    if (query) navigate("/conversation/pending", { state: { ...askedAs, kind: "pending", query } satisfies PendingQuery });
+  };
+  // Neither spent AI credits nor a question in another language is a failure
+  // another try would get past.
+  const canRetry = hasError && !readOnly && errorCode !== AI_CREDITS_EXHAUSTED && errorCode !== "not_english";
 
   const handleExportMarkdown = () => {
     if (!data) return;
@@ -685,13 +705,31 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
   if (loading) return <ConversationSkeleton stillWriting={stillWriting} />;
 
   if (fetchError || (!data && !streamingAnswer && !showOverlay && !stream.finalData && !stream.error && !stopped)) {
+    if (loadFailed) {
+      return (
+        <div className="conversation-page">
+          <div className="conversation-error" role="alert">
+            <p>Couldn't load this conversation. Check your connection and try again.</p>
+            <div className="conversation-error__actions">
+              <button
+                className="conversation-error__btn"
+                onClick={() => { setLoadFailed(false); setFetchError(false); setLoading(true); setFetchAttempt((n) => n + 1); }}
+              >
+                Try again
+              </button>
+              {!readOnly && <button className="conversation-error__btn conversation-error__btn--secondary" onClick={() => navigate("/library")}>Go to library</button>}
+            </div>
+          </div>
+        </div>
+      );
+    }
     if (readOnly) return <PublicShareUnavailable message={shareRefusal} signedIn={signedIn} />;
     return (
       <div className="conversation-page">
         <div className="conversation-error">
           <p>{shareRefusal ?? "Conversation not found."}</p>
           <div className="conversation-error__actions">
-            <button className="conversation-error__btn" onClick={() => navigate("/search")}>Start a new search</button>
+            <button className="conversation-error__btn" onClick={() => navigate("/search")}>New chat</button>
             <button className="conversation-error__btn conversation-error__btn--secondary" onClick={() => navigate("/library")}>Go to library</button>
           </div>
         </div>
@@ -864,11 +902,11 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
         )}
 
         {hasError ? (
-          <ErrorModal
-            errorCode={errorCode}
-            errorMessage={errorMessage}
-            onDismiss={dismissError}
-            onRetry={canRetry ? handleAskAgain : undefined}
+          <AnswerError
+            code={errorCode}
+            message={errorMessage}
+            onRetry={canRetry ? handleRetryFailed : undefined}
+            retryNote={askedAs ? undefined : "Trying again asks your whole library."}
           />
         ) : (
           <div className="conversation-answer">
@@ -1136,7 +1174,9 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
                 onOpen={openTimelineTarget}
               />
             ) : (
-              <div className="pdf-placeholder">
+              railTurns.length > 0 ? (
+                <CitedPapersRail turns={railTurns} onOpen={handleOpenPdf} />
+              ) : <div className="pdf-placeholder">
                 <BrandMark className="pdf-placeholder__mark" />
                 <p className="pdf-placeholder__hint">Click a citation to open the relevant paper.</p>
               </div>

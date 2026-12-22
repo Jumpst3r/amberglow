@@ -38,13 +38,14 @@ interface ColumnSpec {
 /** Every optional column, in the order they appear left to right in the table. */
 export const LIBRARY_COLUMNS: ColumnSpec[] = [
   // Authors read "Seto et al." and venues their short form ("CCS", "IEEE
-  // S&P"), so neither needs much of the row. The authors track has a floor
+  // S&P"), so neither needs much of the row: both stop at a width that holds
+  // them, and the title gets everything that is left. The authors track has a floor
   // (what the fit budgets for it) so "Seto et al." is not cut short once the
   // detail pane docks.
-  { id: "authors",    label: "Authors",    sort: "authors",    track: "minmax(7.5rem, 1.05fr)", cost: 140 },
+  { id: "authors",    label: "Authors",    sort: "authors",    track: "minmax(7.5rem, 9rem)", cost: 144 },
   // "Source" rather than "Venue": a report's institution, a book's
   // publisher and a web page's site sit in it as well as a paper's venue.
-  { id: "venue",      label: "Source",     sort: "venue",      track: "minmax(0, 0.95fr)", cost: 110, hint: "Venue, publisher or site" },
+  { id: "venue",      label: "Source",     sort: "venue",      track: "minmax(0, 7rem)", cost: 112, hint: "Venue, publisher or site" },
   { id: "type",       label: "Type",                           track: "minmax(0, 7.5rem)", cost: 110, hint: "Paper, report, book, web page…" },
   // The two numeric columns are sized by their heading, not their contents: a
   // year is four digits and a cited-by count rarely five, but "YEAR" and
@@ -53,7 +54,7 @@ export const LIBRARY_COLUMNS: ColumnSpec[] = [
   { id: "year",       label: "Year",       sort: "year",       track: "3.75rem",           cost: 60 },
   { id: "cites",      label: "Cited",      sort: "citations",  track: "4.25rem",           cost: 68, hint: "Times cited" },
   { id: "tags",       label: "Tags",                           track: "minmax(0, 1fr)",    cost: 130 },
-  { id: "collection", label: "Collection", sort: "collection", track: "minmax(0, 11rem)",  cost: 132 },
+  { id: "collection", label: "Collection", sort: "collection", track: "minmax(0, 8.5rem)", cost: 136 },
   { id: "added",      label: "Added",      sort: "created",    track: "5.5rem",            cost: 90, hint: "When you added it" },
 ];
 

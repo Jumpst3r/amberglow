@@ -1,18 +1,35 @@
+import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useAdminData } from "./useAdminData";
-import { Coverage, Empty, ErrorBanner, Grid, Kpi, PageHeader, Panel, RefreshButton } from "./ui";
+import { usePageView } from "./usePageView";
+import AdminChunks from "./AdminChunks";
+import { Coverage, Empty, ErrorBanner, Grid, Kpi, LastUpdated, PageHeader, Panel, RefreshButton, Segmented } from "./ui";
 import { STATUS } from "./chartTokens";
-import { fmtInt, fmtPct } from "./format";
+import { fmtInt, fmtShare, plural } from "./format";
 import type { DashboardStats, MetadataStats } from "./types";
 
+const VIEWS = ["metadata", "storage"] as const;
+
+/** The state of everyone's papers: their records, and their search index. */
 export default function AdminLibraryHealth() {
+  const [view, setView] = usePageView(VIEWS);
+  const switcher = (
+    <Segmented
+      label="View"
+      value={view}
+      onChange={setView}
+      options={[{ value: "metadata", label: "Metadata" }, { value: "storage", label: "Indexing & storage" }]}
+    />
+  );
+  return view === "storage" ? <AdminChunks switcher={switcher} /> : <MetadataHealth switcher={switcher} />;
+}
+
+function MetadataHealth({ switcher }: { switcher: ReactNode }) {
   const meta = useAdminData<MetadataStats>("/api/admin/metadata-stats");
   const stats = useAdminData<DashboardStats>("/api/admin/stats");
 
   const m = meta.data;
   const minRefs = m?.min_references || 5;
-  const missing = stats.data?.missing_metadata_count;
-  const shared = stats.data?.shared_collection_count;
 
   const reload = () => {
     meta.reload();
@@ -23,45 +40,53 @@ export default function AdminLibraryHealth() {
     <>
       <PageHeader
         title="Library health"
-        description="How complete the bibliographic record of every research paper is, across all users."
+        description="How complete the bibliographic records are, across everyone’s research papers. Only counts: which papers people keep is their own business."
         actions={
-          <>
+          <div className="admin-toolbar">
+            {switcher}
+            <LastUpdated at={meta.updatedAt} />
             <RefreshButton onClick={reload} loading={meta.loading || stats.loading} />
-            <Link to="/console/maintenance" className="admin-btn admin-btn--sm admin-btn--primary">
-              Run a backfill
+            <Link to="/console/maintenance" className="admin-btn admin-btn--sm">
+              Open maintenance
             </Link>
-          </>
+          </div>
         }
       />
-      {meta.error && <ErrorBanner message={meta.error} onRetry={meta.reload} />}
+      {(meta.error || stats.error) && <ErrorBanner message={(meta.error || stats.error)!} onRetry={reload} />}
 
       <Grid cols={4}>
         <Kpi label="Research papers" loading={meta.loading && !m} value={fmtInt(m?.total)} foot="documents classed as papers" />
         <Kpi
           label="Complete metadata"
           loading={meta.loading && !m}
-          value={m && m.total > 0 ? fmtPct(m.complete_metadata / m.total) : "—"}
-          foot={m ? `${fmtInt(m.complete_metadata)} papers with a full entry` : null}
+          value={m && m.total > 0 ? fmtShare(m.complete_metadata, m.total) : "—"}
+          foot="have a DBLP or Crossref record"
         />
         <Kpi
           label="Have a DOI"
           loading={meta.loading && !m}
-          value={m && m.total > 0 ? fmtPct(m.with_doi / m.total) : "—"}
-          foot="needed for citation lookups"
+          value={m && m.total > 0 ? fmtShare(m.with_doi, m.total) : "—"}
+          foot="needed to look up citations"
         />
-        <Kpi label="Shared collections" loading={stats.loading && !stats.data} value={fmtInt(shared)} foot="via link or accepted member" />
+        <Kpi
+          label="No matching record"
+          loading={stats.loading && !stats.data}
+          value={fmtInt(stats.data?.missing_metadata_count)}
+          title="No Crossref record, and no DBLP entry or only a @misc placeholder. These papers are cited with what was read off the PDF."
+          foot="cited from the PDF alone; the next backfill looks again"
+        />
       </Grid>
 
-      <Panel title="Metadata coverage" description="Each bar runs from missing (left) to complete (right). Hover a segment for what it means.">
+      <Panel title="Metadata coverage" description="Each bar runs from missing (left) to complete (right). The metadata backfill works through what is missing.">
         {!m ? (
-          <Empty>{meta.loading ? "Loading…" : "No data"}</Empty>
+          <Empty>{meta.loading ? "Loading…" : "Not loaded."}</Empty>
         ) : m.total === 0 ? (
           <Empty>No research papers yet.</Empty>
         ) : (
           <>
             <Coverage
               label="Bibliographic entry"
-              note={`${fmtInt(m.total)} papers`}
+              note={`${plural(m.total, "paper")}`}
               segments={[
                 { label: "No DOI", value: m.no_doi, color: STATUS.bad, hint: "No DOI yet. The backfill’s title search looks these up on Crossref and OpenAlex." },
                 { label: "DOI, no record", value: m.incomplete_metadata, color: STATUS.warn, hint: "Has a DOI but neither a DBLP entry nor a Crossref record yet." },
@@ -70,7 +95,7 @@ export default function AdminLibraryHealth() {
             />
             <Coverage
               label="References (the paper’s own bibliography)"
-              note={`${fmtInt(m.with_doi)} papers with a DOI`}
+              note={`${plural(m.with_doi, "paper")} with a DOI`}
               segments={[
                 { label: "None stored", value: m.references_missing, color: STATUS.bad, hint: "Never fetched, or both indexes were unreachable." },
                 { label: `Under ${minRefs}`, value: m.references_sparse, color: STATUS.warn, hint: `Fewer than ${minRefs}. Usually a fetch that ran while one index was down.` },
@@ -79,27 +104,14 @@ export default function AdminLibraryHealth() {
             />
             <Coverage
               label="Cited by"
-              note={`${fmtInt(m.with_doi)} papers with a DOI`}
+              note={`${plural(m.with_doi, "paper")} with a DOI`}
               segments={[
                 { label: "Not checked", value: m.cited_by_missing, color: STATUS.bad, hint: "The citation count was never fetched." },
-                { label: "Count only", value: m.cited_by_partial, color: STATUS.warn, hint: "A count but no cached citing papers, so discovery can’t show them." },
+                { label: "Count only", value: m.cited_by_partial, color: STATUS.warn, hint: "A count but no cached citing papers, so Discover can’t show them." },
                 { label: "Complete", value: m.cited_by_complete, color: STATUS.good, hint: "Count and citing papers cached, including papers nobody cites yet." },
               ]}
             />
           </>
-        )}
-      </Panel>
-
-      <Panel
-        title="Papers without matching metadata"
-        description="Research papers whose citation has nothing upstream behind it: no DBLP entry (or only a @misc placeholder) and no Crossref record. These cite with whatever was read off the PDF. The console shows only the count, because which papers people keep is their own business."
-      >
-        {stats.data ? (
-          <p className="admin-note">
-            {missing ? `${fmtInt(missing)} paper${missing === 1 ? "" : "s"} across all libraries. A backfill run looks them up again.` : "Every research paper has matching metadata."}
-          </p>
-        ) : (
-          <Empty>{stats.loading ? "Loading…" : "No data"}</Empty>
         )}
       </Panel>
     </>

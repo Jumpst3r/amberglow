@@ -19,6 +19,7 @@ import {
   SIZE_MAX,
   SIZE_MIN,
   isDefaultPrefs,
+  loadReadingFonts,
   type Align,
   type AnswerFont,
   type Leading,
@@ -121,6 +122,9 @@ export default function AppearanceTab() {
     setDensity(value === "compact" ? "compact" : "comfortable");
   }), []);
 
+  // Each typeface is named in its own letters, so all of them are needed here.
+  useEffect(loadReadingFonts, []);
+
   const chooseColor = (next: HighlightColor) => { setColor(next); saveDefaultColor(next); };
   const chooseStyle = (next: AnnotationStyle) => { setStyle(next); saveDefaultStyle(next); };
   const chooseDensity = (next: "comfortable" | "compact") => {
@@ -136,7 +140,7 @@ export default function AppearanceTab() {
       <Section title="Theme">
         <Card>
           <ChoiceRow<ThemePref>
-            label="Colour theme"
+            label="Color theme"
             help={theme === "system" ? "Following this device’s light or dark setting." : undefined}
             options={THEMES}
             value={theme}
@@ -257,7 +261,7 @@ export default function AppearanceTab() {
       >
         <Card>
           <Row
-            label="Colour"
+            label="Color"
             labelId={colorId}
             control={
               <div className="settings-swatches" role="radiogroup" aria-labelledby={colorId}>

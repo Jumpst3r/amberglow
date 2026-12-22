@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import type { UserDocument } from "../../types/library";
 import { libraryNextStep, NEXT_STEP_DISMISS_KEYS, readNextStepDismissed } from "../../lib/libraryNextStep";
-import { isWebPageQuestion } from "../../lib/firstQuestion";
+import { firstQuestionSubject, isWebPageQuestion } from "../../lib/firstQuestion";
 import { overlayLinkState } from "../../lib/overlayRoutes";
 import { useExtension } from "../../hooks/useExtension";
 import { useIsPhone } from "../../hooks/useMediaQuery";
@@ -77,13 +77,17 @@ export default function LibraryNextStep({ documents, conversationCount, onImport
   const step = libraryNextStep({ documents, conversationCount, dismissed, importing });
   if (!step) return null;
 
+  const one = documents.length === 1;
+
   if (step.kind === "preparing") {
+    // More on their way than the one listed so far.
+    const alone = one && (jobs?.placeholderCards.length ?? 0) === 0;
     return (
-      <section className="lib-next" aria-label="Preparing your papers">
+      <section className="lib-next" aria-label={alone ? "Preparing your paper" : "Preparing your papers"}>
         <div className="lib-next__panel">
           <header className="lib-next__head">
             <div className="lib-next__heading">
-              <h2 className="lib-next__label">Getting your papers ready</h2>
+              <h2 className="lib-next__label">{alone ? "Getting your paper ready" : "Getting your papers ready"}</h2>
             </div>
           </header>
           <p className="lib-next__preparing" role="status">
@@ -121,15 +125,15 @@ export default function LibraryNextStep({ documents, conversationCount, onImport
   );
 
   if (step.kind === "ask") {
-    // A question about one paper says "this paper" and names the paper on a
-    // line of its own, rather than quoting a shortened title in a clamped row.
+    // A question about one paper names it on a line of its own, rather than
+    // quoting a shortened title in a clamped row.
     const { query, docTitle, scopeLabel } = step.question;
     const quoted = docTitle ? `"${docTitle}"` : "";
-    const shown = quoted && query.includes(quoted) ? query.replace(quoted, isWebPageQuestion(query) ? "this page" : "this paper") : query;
+    const shown = quoted && query.includes(quoted) ? query.replace(quoted, firstQuestionSubject(documents.length, isWebPageQuestion(query))) : query;
     const about = shown !== query ? `About “${docTitle}”` : scopeLabel ? `Across ${scopeLabel}` : "A suggested first question";
     return panel(
       "Ask your first question",
-      "Your papers are ready",
+      one ? "Your paper is ready" : "Your papers are ready",
       "",
       <Row
         primary

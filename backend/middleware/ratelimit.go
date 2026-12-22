@@ -114,7 +114,7 @@ func RateLimiter(limit Limit) gin.HandlerFunc {
 		if !allowed {
 			c.Header("Retry-After", retryAfterSeconds(limit))
 			c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{
-				"error": "rate limit exceeded",
+				"error": "Too many requests in a short time. Wait a little and try again.",
 				"code":  "rate_limited",
 			})
 			return
@@ -221,7 +221,7 @@ func ConcurrencyLimiter(name string, max int) gin.HandlerFunc {
 			mu.Unlock()
 			c.Header("Retry-After", "5")
 			c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{
-				"error": "too many concurrent requests; wait for the ones already running to finish",
+				"error": "Too much is running at once. Wait for it to finish and try again.",
 				"code":  "too_many_concurrent",
 			})
 			return

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { useLibraryScope } from "../../hooks/LibraryScopeContext";
 import { getCollectionColor } from "../../lib/collectionColors";
 import { WATCHES_PATH, parseWatchLocation, watchesUrl, type WatchLocation } from "../../lib/watchlist";
 import { loadWatchlist, useWatchlistState } from "../../lib/watchlistStore";
@@ -21,7 +20,6 @@ import { IconPerson, WatchMark } from "./watchParts";
  */
 export default function SidebarWatchesPanel({ onPick }: { onPick?: () => void }) {
   const { data, loaded, loading, error } = useWatchlistState();
-  const { collections: ownPaths } = useLibraryScope();
   const navigate = useNavigate();
   const location = useLocation();
   const [params] = useSearchParams();
@@ -114,7 +112,7 @@ export default function SidebarWatchesPanel({ onPick }: { onPick?: () => void })
                   key={w.id}
                   type="button"
                   className={`ctree__row ctree__row--button${active ? " ctree__row--active" : ""}${w.paused ? " ctree__row--paused" : ""}`}
-                  style={{ "--ctree-col": getCollectionColor(w.collection, ownPaths).solid } as CSSProperties}
+                  style={{ "--ctree-col": getCollectionColor(w.collection).solid } as CSSProperties}
                   title={`“${w.query}” for ${w.collection || "Unfiled papers"}${w.paused ? " (paused)" : `: ${w.matches} ${w.matches === 1 ? "paper" : "papers"}`}`}
                   onClick={() => go({ view: "new", topic: w.id })}
                   onContextMenu={openMenu(w.query, topicItems(w))}
@@ -122,10 +120,13 @@ export default function SidebarWatchesPanel({ onPick }: { onPick?: () => void })
                   <span className="ctree__twisty-spacer" aria-hidden="true" />
                   <span className="ctree__dot" aria-hidden="true" />
                   <span className="ctree__label">{w.query}</span>
-                  {w.new > 0 && !w.paused && <span className="ctree__fresh" aria-label={`${w.new} new`} />}
-                  <span className={`ctree__count${w.paused || w.matches === 0 ? " ctree__count--empty" : ""}`}>
-                    {w.paused ? "paused" : w.matches}
-                  </span>
+                  {w.new > 0 && !w.paused
+                    ? <span className="ctree__count ctree__count--new">{w.new} new</span>
+                    : (
+                      <span className={`ctree__count${w.paused || w.matches === 0 ? " ctree__count--empty" : ""}`}>
+                        {w.paused ? "paused" : w.matches}
+                      </span>
+                    )}
                 </button>
               );
             })}
@@ -158,8 +159,9 @@ export default function SidebarWatchesPanel({ onPick }: { onPick?: () => void })
                   <span className="ctree__twisty-spacer" aria-hidden="true" />
                   <span className="ctree__icon ctree__icon--person"><IconPerson /></span>
                   <span className="ctree__label">{a.name}</span>
-                  {a.new > 0 && <span className="ctree__fresh" aria-label={`${a.new} new`} />}
-                  <span className={`ctree__count${a.works === 0 ? " ctree__count--empty" : ""}`}>{a.works}</span>
+                  {a.new > 0
+                    ? <span className="ctree__count ctree__count--new">{a.new} new</span>
+                    : <span className={`ctree__count${a.works === 0 ? " ctree__count--empty" : ""}`}>{a.works}</span>}
                 </button>
               );
             })}

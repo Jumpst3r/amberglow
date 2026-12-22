@@ -196,7 +196,7 @@ export function ClearNotificationsButton({ className = "" }: { className?: strin
 const FILTERS: { id: InboxFilter; label: string }[] = [
   { id: "all", label: "All" },
   { id: "watching", label: "Watching" },
-  { id: "discovery", label: "Discovery" },
+  { id: "discovery", label: "Discover" },
   { id: "activity", label: "Activity" },
 ];
 

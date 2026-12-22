@@ -1,6 +1,7 @@
 import type { MouseEvent, ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { navigateToLogin, preloadLogin } from "../lib/loginTransition";
+import { readSyncedPref, writeSyncedPref } from "../lib/uiPrefs";
 
 const LOGIN_URL = "/api/auth/login";
 
@@ -22,6 +23,10 @@ export function LoginLink({ className, children, intent }: {
   const qs = query.toString();
   const suffix = qs ? `?${qs}` : "";
   const onClick = (e: MouseEvent<HTMLAnchorElement>) => {
+    // The public pages follow the device's theme and the app starts dark, so
+    // a new account used to go from a light site to a dark app. Someone
+    // signing up keeps what they are looking at.
+    if (intent === "signup" && readSyncedPref("theme") === null) writeSyncedPref("theme", "system");
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
     navigateToLogin(navigate, `/login${suffix}`);

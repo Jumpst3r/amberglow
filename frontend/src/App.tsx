@@ -17,6 +17,8 @@ import QuestionCandidates from "./components/QuestionCandidates";
 import { lazyWithPreload } from "./lib/lazyWithPreload";
 import { AdminConsole, McpServer, ExtensionPage, SettingsPage } from "./lib/routeChunks";
 import { hosted, hasAdminPages, type AccountInfo } from "./ext";
+import { ServerUnreachable } from "./components/AccountGate";
+import { TitledScreen } from "./components/AccountScreens";
 import { accountGateFor } from "./lib/accountGateFor";
 import InstallBanner from "./components/InstallBanner";
 import ModelStatusBanner from "./components/ModelStatusBanner";
@@ -47,6 +49,7 @@ import { warmSearch } from "./lib/warmSearch";
 import { settlePendingChats, usePendingChats } from "./lib/pendingChats";
 import { forgetConversation } from "./lib/conversationCache";
 import { conversationRouteKey } from "./lib/conversationRouteKey";
+import { ProfileNudgeContext, type ProfileNudge } from "./hooks/ProfileNudgeContext";
 import { readNudgeSnooze, shouldShowProfileNudge, writeNudgeSnooze } from "./lib/profileNudge";
 import "./App.css";
 import { afterBoot } from "./lib/afterBoot";
@@ -94,6 +97,16 @@ function routeSection(path: string): string {
   const [first = "", second = ""] = path.split("/").filter(Boolean);
   if (first === "library") return second === "citations" || second === "author" || second === "watches" ? `library/${second}` : "library";
   return first;
+}
+
+/** The server's readable "signed in" cookie (see public/theme-init.js). */
+function hasSignedInCookie(): boolean {
+  return /(?:^|;\s*)signed_in=1(?:;|$)/.test(document.cookie);
+}
+
+/** Screens that need an account, as opposed to pages anyone can open. */
+function isAppPath(path: string): boolean {
+  return path === "/" || /^\/(library|search|conversation|settings|console|oauth)(\/|$)/.test(path);
 }
 
 function PublicConversationRoute({ signedIn }: { signedIn: boolean }) {
@@ -161,6 +174,8 @@ const OVERLAY_ICONS: Record<string, ReactElement> = {
 function App() {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  // The account request got no answer, and this browser was signed in.
+  const [accountUnknown, setAccountUnknown] = useState(false);
   const [sessionExpired, setSessionExpired] = useState(false);
   // Set while the sign-in screens are handing over to the app: on the page
   // load that returns from the provider, and when a waiting account is let
@@ -440,9 +455,12 @@ function App() {
   fetchCollectionsRef.current = fetchCollections;
 
   useEffect(() => {
+    let refused = false;
     fetch("/api/auth/me", { credentials: "include" })
       .then((res) => {
         if (res.ok) return res.json();
+        if (res.status >= 500 || res.status === 429) throw new Error(`auth: ${res.status}`);
+        refused = true;
         return null;
       })
       .then((data) => {
@@ -464,7 +482,9 @@ function App() {
           void clearListCache();
         }
       })
-      .catch(() => {})
+      // No answer is not "signed out": someone who was signed in a moment ago
+      // must not land on the public site, or lose what this browser keeps.
+      .catch(() => { if (!refused && hasSignedInCookie()) setAccountUnknown(true); })
       .finally(() => setLoading(false));
 
   }, []);
@@ -493,7 +513,7 @@ function App() {
     if (loading) return;
     // Pending, refused and suspended accounts get a full-screen notice, not
     // the library, so their visits keep the plain canvas too.
-    if (!user || (user.status ?? "approved") !== "approved") document.cookie = "signed_in=; Max-Age=0; path=/";
+    if (!accountUnknown && (!user || (user.status ?? "approved") !== "approved")) document.cookie = "signed_in=; Max-Age=0; path=/";
     try { localStorage.removeItem("signed-in"); } catch { /* the old flag; unused now */ }
     // Under the arrival veil, the backdrop painted for it goes at once: the
     // veil is the same picture. Anything else fades, then is removed; the
@@ -518,7 +538,7 @@ function App() {
     // The veil is drawn only past any account gate (see the render below).
     retire("boot-arrival", arrival !== null && isApproved && !gated);
     return () => timers.forEach((t) => window.clearTimeout(t));
-  }, [loading, user, arrival, isApproved, gated]);
+  }, [loading, user, accountUnknown, arrival, isApproved, gated]);
 
   // After login, check if there's a pending share token and redirect to accept it.
   // Do NOT remove the token if the account is still pending approval: preserve it
@@ -633,7 +653,7 @@ function App() {
     } else if (path.startsWith("/console")) {
       document.title = "Admin · Amberglow";
     } else if (path === "/library/citations") {
-      document.title = "Discovery · Amberglow";
+      document.title = "Discover · Amberglow";
     } else if (path === "/library/watches") {
       document.title = "Watching · Amberglow";
     } else if (path === "/library/upload") {
@@ -668,6 +688,14 @@ function App() {
     docCount: userDocCount,
     snoozedAt: nudgeSnoozedAt,
   });
+  // Shown by Discover, whose ranking it improves (ProfileNudgeCard).
+  const profileNudge: ProfileNudge | null =
+    isApproved && profile && !profile.onboarding_completed && showProfileNudge && conversations.length > 0
+      ? {
+        onAdd: () => navigate("/settings/profile", { state: overlayLinkState(location) }),
+        onDismiss: () => { writeNudgeSnooze(userDocCount); setNudgeSnoozedAt(userDocCount); },
+      }
+      : null;
   // An unknown document count must not disable the search bar. Assume the user
   // has papers until told otherwise: a brand-new account sees an enabled box
   // for one beat, rather than a full library being locked out of search.
@@ -686,6 +714,12 @@ function App() {
       ),
     });
   };
+
+  // The server did not say who this is. The app's own screens would send a
+  // signed-in reader to the public site; pages anyone can open still open.
+  if (accountUnknown && !user && isAppPath(location.pathname)) {
+    return <TitledScreen title="Can't connect"><ServerUnreachable /></TitledScreen>;
+  }
 
   // Sign-in failures land on /login, which explains them; an old link or
   // bookmark to /?error=… is sent there too.
@@ -921,36 +955,6 @@ function App() {
       )}
       <KeyboardShortcutsHelp open={showHelp} onClose={closeHelp} />
       <SessionExpiredModal open={sessionExpired} />
-      {isApproved && profile && !profile.onboarding_completed && showProfileNudge && conversations.length > 0 && (
-        <div className="profile-nudge-banner" role="status">
-          <span className="profile-nudge-banner__text">
-            Add your field and the venues you follow to improve Discovery.
-          </span>
-          <button
-            className="profile-nudge-banner__cta"
-            onClick={() => navigate("/settings/profile", { state: overlayLinkState(location) })}
-          >
-            Add field
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <line x1="5" y1="12" x2="19" y2="12" />
-              <polyline points="12 5 19 12 12 19" />
-            </svg>
-          </button>
-          <button
-            className="profile-nudge-banner__dismiss"
-            onClick={() => {
-              writeNudgeSnooze(userDocCount);
-              setNudgeSnoozedAt(userDocCount);
-            }}
-            aria-label="Dismiss"
-          >
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <line x1="18" y1="6" x2="6" y2="18" />
-              <line x1="6" y1="6" x2="18" y2="18" />
-            </svg>
-          </button>
-        </div>
-      )}
     </>
   );
 
@@ -966,7 +970,7 @@ function App() {
       documents={userDocs}
       onCollectionsChange={fetchCollections}
     >
-      {appBody}
+      <ProfileNudgeContext.Provider value={profileNudge}>{appBody}</ProfileNudgeContext.Provider>
     </LibraryScopeProvider>
   );
 

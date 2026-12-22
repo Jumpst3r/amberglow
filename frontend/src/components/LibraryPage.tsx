@@ -408,9 +408,12 @@ export default function LibraryPage({ documents, collections, collectionDetails 
   // view. Held per shared collection so a change event naming one collection
   // re-reads that one list, not every list.
   const [sharedDocsByCollection, setSharedDocsByCollection] = useState<Record<string, UserDocument[]>>({});
+  // They wait for the reader's own papers: on their own they looked like the
+  // whole library ("All papers 1") while the rest was loading or had failed.
+  const ownDocsMissing = documents.length === 0 && (isLoading || !!loadError);
   const allSharedDocs = useMemo(
-    () => sharedCollections.flatMap((sc) => sharedDocsByCollection[sc.id] ?? []),
-    [sharedCollections, sharedDocsByCollection],
+    () => (ownDocsMissing ? [] : sharedCollections.flatMap((sc) => sharedDocsByCollection[sc.id] ?? [])),
+    [ownDocsMissing, sharedCollections, sharedDocsByCollection],
   );
   const isSharedFilter = filterCollection.startsWith("shared:");
 
@@ -2048,7 +2051,7 @@ export default function LibraryPage({ documents, collections, collectionDetails 
           {/* Which shelf these rows are (the sidebar that also says so can be
               hovered shut). It pins to the top of this box with the column
               heads below it, so "where am I" does not scroll off with the rows. */}
-          {!isFirstRun && <ScopeBreadcrumb filteredCount={filteredDocs.length} phone={isPhone} sortLabel={isPhone && filterCollection !== "__trash" ? sortLabel(sortField, sortDir) : undefined} />}
+          {!isFirstRun && <ScopeBreadcrumb filteredCount={ownDocsMissing && filterCollection !== "__trash" ? null : filteredDocs.length} phone={isPhone} sortLabel={isPhone && filterCollection !== "__trash" ? sortLabel(sortField, sortDir) : undefined} />}
           {filterCollection === "__trash" ? (
             <TrashPanel
               trash={trash}
@@ -2062,7 +2065,7 @@ export default function LibraryPage({ documents, collections, collectionDetails 
             documents={documents} filteredDocs={filteredDocs} visibleDocs={visibleDocs}
             hasActiveImports={jobs.hasActiveImports}
             exampleArriving={jobs.exampleShelf.active && filterCollection !== "__trash"}
-            collections={collections} selectedDocId={bulkMode ? null : selectedDocId} focusedDocId={focusedDocId}
+            selectedDocId={bulkMode ? null : selectedDocId} focusedDocId={focusedDocId}
             newDocIds={newDocIds}
             sharedDocOwners={sharedDocOwners}
             hasMore={hasMoreDocs} onLoadMore={loadMore} totalCount={filteredDocs.length}
@@ -2147,7 +2150,7 @@ export default function LibraryPage({ documents, collections, collectionDetails 
           )}
           {/* What to do next, for a reader still finding their feet: under the
               rows, where a new library's short list leaves the room. */}
-          {!isFirstRun && !jobs.exampleShelf.active && !bulkMode && !search.trim() && !filterCollection.startsWith("__") && !filterCollection.startsWith("shared:") && (
+          {!isFirstRun && filteredDocs.length > 0 && !jobs.exampleShelf.active && !bulkMode && !search.trim() && !filterCollection.startsWith("__") && !filterCollection.startsWith("shared:") && (
             <LibraryNextStep
               documents={documents}
               conversationCount={conversationCount}

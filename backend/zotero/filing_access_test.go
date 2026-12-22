@@ -1,20 +1,17 @@
 package zotero
 
 import (
-	"os"
 	"testing"
 
 	"github.com/Jumpst3r/amberglow/backend/db"
+	"github.com/Jumpst3r/amberglow/backend/testdb"
 )
 
 // An import into a shared collection files into it only while the importer
 // may still write there: once the owner removes them, what the import adds
 // stays in their own library, unfiled.
 func TestImportStopsFilingIntoACollectionTheImporterLeft(t *testing.T) {
-	dsn := os.Getenv("TEST_POSTGRES_URL")
-	if dsn == "" {
-		t.Skip("TEST_POSTGRES_URL not set; skipping database integration test")
-	}
+	dsn := testdb.DSN(t)
 	if db.DB == nil {
 		if err := db.Connect(dsn); err != nil {
 			t.Fatal(err)

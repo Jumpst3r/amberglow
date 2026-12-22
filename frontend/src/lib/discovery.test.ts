@@ -433,7 +433,7 @@ describe("Discovery's counts say what they count", () => {
   it("labels the feed's count against the feed", () => {
     expect(feedCountLabel(0, 0, false)).toBe("No new papers");
     expect(feedCountLabel(120, 120, false)).toBe("120 papers");
-    expect(feedCountLabel(12, 120, true)).toBe("12 top picks of 120");
+    expect(feedCountLabel(12, 120, true)).toBe("12 top picks · 108 more");
     expect(feedCountLabel(40, 120, false)).toBe("40 of 120");
   });
 

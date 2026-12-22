@@ -16,12 +16,15 @@ export default function EmptyLibraryStart({ placement = "desktop" }: { placement
   const importing = !!jobs?.hasActiveImports || state.status === "running";
   const cls = `empty-start empty-start--${placement}`;
 
+  // The example shelf is several papers before any of them has a card.
+  const one = state.status !== "running" && jobs?.placeholderCards.length === 1;
+
   if (importing) {
     return (
       <section className={cls} role="status">
         <div className="empty-start__copy">
-          <p className="empty-start__title">Your papers are on their way</p>
-          <p className="empty-start__body">You can ask about them in about a minute.</p>
+          <p className="empty-start__title">{one ? "Your paper is on its way" : "Your papers are on their way"}</p>
+          <p className="empty-start__body">You can ask about {one ? "it" : "them"} in about a minute.</p>
         </div>
         <div className="empty-start__actions">
           <button type="button" className="empty-start__btn" onClick={() => navigate("/library")}>See progress</button>
@@ -31,12 +34,9 @@ export default function EmptyLibraryStart({ placement = "desktop" }: { placement
   }
 
   return (
-    <section className={cls} aria-label="Add papers to ask about">
+    <section className={cls} aria-label="Get started">
       <div className="empty-start__copy">
         <p className="empty-start__title">Nothing to ask about yet</p>
-        <p className="empty-start__body">
-          Add papers, or load four examples.
-        </p>
       </div>
       <div className="empty-start__actions">
         <button

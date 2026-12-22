@@ -670,7 +670,7 @@ export default function ConversationSidebar({ conversations, onDelete, onBulkDel
   );
 
   const panelTitle =
-    section === "library" ? "Library" : section === "discover" ? "Discovery" : section === "watching" ? "Watching" : section === "admin" ? "Admin" : "Chats";
+    section === "library" ? "Library" : section === "discover" ? "Discover" : section === "watching" ? "Watching" : section === "admin" ? "Admin" : "Chats";
   const panelCount =
     section === "library" ? documents.length : section === "chats" ? conversations.length : null;
 
@@ -761,7 +761,7 @@ export default function ConversationSidebar({ conversations, onDelete, onBulkDel
           )}
           {railButton(
             "discover",
-            "Discovery",
+            "Discover",
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <circle cx="12" cy="12" r="10" />
               <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" />

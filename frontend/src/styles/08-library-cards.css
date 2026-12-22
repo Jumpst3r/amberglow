@@ -1915,6 +1915,8 @@ span.lib-th__note {
 }
 
 .lib-list-end__more {
+  flex-shrink: 0;
+  white-space: nowrap;
   min-height: var(--ctl-sm);
   padding: 0 0.875rem;
   border: 1px solid var(--border);
@@ -2340,7 +2342,7 @@ mark.lib-hl {
 /* Retracted, withdrawn or removed: the one card badge in the danger colour,
    since it changes whether the paper should be cited at all. */
 .lib-card__needs-details.lib-card__retracted {
-  color: var(--danger);
+  color: var(--danger-text);
   background: var(--danger-muted);
 }
 

@@ -137,8 +137,8 @@ export default function SidebarDiscoverPanel({ onPick }: { onPick?: () => void }
                 <div
                   key={`absent:${name}`}
                   className="ctree__row ctree__row--inert"
-                  style={{ "--ctree-col": getCollectionColor(name, ownPaths).solid } as CSSProperties}
-                  title={`${name}: No papers yet. Add papers here and discovery will track what cites them.`}
+                  style={{ "--ctree-col": getCollectionColor(name).solid } as CSSProperties}
+                  title={`${name}: No papers yet. Add papers here and Discover will track what cites them.`}
                 >
                   {Array.from({ length: depth }, (_, i) => (
                     <span key={i} className="ctree__guide" aria-hidden="true" />
@@ -152,7 +152,7 @@ export default function SidebarDiscoverPanel({ onPick }: { onPick?: () => void }
             }
             const depth = depthOf(c.name);
             const label = !c.name ? "Unfiled" : depth > 0 ? collectionLabel(c.name) : c.name;
-            const color = getCollectionColor(c.name, ownPaths);
+            const color = getCollectionColor(c.name);
             const active = onDiscover && openName === c.name;
             return (
               <button

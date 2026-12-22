@@ -173,3 +173,16 @@ export function AccountPending({ name, email, onCheck }: PendingProps) {
     </GateShell>
   );
 }
+
+/** The server did not answer, so it is not known whose account this is. */
+export function ServerUnreachable() {
+  return (
+    <GateShell>
+      <div className="auth-card gate-card" role="alert">
+        <h1 className="auth-card__title">Can't reach the server</h1>
+        <p className="auth-card__body">Your library is safe. Check your connection, or try again in a minute.</p>
+        <button type="button" className="gate-card__btn" onClick={() => window.location.reload()}>Try again</button>
+      </div>
+    </GateShell>
+  );
+}

@@ -387,13 +387,20 @@ func securityEventsHandler(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"entries": entries, "total": total, "ref": ref})
 }
 
+const selfAudited = "admin.self_audited"
+
+// SelfAudited says the handler of c has written its own action log entry, so
+// the request is not logged a second time. A deployment's admin routes use it.
+func SelfAudited(c *gin.Context) { c.Set(selfAudited, true) }
+
 // auditMutations logs every successful admin write that does not log itself:
 // maintenance jobs, document edits, taxonomy changes, metric resets. The
-// account and invite handlers record richer entries of their own.
+// account and invite handlers record richer entries of their own, as does any
+// that calls SelfAudited.
 func auditMutations() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		c.Next()
-		if c.Request.Method == http.MethodGet || c.Writer.Status() >= 400 {
+		if c.Request.Method == http.MethodGet || c.Writer.Status() >= 400 || c.GetBool(selfAudited) {
 			return
 		}
 		route := c.FullPath()

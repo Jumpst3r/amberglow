@@ -72,7 +72,6 @@ export default function AskScopeSheet({
     () => new Set(scope.collections.flatMap((c) => ancestorPaths(c))),
   );
   const items = useMemo(() => buildPickerItems(query, sources, expanded, scope), [query, sources, expanded, scope]);
-  const allNames = useMemo(() => [...sources.collections, ...sources.shared.map((s) => s.label)], [sources]);
   const empty = isScopeEmpty(scope);
   const docCount = scopeDocCount(scope, sources);
   const treeHasCarets = items.some((i) => i.kind === "collection" && i.hasChildren);
@@ -234,7 +233,7 @@ export default function AskScopeSheet({
             }
             const checked = isChecked(item);
             const implied = impliedBy(item);
-            const color = item.kind === "collection" ? getCollectionColor(item.key, allNames).solid : undefined;
+            const color = item.kind === "collection" ? getCollectionColor(item.key).solid : undefined;
             const depth = item.kind === "collection" ? item.depth : 0;
             const meta = item.kind === "collection"
               ? implied ?? (item.context ? `in ${item.context.replace(/\//g, " › ")}` : null)

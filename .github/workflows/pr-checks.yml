@@ -3,6 +3,15 @@ name: PR Checks
 on:
   pull_request:
     types: [opened, synchronize, reopened]
+  # Only for warm-go-cache below. The caches it keeps depend on these files.
+  push:
+    branches: [main]
+    paths:
+      - 'backend/go.mod'
+      - 'backend/go.sum'
+      - '.github/workflows/pr-checks.yml'
+  schedule:
+    - cron: '23 4 * * 1'
 
 # Deny by default; every job opts in to exactly what it needs.
 permissions: {}
@@ -10,7 +19,7 @@ permissions: {}
 # A new push to a pull request supersedes the checks still running on the old
 # head.
 concurrency:
-  group: pr-checks-${{ github.event.pull_request.number }}
+  group: pr-checks-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -19,6 +28,7 @@ jobs:
   # A pull request that touches none of them (docs only, say) runs nothing but
   # this job and pr-checks-passed.
   changes:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       pull-requests: read  # paths-filter lists the PR's files via the API; no checkout needed
@@ -106,9 +116,9 @@ jobs:
           - 5432:5432
         options: >-
           --health-cmd pg_isready
-          --health-interval 10s
+          --health-interval 2s
           --health-timeout 5s
-          --health-retries 5
+          --health-retries 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -153,6 +163,35 @@ jobs:
             echo "::error::DDL statements found in Go source files. All schema changes must be in db/migrations/*.sql files."
             exit 1
           fi
+
+  # A pull request can restore only its own caches and main's, and every check
+  # here runs on pull requests, so without this job each one compiled all Go
+  # dependencies from nothing. This fills main's cache, under the key
+  # build-backend looks up: a run that finds it there has little to do.
+  warm-go-cache:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - name: Compile everything build-backend does
+        run: |
+          go build ./...
+          go vet ./...
+          go test -run '^$' ./...
+          go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 -version
 
   # Static analysis of the workflows themselves.
   audit-workflows:
@@ -224,7 +263,7 @@ jobs:
 
   pr-checks-passed:
     needs: [changes, lint-frontend, build-backend, audit-workflows, audit-infra]
-    if: always()
+    if: always() && github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     # Reads job results only; needs no repository access.
     permissions: {}

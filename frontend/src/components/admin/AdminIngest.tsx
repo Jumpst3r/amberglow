@@ -3,20 +3,13 @@ import { Link, useSearchParams } from "react-router-dom";
 import { adminSend, useAdminData } from "./useAdminData";
 import { BarList, Badge, Empty, ErrorBanner, Grid, Kpi, LastUpdated, PageHeader, Panel, RefreshButton, Segmented } from "./ui";
 import { fmtDateTime, fmtInt, fmtRelative } from "./format";
+import { jobTypeLabel } from "./jobTypes";
 import type { FailedJob, IngestHealth } from "./types";
 
 const WINDOWS = [7, 30, 90] as const;
 
-const TYPE_LABEL: Record<string, string> = {
-  pdf: "PDF upload",
-  import: "Import",
-  zotero_import: "Zotero import",
-  bib_import: "BibTeX import",
-};
-
-function typeLabel(t: string) {
-  return TYPE_LABEL[t] ?? t.replace(/_/g, " ");
-}
+/** Errors longer than this are cut to two lines until opened. */
+const LONG_ERROR = 120;
 
 /** One failed job: what failed, for whom, and what can be done about it. */
 function FailedRow({
@@ -34,14 +27,18 @@ function FailedRow({
   onRetry: () => void;
   onDismiss: () => void;
 }) {
+  const [expanded, setExpanded] = useState(false);
+  const long = j.error.length > LONG_ERROR || j.error.includes("\n");
   const canRetry = j.type === "pdf" && j.status === "failed";
   return (
     <tr className={selected ? "is-selected" : undefined}>
       <td className="admin-table__check">
-        <input type="checkbox" checked={selected} onChange={(e) => onSelect(e.target.checked)} aria-label={`Select ${typeLabel(j.type)} job ${j.id}`} />
+        <label className="admin-hit">
+          <input type="checkbox" checked={selected} onChange={(e) => onSelect(e.target.checked)} aria-label={`Select ${jobTypeLabel(j.type)} job ${j.id}`} />
+        </label>
       </td>
       <td>
-        <span className="admin-cell-title" title={j.id}>{typeLabel(j.type)}</span>
+        <span className="admin-cell-title" title={j.id}>{jobTypeLabel(j.type)}</span>
         <span className="admin-cell-sub">
           <Link className="admin-link" to={`/console/users?user=${encodeURIComponent(j.user_id)}`}>
             {j.user_id}
@@ -51,16 +48,18 @@ function FailedRow({
       <td className="admin-ingest__error">
         <span className="admin-ingest__badges">
           <Badge tone={j.status === "abandoned" ? "warn" : "bad"}>{j.status === "abandoned" ? "Abandoned" : "Failed"}</Badge>
-          <span className="muted">{typeLabel(j.type)}</span>
-          <span className="muted" title={fmtDateTime(j.updated_at)}>· {fmtRelative(j.updated_at)}</span>
+          <span className="muted" title={fmtDateTime(j.updated_at)}>{fmtRelative(j.updated_at)}</span>
         </span>
-        <span className="admin-ingest__msg" title={j.error}>
-          {j.error || "No error message recorded."}
-        </span>
+        <span className={`admin-ingest__msg${expanded ? " admin-ingest__msg--full" : ""}`}>{j.error || "No error message recorded."}</span>
+        {long && (
+          <button type="button" className="admin-textbtn" onClick={() => setExpanded((v) => !v)} aria-expanded={expanded}>
+            {expanded ? "Show less" : "Show full error"}
+          </button>
+        )}
       </td>
       <td className="admin-table__actions">
         {canRetry && (
-          <button type="button" className="admin-btn admin-btn--sm" onClick={onRetry} disabled={busy} title="Re-run the upload as its owner">
+          <button type="button" className="admin-btn admin-btn--sm" onClick={onRetry} disabled={busy} title="Run the upload again for its owner">
             Retry
           </button>
         )}
@@ -122,7 +121,7 @@ export default function AdminIngest() {
     <>
       <PageHeader
         title="Ingest & failed jobs"
-        description="Uploads and imports that did not finish, and why. Retry a failed upload as its owner, or dismiss it once you have looked, so the sidebar badge only counts what still needs you."
+        description="Uploads and imports that did not finish, and why. Retry an upload, or dismiss it once you have looked; the sidebar counts what is left."
         actions={
           <div className="admin-toolbar">
             <Segmented<number> label="Window" value={days} options={WINDOWS.map((d) => ({ value: d, label: `${d} days` }))} onChange={(d) => setParams(d === 30 ? {} : { days: String(d) })} />
@@ -133,48 +132,52 @@ export default function AdminIngest() {
       />
       {error && <ErrorBanner message={error} onRetry={reload} />}
 
-      <Grid cols={4}>
+      <Grid cols={3}>
         <Kpi
           label="To review"
           value={fmtInt(h?.failed_total)}
-          loading={!h}
-          tone={h ? (h.failed_total > 0 ? "warn" : "good") : undefined}
-          toneLabel={h && h.failed_total === 0 ? "Clear" : "Open"}
+          loading={loading && !h}
+          tone={h?.failed_total === 0 ? "good" : undefined}
+          toneLabel="Clear"
           foot={h ? `${fmtInt(h.dismissed)} dismissed in ${days} days` : null}
         />
-        <Kpi label="Failures" value={fmtInt(typeTotal)} loading={!h} foot={h ? `failed or abandoned, last ${days} days` : null} />
         <Kpi
           label="PDFs queued"
           value={fmtInt(h?.pdf_queue_depth)}
-          loading={!h}
+          loading={loading && !h}
           tone={h && h.pdf_queue_depth > 0 && oldestMin > 30 ? "bad" : undefined}
           toneLabel="Stalled"
-          foot={h ? (h.oldest_pdf_queued ? `oldest ${fmtRelative(h.oldest_pdf_queued)}` : "queue empty") : null}
+          foot={h ? (h.pdf_queue_depth > 0 && h.oldest_pdf_queued ? `oldest ${fmtRelative(h.oldest_pdf_queued)}` : "queue empty") : null}
         />
-        <Kpi label="Upload failures" value={fmtInt(h?.pdf_failures.reduce((a, r) => a + r.count, 0))} loading={!h} foot="PDF processing, by reason below" />
+        <Kpi
+          label={`Failures · ${days} days`}
+          value={h ? fmtInt(typeTotal) : "—"}
+          loading={loading && !h}
+          foot={h ? `${fmtInt(h.pdf_failures.reduce((a, r) => a + r.count, 0))} of them PDF uploads` : null}
+        />
       </Grid>
 
       <Grid cols={2}>
-        <Panel title="Why PDFs fail" description="First line of each error, grouped.">
+        <Panel title="Why PDFs fail" description="Grouped by the first line of the error.">
           {h ? (
             h.pdf_failures.length > 0 ? (
-              <BarList rows={h.pdf_failures.map((r) => ({ key: r.key, label: <span className="admin-cell-title" title={r.key}>{r.key}</span>, value: r.count }))} format={fmtInt} color="var(--status-bad)" />
+              <BarList rows={h.pdf_failures.map((r) => ({ key: r.key, label: r.key, value: r.count }))} format={fmtInt} color="var(--status-bad)" />
             ) : (
               <Empty>No PDF failures in this window.</Empty>
             )
           ) : (
-            <Empty>{loading ? "Loading…" : "No data"}</Empty>
+            <Empty>{loading ? "Loading…" : "Not loaded."}</Empty>
           )}
         </Panel>
-        <Panel title="By job type" description="Failed or abandoned jobs, including dismissed ones.">
+        <Panel title="By job type" description="Includes dismissed ones. Abandoned means the worker stopped before it finished.">
           {h ? (
             h.job_failures.length > 0 ? (
-              <BarList rows={h.job_failures.map((r) => ({ key: r.key, label: typeLabel(r.key), value: r.count }))} format={fmtInt} color="var(--viz-other)" />
+              <BarList rows={h.job_failures.map((r) => ({ key: r.key, label: jobTypeLabel(r.key), value: r.count }))} format={fmtInt} color="var(--viz-other)" />
             ) : (
               <Empty>Nothing failed in this window.</Empty>
             )
           ) : (
-            <Empty>{loading ? "Loading…" : "No data"}</Empty>
+            <Empty>{loading ? "Loading…" : "Not loaded."}</Empty>
           )}
         </Panel>
       </Grid>
@@ -182,7 +185,7 @@ export default function AdminIngest() {
       <Panel
         flush
         title={`Failed jobs${h && h.failed_total ? ` (${fmtInt(h.failed_total)})` : ""}`}
-        description="Newest first. Retry is offered for PDF uploads whose file is still stored."
+        description={`${h && h.failed_total > failed.length ? `The newest ${fmtInt(failed.length)}. ` : "Newest first. "}Failed PDF uploads can be retried; other jobs have to be started again by their owner.`}
         actions={
           failed.length > 0 && (
             <div className="admin-toolbar">
@@ -203,18 +206,18 @@ export default function AdminIngest() {
           </div>
         )}
         {!h ? (
-          <Empty>{loading ? "Loading…" : "No data"}</Empty>
+          <Empty>{loading ? "Loading…" : "Not loaded."}</Empty>
         ) : failed.length === 0 ? (
-          <Empty>Nothing to review. Every failure in this window has been dismissed or retried.</Empty>
+          <Empty>Nothing to review.</Empty>
         ) : (
           <div className="admin-table-wrap">
             <table className="admin-table admin-table--top admin-table--cards admin-table--ingest">
               <thead>
                 <tr>
-                  <th className="admin-table__check" aria-label="Select" />
+                  <th className="admin-table__check"><span className="sr-only">Select</span></th>
                   <th>Job</th>
                   <th>What happened</th>
-                  <th className="admin-table__actions" aria-label="Actions" />
+                  <th className="admin-table__actions"><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
               <tbody>

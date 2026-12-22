@@ -743,11 +743,11 @@ export const wordHost: DocHost = {
             if (!message) return;
             dialog.close();
             if (message.type === "key") resolve(message.token);
-            else reject(new Error((message.type === "error" && message.text) || "Sign-in was cancelled."));
+            else reject(new Error((message.type === "error" && message.text) || "Sign-in was canceled."));
           });
           dialog.addEventHandler(Office.EventType.DialogEventReceived, () => {
             // 12006: the person closed the window.
-            reject(new Error("Sign-in was cancelled."));
+            reject(new Error("Sign-in was canceled."));
           });
         },
       );

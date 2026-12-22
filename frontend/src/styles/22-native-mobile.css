@@ -85,13 +85,6 @@
     max-width: none;
   }
   .bottom-stack > .lib-readlater-toast .lib-readlater-toast__detail { max-width: none; }
-
-  /* The profile nudge is not transient and stays where it is, but it measures
-     from the real tab-bar height rather than restating it (the bar's height
-     differs in landscape). */
-  .profile-nudge-banner {
-    bottom: calc(var(--bottom-chrome) + 0.5rem);
-  }
 }
 
 @media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
@@ -503,8 +496,12 @@
     gap: 0.625rem;
     padding: 0.625rem 0.875rem 0.75rem;
   }
-  .bottom-stack > .importing-tray .importing-tray__summary { flex-wrap: nowrap; white-space: nowrap; overflow: hidden; }
-  .bottom-stack > .importing-tray .importing-tray__summary-frag { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* One line of whole phrases: a count that does not fit wraps onto a second
+     line, which is not shown, rather than being cut mid-word. A failure is
+     the last to go. */
+  .bottom-stack > .importing-tray .importing-tray__summary { height: calc(var(--fs-sm) * var(--lh-snug)); white-space: nowrap; overflow: hidden; }
+  .bottom-stack > .importing-tray .importing-tray__summary-strong { order: -2; }
+  .bottom-stack > .importing-tray .importing-tray__summary-frag.importing-tray__summary-failed { order: -1; }
   .bottom-stack > .importing-tray .importing-tray__focus { font-family: var(--font-body); font-size: var(--fs-xs); letter-spacing: 0; }
   .bottom-stack > .importing-tray:not(.document-delete-tray) .importing-tray__focus-sep,
   .bottom-stack > .importing-tray:not(.document-delete-tray) .importing-tray__focus-stage,
@@ -822,5 +819,23 @@
     color: var(--text);
     letter-spacing: 0;
     text-transform: none;
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   10. PAPER LINKS
+   DOI, full text and code are small text in the facts row; the finger gets a
+   taller target than the eye sees.
+   ══════════════════════════════════════════════════════════════ */
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  .doc-pane-facts__links .doc-pane-meta-badge { position: relative; }
+  .doc-pane-facts__links .doc-pane-meta-badge::after {
+    content: "";
+    position: absolute;
+    left: -4px;
+    right: -4px;
+    top: 50%;
+    height: var(--tap-min);
+    transform: translateY(-50%);
   }
 }

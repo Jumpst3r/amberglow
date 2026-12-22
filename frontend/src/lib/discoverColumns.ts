@@ -11,8 +11,8 @@ export type DiscoverColumn = "rank" | "title" | "authors" | "venue" | "year" | "
 const TRACKS: Record<DiscoverColumn, string> = {
   rank: "1.75rem",
   title: "minmax(10rem, 1fr)",
-  authors: "minmax(6rem, 10rem)",
-  venue: "minmax(5rem, 9rem)",
+  authors: "minmax(6rem, 9rem)",
+  venue: "minmax(5rem, 7.5rem)",
   year: "3.25rem",
   cited: "4.5rem",
   match: "4.25rem",

@@ -485,7 +485,7 @@ export function collectionHint(c: DiscoveryCollection, hasChildren = false): str
       return `Everything citing these ${papers}${subtreeScope} is already in your library`;
     case "empty":
     default:
-      return "Add papers here and discovery will track what cites them";
+      return "Add papers here and Discover will track what cites them";
   }
 }
 
@@ -533,7 +533,7 @@ export function feedCountLabel(shown: number, total: number, picksOnly: boolean)
   if (total === 0) return "No new papers";
   if (shown === total) return `${total.toLocaleString()} paper${total === 1 ? "" : "s"}`;
   return picksOnly
-    ? `${shown.toLocaleString()} top pick${shown === 1 ? "" : "s"} of ${total.toLocaleString()}`
+    ? `${shown.toLocaleString()} top pick${shown === 1 ? "" : "s"} · ${(total - shown).toLocaleString()} more`
     : `${shown.toLocaleString()} of ${total.toLocaleString()}`;
 }
 

@@ -109,7 +109,6 @@ export default function AskScreen({
     el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
   }, [query]);
 
-  const allNames = useMemo(() => [...sources.collections, ...sources.shared.map((s) => s.label)], [sources]);
   const chips: Chip[] = useMemo(() => [
     ...scope.collections.map((key): Chip => {
       if (isSharedKey(key)) {
@@ -118,14 +117,14 @@ export default function AskScreen({
       }
       return {
         kind: "collection", key, label: collectionLabel(key),
-        title: key.replace(/\//g, " › "), color: getCollectionColor(key, allNames).solid,
+        title: key.replace(/\//g, " › "), color: getCollectionColor(key).solid,
       };
     }),
     ...scope.docIds.map((id): Chip => {
       const doc = sources.docs.find((d) => d.id === id);
       return { kind: "doc", key: id, label: doc ? shortDocTitle(doc) : "Paper", title: doc ? docTitle(doc) : "Paper" };
     }),
-  ], [scope, sources, allNames]);
+  ], [scope, sources]);
 
   const focusSuggestions = useMemo(
     () => (query.trim().length >= 4 && !scopeOpen ? suggestScope(query, sources, scope) : []),
@@ -226,11 +225,10 @@ export default function AskScreen({
   };
 
   const sourcesLabel = empty ? "All papers" : `${docCount.toLocaleString()} ${docCount === 1 ? "paper" : "papers"}`;
-  const placeholder = !hasDocuments
-    ? "Upload a paper to start asking"
-    : empty
-      ? "Ask about your papers…"
-      : `Ask about ${docCount === 1 ? "this paper" : `these ${docCount} papers`}…`;
+  // With no papers the box is off, and the panel beside it says what to do.
+  const placeholder = !hasDocuments || empty
+    ? "Ask about your papers…"
+    : `Ask about ${docCount === 1 ? "this paper" : `these ${docCount} papers`}…`;
   const shownRecent = recent.slice(0, RECENT_SHOWN);
 
   return (

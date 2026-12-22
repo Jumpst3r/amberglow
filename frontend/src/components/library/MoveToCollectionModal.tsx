@@ -146,7 +146,7 @@ export default function MoveToCollectionModal({
           <div className="move-collection-dialog__current">
             <span className="move-collection-dialog__current-label">Currently in:</span>
             {single.map((path) => {
-              const color = getCollectionColor(path, collections);
+              const color = getCollectionColor(path);
               return <span key={path} className="move-collection-dialog__current-badge" style={{ "--col": color.solid, "--col-bg": color.muted } as React.CSSProperties} title={path}><IconFolder /> {path}</span>;
             })}
           </div>
@@ -170,7 +170,7 @@ export default function MoveToCollectionModal({
         <div className="move-collection-dialog__list" role="group" aria-label="Collections">
           {collectionNodes.map((node) => {
             const col = node.path;
-            const cc = getCollectionColor(col, collections);
+            const cc = getCollectionColor(col);
             const tick = ticks.get(col);
             return (
               <button

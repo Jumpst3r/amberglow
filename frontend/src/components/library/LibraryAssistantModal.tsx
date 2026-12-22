@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
-import { AssistantError, applyOrganizationPlan, createOrganizationPlan } from "../../lib/libraryAssistant";
-import { getCollectionColor, getCollectionColorByHash } from "../../lib/collectionColors";
+import { asSentence, AssistantError, applyOrganizationPlan, createOrganizationPlan } from "../../lib/libraryAssistant";
+import { getCollectionColor } from "../../lib/collectionColors";
 import { collectionLabel, compareCollectionPaths } from "../../lib/collectionTree";
 import {
   EMPTY_BOARD, addGroup, buildBoard, groupPath, moveDocuments, movesFor, nameErrors,
@@ -110,8 +110,8 @@ export default function LibraryAssistantModal({
   const isExisting = useCallback((group: BoardGroup) => existingPathOf(group) !== null, [existingPathOf]);
   const colorOf = useCallback((path: string) => {
     const known = existingByKey.get(path.toLocaleLowerCase());
-    return (known ? getCollectionColor(known, collections) : getCollectionColorByHash(path)).solid;
-  }, [collections, existingByKey]);
+    return getCollectionColor(known ?? path).solid;
+  }, [existingByKey]);
 
   // ── Planning ──────────────────────────────────────────────────
   const scopeRequest = useCallback((overrides: Partial<OrganizationScope> = {}): OrganizationScope => ({
@@ -183,6 +183,8 @@ export default function LibraryAssistantModal({
   const moves = useMemo(() => movesFor(board, parent), [board, parent]);
   const tally = useMemo(() => tallyBoard(board, isExisting), [board, isExisting]);
   const totalPapers = moves.length + board.unplaced.length;
+  // Nothing to filter, move or refine: the reason and a way out are enough.
+  const emptyPlan = totalPapers === 0 && !plan?.deferred;
 
   const normalizedQuery = query.trim().toLocaleLowerCase();
   const matches = useCallback((document: OrganizationPlanDocument) => (
@@ -687,14 +689,14 @@ export default function LibraryAssistantModal({
           <div className="organizer__body organizer-state">
             <span className="organizer-state__glyph organizer-state__glyph--warn" aria-hidden="true"><IconX /></span>
             <h3>Couldn't make a plan</h3>
-            <p role="alert">{error || "The assistant couldn't create a plan."}</p>
+            <p role="alert">{asSentence(error || "The assistant couldn't create a plan.")}</p>
             <p className="organizer-state__quiet">Nothing in your library was changed.</p>
           </div>
         )}
 
         {(stage === "review" || stage === "applying") && plan && (
           <div className="organizer__body organizer-review" aria-hidden={stage === "applying" || undefined}>
-            <nav className="organizer-rail" aria-label="Destinations in this plan">
+            {!emptyPlan && <nav className="organizer-rail" aria-label="Destinations in this plan">
               {existingGroups.length > 0 && (
                 <div className="organizer-rail__section">
                   <p className="organizer-rail__label">Existing {noun}s</p>
@@ -722,10 +724,10 @@ export default function LibraryAssistantModal({
               {!sheet.isPhone && totalPapers > 1 && (
                 <p className="organizer-rail__tip">Drag papers between destinations, or select several and move them together.</p>
               )}
-            </nav>
+            </nav>}
 
             <div className="organizer-main" ref={scrollRef} onDragOver={edgeScroll} data-sheet-nodrag={sheet.isPhone ? "" : undefined}>
-              <div className="organizer-toolbar">
+              {!emptyPlan && <div className="organizer-toolbar">
                 <label className="organizer-search">
                   <IconSearch />
                   <span className="sr-only">Filter the papers and destinations in this plan</span>
@@ -748,7 +750,7 @@ export default function LibraryAssistantModal({
                 >
                   <IconSliders /> <span>Refine</span>
                 </button>
-              </div>
+              </div>}
 
               {refineOpen && (
                 <form
@@ -782,7 +784,7 @@ export default function LibraryAssistantModal({
                 </form>
               )}
 
-              {error && stage === "review" && <p className="organizer-banner organizer-banner--error" role="alert">{error}</p>}
+              {error && stage === "review" && <p className="organizer-banner organizer-banner--error" role="alert">{asSentence(error)}</p>}
               {notice && <p className="organizer-banner" role="status">{notice}</p>}
               {Boolean(plan.deferred) && (
                 <p className="organizer-banner" role="note">
@@ -904,6 +906,9 @@ export default function LibraryAssistantModal({
             <span className="organizer__foot-note organizer__foot-note--strong" role="alert">Discard this plan and your changes to it?</span>
             <button type="button" className="organizer-btn" onClick={() => setConfirmClose(false)} autoFocus>Keep reviewing</button>
             <button type="button" className="organizer-btn organizer-btn--danger" onClick={onClose}>Discard</button>
+          </> : emptyPlan ? <>
+            <span className="organizer__foot-note" />
+            <button type="button" className="organizer-btn" onClick={dismiss}>Close</button>
           </> : <>
             <span className="organizer__foot-note">
               {expirySoon

@@ -26,21 +26,28 @@ function isDark(): boolean {
   return document.documentElement.classList.contains("theme-dark");
 }
 
-export function getCollectionColor(
-  collectionName: string,
-  allCollections: string[]
-): { solid: string; muted: string } {
-  if (!collectionName || collectionName === "__uncategorized") {
+/** Each path's place in the palette, from its own characters (FNV-1a, high
+ *  bits folded in so short names spread). */
+function paletteIndex(path: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < path.length; i++) {
+    h = Math.imul(h ^ path.charCodeAt(i), 0x01000193);
+  }
+  h ^= h >>> 15;
+  return (h >>> 0) % COLLECTION_COLORS.length;
+}
+
+/** A collection's colour, from its path alone: the same on every screen, and
+ *  unmoved by collections added or removed around it. */
+export function getCollectionColor(path: string): { solid: string; muted: string } {
+  if (!path || path === "__uncategorized") {
     const style = getComputedStyle(document.documentElement);
     return {
       solid: style.getPropertyValue("--text-tertiary").trim() || "#6b7280",
       muted: style.getPropertyValue("--border").trim() || "#374151",
     };
   }
-
-  const sorted = [...allCollections].filter((c) => c && c !== "__uncategorized").sort();
-  const idx = sorted.indexOf(collectionName);
-  const entry = COLLECTION_COLORS[(idx >= 0 ? idx : 0) % COLLECTION_COLORS.length];
+  const entry = COLLECTION_COLORS[paletteIndex(path)];
   const dark = isDark();
   return {
     solid: dark ? entry.dark : entry.light,
@@ -48,20 +55,5 @@ export function getCollectionColor(
   };
 }
 
-/** Stable per-collection color derived from a hash of the name, for contexts
- *  where the full collection list isn't available to index by. Theme-aware,
- *  drawn from the same palette. */
-export function getCollectionColorByHash(
-  collectionName: string
-): { solid: string; muted: string } {
-  let h = 0;
-  for (let i = 0; i < collectionName.length; i++) {
-    h = (h * 31 + collectionName.charCodeAt(i)) >>> 0;
-  }
-  const entry = COLLECTION_COLORS[h % COLLECTION_COLORS.length];
-  const dark = isDark();
-  return {
-    solid: dark ? entry.dark : entry.light,
-    muted: dark ? entry.darkMuted : entry.lightMuted,
-  };
-}
+/** The same colour, under the name deployment code (ext.tsx) may import. */
+export const getCollectionColorByHash = getCollectionColor;

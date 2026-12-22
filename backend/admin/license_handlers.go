@@ -35,7 +35,7 @@ func setDocumentLicenseHandler(c *gin.Context) {
 			id = oafetch.NormalizeLicense(raw)
 		}
 		if id == oafetch.LicenseOther {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "unrecognised licence: use an id such as cc-by, cc-by-sa, cc0 or pd"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "unrecognized license: use an id such as cc-by, cc-by-sa, cc0 or pd"})
 			return
 		}
 		if body.LicenseURL == "" && strings.Contains(raw, "://") {
@@ -45,7 +45,7 @@ func setDocumentLicenseHandler(c *gin.Context) {
 	ok, err := db.SetDocumentLicenseByAdmin(c.Param("id"), id, strings.TrimSpace(body.LicenseURL))
 	if err != nil {
 		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to record licence"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to record license"})
 		return
 	}
 	if !ok {

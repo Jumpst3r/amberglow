@@ -24,7 +24,7 @@ export function DenyDialog({ count, onCancel, onConfirm }: { count: number; onCa
       </p>
       <label className="admin-field">
         <span>Reason shown to them (optional)</span>
-        <textarea className="admin-input" rows={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. This instance is for members of the lab only." autoFocus />
+        <textarea className="admin-input" rows={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. This instance is for members of the lab only." />
       </label>
     </Dialog>
   );

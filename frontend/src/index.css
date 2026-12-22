@@ -77,6 +77,7 @@
   --watch-chrome:       color-mix(in srgb, #7c3aed 5%, #f1efec);
   --watch-chrome-hover: color-mix(in srgb, #7c3aed 8%, #e9e6e2);
   --danger:         #dc2626;
+  --danger-text:    #b91c1c;   /* >= 4.5:1 on every light surface, tinted ones too */
   --danger-muted:   rgba(220, 38, 38, 0.08);
   --success:        #16a34a;
   --success-muted:  rgba(22, 163, 74, 0.08);
@@ -278,6 +279,7 @@ html.scroll-locked body {
   --watch-chrome:       color-mix(in srgb, #a78bfa 6%, #242120);
   --watch-chrome-hover: color-mix(in srgb, #a78bfa 9%, #2d2926);
   --danger:         #ef4444;
+  --danger-text:    #fca5a5;
   --danger-muted:   rgba(239, 68, 68, 0.12);
   --success:        #22c55e;
   --success-muted:  rgba(34, 197, 94, 0.12);
@@ -354,6 +356,12 @@ h1, h2, h3, h4 {
 
 p, li, dd, blockquote {
   text-wrap: pretty;
+}
+
+/* Code is read and copied character by character: no ligatures, which draw
+   "--" as one dash and "://" as a joined glyph. */
+code, pre, kbd, samp {
+  font-variant-ligatures: none;
 }
 
 /* ── Scrollbar ────────────────────────────────────────────── */

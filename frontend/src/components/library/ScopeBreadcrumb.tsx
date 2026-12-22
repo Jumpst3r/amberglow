@@ -6,7 +6,7 @@ import {
 import {
   ancestorPaths, buildCollectionTree, collectionLabel, isInCollection,
 } from "../../lib/collectionTree";
-import { findSharedCollection, flattenSharedCollections, sharedDocumentTotal } from "../../lib/sharing";
+import { findSharedCollection, sharedDocumentTotal } from "../../lib/sharing";
 import { getCollectionColor } from "../../lib/collectionColors";
 import { useCollectionOps } from "./useCollectionOps";
 import CollectionRowMenu, { CollectionMenuButton, type MenuAnchor } from "./CollectionRowMenu";
@@ -23,8 +23,9 @@ import { IconCheck, IconX } from "./icons";
 
 interface Props {
   /** How many rows the filters left, so the line can say "12 of 40" rather than
-   *  making the reader look for the count somewhere else. */
-  filteredCount: number;
+   *  making the reader look for the count somewhere else. Null while the
+   *  papers are not there to count (loading, or they failed to load). */
+  filteredCount: number | null;
   /** Phone only: the list's sort order, as a button that opens the sort and
    *  filter sheet (a phone has no column heads to show it). */
   sortLabel?: string;
@@ -92,7 +93,7 @@ export default function ScopeBreadcrumb({ filteredCount, sortLabel, phone = sort
       return {
         label: node.label,
         total: node.count,
-        color: getCollectionColor(node.path, collections).solid,
+        color: getCollectionColor(node.path).solid,
       };
     }
     if (scope === SCOPE_READ_LATER) {
@@ -117,14 +118,14 @@ export default function ScopeBreadcrumb({ filteredCount, sortLabel, phone = sort
         label: shared?.name ?? "Shared collection",
         total: shared?.document_count ?? 0,
         color: shared
-          ? getCollectionColor(shared.name, [...collections, ...flattenSharedCollections(sharedCollections).map(({ shared: s }) => s.name)]).solid
+          ? getCollectionColor(shared.name).solid
           : undefined,
       };
     }
     // The list merges the papers shared with the reader into this view, so the
     // total does too — otherwise it reads "15 of 12" with no filter on.
     return { label: "All papers", total: documents.length + sharedDocumentTotal(sharedCollections), color: undefined };
-  }, [node, scope, collections, sharedCollections, documents, trashCount, tree]);
+  }, [node, scope, sharedCollections, documents, trashCount, tree]);
 
   const sharedBy = scope.startsWith("shared:")
     ? findSharedCollection(sharedCollections, scope.replace("shared:", ""))
@@ -137,7 +138,7 @@ export default function ScopeBreadcrumb({ filteredCount, sortLabel, phone = sort
   // the library's filtered count says nothing about it.
   // The shelf's name sits right beside the count, so the count drops the
   // noun: "All papers · 12", not "All papers 12 papers".
-  const countLine = filteredCount === total || scope === SCOPE_TRASH
+  const countLine = filteredCount === null ? null : filteredCount === total || scope === SCOPE_TRASH
     ? String(total)
     : `${filteredCount} of ${total}`;
 
@@ -213,23 +214,23 @@ export default function ScopeBreadcrumb({ filteredCount, sortLabel, phone = sort
                 {error && <span className="lib-scopebar__error" role="alert">{error}</span>}
               </form>
             ) : (
-              <h1 className="lib-scopebar__here" aria-current="page">
+              <h1 className="lib-scopebar__here" aria-current="page" title={node?.path ?? label}>
                 {color && <span className="lib-scopebar__dot" aria-hidden="true" />}
-                {label}
+                <span className="lib-scopebar__here-text">{label}</span>
               </h1>
             )}
           </span>
         )}
       </nav>
 
-      <span className="lib-scopebar__meta" aria-live="polite">
+      {countLine !== null && <span className="lib-scopebar__meta" aria-live="polite">
         {countLine}
         {/* The phone's line also carries the sort; the nested count and the
             sharing facts are said in the collections screen instead. */}
         {!phone && nested > 0 && ` · ${nested} nested`}
         {!phone && sharedWith > 0 && ` · shared with ${sharedWith}`}
         {!phone && sharedBy && ` · shared by ${sharedBy.owner_name}`}
-      </span>
+      </span>}
 
       {sortLabel && (
         <button

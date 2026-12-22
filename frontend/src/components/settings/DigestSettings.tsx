@@ -80,7 +80,7 @@ export default function DigestSettings({ emailReady }: { emailReady: boolean }) 
   return (
     <>
       <Row
-        label="Weekly discovery digest"
+        label="Weekly Discover digest"
         labelId={switchId}
         help={
           !emailReady

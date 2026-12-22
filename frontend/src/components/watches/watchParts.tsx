@@ -30,10 +30,15 @@ export function IconPerson() {
   );
 }
 
-export function EmptyState({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
+export function EmptyState({ title, children, action, mark = <WatchMark /> }: {
+  title: string;
+  children?: ReactNode;
+  action?: ReactNode;
+  mark?: ReactNode;
+}) {
   return (
     <div className="wch-empty">
-      <span className="wch-empty__mark" aria-hidden="true"><WatchMark /></span>
+      <span className="wch-empty__mark" aria-hidden="true">{mark}</span>
       <h2 className="wch-empty__title">{title}</h2>
       {children && <p className="wch-empty__text">{children}</p>}
       {action && <div className="wch-empty__actions">{action}</div>}

@@ -1,9 +1,10 @@
 // Building blocks shared by the admin console pages. Each page composes these
 // rather than styling its own cards, so the console reads as one system.
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { fmtPct, fmtRelative } from "./format";
+import { useFocusTrap } from "../../hooks/useFocusTrap";
 
 export type Tone = "good" | "warn" | "bad" | "info" | "neutral";
 
@@ -69,10 +70,11 @@ export function Empty({ children }: { children: ReactNode }) {
   return <div className="admin-empty">{children}</div>;
 }
 
+/** A load that failed (with a Retry), or an action that did (without). */
 export function ErrorBanner({ message, onRetry }: { message: string; onRetry?: () => void }) {
   return (
     <div className="admin-error" role="alert">
-      <span>Couldn’t load: {message}</span>
+      <span>{onRetry ? "Couldn’t load" : "That didn’t work"}: {message}</span>
       {onRetry && (
         <button type="button" className="admin-btn admin-btn--sm" onClick={onRetry}>
           Retry
@@ -190,16 +192,35 @@ export function Badge({ tone, children }: { tone: Tone; children?: ReactNode }) 
   );
 }
 
+/** Below this many events a relative change is noise ("↑ 300%" is 1 to 4). */
+const MIN_DELTA_SAMPLE = 10;
+
 /**
  * Relative change against the previous period. `goodWhen` says which way is
  * better, so a drop in errors reads green and a drop in quality reads red.
+ * Pass `sample`, the number of events the previous period counted, to leave
+ * the percentage out when it is too small; `was` is then shown instead.
  */
-export function Delta({ change, goodWhen = "up", suffix = "vs prev." }: { change: number | null; goodWhen?: "up" | "down" | "neutral"; suffix?: string }) {
+export function Delta({
+  change,
+  goodWhen = "up",
+  suffix = "vs prev.",
+  sample,
+  was,
+}: {
+  change: number | null;
+  goodWhen?: "up" | "down" | "neutral";
+  suffix?: string;
+  sample?: number;
+  was?: ReactNode;
+}) {
+  if (sample != null && sample < MIN_DELTA_SAMPLE) return was ? <span>{was}</span> : null;
   if (change == null || !Number.isFinite(change)) return null;
   const flat = Math.abs(change) < 0.005;
+  if (flat) return <span>No change {suffix}</span>;
   const up = change > 0;
-  const tone = flat || goodWhen === "neutral" ? "neutral" : up === (goodWhen === "up") ? "good" : "bad";
-  const arrow = flat ? "→" : up ? "↑" : "↓";
+  const tone = goodWhen === "neutral" ? "neutral" : up === (goodWhen === "up") ? "good" : "bad";
+  const arrow = up ? "↑" : "↓";
   return (
     <span>
       <span className={`admin-delta admin-delta--${tone}`}>
@@ -296,7 +317,7 @@ export function Coverage({ label, note, segments }: { label: ReactNode; note?: R
           </div>
           <div className="admin-legend">
             {segments.map((s) => (
-              <span key={s.label} className="admin-legend__item" title={s.hint} style={{ opacity: s.value === 0 ? 0.55 : 1 }}>
+              <span key={s.label} className="admin-legend__item" title={s.hint}>
                 <span className="admin-swatch" style={{ background: s.color }} />
                 {s.label} <strong>{s.value.toLocaleString()}</strong> ({fmtPct(s.value / total)})
               </span>
@@ -382,27 +403,45 @@ export function Chips({ items }: { items: { label: string; value: ReactNode; ton
 
 // ── Overlays ──────────────────────────────────────────────────
 
+// Open overlays, innermost last, so Escape closes one at a time: the dialog
+// over the user sheet, then the sheet.
+const openOverlays: symbol[] = [];
+
 function useEscape(onClose: () => void) {
+  const latest = useRef(onClose);
   useEffect(() => {
+    latest.current = onClose;
+  });
+  useEffect(() => {
+    const me = Symbol("overlay");
+    openOverlays.push(me);
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key !== "Escape" || openOverlays[openOverlays.length - 1] !== me) return;
+      // Later listeners must not see the overlay below as the innermost one.
+      e.stopImmediatePropagation();
+      latest.current();
     };
     document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      openOverlays.splice(openOverlays.indexOf(me), 1);
+    };
+  }, []);
 }
 
 /** A side sheet for detail views. Escape and the backdrop close it. */
 export function Drawer({ title, onClose, children, actions }: { title: ReactNode; onClose: () => void; children: ReactNode; actions?: ReactNode }) {
   useEscape(onClose);
+  const trapRef = useFocusTrap(true);
+  const titleId = useId();
   return (
-    <div className="admin-drawer" role="presentation">
+    <div className="admin-drawer" role="presentation" ref={trapRef}>
       <div className="admin-drawer__backdrop" onClick={onClose} />
-      <aside className="admin-drawer__panel" role="dialog" aria-modal="true" aria-label={typeof title === "string" ? title : "Details"}>
+      <aside className="admin-drawer__panel" role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <header className="admin-drawer__head">
-          <h2 className="admin-drawer__title">{title}</h2>
+          <h2 className="admin-drawer__title" id={titleId}>{title}</h2>
           {actions}
-          <button type="button" className="admin-btn admin-btn--ghost admin-btn--sm" onClick={onClose} aria-label="Close">
+          <button type="button" className="admin-btn admin-btn--ghost admin-btn--sm" onClick={onClose}>
             Close
           </button>
         </header>
@@ -412,11 +451,13 @@ export function Drawer({ title, onClose, children, actions }: { title: ReactNode
   );
 }
 
-/** A small centred dialog for a decision that needs input or a second look. */
+/** A small centered dialog for a decision that needs input or a second look.
+ *  Focus starts in its first field, or on the first (safe) button. */
 export function Dialog({ title, onClose, children, footer }: { title: string; onClose: () => void; children: ReactNode; footer: ReactNode }) {
   useEscape(onClose);
+  const trapRef = useFocusTrap(true, ".admin-dialog__body input, .admin-dialog__body textarea");
   return (
-    <div className="admin-dialog" role="presentation">
+    <div className="admin-dialog" role="presentation" ref={trapRef}>
       <div className="admin-drawer__backdrop" onClick={onClose} />
       <div className="admin-dialog__panel" role="dialog" aria-modal="true" aria-label={title}>
         <h2 className="admin-dialog__title">{title}</h2>
@@ -427,33 +468,71 @@ export function Dialog({ title, onClose, children, footer }: { title: string; on
   );
 }
 
-/** A plain data table: rows of cells under labelled columns. On a phone each row becomes a card. */
-export function SimpleTable({ head, rows, empty = "Nothing to show." }: { head: { label: string; num?: boolean }[]; rows: ReactNode[][]; empty?: ReactNode }) {
-  if (rows.length === 0) return <Empty>{empty}</Empty>;
+/** Asks before an action that signs people out, removes access or deletes something. */
+export function ConfirmDialog({ title, confirmLabel, onCancel, onConfirm, children }: { title: string; confirmLabel: string; onCancel: () => void; onConfirm: () => void; children: ReactNode }) {
   return (
-    <div className="admin-table-wrap">
-      <table className="admin-table admin-table--auto">
-        <thead>
-          <tr>
-            {head.map((h) => (
-              <th key={h.label} className={h.num ? "num" : undefined}>
-                {h.label}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r, i) => (
-            <tr key={i}>
-              {r.map((cell, j) => (
-                <td key={j} className={head[j]?.num ? "num" : undefined} data-label={head[j]?.label}>
-                  {cell}
-                </td>
+    <Dialog
+      title={title}
+      onClose={onCancel}
+      footer={
+        <>
+          <button type="button" className="admin-btn admin-btn--sm admin-btn--ghost" onClick={onCancel}>
+            Cancel
+          </button>
+          <button type="button" className="admin-btn admin-btn--sm admin-btn--danger" onClick={onConfirm}>
+            {confirmLabel}
+          </button>
+        </>
+      }
+    >
+      {children}
+    </Dialog>
+  );
+}
+
+/**
+ * A plain data table: rows of cells under labeled columns. On a phone each row
+ * becomes a card. With `limit`, only the first rows show until asked for all.
+ */
+export function SimpleTable({ head, rows, empty = "Nothing to show.", limit }: { head: { label: string; num?: boolean }[]; rows: ReactNode[][]; empty?: ReactNode; limit?: number }) {
+  const [all, setAll] = useState(false);
+  if (rows.length === 0) return <Empty>{empty}</Empty>;
+  // A "show all" that reveals a row or two is not worth its button.
+  const cut = limit != null && rows.length > limit + 2;
+  const shown = cut && !all ? rows.slice(0, limit) : rows;
+  return (
+    <>
+      <div className="admin-table-wrap">
+        <table className="admin-table admin-table--auto">
+          <thead>
+            <tr>
+              {head.map((h) => (
+                <th key={h.label} className={h.num ? "num" : undefined}>
+                  {h.label}
+                </th>
               ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+          </thead>
+          <tbody>
+            {shown.map((r, i) => (
+              <tr key={i}>
+                {r.map((cell, j) => (
+                  <td key={j} className={head[j]?.num ? "num" : undefined} data-label={head[j]?.label}>
+                    {cell}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {cut && (
+        <div className="admin-table-more">
+          <button type="button" className="admin-btn admin-btn--sm admin-btn--ghost" onClick={() => setAll((v) => !v)} aria-expanded={all}>
+            {all ? `Show the first ${limit}` : `Show all ${rows.length}`}
+          </button>
+        </div>
+      )}
+    </>
   );
 }

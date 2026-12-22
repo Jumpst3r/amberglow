@@ -71,14 +71,15 @@ export function Legend({ items }: { items: { label: string; color: string; line?
 
 /** Minimal bar sparkline for tiles and table rows. */
 export function Sparkline({ values, width = 120, height = 28, color = "var(--viz-1)", label }: { values: number[]; width?: number; height?: number; color?: string; label?: string }) {
-  if (values.length === 0) return null;
   const max = Math.max(...values, 0);
+  // Nothing happened: the tile's 0 says so better than a flat line does.
+  if (max <= 0) return null;
   const gap = values.length > 40 ? 0.5 : 1.5;
   const bw = Math.max(1, (width - gap * (values.length - 1)) / values.length);
   return (
     <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label} style={{ display: "block", maxWidth: "100%" }}>
       {values.map((v, i) => {
-        const h = max > 0 ? Math.max(v > 0 ? 2 : 1, (v / max) * height) : 1;
+        const h = Math.max(v > 0 ? 2 : 1, (v / max) * height);
         return (
           <rect
             key={i}

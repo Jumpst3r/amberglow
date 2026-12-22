@@ -71,12 +71,12 @@ var licenseLabels = map[string]string{
 	LicenseCCBYND:            "CC BY-ND",
 	LicenseCCBYNCSA:          "CC BY-NC-SA",
 	LicenseCCBYNCND:          "CC BY-NC-ND",
-	LicenseArxivNonexclusive: "arXiv non-exclusive distribution licence",
-	LicenseArxivAssumed:      "arXiv licence (assumed, 1991–2003)",
-	LicensePublisherSpecific: "Publisher-specific open-access licence",
-	LicenseImpliedOA:         "Free to read, no licence stated",
+	LicenseArxivNonexclusive: "arXiv non-exclusive distribution license",
+	LicenseArxivAssumed:      "arXiv license (assumed, 1991–2003)",
+	LicensePublisherSpecific: "Publisher-specific open-access license",
+	LicenseImpliedOA:         "Free to read, no license stated",
 	LicenseAllRightsReserved: "All rights reserved",
-	LicenseOther:             "Other licence",
+	LicenseOther:             "Other license",
 }
 
 // LicenseLabel is how a licence id is named to a reader; "" for no licence.
@@ -196,7 +196,7 @@ var (
 // ErrLicenseLookup means the licence could not be established right now (the
 // source was unreachable or answered with an error). It is not an answer: the
 // caller should neither fetch the paper nor record "no licence" for it.
-var ErrLicenseLookup = errors.New("could not check the paper's licence")
+var ErrLicenseLookup = errors.New("could not check the paper's license")
 
 // RestrictedError is the refusal to fetch a copy whose licence does not allow
 // the server to: the reader has to bring it in themselves.
@@ -208,9 +208,9 @@ type RestrictedError struct {
 
 func (e *RestrictedError) Error() string {
 	if lbl := e.License.Label(); lbl != "" {
-		return "this paper's licence (" + lbl + ") does not let Amberglow download it for you"
+		return "this paper's license (" + lbl + ") does not let Amberglow download it for you"
 	}
-	return "this paper has no open licence that lets Amberglow download it for you"
+	return "this paper has no open license that lets Amberglow download it for you"
 }
 
 // licenseCache remembers recent answers, so the check the import button makes

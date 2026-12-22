@@ -167,11 +167,11 @@ func extensionImportHandler(c *gin.Context) {
 			middleware.RespondBodyTooLarge(c)
 			return
 		}
-		c.JSON(http.StatusBadRequest, gin.H{"error": "file is required"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": msgNoFile})
 		return
 	}
 	if file.Size > maxUploadBytes {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "file exceeds maximum allowed size (200 MB)"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": msgPDFTooLarge})
 		return
 	}
 	// kind=web_page: the file is the HTML of the page the reader is on,
@@ -179,7 +179,7 @@ func extensionImportHandler(c *gin.Context) {
 	// it into a PDF without loading anything it references.
 	webPage := c.PostForm("kind") == "web_page"
 	if webPage && file.Size > maxWebPageBytes {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "this page is too large to save (40 MB)"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "This page is over the 40 MB limit, so it can't be saved."})
 		return
 	}
 	if !enforceStorageQuota(c, user.Email, file.Size, 1) {
@@ -208,7 +208,7 @@ func extensionImportHandler(c *gin.Context) {
 	attachTo := ""
 	if webPage {
 		if sourceURL == "" {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "a web page needs its address"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "This page has no web address, so it can't be saved."})
 			return
 		}
 		page = readWebPageFields(c)
@@ -235,7 +235,7 @@ func extensionImportHandler(c *gin.Context) {
 	src, err := file.Open()
 	if err != nil {
 		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to open uploaded file"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": msgUploadFailed})
 		return
 	}
 	defer src.Close()
@@ -243,7 +243,7 @@ func extensionImportHandler(c *gin.Context) {
 	uploadDir := filepath.Join(os.TempDir(), "techno-rag-uploads")
 	if err := staging.EnsureDir(uploadDir); err != nil {
 		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to prepare upload directory"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": msgUploadFailed})
 		return
 	}
 	tmpPath := filepath.Join(uploadDir, uuid.New().String()+".pdf")
@@ -253,7 +253,7 @@ func extensionImportHandler(c *gin.Context) {
 	out, err := os.Create(tmpPath)
 	if err != nil {
 		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to save PDF"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": msgUploadFailed})
 		return
 	}
 	hasher := sha256.New()
@@ -261,13 +261,13 @@ func extensionImportHandler(c *gin.Context) {
 		out.Close()
 		os.Remove(tmpPath)
 		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to read upload"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": msgUploadFailed})
 		return
 	}
 	if err := out.Close(); err != nil {
 		os.Remove(tmpPath)
 		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to save PDF"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": msgUploadFailed})
 		return
 	}
 	contentHash := hex.EncodeToString(hasher.Sum(nil))
@@ -294,20 +294,20 @@ func extensionImportHandler(c *gin.Context) {
 		col, err := db.GetCollectionByID(collectionID)
 		if err != nil || col == nil {
 			os.Remove(tmpPath)
-			c.JSON(http.StatusNotFound, gin.H{"error": "collection not found"})
+			c.JSON(http.StatusNotFound, gin.H{"error": msgCollectionGone})
 			return
 		}
 		if col.OwnerID != user.Email {
 			ok, accessErr := db.UserHasCollectionAccess(user.Email, col.ID, "write")
 			if accessErr != nil || !ok {
 				os.Remove(tmpPath)
-				c.JSON(http.StatusConflict, gin.H{"error": "you don't have write access to this shared collection"})
+				c.JSON(http.StatusConflict, gin.H{"error": msgNoWriteAccess})
 				return
 			}
 			if !acknowledgeShared {
 				os.Remove(tmpPath)
 				c.JSON(http.StatusConflict, gin.H{
-					"error":         "this is a shared collection: its members will be able to open this PDF. Confirm in the popup to save it there.",
+					"error":         "This is a shared collection: its members will be able to open this PDF. Confirm in the popup to save it there.",
 					"shared":        true,
 					"collection_id": col.ID,
 				})
@@ -329,7 +329,7 @@ func extensionImportHandler(c *gin.Context) {
 		if err != nil || collectionPath == "" {
 			os.Remove(tmpPath)
 			logging.Ctx(c.Request.Context()).Errorf("[extension import] resolve collection path %s: %v", col.ID, err)
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to resolve collection"})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": msgUploadFailed})
 			return
 		}
 		collectionName = collectionPath
@@ -414,7 +414,7 @@ func extensionImportHandler(c *gin.Context) {
 	if err != nil {
 		releaseReservation()
 		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create processing job"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": msgUploadFailed})
 		return
 	}
 	// The source URL is reduced to scheme+host plus a correlation reference:

@@ -30,12 +30,11 @@ const SECTIONS: ShortcutSection[] = [
   {
     title: "Navigation",
     shortcuts: [
-      { keys: ["g", "h"], label: "Go to Home" },
+      { keys: ["g", "h"], label: "New chat" },
       { keys: ["g", "l"], label: "Go to Library" },
       { keys: ["g", "u"], label: "Add papers" },
-      { keys: ["g", "c"], label: "Go to Citations" },
+      { keys: ["g", "c"], label: "Go to Discover" },
       { keys: ["g", "w"], label: "Go to Watching" },
-      { keys: ["g", "j"], label: "Go to Jobs" },
     ],
   },
   {
@@ -45,6 +44,7 @@ const SECTIONS: ShortcutSection[] = [
       { keys: ["k"], label: "Previous document" },
       { keys: ["Enter"], label: "Open document detail" },
       { keys: ["Esc"], label: "Close detail pane / clear selection" },
+      { keys: ["Esc", "Esc"], label: "Clear search and filters" },
       { keys: ["h"], label: "Move left: detail → paper list → collections → navigation" },
       { keys: ["l"], label: "Move right: collections → paper list → detail / next detail tab" },
       { keys: ["b"], label: "Copy BibTeX" },
@@ -66,7 +66,7 @@ const SECTIONS: ShortcutSection[] = [
     ],
   },
   {
-    title: "Discovery",
+    title: "Discover",
     shortcuts: [
       { keys: ["j"], label: "Next recommendation" },
       { keys: ["k"], label: "Previous recommendation" },

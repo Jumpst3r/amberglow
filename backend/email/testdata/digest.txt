@@ -32,7 +32,7 @@ https://app.example.com/library/citations?collection=Thesis%2F3D%20Vision
 See everything in Discover: https://app.example.com/library/citations
 
 --
-You get this email every week because you turned on the discovery digest in Amberglow settings.
+You get this email every week because you turned on the Discover digest in Amberglow settings.
 Open Amberglow: https://app.example.com/library
 Settings: https://app.example.com/settings
 Unsubscribe: https://app.example.com/api/email/unsubscribe?t=cmVhZGVy.REHZUwgVrhqJmeCBGxHkew

@@ -3,10 +3,11 @@ import { useSearchParams } from "react-router-dom";
 import { useAdminData } from "./useAdminData";
 import { Badge, Empty, ErrorBanner, Grid, Kpi, LastUpdated, PageHeader, Panel, RefreshButton, Segmented } from "./ui";
 import { useCardLabels } from "./useCardLabels";
-import { fmtBytes, fmtCompact, fmtDate, fmtDateTime, fmtInt, fmtPct, fmtRelative, fmtCost, getCostCurrency } from "./format";
+import { fmtBytes, fmtCompact, fmtDate, fmtDateTime, fmtInt, fmtRelative, fmtCost, plural, getCostCurrency } from "./format";
 import { ACTIVE_DAYS, ACTIVITY_HINT, ACTIVITY_LABEL, RECENT_DAYS, activityOf, type Activity } from "./userActivity";
 import { ACTION_LABEL, actionsFor, useUserActions, type UserAction } from "./userActions";
 import { DenyDialog } from "./DenyDialog";
+import { AccountConfirmDialog } from "./AccountConfirmDialog";
 import { DeleteUsersDialog } from "./DeleteUsersDialog";
 import InviteLinks from "./InviteLinks";
 import UserDrawer from "./UserDrawer";
@@ -61,22 +62,20 @@ function Avatar({ url, name }: { url?: string; name: string }) {
   );
 }
 
-/** Lets the admin get a system notification when someone joins the queue. */
-function BrowserAlertToggle() {
-  const supported = typeof Notification !== "undefined";
-  const [perm, setPerm] = useState(supported ? Notification.permission : "denied");
-  if (!supported || perm === "granted") {
-    return perm === "granted" ? <span className="admin-note">Browser alerts on for new signups.</span> : null;
-  }
-  if (perm === "denied") return <span className="admin-note">Browser alerts are blocked for this site.</span>;
-  return (
-    <button type="button" className="admin-btn admin-btn--sm admin-btn--ghost" onClick={() => void Notification.requestPermission().then(setPerm)}>
-      Alert me in this browser
-    </button>
-  );
+type AlertPermission = NotificationPermission | "unsupported";
+
+/** Whether this browser may say when someone joins the queue (usePendingApprovals). */
+function useBrowserAlerts() {
+  const [permission, setPermission] = useState<AlertPermission>(() => (typeof Notification === "undefined" ? "unsupported" : Notification.permission));
+  return { permission, request: () => void Notification.requestPermission().then(setPermission) };
 }
 
-function PendingApprovals({ users, onOpen, onDone }: { users: Row[]; onOpen: (id: string) => void; onDone: () => void }) {
+const ALERT_NOTE: Partial<Record<AlertPermission, string>> = {
+  granted: "This browser notifies you when someone new is waiting.",
+  denied: "To be notified when someone new is waiting, allow notifications for this site in your browser’s settings.",
+};
+
+function PendingApprovals({ users, alerts, onOpen, onDone }: { users: Row[]; alerts: AlertPermission; onOpen: (id: string) => void; onDone: () => void }) {
   const actions = useUserActions(onDone);
   const [denying, setDenying] = useState<string[] | null>(null);
 
@@ -84,12 +83,10 @@ function PendingApprovals({ users, onOpen, onDone }: { users: Row[]; onOpen: (id
     <Panel
       variant="accent"
       title={`Waiting for approval (${users.length})`}
-      description={`New accounts can’t use the app until approved. Requests waiting more than ${OVERDUE_MINUTES} minutes are marked overdue.`}
+      description={`New accounts can’t use the app until you approve them. Overdue means more than ${OVERDUE_MINUTES} minutes.`}
       actions={
-        <div className="admin-toolbar">
-          <BrowserAlertToggle />
-          {users.length > 1 && (
-            <>
+        users.length > 1 && (
+          <div className="admin-toolbar">
               <button type="button" className="admin-btn admin-btn--sm admin-btn--ghost" onClick={() => setDenying(users.map((u) => u.user_id))} disabled={actions.busy.size > 0}>
                 Deny all…
               </button>
@@ -102,9 +99,8 @@ function PendingApprovals({ users, onOpen, onDone }: { users: Row[]; onOpen: (id
               >
                 Approve all
               </button>
-            </>
-          )}
-        </div>
+          </div>
+        )
       }
     >
       {actions.error && <ErrorBanner message={actions.error} />}
@@ -122,7 +118,7 @@ function PendingApprovals({ users, onOpen, onDone }: { users: Row[]; onOpen: (id
                 {overdue && (
                   <>
                     {" "}
-                    <Badge tone="warn">Overdue</Badge>
+                    <Badge tone="bad">Overdue</Badge>
                   </>
                 )}
                 {u.consent_outstanding && (
@@ -161,6 +157,7 @@ function PendingApprovals({ users, onOpen, onDone }: { users: Row[]; onOpen: (id
           );
         })}
       </div>
+      {ALERT_NOTE[alerts] && <p className="admin-note">{ALERT_NOTE[alerts]}</p>}
       {denying && (
         <DenyDialog
           count={denying.length}
@@ -183,6 +180,10 @@ export default function AdminUsers() {
   const query = params.get("q") ?? "";
   const sortParam = params.get("sort") as SortKey | null;
   const sort: SortKey = sortParam && SORTS.includes(sortParam) ? sortParam : "seen";
+  // A second click on a column turns it around.
+  const naturalDir = sort === "name" ? "asc" : "desc";
+  const dir = params.get("dir") === "asc" || params.get("dir") === "desc" ? params.get("dir")! : naturalDir;
+  const reversed = dir !== naturalDir;
   const filterParam = params.get("show") as Filter | null;
   const filter: Filter = filterParam && FILTERS.includes(filterParam) ? filterParam : "all";
   const openUser = params.get("user");
@@ -205,6 +206,8 @@ export default function AdminUsers() {
 
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkDeny, setBulkDeny] = useState(false);
+  const [bulkSuspend, setBulkSuspend] = useState(false);
+  const alerts = useBrowserAlerts();
   // Accounts awaiting delete confirmation, from a row or the selection.
   const [deleting, setDeleting] = useState<string[] | null>(null);
   const bulk = useUserActions(() => {
@@ -251,8 +254,9 @@ export default function AdminUsers() {
       tokens: (a, b) => b.tokens_4w - a.tokens_4w,
       storage: (a, b) => b.storage_bytes - a.storage_bytes,
     };
-    return [...filtered].sort(by[sort]);
-  }, [rows, query, sort, filter]);
+    const sorted = [...filtered].sort(by[sort]);
+    return reversed ? sorted.reverse() : sorted;
+  }, [rows, query, sort, reversed, filter]);
 
   const pageCount = Math.max(1, Math.ceil(shown.length / PAGE_SIZE));
   const pageRows = shown.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE);
@@ -266,14 +270,25 @@ export default function AdminUsers() {
     });
   }, [shown]);
 
-  const maxTokens = Math.max(1, ...rows.map((r) => r.tokens_4w));
   const storageDefault = overview.data?.default_storage_limit_bytes ?? 0;
 
+  const sortBy = (key: SortKey) =>
+    setParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.delete("page");
+      next.delete("dir");
+      if (key === sort) {
+        if (!reversed) next.set("dir", naturalDir === "asc" ? "desc" : "asc");
+      } else if (key === "seen") next.delete("sort");
+      else next.set("sort", key);
+      return next;
+    });
+
   const header = (key: SortKey, label: string, numeric = true) => (
-    <th className={numeric ? "num" : undefined} aria-sort={sort === key ? (key === "name" ? "ascending" : "descending") : "none"}>
-      <button type="button" className="admin-sort" onClick={() => setParam("sort", key === "seen" ? null : key)}>
+    <th className={numeric ? "num" : undefined} aria-sort={sort !== key ? "none" : dir === "asc" ? "ascending" : "descending"}>
+      <button type="button" className="admin-sort" onClick={() => sortBy(key)}>
         {label}
-        {sort === key ? (key === "name" ? " ↑" : " ↓") : ""}
+        {sort === key ? (dir === "asc" ? " ↑" : " ↓") : ""}
       </button>
     </th>
   );
@@ -298,6 +313,10 @@ export default function AdminUsers() {
   };
 
   const loading = overview.loading && !overview.data;
+  // Nothing loaded is not the same as nobody there.
+  const known = (n: number) => (overview.data ? fmtInt(n) : "—");
+  /** A filter tab, with its count once there is one. */
+  const tab = (name: string, n: number) => (overview.data ? `${name} ${n}` : name);
   const approvedTotal = counts.active + counts.recent + counts.inactive + counts.never;
   const allOnPageSelected = pageRows.length > 0 && pageRows.every((r) => selected.has(r.user_id));
 
@@ -308,6 +327,11 @@ export default function AdminUsers() {
         description="Approve or deny new accounts, manage invite links and see who is using the app."
         actions={
           <div className="admin-toolbar">
+            {alerts.permission === "default" && (
+              <button type="button" className="admin-btn admin-btn--sm admin-btn--ghost" onClick={alerts.request}>
+                Notify me of new requests
+              </button>
+            )}
             <LastUpdated at={overview.updatedAt} />
             <RefreshButton onClick={overview.reload} loading={overview.loading} />
           </div>
@@ -318,38 +342,30 @@ export default function AdminUsers() {
       <Grid cols={4}>
         <Kpi
           label={`Active · ${ACTIVE_DAYS} days`}
-          value={fmtInt(counts.active)}
+          value={known(counts.active)}
           loading={loading}
           title={ACTIVITY_HINT.active}
           to={hasAdminAnalytics() ? "/console/engagement" : undefined}
-          foot={approvedTotal > 0 ? `${fmtPct(counts.active / approvedTotal)} of approved accounts` : "No approved accounts"}
+          foot={!overview.data ? null : approvedTotal > 0 ? `of ${plural(approvedTotal, "approved account")}` : "No approved accounts"}
         />
-        <Kpi label={`Seen · ${RECENT_DAYS} days`} value={fmtInt(counts.active + counts.recent)} loading={loading} foot={`${fmtInt(counts.recent)} not in the last ${ACTIVE_DAYS} days`} />
-        <Kpi label="Inactive" value={fmtInt(counts.inactive + counts.never)} loading={loading} title={`${ACTIVITY_HINT.inactive}, or never seen`} foot={`${fmtInt(counts.never)} never seen`} />
+        <Kpi label={`Seen · ${RECENT_DAYS} days`} value={known(counts.active + counts.recent)} loading={loading} foot={overview.data && `${fmtInt(counts.recent)} not in the last ${ACTIVE_DAYS} days`} />
+        <Kpi label="Inactive" value={known(counts.inactive + counts.never)} loading={loading} title={`${ACTIVITY_HINT.inactive}, or never seen`} foot={overview.data && `${fmtInt(counts.never)} never seen`} />
         <Kpi
           label="Awaiting approval"
-          value={fmtInt(counts.pending)}
+          value={known(counts.pending)}
           loading={loading}
-          tone={counts.pending > 0 ? "warn" : undefined}
-          toneLabel="Action"
-          foot={`${fmtInt(counts.rejected)} denied · ${fmtInt(counts.suspended)} suspended`}
+          foot={overview.data && `${fmtInt(counts.rejected)} denied · ${fmtInt(counts.suspended)} suspended`}
         />
       </Grid>
 
-      {pending.length > 0 ? (
-        <PendingApprovals users={pending} onOpen={(id) => setParam("user", id, false)} onDone={overview.reload} />
-      ) : (
-        <Panel title="Waiting for approval" actions={<BrowserAlertToggle />}>
-          <div className="admin-allclear">
-            {overview.loading ? "Checking…" : "No one is waiting."}
-          </div>
-        </Panel>
+      {pending.length > 0 && (
+        <PendingApprovals users={pending} alerts={alerts.permission} onOpen={(id) => setParam("user", id, false)} onDone={overview.reload} />
       )}
 
       <Panel
         flush
-        title={`All users${overview.data ? ` (${overview.data.total})` : ""}`}
-        description={`Active means seen in the last ${ACTIVE_DAYS} days, recent in the last ${RECENT_DAYS}. Documents and conversations are all-time; tokens and cost cover the last 4 weeks. Click a row for details.`}
+        title={`All users${overview.data ? ` (${fmtInt(overview.data.total)})` : ""}`}
+        description={`Active: seen in the last ${ACTIVE_DAYS} days. Recent: in the last ${RECENT_DAYS}. Select a name for details, limits and actions.`}
         actions={
           <div className="admin-toolbar">
             <Segmented<Filter>
@@ -357,11 +373,11 @@ export default function AdminUsers() {
               value={filter}
               onChange={(v) => setParam("show", v === "all" ? null : v)}
               options={[
-                { value: "all", label: `All ${counts.all}` },
-                { value: "active", label: `Active ${counts.active}` },
-                { value: "recent", label: `Recent ${counts.recent}` },
-                { value: "inactive", label: `Inactive ${counts.inactive}` },
-                { value: "never", label: `Never ${counts.never}` },
+                { value: "all", label: tab("All", counts.all) },
+                { value: "active", label: tab("Active", counts.active) },
+                { value: "recent", label: tab("Recent", counts.recent) },
+                { value: "inactive", label: tab("Inactive", counts.inactive) },
+                { value: "never", label: tab("Never", counts.never) },
                 ...(["pending", "rejected", "suspended"] as const)
                   .filter((f) => counts[f] > 0 || filter === f)
                   .map((f) => ({ value: f as Filter, label: `${STATUS_LABEL[f]} ${counts[f]}` })),
@@ -384,11 +400,12 @@ export default function AdminUsers() {
                 <button
                   key={a}
                   type="button"
-                  className={`admin-btn admin-btn--sm${a === "suspend" || a === "reject" ? " admin-btn--danger" : ""}`}
+                  className={`admin-btn admin-btn--sm${a === "suspend" || a === "reject" ? " admin-btn--danger-ghost" : ""}`}
                   disabled={bulk.busy.size > 0}
-                  onClick={() => (a === "reject" ? setBulkDeny(true) : void bulk.run(ids, a))}
+                  onClick={() => (a === "reject" ? setBulkDeny(true) : a === "suspend" ? setBulkSuspend(true) : void bulk.run(ids, a))}
                 >
                   {ACTION_LABEL[a].verb} {ids.length}
+                  {a === "reject" || a === "suspend" ? "…" : ""}
                 </button>
               );
             })}
@@ -404,25 +421,27 @@ export default function AdminUsers() {
         )}
         {bulk.error && <ErrorBanner message={bulk.error} />}
         {shown.length === 0 ? (
-          <Empty>{overview.loading ? "Loading…" : rows.length === 0 ? "No users yet." : "No users match."}</Empty>
+          <Empty>{overview.loading ? "Loading…" : !overview.data ? "Not loaded." : rows.length === 0 ? "No users yet." : "No users match."}</Empty>
         ) : (
           <div className="admin-table-wrap">
             <table ref={usersTableRef} className="admin-table admin-table--rows admin-table--users">
               <thead>
                 <tr>
                   <th className="check">
-                    <input
-                      type="checkbox"
-                      aria-label="Select all on this page"
-                      checked={allOnPageSelected}
-                      onChange={() =>
-                        setSelected((prev) => {
-                          const next = new Set(prev);
-                          pageRows.forEach((r) => (allOnPageSelected ? next.delete(r.user_id) : next.add(r.user_id)));
-                          return next;
-                        })
-                      }
-                    />
+                    <label className="admin-hit">
+                      <input
+                        type="checkbox"
+                        aria-label="Select all on this page"
+                        checked={allOnPageSelected}
+                        onChange={() =>
+                          setSelected((prev) => {
+                            const next = new Set(prev);
+                            pageRows.forEach((r) => (allOnPageSelected ? next.delete(r.user_id) : next.add(r.user_id)));
+                            return next;
+                          })
+                        }
+                      />
+                    </label>
                   </th>
                   {header("name", "User", false)}
                   <th>Status</th>
@@ -446,24 +465,26 @@ export default function AdminUsers() {
                       key={u.user_id}
                       className={`${u.status === "rejected" || u.status === "suspended" ? "admin-row--muted " : ""}${openUser === u.user_id ? "admin-row--open" : ""}`}
                       onClick={(e) => {
-                        if ((e.target as HTMLElement).closest("input,button,a")) return;
+                        if ((e.target as HTMLElement).closest("input,label,button,a")) return;
                         setParam("user", u.user_id, false);
                       }}
                     >
                       <td className="check">
-                        <input
-                          type="checkbox"
-                          aria-label={`Select ${u.user_id}`}
-                          checked={selected.has(u.user_id)}
-                          onChange={() =>
-                            setSelected((prev) => {
-                              const next = new Set(prev);
-                              if (next.has(u.user_id)) next.delete(u.user_id);
-                              else next.add(u.user_id);
-                              return next;
-                            })
-                          }
-                        />
+                        <label className="admin-hit">
+                          <input
+                            type="checkbox"
+                            aria-label={`Select ${u.user_id}`}
+                            checked={selected.has(u.user_id)}
+                            onChange={() =>
+                              setSelected((prev) => {
+                                const next = new Set(prev);
+                                if (next.has(u.user_id)) next.delete(u.user_id);
+                                else next.add(u.user_id);
+                                return next;
+                              })
+                            }
+                          />
+                        </label>
                       </td>
                       <td>
                         <span className="admin-usercell">
@@ -489,15 +510,12 @@ export default function AdminUsers() {
                       <td className="num" title={u.approved_at ? `Approved ${fmtDateTime(u.approved_at)}` : undefined}>
                         {fmtDate(u.created_at)}
                       </td>
-                      <td className="num">{u.documents ? fmtInt(u.documents) : "—"}</td>
-                      <td className="num">{u.conversations ? fmtInt(u.conversations) : "—"}</td>
-                      <td className="num" title={u.cost_micros_4w ? `${fmtCost(u.cost_micros_4w)} estimated` : undefined}>
-                        <span className="admin-inline-bar" aria-hidden="true">
-                          <span style={{ width: `${(u.tokens_4w / maxTokens) * 100}%` }} />
-                        </span>
-                        <span className="admin-inline-bar-value">{u.tokens_4w ? fmtCompact(u.tokens_4w) : "—"}</span>
+                      <td className={`num${u.documents ? "" : " is-empty"}`}>{u.documents ? fmtInt(u.documents) : "—"}</td>
+                      <td className={`num${u.conversations ? "" : " is-empty"}`}>{u.conversations ? fmtInt(u.conversations) : "—"}</td>
+                      <td className={`num${u.tokens_4w ? "" : " is-empty"}`} title={u.cost_micros_4w ? `${fmtCost(u.cost_micros_4w)} estimated` : undefined}>
+                        {u.tokens_4w ? fmtCompact(u.tokens_4w) : "—"}
                       </td>
-                      <td className="num" title={limit ? `${fmtBytes(u.storage_bytes)} of ${fmtBytes(limit)}` : undefined}>
+                      <td className={`num${u.storage_bytes ? "" : " is-empty"}`} title={limit ? `${fmtBytes(u.storage_bytes)} of ${fmtBytes(limit)}` : undefined}>
                         {u.storage_bytes ? fmtBytes(u.storage_bytes) : "—"}
                         {overQuota && (
                           <>
@@ -535,7 +553,7 @@ export default function AdminUsers() {
               Previous
             </button>
             <span className="admin-note">
-              Page {page + 1} of {pageCount} · {shown.length} users
+              Page {page + 1} of {pageCount} · {plural(shown.length, "user")}
             </span>
             <button type="button" className="admin-btn admin-btn--sm admin-btn--ghost" disabled={page >= pageCount - 1} onClick={() => setParam("page", String(page + 1), false)}>
               Next
@@ -553,6 +571,18 @@ export default function AdminUsers() {
           onConfirm={(reason) => {
             setBulkDeny(false);
             void bulk.run(bulkAvailable("reject"), "reject", { reason });
+          }}
+        />
+      )}
+
+      {bulkSuspend && (
+        <AccountConfirmDialog
+          action="suspend"
+          names={bulkAvailable("suspend").map((id) => rows.find((r) => r.user_id === id)?.display_name || id)}
+          onCancel={() => setBulkSuspend(false)}
+          onConfirm={() => {
+            setBulkSuspend(false);
+            void bulk.run(bulkAvailable("suspend"), "suspend");
           }}
         />
       )}

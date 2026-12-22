@@ -17,7 +17,7 @@ so the order of the files decides which rule wins.
 | `08-library-cards.css` | Paper menus, detail-pane badges, dialog animations, keyboard help, importing tray, upload progress, the library table |
 | `09-upload-and-import.css` | Upload dialog, paper menus, detail-pane fields and authors, discovery split, tags, summary, notes editor, link import |
 | `10-detail-pane.css` | Detail pane: reading themes, measure and per-width layouts, top-bar actions, web page and work details |
-| `11-read-later-and-admin.css` | Read later, profile nudge and form, taxonomy admin, the first phone pass, discovery details, notices, trash |
+| `11-read-later-and-admin.css` | Read later, profile nudge and form, the first phone pass, discovery details, notices, trash |
 | `12-mobile.css` | Phone layer: touch targets, tab bar, menus as sheets, library and reader on a phone |
 | `13-notifications-and-account.css` | Notification inbox, sidebar account menu |
 | `14-page-modal.css` | The page-modal shell that hosts Settings, MCP and Extension over the app |

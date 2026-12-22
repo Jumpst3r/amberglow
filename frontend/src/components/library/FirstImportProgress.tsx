@@ -1,4 +1,5 @@
 import { useJobsOptional } from "../../hooks/JobsContext";
+import { useAnnounceFirstImport } from "../../lib/firstImportView";
 import { EXAMPLE_FIRST_QUESTION } from "../../lib/firstQuestion";
 import { stageProgressMidpoint } from "./UploadProgress";
 
@@ -23,10 +24,14 @@ const EXAMPLE_QUESTIONS = [
   "What goes into Kimera's 3D dynamic scene graph?",
   "How does memory help parse a video scene frame to frame?",
 ];
-const OWN_QUESTIONS = [
+const ONE_PAPER_QUESTIONS = [
   "What are the main claims of this paper, and what evidence supports them?",
   "Which methods does it use, and what are their limits?",
-  "How do these papers disagree with one another?",
+];
+const OWN_QUESTIONS = [
+  "What are the main claims of these papers, and what evidence supports them?",
+  "Which methods do they use, and what are their limits?",
+  "Where do these papers disagree with one another?",
 ];
 
 interface Row {
@@ -36,6 +41,8 @@ interface Row {
   /** 0..1 through the pipeline. */
   progress: number;
   state: "working" | "ready" | "failed";
+  /** The import job, once there is one to cancel. */
+  jobId?: string;
 }
 
 /**
@@ -48,14 +55,17 @@ interface Row {
  * For papers of the reader's own it only stands in for an empty list: the
  * first one to land brings the real list back, with the rest in the dock.
  * The example shelf is different. It is one thing being set up, so this view
- * stays until every paper on it is in, counting them off, and the dock stays
- * hidden for as long as it does.
+ * stays until every paper on it is in, counting them off.
+ *
+ * Either way the dock stands down for as long as this shows the same papers
+ * (lib/firstImportView), so each row can cancel its import as the dock's do.
  */
 export default function FirstImportProgress() {
   const jobs = useJobsOptional();
   const shelf = jobs?.exampleShelf;
   const cards = jobs?.placeholderCards ?? [];
   const isExample = !!shelf?.active;
+  useAnnounceFirstImport(isExample || cards.length > 0);
   if (!isExample && cards.length === 0) return null;
 
   let rows: Row[];
@@ -77,13 +87,14 @@ export default function FirstImportProgress() {
         label: stageLabel(job?.stage),
         progress: job ? stageProgressMidpoint(job.stage) : 0.03,
         state: "working",
+        jobId: job?.id,
       };
     });
     hidden = cards.length - rows.length;
   }
 
-  const questions = isExample ? EXAMPLE_QUESTIONS : OWN_QUESTIONS;
   const many = isExample || cards.length > 1;
+  const questions = isExample ? EXAMPLE_QUESTIONS : many ? OWN_QUESTIONS : ONE_PAPER_QUESTIONS;
   const ready = rows.filter((r) => r.state === "ready").length;
   const settled = rows.filter((r) => r.state !== "working").length;
   const overall = rows.length ? rows.reduce((sum, r) => sum + (r.state === "failed" ? 1 : r.progress), 0) / rows.length : 0;
@@ -125,6 +136,19 @@ export default function FirstImportProgress() {
           <li key={row.key} className={`first-import__row first-import__row--${row.state}`}>
             <span className="first-import__row-title" title={row.title}>{row.title}</span>
             <span className="first-import__row-stage">{row.label}</span>
+            {row.jobId && (
+              <button
+                type="button"
+                className="first-import__cancel"
+                onClick={() => void jobs?.handleCancel(row.jobId!)}
+                aria-label={`Cancel ${row.title}`}
+                title="Cancel"
+              >
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
+              </button>
+            )}
             <span className="first-import__bar" aria-hidden="true">
               <span style={{ width: `${Math.round(row.progress * 100)}%` }} />
             </span>
@@ -134,7 +158,7 @@ export default function FirstImportProgress() {
       </ul>
 
       <div className="first-import__next">
-        <p className="first-import__next-label">Once they are in, ask things like</p>
+        <p className="first-import__next-label">{many ? "Once they are in, ask things like" : "Once it is in, ask things like"}</p>
         <ul className="first-import__questions">
           {questions.map((q) => <li key={q}>{q}</li>)}
         </ul>

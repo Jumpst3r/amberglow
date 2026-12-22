@@ -41,11 +41,17 @@ describe("familyName", () => {
   });
 });
 
+// The app's type-check has no Node types.
+type CpuTime = { user: number; system: number };
+const { cpuUsage } = (globalThis as unknown as { process: { cpuUsage: (since?: CpuTime) => CpuTime } }).process;
+
 describe("shortVenueLabel on a crafted venue", () => {
   it("returns at once for a long run of acronym characters", () => {
     const v = "A&".repeat(20000);
-    const start = performance.now();
+    // Processor time, not elapsed time: a busy machine must not fail this.
+    const before = cpuUsage();
     expect(shortVenueLabel(v)).toBe(v);
-    expect(performance.now() - start).toBeLessThan(500);
+    const { user, system } = cpuUsage(before);
+    expect((user + system) / 1000).toBeLessThan(500);
   });
 });
