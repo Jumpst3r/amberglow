@@ -15,6 +15,11 @@ function focusableWithin(root: HTMLElement): HTMLElement[] {
   );
 }
 
+// Open traps, innermost last. Only the innermost answers Tab: with a dialog
+// open over a side sheet, the sheet's trap would otherwise pull focus back out
+// of the dialog.
+const openTraps: symbol[] = [];
+
 /**
  * Keeps keyboard focus inside an open dialog and restores it on close.
  *
@@ -37,6 +42,8 @@ export function useFocusTrap<T extends HTMLElement = HTMLDivElement>(
   useEffect(() => {
     if (!active) return;
 
+    const trap = Symbol("focus-trap");
+    openTraps.push(trap);
     previousFocusRef.current = (document.activeElement as HTMLElement) ?? null;
 
     // Defer so the dialog's children have mounted before we look for one.
@@ -50,7 +57,7 @@ export function useFocusTrap<T extends HTMLElement = HTMLDivElement>(
     }, 0);
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "Tab") return;
+      if (e.key !== "Tab" || openTraps[openTraps.length - 1] !== trap) return;
       const root = containerRef.current;
       if (!root) return;
       const focusables = focusableWithin(root);
@@ -83,6 +90,7 @@ export function useFocusTrap<T extends HTMLElement = HTMLDivElement>(
     return () => {
       window.clearTimeout(timer);
       document.removeEventListener("keydown", onKeyDown);
+      openTraps.splice(openTraps.indexOf(trap), 1);
       // Return focus to whatever opened the dialog, so the reader lands back
       // where they were rather than at the top of the document.
       previousFocusRef.current?.focus?.();

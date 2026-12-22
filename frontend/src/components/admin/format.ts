@@ -23,6 +23,18 @@ export function fmtPct(frac: number | null | undefined, digits = 0): string {
   return `${pct === 100 ? 100 : pct.toFixed(d)}%`;
 }
 
+/** "1 paper", "2 papers": a count with its noun. */
+export function plural(n: number, one: string, many = `${one}s`): string {
+  return `${fmtInt(n)} ${n === 1 ? one : many}`;
+}
+
+/** Part of a whole: a percentage, or the counts themselves ("9 of 9") while
+ *  the whole is too small for a percentage to mean much. */
+export function fmtShare(part: number, whole: number, digits = 0, minSample = 20): string {
+  if (whole <= 0) return "—";
+  return whole < minSample ? `${fmtInt(part)} of ${fmtInt(whole)}` : fmtPct(part / whole, digits);
+}
+
 export function fmtScore(n: number | null | undefined): string {
   return n == null || Number.isNaN(n) ? "—" : n.toFixed(2);
 }
@@ -39,8 +51,8 @@ export function fmtDuration(ms: number | null | undefined): string {
 export function fmtDurationTick(ms: number): string {
   if (ms <= 0) return "0";
   if (ms < 1000) return `${Math.round(ms)}ms`;
-  if (ms < 60_000) return `${Math.round(ms / 1000)}s`;
-  return `${Math.round(ms / 60_000)}m`;
+  if (ms < 60_000) return `${+(ms / 1000).toFixed(1)}s`;
+  return `${+(ms / 60_000).toFixed(1)}m`;
 }
 
 const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
@@ -148,7 +160,7 @@ export function fmtCost(micros: number | null | undefined): string {
   if (micros == null || !Number.isFinite(micros)) return "—";
   const d = micros / 1e6;
   const opts: Intl.NumberFormatOptions =
-    d >= 1 || d === 0
+    d >= 0.1 || d === 0
       ? { minimumFractionDigits: 2, maximumFractionDigits: 2 }
       : { minimumSignificantDigits: 1, maximumSignificantDigits: 2 };
   try {
