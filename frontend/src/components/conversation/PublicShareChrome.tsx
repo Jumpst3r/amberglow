@@ -7,7 +7,8 @@ import { LoginLink } from "../LoginLink";
 import { useSignupMode } from "../../hooks/useSignInProviders";
 
 import type { CitationItem, Source } from "../../types/conversation";
-import { citationPage } from "../../utils/citationHelpers";
+import { citedPapers } from "../../lib/citedPapers";
+import { CitedPaperRow } from "./CitedPapersRail";
 
 /* The frame around a conversation opened from a share link
    (/share/conversation/:token): whose page this is, that it is read-only,
@@ -73,14 +74,8 @@ export function SharedPapers({ citedItems, sources, onOpen }: {
   sources: Source[];
   onOpen: (docId: string, page: number, quote: string) => void;
 }) {
-  const papers = new Map<string, { source: Source; item: CitationItem }>();
-  for (const item of citedItems) {
-    const source = sources[item.sourceIndex - 1];
-    if (!source?.doc_id || papers.has(source.doc_id)) continue;
-    papers.set(source.doc_id, { source, item });
-  }
-  if (papers.size === 0) return null;
-  const all = [...papers.values()];
+  const all = citedPapers([{ items: citedItems, sources }]);
+  if (all.length === 0) return null;
   const shown = all.slice(0, SHARED_PAPERS_SHOWN);
   const more = all.length - shown.length;
   return (
@@ -89,23 +84,7 @@ export function SharedPapers({ citedItems, sources, onOpen }: {
         From {all.length} paper{all.length === 1 ? "" : "s"}
       </p>
       <ul className="shared-papers__list">
-        {shown.map(({ source, item }) => {
-          const title = source.description || source.file_name || "Untitled paper";
-          const meta = [source.authors, source.venue].filter(Boolean).join(" · ");
-          return (
-            <li key={source.doc_id}>
-              <button
-                type="button"
-                className="shared-papers__item"
-                onClick={() => onOpen(source.doc_id, citationPage(source, item.page), item.verbatimQuote)}
-                title={title}
-              >
-                <span className="shared-papers__title">{title}</span>
-                {meta && <span className="shared-papers__meta">{meta}</span>}
-              </button>
-            </li>
-          );
-        })}
+        {shown.map((paper) => <CitedPaperRow key={paper.source.doc_id} paper={paper} onOpen={onOpen} />)}
       </ul>
       {more > 0 && (
         <p className="shared-papers__more">and {more} more, listed under the answer</p>
@@ -191,7 +170,7 @@ export function PublicShareUnavailable({ message, signedIn }: { message?: string
         <p>{message ?? "The link has expired, or its owner stopped sharing it."}</p>
         <div className="conversation-error__actions">
           {signedIn ? (
-            <Link className="conversation-error__btn" to="/search">Start a new search</Link>
+            <Link className="conversation-error__btn" to="/search">New chat</Link>
           ) : (
             <LoginLink className="conversation-error__btn" intent={signIn.intent}>{signIn.label}</LoginLink>
           )}

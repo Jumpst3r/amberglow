@@ -1,4 +1,7 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { useBackDismiss } from "../../hooks/useBackDismiss";
+import { useMobileSheet } from "../../hooks/useMobileSheet";
 import { useReadingPrefs } from "../../hooks/useReadingPrefs";
 import {
   ALIGN_LABELS,
@@ -63,14 +66,23 @@ export default function ReadingControls() {
   const { prefs, update, stepSize, reset } = useReadingPrefs();
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement | null>(null);
-  const panelRef = useRef<HTMLDivElement | null>(null);
+  const panelRef = useRef<HTMLElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const panelId = useId();
+  const close = useCallback(() => setOpen(false), []);
+  // A phone gets a sheet from the bottom edge, outside the page's bar.
+  const { ref: sheetRef, isPhone } = useMobileSheet({ onClose: close, active: open });
+  useBackDismiss(open && isPhone ? 1 : 0, close);
+  const attachPanel = useCallback((node: HTMLDivElement | null) => {
+    panelRef.current = node;
+    sheetRef(isPhone ? node : null);
+  }, [sheetRef, isPhone]);
 
   useEffect(() => {
     if (!open) return;
     const onClick = (e: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false);
+      const at = e.target as Node;
+      if (!wrapRef.current?.contains(at) && !panelRef.current?.contains(at)) setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
@@ -86,6 +98,102 @@ export default function ReadingControls() {
   }, [open]);
 
   useEffect(() => { if (open) panelRef.current?.focus(); }, [open]);
+
+  const panel = open && (
+    <div
+      id={panelId}
+      ref={attachPanel}
+      className={`reading-controls__panel${isPhone ? " reading-controls__panel--sheet" : ""}`}
+      role="dialog"
+      aria-label="Reading settings"
+      aria-modal={isPhone || undefined}
+      tabIndex={-1}
+    >
+      {isPhone && <div className="sheet-grab" data-sheet-handle aria-hidden="true" />}
+      <ChipRow<AnswerFont>
+        label="Typeface"
+        value={prefs.font}
+        onChange={(font) => update({ font })}
+        options={(Object.keys(FONT_STACKS) as AnswerFont[]).map((key) => ({
+          key,
+          label: FONT_STACKS[key].label,
+          title: FONT_STACKS[key].hint,
+          // Preview each option in its own face.
+          style: { fontFamily: FONT_STACKS[key].stack },
+        }))}
+      />
+
+      <div className="reading-controls__row">
+        <span className="reading-controls__label" id={`${panelId}-size`}>Text size</span>
+        <div className="reading-stepper" role="group" aria-labelledby={`${panelId}-size`}>
+          <button
+            type="button"
+            className="reading-stepper__btn"
+            onClick={() => stepSize(-1)}
+            disabled={prefs.size <= SIZE_MIN}
+            aria-label="Decrease text size"
+          >
+            <span aria-hidden="true">A</span>
+            <span className="reading-stepper__sign" aria-hidden="true">−</span>
+          </button>
+          <span className="reading-stepper__value" aria-live="polite">{prefs.size}px</span>
+          <button
+            type="button"
+            className="reading-stepper__btn reading-stepper__btn--lg"
+            onClick={() => stepSize(1)}
+            disabled={prefs.size >= SIZE_MAX}
+            aria-label="Increase text size"
+          >
+            <span aria-hidden="true">A</span>
+            <span className="reading-stepper__sign" aria-hidden="true">+</span>
+          </button>
+        </div>
+      </div>
+
+      <ChipRow<Leading>
+        label="Line spacing"
+        value={prefs.leading}
+        onChange={(leading) => update({ leading })}
+        options={(Object.keys(LEADING_VALUES) as Leading[]).map((key) => ({
+          key,
+          label: LEADING_VALUES[key].label,
+        }))}
+      />
+
+      <ChipRow<Measure>
+        label="Line width"
+        value={prefs.measure}
+        onChange={(measure) => update({ measure })}
+        options={(Object.keys(MEASURE_VALUES) as Measure[]).map((key) => ({
+          key,
+          label: MEASURE_VALUES[key].label,
+          title: `${MEASURE_VALUES[key].value} measure`,
+        }))}
+      />
+
+      <ChipRow<Align>
+        label="Alignment"
+        value={prefs.align}
+        onChange={(align) => update({ align })}
+        options={(Object.keys(ALIGN_LABELS) as Align[]).map((key) => ({
+          key,
+          label: ALIGN_LABELS[key],
+          title: key === "justify"
+            ? "Flush both edges, with hyphenation"
+            : "Even word spacing, ragged right edge",
+        }))}
+      />
+
+      <button
+        type="button"
+        className="reading-controls__reset"
+        onClick={reset}
+        disabled={isDefaultPrefs(prefs)}
+      >
+        Reset to defaults
+      </button>
+    </div>
+  );
 
   return (
     <div className="reading-controls" ref={wrapRef}>
@@ -103,99 +211,9 @@ export default function ReadingControls() {
         Aa
       </button>
 
-      {open && (
-        <div
-          id={panelId}
-          ref={panelRef}
-          className="reading-controls__panel"
-          role="dialog"
-          aria-label="Reading settings"
-          tabIndex={-1}
-        >
-          <ChipRow<AnswerFont>
-            label="Typeface"
-            value={prefs.font}
-            onChange={(font) => update({ font })}
-            options={(Object.keys(FONT_STACKS) as AnswerFont[]).map((key) => ({
-              key,
-              label: FONT_STACKS[key].label,
-              title: FONT_STACKS[key].hint,
-              // Preview each option in its own face.
-              style: { fontFamily: FONT_STACKS[key].stack },
-            }))}
-          />
-
-          <div className="reading-controls__row">
-            <span className="reading-controls__label" id={`${panelId}-size`}>Text size</span>
-            <div className="reading-stepper" role="group" aria-labelledby={`${panelId}-size`}>
-              <button
-                type="button"
-                className="reading-stepper__btn"
-                onClick={() => stepSize(-1)}
-                disabled={prefs.size <= SIZE_MIN}
-                aria-label="Decrease text size"
-              >
-                <span aria-hidden="true">A</span>
-                <span className="reading-stepper__sign" aria-hidden="true">−</span>
-              </button>
-              <span className="reading-stepper__value" aria-live="polite">{prefs.size}px</span>
-              <button
-                type="button"
-                className="reading-stepper__btn reading-stepper__btn--lg"
-                onClick={() => stepSize(1)}
-                disabled={prefs.size >= SIZE_MAX}
-                aria-label="Increase text size"
-              >
-                <span aria-hidden="true">A</span>
-                <span className="reading-stepper__sign" aria-hidden="true">+</span>
-              </button>
-            </div>
-          </div>
-
-          <ChipRow<Leading>
-            label="Line spacing"
-            value={prefs.leading}
-            onChange={(leading) => update({ leading })}
-            options={(Object.keys(LEADING_VALUES) as Leading[]).map((key) => ({
-              key,
-              label: LEADING_VALUES[key].label,
-            }))}
-          />
-
-          <ChipRow<Measure>
-            label="Line width"
-            value={prefs.measure}
-            onChange={(measure) => update({ measure })}
-            options={(Object.keys(MEASURE_VALUES) as Measure[]).map((key) => ({
-              key,
-              label: MEASURE_VALUES[key].label,
-              title: `${MEASURE_VALUES[key].value} measure`,
-            }))}
-          />
-
-          <ChipRow<Align>
-            label="Alignment"
-            value={prefs.align}
-            onChange={(align) => update({ align })}
-            options={(Object.keys(ALIGN_LABELS) as Align[]).map((key) => ({
-              key,
-              label: ALIGN_LABELS[key],
-              title: key === "justify"
-                ? "Flush both edges, with hyphenation"
-                : "Even word spacing, ragged right edge",
-            }))}
-          />
-
-          <button
-            type="button"
-            className="reading-controls__reset"
-            onClick={reset}
-            disabled={isDefaultPrefs(prefs)}
-          >
-            Reset to defaults
-          </button>
-        </div>
-      )}
+      {open && (isPhone
+        ? createPortal(<><div className="reading-controls__backdrop" aria-hidden="true" />{panel}</>, document.body)
+        : panel)}
     </div>
   );
 }

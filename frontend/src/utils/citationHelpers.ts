@@ -309,3 +309,14 @@ export function sharedReferenceItems(citedItems: CitationItem[], sources: Source
     displayNum: index + 1,
   }));
 }
+
+/** The passages a saved answer cites, in the order it cites them. */
+export function citedItemsOf(structuredAnswer: string | undefined): CitationItem[] {
+  if (!structuredAnswer) return [];
+  if (detectAnswerFormat(structuredAnswer) === "cited") {
+    const parsed = parseCitedAnswer(structuredAnswer);
+    return parsed ? parseCitationsFromCitedAnswer(parsed).citedItems : [];
+  }
+  const parsed = parseMarkdownAnswer(structuredAnswer);
+  return parsed ? parseCitationsFromMarkdown(parsed.markdown).citedItems : [];
+}

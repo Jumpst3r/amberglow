@@ -554,6 +554,20 @@
   max-width: 34ch;
 }
 
+/* The papers an answer cites, while none of them is open. */
+.cited-rail { height: 100%; overflow-y: auto; padding: 1.25rem 1.5rem; }
+.cited-rail__title { margin: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--text); }
+.cited-rail__hint { margin: 0.125rem 0 0.75rem; font-size: var(--fs-xs); color: var(--text-tertiary); }
+.cited-rail .shared-papers__item { flex-direction: column; gap: 0.125rem; padding: 0.5rem; }
+.cited-rail .shared-papers__title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: var(--lh-snug);
+  white-space: normal;
+}
+.cited-rail .shared-papers__meta { max-width: 100%; }
+
 /* ── PDF meta header reading mode button ──────────────────── */
 .pdf-meta-btn--reading {
   color: var(--text);
@@ -2249,6 +2263,18 @@
   outline-offset: 2px;
 }
 
+/* The first question's failure says a little more than a follow-up's. */
+.answer-error { align-items: flex-start; padding: 0.75rem 0.875rem; }
+.answer-error .fu-error__icon { margin-top: 0.125rem; }
+.answer-error__title { margin: 0; font-weight: 600; }
+.answer-error__text { margin: 0.125rem 0 0; color: var(--text-secondary); }
+@media (max-width: 767.98px) {
+  .answer-error { flex-wrap: wrap; }
+  .answer-error .fu-error__msg { flex-basis: calc(100% - 2rem); }
+  .fu-error__retry { min-height: var(--tap-min); }
+  .answer-error .fu-error__retry { width: 100%; }
+}
+
 .conversation-query .conversation-label {
   color: var(--text-tertiary);
 }
@@ -2784,6 +2810,32 @@
   cursor: default;
   text-decoration: none;
 }
+
+/* On a phone the settings are a sheet: hung off "Aa", the panel ran past the
+   screen's left edge. */
+.reading-controls__backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-mobile-sheet);
+  background: var(--overlay-backdrop);
+}
+.reading-controls__panel--sheet {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: var(--z-mobile-sheet);
+  width: 100%;
+  max-width: none;
+  max-height: 88dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.5rem 1rem calc(1rem + var(--safe-bottom, 0px));
+  border-width: 1px 0 0;
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  animation-name: sheetSlideUp;
+}
+.reading-controls__panel--sheet .reading-chip,
+.reading-controls__panel--sheet .reading-stepper__btn,
+.reading-controls__panel--sheet .reading-controls__reset { min-height: var(--tap-min); font-size: var(--fs-sm); }
 
 /* Inline reference-click hint, sits under the Answer label so the query leads */
 /* On a desktop the rail beside the answer says the same, so the banner
@@ -3342,96 +3394,6 @@
   line-height: var(--lh-snug);
 }
 
-/* ── Error modal ─────────────────────────────────────────── */
-@keyframes error-modal-in {
-  from { opacity: 0; }
-  to   { opacity: 1; }
-}
-
-@keyframes error-modal-card-in {
-  from { opacity: 0; transform: scale(0.92) translateY(12px); }
-  to   { opacity: 1; transform: scale(1) translateY(0); }
-}
-
-.error-modal-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: var(--z-modal);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--overlay-backdrop);
-  animation: error-modal-in var(--dur-2) ease-out;
-}
-
-.error-modal {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 2rem 2.5rem;
-  text-align: center;
-  max-width: 420px;
-  width: 90%;
-  box-shadow: var(--shadow-xl);
-  animation: error-modal-card-in var(--dur-2) ease-out;
-}
-
-.error-modal__icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 3.5rem;
-  height: 3.5rem;
-  border-radius: 50%;
-  margin-bottom: 1rem;
-}
-
-.error-modal__icon--warn {
-  background: color-mix(in srgb, var(--warning) 8%, transparent);
-  color: var(--warning);
-}
-
-.error-modal__icon--danger {
-  background: var(--danger-muted);
-  color: var(--danger);
-}
-
-.error-modal__title {
-  font-family: var(--font-body);
-  font-size: var(--fs-lg);
-  font-weight: 600;
-  color: var(--text);
-  margin: 0 0 0.5rem;
-}
-
-.error-modal__message {
-  font-size: var(--fs-md);
-  color: var(--text-secondary);
-  margin: 0 0 1.5rem;
-  line-height: var(--lh-snug);
-}
-
-.error-modal__btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0.5rem 1.5rem;
-  font-size: var(--fs-sm);
-  font-family: var(--font-body);
-  font-weight: 500;
-  color: var(--text);
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  transition: background var(--dur-1), border-color var(--dur-1);
-}
-
-.error-modal__btn:hover {
-  background: var(--hover-bg);
-  border-color: var(--border-strong);
-}
-
 .conversation-error {
   text-align: center;
   color: var(--text-secondary);
@@ -3724,19 +3686,6 @@
     padding: 1.5rem 0;
     background: linear-gradient(to bottom, transparent, var(--bg) 1.5rem);
   }
-}
-
-/* ── Error modal actions ─────────────────────────────────── */
-.error-modal__actions {
-  display: flex;
-  justify-content: center;
-  gap: 0.5rem;
-  flex-wrap: wrap;
-}
-
-.error-modal__btn--secondary {
-  color: var(--text-secondary);
-  background: transparent;
 }
 
 /* ── After Stop ──────────────────────────────────────────── */
