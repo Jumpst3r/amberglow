@@ -4567,8 +4567,35 @@ func putAchievementsHandler(c *gin.Context) {
 // and all associated data.  Qdrant vector embeddings are removed first, then
 // all database rows are deleted via db.DeleteUserAccount.  The response is
 // 200 OK on success; the caller is responsible for clearing the auth session.
+//
+// The body may carry what the person typed to confirm ({"confirm": "…"}),
+// which must name this account (confirmsAccount) or nothing is deleted.
+// Clients from before it was sent have no body and are not held to it.
 func deleteAccountHandler(c *gin.Context) {
 	user := middleware.GetUser(c)
+	var body struct {
+		Confirm *string `json:"confirm"`
+	}
+	if err := c.ShouldBindJSON(&body); err != nil && !errors.Is(err, io.EOF) {
+		_ = c.Error(err)
+		c.JSON(http.StatusBadRequest, gin.H{"error": "That request could not be read. Reload the page and try again."})
+		return
+	}
+	if body.Confirm != nil {
+		ok, err := confirmsAccount(user, *body.Confirm)
+		if err != nil {
+			_ = c.Error(err)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Couldn't check that just now. Nothing was deleted. Please try again."})
+			return
+		}
+		if !ok {
+			c.JSON(http.StatusBadRequest, gin.H{
+				"error": "What you typed doesn't match this account. Nothing was deleted.",
+				"code":  "confirmation_mismatch",
+			})
+			return
+		}
+	}
 	if err := DeleteAccount(user.Email); err != nil {
 		_ = c.Error(err)
 		secevent.Record(c, secevent.Event{Type: secevent.AccountClosed, Outcome: secevent.Failure, Subject: user.Email, Reason: "self_service"})
@@ -4577,6 +4604,29 @@ func deleteAccountHandler(c *gin.Context) {
 	}
 	secevent.Record(c, secevent.Event{Type: secevent.AccountClosed, Subject: user.Email, Reason: "self_service"})
 	c.JSON(http.StatusOK, gin.H{"status": "deleted"})
+}
+
+// confirmsAccount reports whether typed names user's own account: its email
+// address, the name it is signed in as, or its account key (a login, for the
+// accounts keyed by one). Case and spacing don't matter: this guards against
+// a slip, and the session is what proves whose account it is.
+func confirmsAccount(user *middleware.UserClaims, typed string) (bool, error) {
+	fold := func(s string) string { return strings.ToLower(strings.Join(strings.Fields(s), " ")) }
+	typed = fold(typed)
+	if typed == "" {
+		return false, nil
+	}
+	if typed == fold(user.Email) || typed == fold(user.Name) {
+		return true, nil
+	}
+	acct, err := db.GetAccountEmail(user.Email)
+	if errors.Is(err, db.ErrUserNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return typed == fold(acct.Email), nil
 }
 
 // DeleteAccount removes userID and everything it owns. Search-index and blob

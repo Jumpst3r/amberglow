@@ -6,15 +6,14 @@ import { legalLinks } from "../../legalLinks";
 import { overlayLinkState } from "../../lib/overlayRoutes";
 import MetadataLookups from "./MetadataLookups";
 import PublicLinksSection from "./PublicLinksSection";
+import { confirmsDelete, deleteConfirmation } from "./accountLabel";
+import type { SettingsUser } from "./SettingsPage";
 import { Card, Disclosure, FlashFor, Row, Section, Status, Switch } from "./ui";
 import { useFlash } from "./useFlash";
+import { useReveal } from "./useReveal";
 
 interface Props {
-  /** The address the delete confirmation asks for. */
-  userEmail: string;
-  /** Only admin accounts are traced to LangSmith, so only they see the
-   *  logging switch, and only where the server traces at all. */
-  isAdmin: boolean;
+  user: SettingsUser;
 }
 
 /**
@@ -25,7 +24,10 @@ interface Props {
  * export sits above the delete flow and again inside it. Each action reports
  * next to its own button.
  */
-export default function DataTab({ userEmail, isAdmin }: Props) {
+export default function DataTab({ user }: Props) {
+  // Only admin accounts are traced to LangSmith, so only they see the
+  // logging switch, and only where the server traces at all.
+  const isAdmin = user.role === "admin";
   const { flash, say, clear } = useFlash();
   const consentId = useId();
   // null until the stored answer arrives — the toggle must not show "off" and
@@ -42,10 +44,9 @@ export default function DataTab({ userEmail, isAdmin }: Props) {
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [exportedBeforeDelete, setExportedBeforeDelete] = useState(false);
   const confirmRef = useRef<HTMLInputElement>(null);
+  const deleteRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (showDelete) confirmRef.current?.focus();
-  }, [showDelete]);
+  useReveal(deleteRef, confirmRef, showDelete);
 
   useEffect(() => {
     if (!isAdmin) return;
@@ -102,11 +103,14 @@ export default function DataTab({ userEmail, isAdmin }: Props) {
       const res = await authFetch("/api/user/account", {
         method: "DELETE",
         credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        // The server checks it names this account before deleting anything.
+        body: JSON.stringify({ confirm: confirmText.trim() }),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         setDeleteError(
-          (data as { error?: string }).error ?? "Failed to delete account. Please try again.",
+          (data as { error?: string }).error ?? "Your account couldn't be deleted. Please try again.",
         );
         setDeleting(false);
         return;
@@ -133,7 +137,8 @@ export default function DataTab({ userEmail, isAdmin }: Props) {
     }
   };
 
-  const confirmMatches = confirmText.trim() === userEmail;
+  const confirmAs = deleteConfirmation(user);
+  const confirmMatches = confirmsDelete(user, confirmText);
   const confirmMismatch = confirmText.trim().length > 0 && !confirmMatches;
 
   const cancelDelete = () => {
@@ -194,7 +199,7 @@ export default function DataTab({ userEmail, isAdmin }: Props) {
                 <strong>Zotero:</strong> unzip it, then File &rarr; Import <code>amberglow-library.rdf</code>.
               </p>
               <p>
-                <strong>Amberglow:</strong> upload the .zip under Import &rarr; Zotero, highlights included.
+                <strong>Amberglow:</strong> open Add papers, choose <em>Import from Zotero or BibTeX</em>, and add the .zip. Highlights come with it.
               </p>
               <p>
                 <button type="button" className="settings-text-btn" onClick={() => download("json")}>
@@ -220,7 +225,7 @@ export default function DataTab({ userEmail, isAdmin }: Props) {
             }
           >
             {showDelete && (
-              <div className="settings-delete">
+              <div className="settings-delete" ref={deleteRef}>
                 {!exportedBeforeDelete && (
                   <div className="settings-delete__export">
                     <p>Download your library first. Afterwards there is no copy.</p>
@@ -231,7 +236,7 @@ export default function DataTab({ userEmail, isAdmin }: Props) {
                 )}
 
                 <label className="settings-delete__label" htmlFor="settings-delete-input">
-                  Type <code>{userEmail}</code> to confirm
+                  Type <code>{confirmAs}</code> to confirm
                 </label>
                 <input
                   ref={confirmRef}
@@ -249,7 +254,7 @@ export default function DataTab({ userEmail, isAdmin }: Props) {
                       cancelDelete();
                     }
                   }}
-                  placeholder={userEmail}
+                  placeholder={confirmAs}
                   disabled={deleting}
                   aria-invalid={confirmMismatch}
                   aria-describedby={confirmMismatch ? "settings-delete-hint" : undefined}
@@ -258,7 +263,7 @@ export default function DataTab({ userEmail, isAdmin }: Props) {
                 />
                 {confirmMismatch && (
                   <p id="settings-delete-hint" className="settings-delete__hint">
-                    That isn’t the address this account signs in with.
+                    That doesn’t match. Type {confirmAs}.
                   </p>
                 )}
 

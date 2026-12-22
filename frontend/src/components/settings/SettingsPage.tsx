@@ -201,7 +201,7 @@ export default function SettingsPage({ tab, user, profile, onProfileSave, onClos
       case "integrations":
         return <IntegrationsTab />;
       case "data":
-        return <DataTab userEmail={user.email} isAdmin={user.role === "admin"} />;
+        return <DataTab user={user} />;
     }
   }, [active, user, profile, onProfileSave]);
 
