@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -12,6 +11,7 @@ import (
 	"github.com/Jumpst3r/amberglow/backend/aiusage"
 	"github.com/Jumpst3r/amberglow/backend/db"
 	"github.com/Jumpst3r/amberglow/backend/llm"
+	"github.com/Jumpst3r/amberglow/backend/testdb"
 )
 
 // fakeSuggestions replaces the suggestions model call with reply and the
@@ -190,10 +190,7 @@ func TestSuggestionsOnlyForClarifyAndInsufficientEvidence(t *testing.T) {
 // Suggestions are part of the stored structured answer, so the saved
 // conversation, and the thread it is a follow-up in, return them on reload.
 func TestSuggestionsStoredWithConversation(t *testing.T) {
-	dsn := os.Getenv("TEST_POSTGRES_URL")
-	if dsn == "" {
-		t.Skip("TEST_POSTGRES_URL not set; skipping database integration test")
-	}
+	dsn := testdb.DSN(t)
 	if db.DB == nil {
 		if err := db.Connect(dsn); err != nil {
 			t.Fatalf("connecting to the test database: %v", err)

@@ -3,7 +3,6 @@ package admin
 import (
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -11,14 +10,12 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/Jumpst3r/amberglow/backend/db"
+	"github.com/Jumpst3r/amberglow/backend/testdb"
 )
 
 func testRouter(t *testing.T) *gin.Engine {
 	t.Helper()
-	dsn := os.Getenv("TEST_POSTGRES_URL")
-	if dsn == "" {
-		t.Skip("TEST_POSTGRES_URL not set; skipping database integration test")
-	}
+	dsn := testdb.DSN(t)
 	if db.DB == nil {
 		if err := db.Connect(dsn); err != nil {
 			t.Fatal(err)

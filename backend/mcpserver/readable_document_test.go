@@ -1,11 +1,11 @@
 package mcpserver
 
 import (
-	"os"
 	"strings"
 	"testing"
 
 	"github.com/Jumpst3r/amberglow/backend/db"
+	"github.com/Jumpst3r/amberglow/backend/testdb"
 )
 
 const (
@@ -20,10 +20,7 @@ const (
 // trashed paper is "not found" to a collaborator and "in the trash" to its
 // owner.
 func TestReadableDocumentFollowsDocumentAccess(t *testing.T) {
-	dsn := os.Getenv("TEST_POSTGRES_URL")
-	if dsn == "" {
-		t.Skip("TEST_POSTGRES_URL not set; skipping database integration test")
-	}
+	dsn := testdb.DSN(t)
 	if db.DB == nil {
 		if err := db.Connect(dsn); err != nil {
 			t.Fatal(err)

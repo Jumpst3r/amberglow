@@ -12,6 +12,7 @@ import (
 	"github.com/Jumpst3r/amberglow/backend/db"
 	"github.com/Jumpst3r/amberglow/backend/rag"
 	"github.com/Jumpst3r/amberglow/backend/rag/dblpidx"
+	"github.com/Jumpst3r/amberglow/backend/testdb"
 )
 
 // firstLine is used to keep a failure message about an entry header short.
@@ -27,10 +28,7 @@ func firstLine(s string) string {
 // TEST_POSTGRES_URL against a service container.
 func requireTestDB(t *testing.T) {
 	t.Helper()
-	dsn := os.Getenv("TEST_POSTGRES_URL")
-	if dsn == "" {
-		t.Skip("TEST_POSTGRES_URL not set; skipping database integration test")
-	}
+	dsn := testdb.DSN(t)
 	if db.DB == nil {
 		if err := db.Connect(dsn); err != nil {
 			t.Fatalf("connecting to the test database: %v", err)

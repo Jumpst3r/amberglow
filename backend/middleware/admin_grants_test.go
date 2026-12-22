@@ -1,23 +1,20 @@
 package middleware
 
 import (
-	"os"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/Jumpst3r/amberglow/backend/db"
+	"github.com/Jumpst3r/amberglow/backend/testdb"
 )
 
 // ADMIN_EMAILS admins are resolved from the identity rows on each check:
 // the address must be verified and reported at a sign-in within the session
 // lifetime, and the account stops being an admin once the identity goes.
 func TestAdminEmailsResolveFromCurrentIdentities(t *testing.T) {
-	dsn := os.Getenv("TEST_POSTGRES_URL")
-	if dsn == "" {
-		t.Skip("TEST_POSTGRES_URL not set; skipping database integration test")
-	}
+	dsn := testdb.DSN(t)
 	if db.DB == nil {
 		if err := db.Connect(dsn); err != nil {
 			t.Fatal(err)

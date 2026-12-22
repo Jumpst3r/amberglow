@@ -7,11 +7,11 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"testing"
 
 	"github.com/Jumpst3r/amberglow/backend/aiusage"
 	"github.com/Jumpst3r/amberglow/backend/db"
+	"github.com/Jumpst3r/amberglow/backend/testdb"
 )
 
 const okCompletion = `{"choices":[{"message":{"content":"ok"}}],"usage":{"prompt_tokens":7,"completion_tokens":3}}`
@@ -112,10 +112,7 @@ func TestUnlimitedCallHasNoOutputBound(t *testing.T) {
 // A limited account's call is bounded, and refused once its allowance cannot
 // cover it, without reaching the provider.
 func TestLimitedCallIsBoundedAndRefused(t *testing.T) {
-	dsn := os.Getenv("TEST_POSTGRES_URL")
-	if dsn == "" {
-		t.Skip("TEST_POSTGRES_URL not set; skipping database integration test")
-	}
+	dsn := testdb.DSN(t)
 	if db.DB == nil {
 		if err := db.Connect(dsn); err != nil {
 			t.Fatal(err)
@@ -187,10 +184,7 @@ func TestLimitedCallIsBoundedAndRefused(t *testing.T) {
 // it, the connection dropped) is still charged: an estimate from the prompt's
 // size and the text that arrived, recorded before its hold is released.
 func TestStreamWithoutUsageIsChargedAnEstimate(t *testing.T) {
-	dsn := os.Getenv("TEST_POSTGRES_URL")
-	if dsn == "" {
-		t.Skip("TEST_POSTGRES_URL not set; skipping database integration test")
-	}
+	dsn := testdb.DSN(t)
 	if db.DB == nil {
 		if err := db.Connect(dsn); err != nil {
 			t.Fatal(err)

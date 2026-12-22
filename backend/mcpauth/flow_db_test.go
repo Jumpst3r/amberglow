@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -18,6 +17,7 @@ import (
 	"github.com/Jumpst3r/amberglow/backend/mcpauth"
 	"github.com/Jumpst3r/amberglow/backend/mcpserver"
 	"github.com/Jumpst3r/amberglow/backend/middleware"
+	"github.com/Jumpst3r/amberglow/backend/testdb"
 )
 
 // flow drives the authorization server and /mcp the way an agent and the
@@ -34,10 +34,7 @@ type flow struct {
 
 func newFlow(t *testing.T, userID string) *flow {
 	t.Helper()
-	dsn := os.Getenv("TEST_POSTGRES_URL")
-	if dsn == "" {
-		t.Skip("TEST_POSTGRES_URL not set; skipping database integration test")
-	}
+	dsn := testdb.DSN(t)
 	if db.DB == nil {
 		if err := db.Connect(dsn); err != nil {
 			t.Fatal(err)
