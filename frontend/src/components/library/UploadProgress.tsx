@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import type { UploadJob } from "../../types/library";
+import { canRetryImport } from "../../lib/importFailure";
 import { useFocusTrap } from "../../hooks/useFocusTrap";
 
 // ── Stage → progress mapping ────────────────────────────────────
@@ -135,7 +136,7 @@ export function UploadProgressModal({ fileName, job, onClose, onRetry }: {
         {failed && job?.error && (
           <div className="upload-progress-modal__error">{job.error}</div>
         )}
-        {failed && onRetry && job && (
+        {failed && onRetry && job && canRetryImport(job.error) && (
           <div className="upload-progress-modal__retry-row">
             <button
               className="upload-progress-modal__retry-btn"

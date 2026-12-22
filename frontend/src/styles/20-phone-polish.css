@@ -240,6 +240,7 @@
   .upload-v2__footer-link {
     min-height: var(--tap-min);
   }
+  .upload-v2__text-btn,
   .upload-v2__frow-btn,
   .upload-v2__inline-dismiss {
     min-width: 2.25rem;

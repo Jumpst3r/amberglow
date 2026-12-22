@@ -498,8 +498,15 @@
   text-underline-offset: 2px;
 }
 
-.upload-v2__dest strong {
+.upload-v2__dest {
+  margin: 0;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-snug);
   color: var(--text-secondary);
+}
+
+.upload-v2__dest strong {
+  color: var(--text);
   font-weight: 600;
 }
 
@@ -582,6 +589,8 @@
 
 .upload-v2__zotero-option input {
   flex-shrink: 0;
+  width: 15px;
+  height: 15px;
   margin: 0.15rem 0 0;
   accent-color: var(--text);
 }

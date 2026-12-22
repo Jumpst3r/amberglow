@@ -298,8 +298,11 @@
   z-index: var(--z-modal);
   background: var(--overlay-backdrop);
   display: flex;
-  align-items: center;
+  /* Pinned by its top edge: the dialog grows as the picker opens and results
+     arrive, and centered it would slide out from under the pointer. */
+  align-items: flex-start;
   justify-content: center;
+  padding-top: 8vh;
   animation: dialog-backdrop-in var(--dur-1) ease-out;
 }
 
@@ -353,7 +356,7 @@
   border-radius: var(--radius-lg);
   padding: 1.5rem var(--ud-px) var(--ud-pb);
   width: min(92vw, 580px);
-  max-height: 88vh;
+  max-height: 84vh;
   /* Fixed-header, scrolling-body modal: the dialog itself does not scroll (its
      body region, .upload-v2__body, does), so the title and close stay put. */
   overflow: hidden;

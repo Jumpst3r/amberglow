@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { authFetch } from "../../lib/authFetch";
 import { isPaperHostUrl, parsePaperLink } from "../../lib/paperLink";
 import { NO_PDF_HINT, licenseReason } from "../../lib/discoveredImport";
+import LinkImportRow, { type LinkImport } from "./LinkImportRow";
 
 /**
  * "Paste a link or DOI" — the way most papers arrive on a phone.
@@ -42,6 +43,8 @@ interface Props {
   /** Opens the file picker, offered when the server cannot fetch the PDF
    *  itself but the reader may have it. */
   onUploadPdf?: () => void;
+  /** Put the cursor in the field as it appears. */
+  autoFocus?: boolean;
 }
 
 /** Where the reader can get the PDF themselves. */
@@ -55,9 +58,11 @@ type State =
   | { status: "error"; message: string; link?: ManualLink; doi?: string; offerUpload?: boolean };
 
 
-export default function ImportLinkField({ collection, autoCollection = false, initialValue = "", onImported, inputId = "import-link-input", label = "Paste a link or DOI", onUploadPdf }: Props) {
+export default function ImportLinkField({ collection, autoCollection = false, initialValue = "", onImported, inputId = "import-link-input", label = "Paste a link or DOI", onUploadPdf, autoFocus = false }: Props) {
   const [value, setValue] = useState(initialValue);
   const [state, setState] = useState<State>({ status: "idle" });
+  /** Links accepted since the field was opened, newest first. */
+  const [imports, setImports] = useState<LinkImport[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -111,7 +116,7 @@ export default function ImportLinkField({ collection, autoCollection = false, in
         }
         if (data.server_import === false) {
           await addReference(parsed.doi, {
-            reason: data.license_unchecked ? "Its licence couldn't be checked right now, so Amberglow can't download it yet" : licenseReason(data.license_label),
+            reason: data.license_unchecked ? "Its license couldn't be checked right now, so Amberglow can't download it yet" : licenseReason(data.license_label),
             link: { href: data.landing_url ?? pdfUrl, label: "Open the paper's page" },
           });
           return;
@@ -141,13 +146,14 @@ export default function ImportLinkField({ collection, autoCollection = false, in
         setState({
           status: "error",
           message: doi || onUploadPdf
-            ? "Couldn't check this paper's licence right now, so its PDF can't be fetched yet. You can add it now and attach the PDF later, or try again shortly."
-            : data.error ?? "Couldn't check this paper's licence right now. Try again shortly.",
+            ? "Couldn't check this paper's license right now, so its PDF can't be fetched yet. You can add it now and attach the PDF later, or try again shortly."
+            : data.error ?? "Couldn't check this paper's license right now. Try again shortly.",
           doi,
           offerUpload: !!onUploadPdf,
         });
       } else if (res.ok && data.job_id) {
-        setState({ status: "done", message: "Importing…" });
+        setImports((prev) => [{ jobId: data.job_id, docId: data.doc_id, source: value.trim() }, ...prev]);
+        setState({ status: "idle" });
         setValue("");
         onImported();
       } else {
@@ -185,7 +191,8 @@ export default function ImportLinkField({ collection, autoCollection = false, in
           autoCapitalize="off"
           spellCheck={false}
           enterKeyHint="go"
-          placeholder="arxiv.org/abs/…, 10.xxxx/… or an arXiv id"
+          placeholder="arxiv.org/abs/… or a DOI"
+          autoFocus={autoFocus}
           value={value}
           onChange={(e) => { setValue(e.target.value); if (state.status !== "working") setState({ status: "idle" }); }}
         />
@@ -224,6 +231,11 @@ export default function ImportLinkField({ collection, autoCollection = false, in
             </button>
           )}
         </div>
+      )}
+      {imports.length > 0 && (
+        <ul className="import-link__jobs" aria-label="Imported links">
+          {imports.map((item) => <LinkImportRow key={item.jobId} item={item} />)}
+        </ul>
       )}
     </form>
   );
