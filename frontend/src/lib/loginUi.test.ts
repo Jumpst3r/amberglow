@@ -71,7 +71,7 @@ describe("signInError", () => {
   });
 
   it("keeps the specific explanations as they are", () => {
-    expect(signInError("cancelled", true).title).toBe("Sign-in was cancelled");
+    expect(signInError("cancelled", true).title).toBe("Sign-in was canceled");
     expect(signInError("signup_limited", false).body).not.toMatch(/default browser/);
     expect(signInError("toString", false).title).toBe("Sign-in didn’t complete");
   });

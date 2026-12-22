@@ -38,10 +38,10 @@ export interface RestrictedSource {
 export function restrictedSourceReason(r: RestrictedSource): string {
   if (r.unavailable) return r.license_label || "No longer in your library";
   if (r.needs_identifier) {
-    return "Licence unknown: it has no DOI to look the licence up by. Add the paper’s DOI in its Details and it is checked within a few minutes.";
+    return "License unknown: it has no DOI to look the license up by. Add the paper’s DOI in its Details and it is checked within a few minutes.";
   }
-  if (r.pending) return "Licence not checked yet. It is looked up within a few minutes: try again shortly.";
-  return r.license_label || "No open licence found";
+  if (r.pending) return "License not checked yet. It is looked up within a few minutes: try again shortly.";
+  return r.license_label || "No open license found";
 }
 
 /** The server refused a public link because of the cited papers' licences. */

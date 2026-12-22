@@ -78,7 +78,7 @@ export default function ConnectDialog() {
     }
   };
 
-  const cancel = () => send({ type: "error", text: "Sign-in was cancelled." });
+  const cancel = () => send({ type: "error", text: "Sign-in was canceled." });
 
   const title = state.kind === "notice" ? "Amberglow" : state.kind === "confirm-unlink" ? "Unlink citations?" : "Connect Word to Amberglow";
 

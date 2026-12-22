@@ -31,7 +31,7 @@ interface ScopeCopy {
 const SCOPE_COPY: Record<"mcp" | "extension", ScopeCopy> = {
   mcp: {
     title: "Connect an agent to your library?",
-    can: "It will be able to search and read your papers, add and organise them, and publish answers that cite them, as you.",
+    can: "It will be able to search and read your papers, add and organize them, and publish answers that cite them, as you.",
     warning: "Only allow this if you just connected an agent yourself. If you didn't start this, decline.",
     manage: "You can disconnect it at any time on the MCP server page in settings.",
   },

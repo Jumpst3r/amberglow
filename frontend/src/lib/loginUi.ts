@@ -106,7 +106,7 @@ const SIGN_IN_ERRORS: Record<string, { title: string; body: string }> = {
     body: "Please try again.",
   },
   cancelled: {
-    title: "Sign-in was cancelled",
+    title: "Sign-in was canceled",
     body: "Nothing was shared. Choose a sign-in method to try again.",
   },
   // backend/auth/oauth.go: SIGNUP_DAILY_LIMIT_PER_IP new accounts from this
