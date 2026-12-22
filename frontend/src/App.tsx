@@ -47,6 +47,7 @@ import { warmSearch } from "./lib/warmSearch";
 import { settlePendingChats, usePendingChats } from "./lib/pendingChats";
 import { forgetConversation } from "./lib/conversationCache";
 import { conversationRouteKey } from "./lib/conversationRouteKey";
+import { ProfileNudgeContext, type ProfileNudge } from "./hooks/ProfileNudgeContext";
 import { readNudgeSnooze, shouldShowProfileNudge, writeNudgeSnooze } from "./lib/profileNudge";
 import "./App.css";
 import { afterBoot } from "./lib/afterBoot";
@@ -633,7 +634,7 @@ function App() {
     } else if (path.startsWith("/console")) {
       document.title = "Admin · Amberglow";
     } else if (path === "/library/citations") {
-      document.title = "Discovery · Amberglow";
+      document.title = "Discover · Amberglow";
     } else if (path === "/library/watches") {
       document.title = "Watching · Amberglow";
     } else if (path === "/library/upload") {
@@ -668,6 +669,14 @@ function App() {
     docCount: userDocCount,
     snoozedAt: nudgeSnoozedAt,
   });
+  // Shown by Discover, whose ranking it improves (ProfileNudgeCard).
+  const profileNudge: ProfileNudge | null =
+    isApproved && profile && !profile.onboarding_completed && showProfileNudge && conversations.length > 0
+      ? {
+        onAdd: () => navigate("/settings/profile", { state: overlayLinkState(location) }),
+        onDismiss: () => { writeNudgeSnooze(userDocCount); setNudgeSnoozedAt(userDocCount); },
+      }
+      : null;
   // An unknown document count must not disable the search bar. Assume the user
   // has papers until told otherwise: a brand-new account sees an enabled box
   // for one beat, rather than a full library being locked out of search.
@@ -921,36 +930,6 @@ function App() {
       )}
       <KeyboardShortcutsHelp open={showHelp} onClose={closeHelp} />
       <SessionExpiredModal open={sessionExpired} />
-      {isApproved && profile && !profile.onboarding_completed && showProfileNudge && conversations.length > 0 && (
-        <div className="profile-nudge-banner" role="status">
-          <span className="profile-nudge-banner__text">
-            Add your field and the venues you follow to improve Discovery.
-          </span>
-          <button
-            className="profile-nudge-banner__cta"
-            onClick={() => navigate("/settings/profile", { state: overlayLinkState(location) })}
-          >
-            Add field
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <line x1="5" y1="12" x2="19" y2="12" />
-              <polyline points="12 5 19 12 12 19" />
-            </svg>
-          </button>
-          <button
-            className="profile-nudge-banner__dismiss"
-            onClick={() => {
-              writeNudgeSnooze(userDocCount);
-              setNudgeSnoozedAt(userDocCount);
-            }}
-            aria-label="Dismiss"
-          >
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <line x1="18" y1="6" x2="6" y2="18" />
-              <line x1="6" y1="6" x2="18" y2="18" />
-            </svg>
-          </button>
-        </div>
-      )}
     </>
   );
 
@@ -966,7 +945,7 @@ function App() {
       documents={userDocs}
       onCollectionsChange={fetchCollections}
     >
-      {appBody}
+      <ProfileNudgeContext.Provider value={profileNudge}>{appBody}</ProfileNudgeContext.Provider>
     </LibraryScopeProvider>
   );
 

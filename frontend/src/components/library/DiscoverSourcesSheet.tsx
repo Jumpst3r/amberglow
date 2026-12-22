@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
-import { useLibraryScope } from "../../hooks/LibraryScopeContext";
 import { useMobileSheet } from "../../hooks/useMobileSheet";
 import { getCollectionColor } from "../../lib/collectionColors";
 import type { DiscoverChip } from "../../lib/discoverSegment";
@@ -38,7 +37,6 @@ export default function DiscoverSourcesSheet({ open, onClose, collections, onOpe
   const navigate = useNavigate();
   const { data, loaded } = useWatchlistState();
   const overview = useDiscoveryOverview();
-  const { collections: ownPaths } = useLibraryScope();
   const { topicItems, authorItems, ask } = useWatchMenus(setError);
 
   useEffect(() => {
@@ -95,7 +93,7 @@ export default function DiscoverSourcesSheet({ open, onClose, collections, onOpe
             const fresh = newBy.get(c.name) ?? 0;
             const inner = (
               <>
-                <span className="dsc-src__dot" style={{ background: getCollectionColor(c.name, names).solid }} aria-hidden="true" />
+                <span className="dsc-src__dot" style={{ background: getCollectionColor(c.name).solid }} aria-hidden="true" />
                 <span className="dsc-src__text">
                   <span className="dsc-src__name">{depth > 0 ? collectionOwnLabel(c.name) : collectionLabel(c.name)}</span>
                   <span className="dsc-src__meta">
@@ -137,7 +135,6 @@ export default function DiscoverSourcesSheet({ open, onClose, collections, onOpe
               key={w.id}
               watch={w}
               known={known}
-              allCollections={ownPaths}
               onOpen={() => { onClose(); navigate(watchesUrl({ topic: w.id }), { replace: true }); }}
               onMenu={openMenu(w.query, topicItems(w))}
             />

@@ -99,80 +99,53 @@
   max-width: 320px;
 }
 
-/* ─── Profile nudge banner ─────────────────────────────────────────────────── */
-.profile-nudge-banner {
-  position: fixed;
-  bottom: 1rem;
-  left: calc(50% + var(--content-left) / 2);
-  transform: translateX(-50%);
-  z-index: 900;
+/* ─── Profile nudge ─────────────────────────────────────────────────────────── */
+/* A card in Discover's own flow: it never covers a paper. */
+.profile-nudge {
   display: flex;
   align-items: center;
   gap: 0.75rem;
+  margin: 0.75rem var(--lib-gutter, 1.5rem);
+  padding: 0.375rem 0.375rem 0.375rem 1rem;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  padding: 0.5rem 0.5rem 0.5rem 1rem;
-  box-shadow: var(--shadow-md);
   font-size: var(--fs-sm);
-  color: var(--text);
-  white-space: nowrap;
 }
-
-/* The nudge shares the bottom-centre slot with the transient toasts (the
-   delete/undo tray, the upload tray and the read-later confirmation) and
-   would cover the Undo a reader has seconds to reach. It is the one that can
-   wait: step aside while any of them is up, and come back when it goes. */
-body:has(.importing-tray, .lib-readlater-toast) .profile-nudge-banner {
-  visibility: hidden;
-  opacity: 0;
-}
-
-/* A docked composer (a conversation's follow-up, the phone Ask page) sits in
-   the same bottom slot, and the nudge would cover the field the reader is
-   about to type in. Settings is where the nudge leads, so it has nothing to
-   add there either. */
-body:has(.followup-dock, .ask-composer) .profile-nudge-banner,
-body:has(.settings-phone, .page-modal) .profile-nudge-banner,
-/* One getting-started prompt at a time: while the library offers its next
-   step under the list, the field can wait. */
-body:has(.lib-next) .profile-nudge-banner {
-  display: none;
-}
-
-.profile-nudge-banner__text {
-  color: var(--text-secondary);
-}
-.profile-nudge-banner__cta {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  background: var(--selected-bg);
-  color: var(--text);
-  border: none;
-  border-radius: var(--radius-sm);
+.profile-nudge__text { flex: 1; min-width: 0; margin: 0; color: var(--text-secondary); }
+.profile-nudge__cta {
+  flex-shrink: 0;
   min-height: var(--ctl-sm);
   padding: 0 0.75rem;
-  font-size: var(--fs-sm);
-  font-family: var(--font-body);
-  font-weight: 600;
-  white-space: nowrap;
-  flex-shrink: 0;
-  cursor: pointer;
-  transition: opacity var(--dur-1);
-}
-.profile-nudge-banner__cta:hover { opacity: 0.85; }
-.profile-nudge-banner__dismiss {
-  background: none;
   border: none;
+  border-radius: var(--radius-sm);
+  background: var(--selected-bg);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+.profile-nudge__cta:hover { opacity: 0.85; }
+.profile-nudge__dismiss {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: var(--ctl-sm);
+  height: var(--ctl-sm);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
   color: var(--text-tertiary);
   cursor: pointer;
-  padding: 2px;
-  display: inline-flex;
-  border-radius: var(--radius-sm);
-  transition: color var(--dur-1);
 }
-.profile-nudge-banner__dismiss:hover { color: var(--text); }
+.profile-nudge__dismiss:hover { color: var(--text); }
+
+@media (max-width: 767.98px) {
+  .profile-nudge { gap: 0.25rem; margin: 0.75rem 1rem; }
+  .profile-nudge__cta,
+  .profile-nudge__dismiss { min-width: var(--tap-min); min-height: var(--tap-min); }
+}
 
 /* ─── Profile form (inline in Settings) ──────────────────────────────────── */
 .profile-form {
@@ -997,33 +970,6 @@ body:has(.lib-next) .profile-nudge-banner {
     min-height: var(--tap-min);
   }
 
-  /* ── Profile nudge: a centered, nowrap pill overflows both edges
-     on phones. Pin it to the viewport with margins, let text wrap, and
-     stack it above the fixed furniture at the bottom of the screen.
-
-     It sits above the 3.75rem tab bar rather than on it, the same shelf the
-     cookie banner uses. Two dismissible interruptions do not share that
-     shelf on a phone (stacked they take a third of the screen and overlap at
-     320px), so the nudge waits until the banner is gone. ─────────────── */
-  .profile-nudge-banner {
-    left: 0.75rem;
-    right: 0.75rem;
-    transform: none;
-    white-space: normal;
-    bottom: calc(3.75rem + var(--safe-bottom, 0px) + 0.5rem);
-  }
-  body:has(.cookie-banner) .profile-nudge-banner {
-    display: none;
-  }
-  /* A sheet, dialog or reader that owns the screen has the tab bar hidden
-     under it; the nudge belongs to the app underneath, so it goes too. */
-  body:has([aria-modal="true"]) .profile-nudge-banner,
-  body:has(.doc-summary-pane) .profile-nudge-banner,
-  body:has(.pdf-viewer-wrap) .profile-nudge-banner,
-  body:has(.conversation-sidebar.expanded) .profile-nudge-banner {
-    display: none;
-  }
-  .profile-nudge-banner__text { min-width: 0; }
 }
 
 /* Sub-640 fine-tuning */

@@ -55,7 +55,6 @@ export default function DiscoverPhoneShell({ active, collections }: {
   // Watching's count is the only thing the other chips learn of it.
   useEffect(() => { if (active.kind !== "watching") void refreshWatchlistUnseen(); }, [active.kind]);
 
-  const names = useMemo(() => collections.map((c) => c.name), [collections]);
   const chips = useMemo(() => {
     const newBy = new Map((overview.data?.collections ?? []).map((c) => [c.name, c.new_count]));
     const order = new Map((overview.data?.collections ?? []).map((c, i) => [c.name, i]));
@@ -165,7 +164,7 @@ export default function DiscoverPhoneShell({ active, collections }: {
           {chips.map((c) => chip(
             { kind: "collection", name: c.name },
             collectionOwnLabel(c.name),
-            { dot: getCollectionColor(c.name, names).solid, fresh: c.fresh, title: collectionLabel(c.name) },
+            { dot: getCollectionColor(c.name).solid, fresh: c.fresh, title: collectionLabel(c.name) },
           ))}
         </div>
       </div>
