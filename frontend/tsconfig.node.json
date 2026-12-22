@@ -23,5 +23,5 @@
     "noFallthroughCasesInSwitch": true,
     "noUncheckedSideEffectImports": true
   },
-  "include": ["vite.config.ts", "vite-plugin-licenses.ts", "vite-plugin-csl-styles.ts", "csl-styles.lock.json"]
+  "include": ["vite.config.ts", "vitest.config.ts", "vite-plugin-licenses.ts", "vite-plugin-csl-styles.ts", "csl-styles.lock.json"]
 }
