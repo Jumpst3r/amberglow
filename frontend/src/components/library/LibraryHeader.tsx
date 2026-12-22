@@ -6,7 +6,8 @@ import { TOGGLE_KEY_LABEL } from "../../lib/multiSelect";
 import type { UserDocument, Tag, SortField, SortDir, AcademicVenue } from "../../types/library";
 import { DEFAULT_COLUMNS, type ColumnId } from "../../lib/libraryColumns";
 import ColumnMenu from "./ColumnMenu";
-import { findSharedCollection, flattenSharedCollections, sharedCollectionPath, type SharedCollection } from "../../lib/sharing";
+import { OPEN_SHORTCUTS_EVENT } from "../../hooks/useKeyboardShortcuts";
+import { findSharedCollection, sharedCollectionPath, type SharedCollection } from "../../lib/sharing";
 import {
   IconX, IconSearch, IconMoreHorizontal, IconPlus, IconCheckSquare, IconCheck,
   IconSliders, IconOrganize,
@@ -164,7 +165,6 @@ export default function LibraryHeader({
   // The trash is a shelf of deleted papers: facets, selection and columns act
   // on the library list and do nothing there.
   const isTrashView = filterCollection === "__trash";
-  const [showShortcuts, setShowShortcuts] = useState(false);
   const [showFilterSheet, setShowFilterSheet] = useState(false);
   useEffect(() => { if (!isPhone) setShowFilterSheet(false); }, [isPhone]);
   // The scope line's sort button opens the same sheet; it lives in another
@@ -245,21 +245,6 @@ export default function LibraryHeader({
     ? ([{ value: "relevance:desc" as const, label: "Best match" }, ...SORT_OPTIONS])
     : SORT_OPTIONS;
   const currentSortValue = `${sortField}:${sortDir}` as `${SortField}:${SortDir}`;
-  // "?" opens the shortcut legend, as the keycap beside it promises.
-  useEffect(() => {
-    if (isPhone) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "?" || e.metaKey || e.ctrlKey || e.altKey) return;
-      const t = e.target as HTMLElement | null;
-      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
-      e.preventDefault();
-      setShowShortcuts(true);
-      setShowOverflow(true);
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [isPhone]);
-
   useEffect(() => {
     if (!showOverflow) return;
     const onClick = (e: MouseEvent) => {
@@ -476,11 +461,11 @@ export default function LibraryHeader({
       const path = sharedCollectionPath(sharedCollections, shared.id) ?? shared.name;
       return {
         label: path,
-        color: getCollectionColor(path, [...collections, ...flattenSharedCollections(sharedCollections).map(({ shared: s }) => sharedCollectionPath(sharedCollections, s.id) ?? s.name)]).solid,
+        color: getCollectionColor(path).solid,
       };
     }
     if (!collections.includes(filterCollection)) return null;
-    return { label: filterCollection, color: getCollectionColor(filterCollection, collections).solid };
+    return { label: filterCollection, color: getCollectionColor(filterCollection).solid };
   }, [filterCollection, collections, sharedCollections]);
 
   // What is currently narrowing the list, as removable chips. On a phone this
@@ -560,7 +545,7 @@ export default function LibraryHeader({
     tags: allTags,
     activeCollection: filterCollection,
     activeTags: filterTags,
-    collectionColor: (path) => getCollectionColor(path, collections).solid,
+    collectionColor: (path) => getCollectionColor(path).solid,
   }), [search, collections, sharedCollections, allTags, filterCollection, filterTags]);
   const showSuggestions = suggestOpen && suggestions.length > 0;
   const activeSuggestion = showSuggestions && suggestIndex >= 0 && suggestIndex < suggestions.length ? suggestIndex : -1;
@@ -820,46 +805,15 @@ export default function LibraryHeader({
             </div>
           )}
 
-          {/* Keyboard reference — a labelled, non-interactive legend, not a
-              button. Lives in the menu so the shortcuts stay discoverable
-              without a glyph in the toolbar pretending to be clickable. */}
           <div className="lib-overflow__shortcuts">
             <button
               type="button"
               className="lib-overflow__shortcuts-toggle"
-              aria-expanded={showShortcuts}
-              onClick={(e) => { e.stopPropagation(); setShowShortcuts((v) => !v); }}
+              onClick={() => { setShowOverflow(false); window.dispatchEvent(new Event(OPEN_SHORTCUTS_EVENT)); }}
             >
               <span>Keyboard shortcuts</span>
               <kbd>?</kbd>
             </button>
-            {showShortcuts && (<>
-            <dl className="lib-overflow__shortcuts-list">
-              <div>
-                <dt><kbd>/</kbd></dt>
-                <dd>Search</dd>
-              </div>
-              <div>
-                <dt><kbd>J</kbd><kbd>K</kbd></dt>
-                <dd>Move through results</dd>
-              </div>
-              <div>
-                <dt><kbd>Enter</kbd></dt>
-                <dd>Open paper</dd>
-              </div>
-              <div>
-                <dt><kbd>Esc</kbd></dt>
-                <dd>Close</dd>
-              </div>
-              <div>
-                <dt><kbd>Esc</kbd><kbd>Esc</kbd></dt>
-                <dd>Clear search and filters</dd>
-              </div>
-            </dl>
-            <p className="lib-overflow__shortcuts-note">
-              With a paper open, J and K read on through the list, and the pane follows.
-            </p>
-            </>)}
           </div>
         </div>
       )}

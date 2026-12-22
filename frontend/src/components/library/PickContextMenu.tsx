@@ -80,7 +80,7 @@ export default function PickContextMenu({ pick, position, onClose, onOpen, onAdd
         ref={(node) => { ref.current = node; sheetRef.current = node; }}
         className={`lib-tab-menu lib-tab-menu--portal paper-context-menu ctree-menu lib-pick-menu${isPhone ? " ctree-menu--sheet" : ""}`}
         role="menu"
-        aria-label={pick ? `Actions for ${title}` : "Discovery picks"}
+        aria-label={pick ? `Actions for ${title}` : "Discover picks"}
         style={isPhone ? undefined : { top: position.y, left: position.x }}
         onClick={(e) => e.stopPropagation()}
       >

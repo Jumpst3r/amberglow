@@ -481,8 +481,8 @@ function FollowButton({ identity, onError }: { identity: AuthorIdentity; onError
       disabled={loading || busy}
       onClick={() => void toggle()}
       title={following
-        ? "Stop following: their new papers will no longer reach your discovery feeds"
-        : "Follow: their new papers reach the discovery feed of each collection holding their work"}
+        ? "Stop following: their new papers will no longer reach your Discover feeds"
+        : "Follow: their new papers reach the Discover feed of each collection holding their work"}
     >
       {following ? <IconCheck /> : <IconPlus />}
       <span className="doc-pane-toolbar-btn__label">{following ? "Following" : "Follow"}</span>

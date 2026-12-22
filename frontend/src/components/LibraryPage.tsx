@@ -2062,7 +2062,7 @@ export default function LibraryPage({ documents, collections, collectionDetails 
             documents={documents} filteredDocs={filteredDocs} visibleDocs={visibleDocs}
             hasActiveImports={jobs.hasActiveImports}
             exampleArriving={jobs.exampleShelf.active && filterCollection !== "__trash"}
-            collections={collections} selectedDocId={bulkMode ? null : selectedDocId} focusedDocId={focusedDocId}
+            selectedDocId={bulkMode ? null : selectedDocId} focusedDocId={focusedDocId}
             newDocIds={newDocIds}
             sharedDocOwners={sharedDocOwners}
             hasMore={hasMoreDocs} onLoadMore={loadMore} totalCount={filteredDocs.length}
@@ -2147,7 +2147,7 @@ export default function LibraryPage({ documents, collections, collectionDetails 
           )}
           {/* What to do next, for a reader still finding their feet: under the
               rows, where a new library's short list leaves the room. */}
-          {!isFirstRun && !jobs.exampleShelf.active && !bulkMode && !search.trim() && !filterCollection.startsWith("__") && !filterCollection.startsWith("shared:") && (
+          {!isFirstRun && filteredDocs.length > 0 && !jobs.exampleShelf.active && !bulkMode && !search.trim() && !filterCollection.startsWith("__") && !filterCollection.startsWith("shared:") && (
             <LibraryNextStep
               documents={documents}
               conversationCount={conversationCount}

@@ -172,7 +172,6 @@ const ScopePicker = forwardRef<ScopePickerHandle, Props>(function ScopePicker(
     return null;
   };
 
-  const allNames = useMemo(() => [...sources.collections, ...sources.shared.map((s) => s.label)], [sources]);
 
   return (
     <div className={`scope-picker scope-picker--${mode}`} role="dialog" aria-label="Choose what to ask about">
@@ -194,7 +193,7 @@ const ScopePicker = forwardRef<ScopePickerHandle, Props>(function ScopePicker(
           const checked = isChecked(item);
           const disabled = disabledReason(item);
           const isActive = active?.key === item.key;
-          const color = item.kind === "collection" ? getCollectionColor(item.key, allNames).solid : undefined;
+          const color = item.kind === "collection" ? getCollectionColor(item.key).solid : undefined;
           return (
             <li
               key={`${item.kind}:${item.key}`}

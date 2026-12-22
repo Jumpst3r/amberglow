@@ -8,24 +8,23 @@ import type { GraphNode } from "../../lib/paperGraph";
  */
 
 /** A paper's dot as the map draws it: collection colour, grey, or hollow. */
-export function NodeDot({ node, collectionNames }: { node: GraphNode; collectionNames: string[] }) {
+export function NodeDot({ node }: { node: GraphNode }) {
   if (!node.in_library) {
     return <span className={`dsc-mapdot dsc-mapdot--${node.kind}`} aria-hidden="true" />;
   }
   return (
     <span
       className="dsc-mapdot"
-      style={{ background: getCollectionColor(node.collection, collectionNames).solid }}
+      style={{ background: getCollectionColor(node.collection).solid }}
       aria-hidden="true"
     />
   );
 }
 
 /** Papers as a list of ways to walk on: each row selects that paper. */
-export function PaperList({ ids, byId, collectionNames, preview, onChoose }: {
+export function PaperList({ ids, byId, preview, onChoose }: {
   ids: readonly string[];
   byId: Map<string, GraphNode>;
-  collectionNames: string[];
   preview: number;
   onChoose: (id: string) => void;
 }) {
@@ -40,7 +39,7 @@ export function PaperList({ ids, byId, collectionNames, preview, onChoose }: {
           return (
             <li key={id}>
               <button type="button" className="dsc-mapcard__paper" onClick={() => onChoose(id)} title={node.title}>
-                <NodeDot node={node} collectionNames={collectionNames} />
+                <NodeDot node={node} />
                 <span className="dsc-mapcard__paper-title">{node.title || "Untitled paper"}</span>
                 {node.year && <span className="dsc-mapcard__paper-year">{node.year}</span>}
               </button>

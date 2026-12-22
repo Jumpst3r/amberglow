@@ -220,10 +220,9 @@ function ListRow({ rowKey, icon, title, meta, status, fresh, dim, onOpen, onMenu
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-export function TopicListRow({ watch: w, known, allCollections, onOpen, onMenu, longPress }: {
+export function TopicListRow({ watch: w, known, onOpen, onMenu, longPress }: {
   watch: WatchlistWatch;
   known: ReadonlySet<string> | null;
-  allCollections: string[];
   onOpen: () => void;
   onMenu: (at: { x: number; y: number }) => void;
   longPress?: Record<string, unknown>;
@@ -236,7 +235,7 @@ export function TopicListRow({ watch: w, known, allCollections, onOpen, onMenu, 
       icon={<IconTopic />}
       title={w.query}
       dim={w.paused}
-      style={{ "--wch-col": getCollectionColor(w.collection, allCollections).solid } as CSSProperties}
+      style={{ "--wch-col": getCollectionColor(w.collection).solid } as CSSProperties}
       meta={(
         <>
           <span className="wch-lrow__coll"><span className="wch-coll__dot" aria-hidden="true" />{shelf}</span>

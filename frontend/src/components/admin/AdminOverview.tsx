@@ -231,7 +231,7 @@ export default function AdminOverview() {
           label="Uploads"
           loading={stats.loading}
           value={fmtInt(activity?.up7)}
-          foot={<>{activity && <Delta change={relChange(activity.up7, activity.upPrev7)} goodWhen="neutral" />} · {fmtInt(s?.total_documents)} in library</>}
+          foot={<>{activity && Number.isFinite(relChange(activity.up7, activity.upPrev7) ?? NaN) && <><Delta change={relChange(activity.up7, activity.upPrev7)} goodWhen="neutral" /> · </>}{fmtInt(s?.total_documents)} in library</>}
         >
           {activity && <div className="admin-kpi__spark"><Sparkline values={activity.upCounts.slice(-14)} color="var(--viz-2)" label="Uploads per day, last 14 days" /></div>}
         </Kpi>

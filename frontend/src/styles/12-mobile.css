@@ -321,6 +321,15 @@
   .lib-sticky-controls:has(.lib-tab-menu) {
     z-index: var(--z-mobile-sheet);
   }
+  /* Raised above the sheet's backdrop, the bar needs dimming of its own. */
+  .lib-sticky-controls:has(.lib-overflow__menu)::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    background: var(--overlay-backdrop);
+  }
+  .lib-sticky-controls .lib-overflow__menu { z-index: 2; }
 
   .lib-tab-menu {
     position: fixed;

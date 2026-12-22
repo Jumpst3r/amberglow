@@ -140,8 +140,8 @@ export default function LibraryPicksSection({
       <button
         type="button"
         className="lib-picks__menu-btn"
-        title="Discovery picks options"
-        aria-label="Discovery picks options"
+        title="Discover picks options"
+        aria-label="Discover picks options"
         aria-haspopup="menu"
         data-pick-menu-trigger
         onClick={(e) => { e.stopPropagation(); onMenu(menuAt(e)); }}
@@ -236,7 +236,7 @@ export default function LibraryPicksSection({
         aria-hidden={leaving || undefined}
         inert={leaving || undefined}
         role="button"
-        aria-label={`Discovery pick: ${title}`}
+        aria-label={`Discover pick: ${title}`}
         onClick={(e) => {
           if (ctx.isSuppressingClick()) { e.preventDefault(); e.stopPropagation(); return; }
           onOpen(pick);
@@ -255,7 +255,7 @@ export default function LibraryPicksSection({
             <div className="lib-cell lib-cell--title">
               <span className="lib-card__title lib-pick__title" title={tip}>{title}</span>
               {queuedBadge}
-              {pick.is_new && !isQueued && <span className="lib-card__needs-details lib-card__needs-details--quiet lib-pick__new" title="Discovery found it since your last visit">New</span>}
+              {pick.is_new && !isQueued && <span className="lib-card__needs-details lib-card__needs-details--quiet lib-pick__new" title="Discover found it since your last visit">New</span>}
             </div>
             {shows("authors") && (
               <div className="lib-cell lib-cell--authors">

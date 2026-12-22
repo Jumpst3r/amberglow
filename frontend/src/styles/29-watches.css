@@ -380,7 +380,7 @@
 .ctree--watching .ctree__icon .wch-mark { width: 14px; height: 14px; }
 .ctree--watching .ctree__icon--person { opacity: 0.55; }
 .ctree--watching .ctree__row--paused .ctree__label { color: var(--text-tertiary); }
-.ctree--watching .ctree__fresh { margin-right: 0.125rem; }
+.ctree--watching .ctree__count--new { color: var(--accent-text); font-weight: 600; }
 .ctree--watching .ctree__head-link {
   flex: 0 1 auto;
   padding: 0;

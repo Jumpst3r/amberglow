@@ -237,12 +237,12 @@
 
 .lib-bulk-bar__btn--danger {
   border-color: var(--danger);
-  color: var(--danger);
+  color: var(--danger-text);
 }
 
 .lib-bulk-bar__btn--danger:hover:not(:disabled) {
   background: var(--danger-muted);
-  color: var(--danger);
+  color: var(--danger-text);
 }
 
 .lib-bulk-bar__delete-confirm {
@@ -250,7 +250,7 @@
   align-items: center;
   gap: 0.375rem;
   font-size: var(--fs-sm);
-  color: var(--danger);
+  color: var(--danger-text);
   white-space: nowrap;
 }
 

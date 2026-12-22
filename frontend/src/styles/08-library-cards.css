@@ -2340,7 +2340,7 @@ mark.lib-hl {
 /* Retracted, withdrawn or removed: the one card badge in the danger colour,
    since it changes whether the paper should be cited at all. */
 .lib-card__needs-details.lib-card__retracted {
-  color: var(--danger);
+  color: var(--danger-text);
   background: var(--danger-muted);
 }
 

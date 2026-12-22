@@ -94,7 +94,7 @@ export function notificationLabel(action: string, detail: Record<string, string>
       const title = detail.title ?? "";
       const preview = title.length > 70 ? `${title.slice(0, 67)}…` : title;
       const more = Number(detail.count ?? "1") - 1;
-      if (!preview) return "New top picks in Discovery";
+      if (!preview) return "New top picks in Discover";
       return `New top pick: "${preview}"${more > 0 ? ` and ${more} more` : ""}`;
     }
     case "discovery_authors": {
@@ -221,7 +221,7 @@ type NotificationSource = "watching" | "discovery" | "library" | "alert" | "acco
 
 export const SOURCE_LABEL: Record<NotificationSource, string> = {
   watching: "Watching",
-  discovery: "Discovery",
+  discovery: "Discover",
   library: "Library",
   alert: "Alert",
   account: "Account",

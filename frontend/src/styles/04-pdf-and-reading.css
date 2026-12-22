@@ -1562,11 +1562,10 @@
   color: var(--text-secondary);
 }
 
-/* The external links close the facts line on its right edge when there is room
-   there, and fall in line with the facts when there is not. */
+/* The external links are the last of the facts. Pushed to the right edge they
+   wrapped onto a line of their own, away from what they belong to. */
 .doc-pane-facts__links {
-  margin-left: auto;
-  padding-left: 0.5rem;
+  margin-left: 0.75rem;
 }
 
 .doc-pane-facts__item {

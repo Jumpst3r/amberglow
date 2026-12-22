@@ -165,7 +165,7 @@ export default function DocPaneAuthorsField({ value, creators, placeholder, labe
                   ref={i === 0 ? firstInputRef : undefined}
                   className="doc-pane-edit-input doc-pane-creator-row__literal"
                   value={row.literal ?? ""}
-                  placeholder="Organisation or single name"
+                  placeholder="Organization or single name"
                   aria-label="Name"
                   disabled={saving}
                   onChange={(e) => patchRow(i, { literal: e.target.value })}

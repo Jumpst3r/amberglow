@@ -2,8 +2,11 @@ import {
   useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState,
   type PointerEvent as ReactPointerEvent, type Ref,
 } from "react";
+import { Link } from "react-router-dom";
 import ForceGraph2D, { type ForceGraphMethods, type NodeObject } from "react-force-graph-2d";
 import { getCollectionColor } from "../../lib/collectionColors";
+import { EmptyState } from "../watches/watchParts";
+import { DiscoverMark } from "./discoveryPrimitives";
 import { collectionLabel } from "../../lib/discovery";
 import { createDriftForce } from "../../lib/graphDrift";
 import { hitRadii, type HitPoint } from "../../lib/graphHitArea";
@@ -297,7 +300,7 @@ export default function PaperGraphCanvas({
   const palette = useMemo(() => {
     const byCollection = new Map<string, string>();
     for (const name of collectionNames) {
-      byCollection.set(name, getCollectionColor(name, collectionNames).solid);
+      byCollection.set(name, getCollectionColor(name).solid);
     }
     const css = wrapRef.current ? getComputedStyle(wrapRef.current) : null;
     const token = (name: string, fallback: string) => css?.getPropertyValue(name).trim() || fallback;
@@ -330,8 +333,8 @@ export default function PaperGraphCanvas({
   const colorOf = useCallback((node: GraphNode): string => {
     if (!node.in_library) return palette.outside;
     return palette.byCollection.get(node.collection)
-      ?? getCollectionColor(node.collection, collectionNames).solid;
-  }, [palette, collectionNames]);
+      ?? getCollectionColor(node.collection).solid;
+  }, [palette]);
 
   /**
    * The data the simulation owns.
@@ -972,9 +975,21 @@ export default function PaperGraphCanvas({
         )}
 
         {empty && (
-          <p className="paper-map__note">
-            Nothing to draw yet. The map fills in as your papers gain citation data.
-          </p>
+          <div className="paper-map__empty">
+            <EmptyState
+              title="Your citation map is empty"
+              mark={<DiscoverMark />}
+              action={(
+                <>
+                  <Link className="wch-btn wch-btn--primary" to="/library/upload">Add papers</Link>
+                  <Link className="wch-btn" to="/library">Go to library</Link>
+                </>
+              )}
+            >
+              It draws your papers, what they build on and the newer work citing them.
+              Papers with a DOI appear once their citations have been looked up.
+            </EmptyState>
+          </div>
         )}
 
         {drawn && (

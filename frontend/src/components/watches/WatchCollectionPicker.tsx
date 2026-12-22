@@ -44,7 +44,7 @@ export default function WatchCollectionPicker({ value, options, present, onChang
     return q ? options.filter((o) => pathLabel(o).toLowerCase().includes(q)) : options;
   }, [options, query]);
 
-  const colorOf = (c: string) => (c && present.includes(c) ? getCollectionColor(c, present).solid : undefined);
+  const colorOf = (c: string) => (c && present.includes(c) ? getCollectionColor(c).solid : undefined);
 
   const close = (refocus = true) => {
     setOpen(false);

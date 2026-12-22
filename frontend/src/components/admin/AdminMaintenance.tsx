@@ -80,8 +80,8 @@ function BackfillJob({ job }: { job: ReturnType<typeof useJob<BackfillStatus>> }
               <> · DBLP index <strong>{s.index_version || "unknown"}</strong>{s.index_records ? ` (${fmtInt(s.index_records)} records)` : ""}</>
             ) : (
               <>
-                {" "}
-                · <Badge tone="warn">No DBLP index</Badge> the DBLP stage will be skipped (set <code>DBLP_INDEX_DIR</code>)
+                {lastRun(s) ? " · " : null}
+                <Badge tone="warn">No DBLP index</Badge> the DBLP stage will be skipped (set <code>DBLP_INDEX_DIR</code>)
               </>
             )}
           </>

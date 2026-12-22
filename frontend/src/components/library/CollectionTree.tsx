@@ -780,11 +780,6 @@ export default function CollectionTree({ variant = "sidebar", onPick }: Props) {
   }, [rows, collapsed, focusRow, toggleCollapsed, open, startRename, menuForRow]);
 
   // ── Rendering ─────────────────────────────────────────────────
-  const paletteNames = useMemo(
-    () => [...collections, ...flattenSharedCollections(sharedCollections).map(({ shared }) => shared.name)],
-    [collections, sharedCollections],
-  );
-
   const guides = (depth: number) =>
     Array.from({ length: depth }, (_, i) => (
       <span key={i} className="ctree__guide" aria-hidden="true" />
@@ -960,7 +955,7 @@ export default function CollectionTree({ variant = "sidebar", onPick }: Props) {
     const displayDepth = row.folderId ? node.depth + 1 : node.depth;
     const active = scope === node.path;
     const folded = collapsed.has(node.path);
-    const color = getCollectionColor(node.path, collections);
+    const color = getCollectionColor(node.path);
     const onPath = !active && isInCollection(scope, node.path);
     const sharedWith = node.detail?.member_count ?? 0;
     const action = dropAction(row);
@@ -1078,7 +1073,7 @@ export default function CollectionTree({ variant = "sidebar", onPick }: Props) {
     const { shared, depth } = row;
     const key = `shared:${shared.id}`;
     const active = scope === key;
-    const color = getCollectionColor(shared.name, paletteNames);
+    const color = getCollectionColor(shared.name);
     const leaving = confirmLeave === shared.id;
     return (
       <div

@@ -183,7 +183,7 @@ export default function CitationMapFilters({
                 ))}
               </div>
               {filters.minCitations > 0 && (
-                <p className="dsc-mapfilter__note">Papers with no citation count yet are greyed too.</p>
+                <p className="dsc-mapfilter__note">Papers with no citation count yet are grayed too.</p>
               )}
             </fieldset>
           )}
@@ -232,7 +232,7 @@ export default function CitationMapFilters({
             <span role="status">
               {matching
                 ? `${matching.lit.toLocaleString()} of ${matching.of.toLocaleString()} outside papers match`
-                : "Papers that do not match are greyed, not removed."}
+                : "Papers that do not match are grayed, not removed."}
             </span>
             {dirty && (
               <button

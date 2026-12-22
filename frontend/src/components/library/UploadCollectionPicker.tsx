@@ -149,7 +149,6 @@ export default function UploadCollectionPicker({ collections, documents, sharedC
   const listRef = useRef<HTMLDivElement>(null);
 
   const tree = useMemo(() => buildCollectionTree(collections, documents), [collections, documents]);
-  const allNames = useMemo(() => [...collections, ...sharedCollections.map((s) => s.name)], [collections, sharedCollections]);
 
   const q = query.trim();
   const ql = q.toLowerCase();
@@ -163,7 +162,7 @@ export default function UploadCollectionPicker({ collections, documents, sharedC
       label: sc.name,
       sub: `by ${sc.owner_name}`,
       depth: 0,
-      color: getCollectionColor(sc.name, allNames).solid,
+      color: getCollectionColor(sc.name).solid,
       sharedHeading: i === 0,
     }));
 
@@ -185,7 +184,7 @@ export default function UploadCollectionPicker({ collections, documents, sharedC
           value: node.path,
           label: node.label,
           depth: node.depth,
-          color: getCollectionColor(node.path, collections).solid,
+          color: getCollectionColor(node.path).solid,
           count: node.count,
           hasChildren: node.hasChildren,
           folded: collapsed.has(node.path),
@@ -208,7 +207,7 @@ export default function UploadCollectionPicker({ collections, documents, sharedC
         label: node.label,
         sub: parent ? parent.split("/").join(" / ") : undefined,
         depth: 0,
-        color: getCollectionColor(node.path, collections).solid,
+        color: getCollectionColor(node.path).solid,
         count: node.count,
       });
     }
@@ -216,7 +215,7 @@ export default function UploadCollectionPicker({ collections, documents, sharedC
     const exists = collections.some((c) => c.toLowerCase() === ql);
     if (!exists) out.push({ key: "__create", kind: "create", value: q, label: q, depth: 0 });
     return out;
-  }, [ql, q, tree, collapsed, collections, sharedCollections, allNames, value, allowAuto]);
+  }, [ql, q, tree, collapsed, collections, sharedCollections, value, allowAuto]);
 
   // Keep the highlighted option in range as the list changes under it.
   useEffect(() => {
@@ -340,8 +339,8 @@ export default function UploadCollectionPicker({ collections, documents, sharedC
   const currentColor = !value || value === AUTO_TARGET
     ? undefined
     : value.startsWith("shared:")
-      ? getCollectionColor(current.label, allNames).solid
-      : collections.includes(value) ? getCollectionColor(value, collections).solid : "var(--accent-text)";
+      ? getCollectionColor(current.label).solid
+      : collections.includes(value) ? getCollectionColor(value).solid : "var(--accent-text)";
   const isNew = isOwnPath(value) && !collections.includes(value);
 
   return (

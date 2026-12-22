@@ -516,7 +516,7 @@ export default function CitationMapPanel({
               <li>
                 <span className="dsc-map__swatches" aria-hidden="true">
                   {libraryCollections.slice(0, 3).map((name) => (
-                    <span key={name} className="dsc-map__swatch" style={{ background: getCollectionColor(name, collectionNames).solid }} />
+                    <span key={name} className="dsc-map__swatch" style={{ background: getCollectionColor(name).solid }} />
                   ))}
                 </span>
                 {libraryCount.toLocaleString()} in your library
@@ -575,7 +575,7 @@ export default function CitationMapPanel({
                             // list before a click on it would land.
                             onMouseDown={(e) => { e.preventDefault(); chooseResult(node); }}
                           >
-                            <NodeDot node={node} collectionNames={collectionNames} />
+                            <NodeDot node={node} />
                             <span className="dsc-map__result-title">{node.title || "Untitled paper"}</span>
                             {node.year && <span className="dsc-map__result-year">{node.year}</span>}
                           </button>
@@ -681,7 +681,6 @@ export default function CitationMapPanel({
         <SelectionCard
           nodes={groupNodes}
           byId={byId}
-          collectionNames={collectionNames}
           common={common}
           path={path}
           answer={commonKey ? commonAnswer?.status ?? "loading" : null}
@@ -702,7 +701,6 @@ export default function CitationMapPanel({
           cites={adjacency.get(selected.id)?.cites ?? []}
           citedBy={adjacency.get(selected.id)?.citedBy ?? []}
           hiddenIds={hiddenIds}
-          collectionNames={collectionNames}
           onChoose={choose}
           onClose={() => onSelect(null)}
           actions={renderActions?.(selected)}
@@ -755,8 +753,8 @@ export default function CitationMapPanel({
                   aria-pressed={pair?.key === p.key}
                   onClick={() => setSpot({ kind: "finding", key: "bridges", pair: pair?.key === p.key ? undefined : p.key })}
                 >
-                  <span className="dsc-map__swatch" style={{ background: getCollectionColor(p.a, collectionNames).solid }} aria-hidden="true" />
-                  <span className="dsc-map__swatch" style={{ background: getCollectionColor(p.b, collectionNames).solid }} aria-hidden="true" />
+                  <span className="dsc-map__swatch" style={{ background: getCollectionColor(p.a).solid }} aria-hidden="true" />
+                  <span className="dsc-map__swatch" style={{ background: getCollectionColor(p.b).solid }} aria-hidden="true" />
                   {collectionLabel(p.a)} × {collectionLabel(p.b)}
                   <span className="dsc-map__chip-n">{p.ids.length.toLocaleString()}</span>
                 </button>
@@ -767,7 +765,6 @@ export default function CitationMapPanel({
             key={`${spot.kind}-${spot.kind === "author" ? spot.name : `${spot.key}-${spot.pair ?? ""}`}`}
             ids={spotIds}
             byId={byId}
-            collectionNames={collectionNames}
             preview={FINDING_PREVIEW}
             onChoose={choose}
           />
@@ -798,7 +795,7 @@ export default function CitationMapPanel({
  * moves the selection, so a reader can walk a citation trail), and actions.
  */
 function NodeCard({
-  node, byId, cites, citedBy, hiddenIds, collectionNames, onChoose, onClose, actions, details,
+  node, byId, cites, citedBy, hiddenIds, onChoose, onClose, actions, details,
   onAuthor, onExpand, expanding, expanded, back,
 }: {
   node: GraphNode;
@@ -806,7 +803,6 @@ function NodeCard({
   cites: string[];
   citedBy: string[];
   hiddenIds: ReadonlySet<string> | null;
-  collectionNames: string[];
   onChoose: (id: string) => void;
   onClose: () => void;
   actions?: ReactNode;
@@ -844,7 +840,7 @@ function NodeCard({
       )}
       <header className="dsc-mapcard__head">
         <span className="dsc-mapcard__kind">
-          <NodeDot node={node} collectionNames={collectionNames} />
+          <NodeDot node={node} />
           {kind}
         </span>
         <button type="button" className="dsc-mapcard__close" onClick={onClose} aria-label="Clear selection" title="Clear selection">
@@ -887,7 +883,7 @@ function NodeCard({
                 <em>{(node.reach - out.length).toLocaleString()} more not drawn</em>
               )}
             </h4>
-            <PaperList key={`${node.id}-out`} ids={out} byId={byId} collectionNames={collectionNames} preview={NEIGHBOUR_PREVIEW} onChoose={onChoose} />
+            <PaperList key={`${node.id}-out`} ids={out} byId={byId} preview={NEIGHBOUR_PREVIEW} onChoose={onChoose} />
           </section>
         )}
         {into.length > 0 && (
@@ -900,7 +896,7 @@ function NodeCard({
                 </em>
               )}
             </h4>
-            <PaperList key={`${node.id}-in`} ids={into} byId={byId} collectionNames={collectionNames} preview={NEIGHBOUR_PREVIEW} onChoose={onChoose} />
+            <PaperList key={`${node.id}-in`} ids={into} byId={byId} preview={NEIGHBOUR_PREVIEW} onChoose={onChoose} />
           </section>
         )}
         {/* The cap exists so one much-cited paper cannot bury the library;
@@ -933,12 +929,11 @@ function NodeCard({
  * reader's pointer.
  */
 function SelectionCard({
-  nodes, byId, collectionNames, common, path, answer, total, offMap, onShowOffMap,
+  nodes, byId, common, path, answer, total, offMap, onShowOffMap,
   onChoose, onRemove, onClose, actions,
 }: {
   nodes: GraphNode[];
   byId: Map<string, GraphNode>;
-  collectionNames: string[];
   common: { citers: string[]; references: string[] };
   path: string[] | null;
   /** Where the server's fuller answer stands; null when it was not asked. */
@@ -976,7 +971,7 @@ function SelectionCard({
             {nodes.slice(0, n <= GROUP_PREVIEW + 1 ? n : GROUP_PREVIEW).map((node) => (
               <li key={node.id} className="dsc-mapcard__picked">
                 <button type="button" className="dsc-mapcard__paper" onClick={() => onChoose(node.id)} title={node.title}>
-                  <NodeDot node={node} collectionNames={collectionNames} />
+                  <NodeDot node={node} />
                   <span className="dsc-mapcard__paper-title">{node.title || "Untitled paper"}</span>
                   {node.year && <span className="dsc-mapcard__paper-year">{node.year}</span>}
                 </button>
@@ -1008,7 +1003,7 @@ function SelectionCard({
             ) : between.length === 0 ? (
               <p className="dsc-mapcard__meta">One of these cites the other.</p>
             ) : (
-              <PaperList key={path.join()} ids={between} byId={byId} collectionNames={collectionNames} preview={NEIGHBOUR_PREVIEW} onChoose={onChoose} />
+              <PaperList key={path.join()} ids={between} byId={byId} preview={NEIGHBOUR_PREVIEW} onChoose={onChoose} />
             )}
           </section>
         )}
@@ -1018,7 +1013,7 @@ function SelectionCard({
             <h4 className="dsc-mapcard__h">
               Cite {all} <span>{common.citers.length.toLocaleString()}</span>
             </h4>
-            <PaperList key={`c-${n}`} ids={common.citers} byId={byId} collectionNames={collectionNames} preview={NEIGHBOUR_PREVIEW} onChoose={onChoose} />
+            <PaperList key={`c-${n}`} ids={common.citers} byId={byId} preview={NEIGHBOUR_PREVIEW} onChoose={onChoose} />
           </section>
         )}
 
@@ -1027,7 +1022,7 @@ function SelectionCard({
             <h4 className="dsc-mapcard__h">
               Cited by {all} <span>{common.references.length.toLocaleString()}</span>
             </h4>
-            <PaperList key={`r-${n}`} ids={common.references} byId={byId} collectionNames={collectionNames} preview={NEIGHBOUR_PREVIEW} onChoose={onChoose} />
+            <PaperList key={`r-${n}`} ids={common.references} byId={byId} preview={NEIGHBOUR_PREVIEW} onChoose={onChoose} />
           </section>
         )}
 

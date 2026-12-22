@@ -6,7 +6,7 @@ import {
 import {
   ancestorPaths, buildCollectionTree, collectionLabel, isInCollection,
 } from "../../lib/collectionTree";
-import { findSharedCollection, flattenSharedCollections, sharedDocumentTotal } from "../../lib/sharing";
+import { findSharedCollection, sharedDocumentTotal } from "../../lib/sharing";
 import { getCollectionColor } from "../../lib/collectionColors";
 import { useCollectionOps } from "./useCollectionOps";
 import CollectionRowMenu, { CollectionMenuButton, type MenuAnchor } from "./CollectionRowMenu";
@@ -92,7 +92,7 @@ export default function ScopeBreadcrumb({ filteredCount, sortLabel, phone = sort
       return {
         label: node.label,
         total: node.count,
-        color: getCollectionColor(node.path, collections).solid,
+        color: getCollectionColor(node.path).solid,
       };
     }
     if (scope === SCOPE_READ_LATER) {
@@ -117,14 +117,14 @@ export default function ScopeBreadcrumb({ filteredCount, sortLabel, phone = sort
         label: shared?.name ?? "Shared collection",
         total: shared?.document_count ?? 0,
         color: shared
-          ? getCollectionColor(shared.name, [...collections, ...flattenSharedCollections(sharedCollections).map(({ shared: s }) => s.name)]).solid
+          ? getCollectionColor(shared.name).solid
           : undefined,
       };
     }
     // The list merges the papers shared with the reader into this view, so the
     // total does too — otherwise it reads "15 of 12" with no filter on.
     return { label: "All papers", total: documents.length + sharedDocumentTotal(sharedCollections), color: undefined };
-  }, [node, scope, collections, sharedCollections, documents, trashCount, tree]);
+  }, [node, scope, sharedCollections, documents, trashCount, tree]);
 
   const sharedBy = scope.startsWith("shared:")
     ? findSharedCollection(sharedCollections, scope.replace("shared:", ""))
@@ -213,9 +213,9 @@ export default function ScopeBreadcrumb({ filteredCount, sortLabel, phone = sort
                 {error && <span className="lib-scopebar__error" role="alert">{error}</span>}
               </form>
             ) : (
-              <h1 className="lib-scopebar__here" aria-current="page">
+              <h1 className="lib-scopebar__here" aria-current="page" title={node?.path ?? label}>
                 {color && <span className="lib-scopebar__dot" aria-hidden="true" />}
-                {label}
+                <span className="lib-scopebar__here-text">{label}</span>
               </h1>
             )}
           </span>

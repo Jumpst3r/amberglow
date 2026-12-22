@@ -133,6 +133,9 @@ function moveHorizontally(direction: "left" | "right"): boolean {
   return false;
 }
 
+/** Opens the shortcuts dialog from anywhere (a menu row, say). */
+export const OPEN_SHORTCUTS_EVENT = "shortcuts:open";
+
 export function useKeyboardShortcuts() {
   const navigate = useNavigate();
   const [showHelp, setShowHelp] = useState(false);
@@ -141,6 +144,11 @@ export function useKeyboardShortcuts() {
 
   const openHelp = useCallback(() => setShowHelp(true), []);
   const closeHelp = useCallback(() => setShowHelp(false), []);
+
+  useEffect(() => {
+    window.addEventListener(OPEN_SHORTCUTS_EVENT, openHelp);
+    return () => window.removeEventListener(OPEN_SHORTCUTS_EVENT, openHelp);
+  }, [openHelp]);
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -176,7 +184,6 @@ export function useKeyboardShortcuts() {
         if (e.key === "l") { e.preventDefault(); navigate("/library"); return; }
         if (e.key === "u") { e.preventDefault(); navigate("/library/upload"); return; }
         if (e.key === "h") { e.preventDefault(); navigate("/"); return; }
-        if (e.key === "j") { e.preventDefault(); navigate("/library/jobs"); return; }
         if (e.key === "c") { e.preventDefault(); navigate("/library/citations"); return; }
         if (e.key === "w") { e.preventDefault(); navigate("/library/watches"); return; }
         return;

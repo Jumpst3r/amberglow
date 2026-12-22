@@ -719,6 +719,11 @@
   visibility: hidden;
 }
 
+/* Takes the focus when a paper opens, as a place for the keyboard to start
+   from: not a control, so no ring around half the window. */
+.library-detail-col:focus,
+.doc-summary-pane:focus { outline: none; }
+
 .library-detail-col--open {
   transform: none;
   visibility: visible;
@@ -979,23 +984,15 @@
 /* .lib-overflow__menu is sized in 07-library-chrome.css, beside .lib-tab-menu,
    so it lands after that rule's own min-width rather than under it. */
 
-/* Keyboard legend in the overflow menu. Reads as a reference, not an action:
-   no hover affordance, real <kbd> keycaps, a quiet mono kicker. */
+/* The overflow menu's way to the keyboard-shortcuts dialog. */
 .lib-overflow__shortcuts {
   margin-top: 0.25rem;
-  padding: 0.5rem 0.625rem 0.25rem;
+  padding: 0.25rem 0.625rem;
   border-top: 1px solid var(--border);
 }
-/* Label column of the menu's items (icon/check column + gap), so the legend
-   lines up with the actions above it instead of with their icons. */
-.lib-overflow__shortcuts-toggle > span,
-.lib-overflow__shortcuts-list,
-.lib-overflow__shortcuts-note {
-  padding-left: 1.375rem;
-}
+/* Lines up with the labels of the actions above, not with their icons. */
+.lib-overflow__shortcuts-toggle > span { padding-left: 1.375rem; }
 
-/* Collapsed by default: the legend is reference material, and open it made
-   the "more" menu twice as tall as the actions it exists for. */
 .lib-overflow__shortcuts-toggle {
   display: flex;
   align-items: center;
@@ -1011,36 +1008,6 @@
   cursor: pointer;
 }
 .lib-overflow__shortcuts-toggle:hover { color: var(--text); }
-.lib-overflow__shortcuts-toggle[aria-expanded="true"] { margin-bottom: 0.375rem; }
-.lib-overflow__shortcuts {
-  padding-top: 0.25rem;
-}
-
-.lib-overflow__shortcuts-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  margin: 0;
-}
-
-.lib-overflow__shortcuts-list > div {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-}
-
-.lib-overflow__shortcuts-list dt {
-  display: inline-flex;
-  gap: 0.25rem;
-  margin: 0;
-}
-
-.lib-overflow__shortcuts-list dd {
-  margin: 0;
-  font-size: var(--fs-xs);
-  color: var(--text-secondary);
-}
 
 .lib-overflow__shortcuts kbd {
   display: inline-flex;
@@ -1505,6 +1472,8 @@
 /* Loading, error and empty all say their piece in the middle of the frame
    rather than above it, so the panel keeps its shape while it has nothing in
    it and the page does not jump when the map arrives. */
+.paper-map__empty { position: absolute; inset: 0; overflow-y: auto; }
+
 .paper-map__note {
   position: absolute;
   inset: 0;

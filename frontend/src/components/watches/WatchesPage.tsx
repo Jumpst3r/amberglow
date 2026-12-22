@@ -7,7 +7,6 @@ import { IconPlus, IconSearch, IconX } from "../library/icons";
 import PaperSwipeShell from "../library/PaperSwipeShell";
 import DiscoverPhoneShell from "../library/DiscoverPhoneShell";
 import { useDiscoveryCollections } from "../../hooks/useDiscovery";
-import { useLibraryScope } from "../../hooks/LibraryScopeContext";
 import { useIsPhone, useMediaQuery } from "../../hooks/useMediaQuery";
 import { useLongPress } from "../../hooks/useLongPress";
 import { useRowSwipe } from "../../hooks/useRowSwipe";
@@ -82,7 +81,6 @@ export default function WatchesPage() {
   const taxonomyVenues = useTaxonomyVenues();
 
   const { collections: discoveryCollections, loading: collectionsLoading } = useDiscoveryCollections();
-  const { collections: ownPaths } = useLibraryScope();
   const collectionNames = useMemo(() => sortCollections(discoveryCollections).map((c) => c.name), [discoveryCollections]);
   const known = useMemo(
     () => (collectionsLoading ? null : new Set(collectionNames)),
@@ -504,7 +502,7 @@ export default function WatchesPage() {
       const status = statusOf(topic, known);
       return {
         label: topic.query,
-        color: getCollectionColor(topic.collection, ownPaths).solid,
+        color: getCollectionColor(topic.collection).solid,
         meta: `${count}${fresh} · for ${topic.collection ? collectionOwnLabel(topic.collection) : "Unfiled papers"}`,
         status,
         menu: () => topicItems(topic),
@@ -612,7 +610,6 @@ export default function WatchesPage() {
                 watch={w}
                 cols={tCols}
                 known={known}
-                allCollections={ownPaths}
                 {...rowBase(`t:${w.id}`)}
                 onOpen={() => openKey(`t:${w.id}`)}
                 onMenu={openMenuAt(w.query, topicItems(w))}
@@ -683,10 +680,10 @@ export default function WatchesPage() {
   const sourceChips: SourceChip[] = useMemo(() => [
     ...data.watches.map((w) => ({
       id: `t:${w.id}`, label: w.query, kind: "topic" as const, fresh: w.paused ? 0 : w.new,
-      color: getCollectionColor(w.collection, ownPaths).solid, paused: w.paused,
+      color: getCollectionColor(w.collection).solid, paused: w.paused,
     })),
     ...data.authors.map((a) => ({ id: `a:${a.author_id}`, label: a.name, kind: "author" as const, fresh: a.new })),
-  ], [data.watches, data.authors, ownPaths]);
+  ], [data.watches, data.authors]);
 
   // Swipes: right adds the paper (a full swipe commits, as on the library's
   // picks), left reaches "Not interested". Only the papers swipe; a topic or
@@ -842,7 +839,6 @@ export default function WatchesPage() {
               key={w.id}
               watch={w}
               known={known}
-              allCollections={ownPaths}
               onOpen={() => openKey(`t:${w.id}`)}
               onMenu={openMenuAt(w.query, topicItems(w))}
               longPress={longPress}
@@ -1040,7 +1036,7 @@ export default function WatchesPage() {
                 <button
                   type="button"
                   className="lib-scope-chip"
-                  style={{ "--scope-col": getCollectionColor(filters.collection, ownPaths).solid } as CSSProperties}
+                  style={{ "--scope-col": getCollectionColor(filters.collection).solid } as CSSProperties}
                   onClick={() => onFilters({ collection: null })}
                   aria-label={`Show papers for every collection, not only ${collectionOwnLabel(filters.collection)}`}
                 >

@@ -20,10 +20,13 @@
   /* Status steps: reserved for state, never used as a series colour, and
      always shipped next to an icon and a word. */
   --status-good: #16a34a;
+  --status-good-text: #166534;
   --status-good-bg: rgba(22, 163, 74, 0.1);
   --status-warn: #b45309;
+  --status-warn-text: #92400e;
   --status-warn-bg: rgba(217, 119, 6, 0.12);
   --status-bad: #dc2626;
+  --status-bad-text: #b91c1c;
   --status-bad-bg: rgba(220, 38, 38, 0.1);
   --status-info: #2563eb;
   --status-info-bg: rgba(37, 99, 235, 0.08);
@@ -47,10 +50,13 @@
   --viz-6: #008300;
   --viz-other: #78716c;
   --status-good: #4ade80;
+  --status-good-text: #4ade80;
   --status-good-bg: rgba(34, 197, 94, 0.14);
   --status-warn: #fbbf24;
+  --status-warn-text: #fbbf24;
   --status-warn-bg: rgba(245, 158, 11, 0.14);
   --status-bad: #f87171;
+  --status-bad-text: #fca5a5;
   --status-bad-bg: rgba(239, 68, 68, 0.14);
   --status-info: #60a5fa;
   --status-info-bg: rgba(96, 165, 250, 0.12);
@@ -496,9 +502,9 @@ a.admin-kpi:hover {
 }
 
 .admin-badge svg { flex-shrink: 0; }
-.admin-badge--good { color: var(--status-good); background: var(--status-good-bg); }
-.admin-badge--warn { color: var(--status-warn); background: var(--status-warn-bg); }
-.admin-badge--bad { color: var(--status-bad); background: var(--status-bad-bg); }
+.admin-badge--good { color: var(--status-good-text); background: var(--status-good-bg); }
+.admin-badge--warn { color: var(--status-warn-text); background: var(--status-warn-bg); }
+.admin-badge--bad { color: var(--status-bad-text); background: var(--status-bad-bg); }
 .admin-badge--info { color: var(--status-info); background: var(--status-info-bg); }
 .admin-badge--neutral { color: var(--text-secondary); background: var(--bg-subtle); }
 
@@ -1286,6 +1292,8 @@ textarea.admin-input {
   width: 2.25rem;
   padding-right: 0;
 }
+.admin-table th.check input,
+.admin-table td.check input { display: block; margin: 0; }
 
 .admin-bulkbar {
   display: flex;

@@ -20,7 +20,7 @@ export function fmtPct(frac: number | null | undefined, digits = 0): string {
   const pct = frac * 100;
   // Keep one decimal for small non-zero rates so 0.4% does not read as 0%.
   const d = digits === 0 && pct > 0 && pct < 1 ? 1 : digits;
-  return `${pct.toFixed(d)}%`;
+  return `${pct === 100 ? 100 : pct.toFixed(d)}%`;
 }
 
 export function fmtScore(n: number | null | undefined): string {

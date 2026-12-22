@@ -34,7 +34,7 @@ export default function RefreshMetadataJob() {
   return (
     <JobCard
       title="Refresh citations for all papers"
-      summary="Re-fetches the cited-by count, citing papers and references of every paper with a DOI from OpenCitations and OpenAlex. Feeds the Discovery page and every paper’s Cited column."
+      summary="Re-fetches the cited-by count, citing papers and references of every paper with a DOI from OpenCitations and OpenAlex. Feeds the Discover page and every paper’s Cited column."
       action={
         <div className="admin-job__action">
           {!running && (

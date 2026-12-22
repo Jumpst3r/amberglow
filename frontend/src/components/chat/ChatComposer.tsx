@@ -160,7 +160,6 @@ export default function ChatComposer({ sources, scope, onScopeChange, hasDocumen
   );
 
   // ── Chips ──
-  const allNames = useMemo(() => [...sources.collections, ...sources.shared.map((s) => s.label)], [sources]);
   const chips: Chip[] = useMemo(() => {
     const list: Chip[] = [
       ...scope.collections.map((key): Chip => {
@@ -173,7 +172,7 @@ export default function ChatComposer({ sources, scope, onScopeChange, hasDocumen
           key,
           label: collectionLabel(key),
           title: `${key.replace(/\//g, " › ")}, including everything inside`,
-          color: getCollectionColor(key, allNames).solid,
+          color: getCollectionColor(key).solid,
         };
       }),
       ...scope.docIds.map((id): Chip => {
@@ -190,7 +189,7 @@ export default function ChatComposer({ sources, scope, onScopeChange, hasDocumen
       .map((c, i) => ({ c, i }))
       .sort((a, b) => rank(a.c) - rank(b.c) || a.i - b.i)
       .map(({ c }) => c);
-  }, [scope, sources, allNames, order]);
+  }, [scope, sources, order]);
 
   const apply = (kind: ChipKind, key: string) => {
     const id = chipId(kind, key);

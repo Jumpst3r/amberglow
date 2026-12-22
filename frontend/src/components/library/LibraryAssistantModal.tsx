@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { AssistantError, applyOrganizationPlan, createOrganizationPlan } from "../../lib/libraryAssistant";
-import { getCollectionColor, getCollectionColorByHash } from "../../lib/collectionColors";
+import { getCollectionColor } from "../../lib/collectionColors";
 import { collectionLabel, compareCollectionPaths } from "../../lib/collectionTree";
 import {
   EMPTY_BOARD, addGroup, buildBoard, groupPath, moveDocuments, movesFor, nameErrors,
@@ -110,8 +110,8 @@ export default function LibraryAssistantModal({
   const isExisting = useCallback((group: BoardGroup) => existingPathOf(group) !== null, [existingPathOf]);
   const colorOf = useCallback((path: string) => {
     const known = existingByKey.get(path.toLocaleLowerCase());
-    return (known ? getCollectionColor(known, collections) : getCollectionColorByHash(path)).solid;
-  }, [collections, existingByKey]);
+    return getCollectionColor(known ?? path).solid;
+  }, [existingByKey]);
 
   // ── Planning ──────────────────────────────────────────────────
   const scopeRequest = useCallback((overrides: Partial<OrganizationScope> = {}): OrganizationScope => ({
