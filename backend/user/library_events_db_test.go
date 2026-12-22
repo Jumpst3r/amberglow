@@ -8,6 +8,7 @@ import (
 	"github.com/Jumpst3r/amberglow/backend/db"
 	"github.com/Jumpst3r/amberglow/backend/jobevents"
 	"github.com/Jumpst3r/amberglow/backend/jobs"
+	"github.com/Jumpst3r/amberglow/backend/testdb"
 )
 
 // The library triggers (migration 000099) reach the owner's stream as
@@ -17,7 +18,7 @@ import (
 func TestLibraryChangesReachOwnerAndMembers(t *testing.T) {
 	requireTestDB(t)
 	streamTestInit.Do(func() {
-		os.Setenv("POSTGRES_URL", os.Getenv("TEST_POSTGRES_URL"))
+		os.Setenv("POSTGRES_URL", testdb.DSN(t))
 		if jobs.R == nil {
 			jobs.Init()
 		}
@@ -136,7 +137,7 @@ func expectQuiet(t *testing.T, events <-chan sseEvent, bad func(sseEvent) bool) 
 func TestConversationSavedReachesItsOwner(t *testing.T) {
 	requireTestDB(t)
 	streamTestInit.Do(func() {
-		os.Setenv("POSTGRES_URL", os.Getenv("TEST_POSTGRES_URL"))
+		os.Setenv("POSTGRES_URL", testdb.DSN(t))
 		if jobs.R == nil {
 			jobs.Init()
 		}

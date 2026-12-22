@@ -21,9 +21,9 @@ cd backend && go build ./... && go vet ./... && go test ./...
 cd frontend && npm ci && npm run lint && npm test && npm run build
 ```
 
-Backend tests that need a database run when `TEST_POSTGRES_URL` points at an
-empty Postgres, and skip otherwise. They don't clean up after each other, so
-recreate the database before a full run and pass `-p 1` to `go test`.
+Backend tests that need a database run when `TEST_POSTGRES_URL` points at a
+Postgres, and skip otherwise. The role in it must be able to create databases:
+each package gets its own (`backend/testdb`), named after the one in the URL.
 
 ## Pull requests
 

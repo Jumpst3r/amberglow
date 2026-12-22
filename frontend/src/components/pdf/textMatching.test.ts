@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { findMatchingItemIndices, findMatchingItemRanges, textFromItemRanges } from "./textMatching";
 
 const items = [
@@ -84,12 +84,28 @@ describe("textFromItemRanges", () => {
 });
 
 describe("findMatchingItemRanges on a crafted long text run", () => {
-  it("maps a match inside one long item back to its characters quickly", () => {
+  it("maps a match inside one long item back to its characters without rereading it per character", () => {
     const filler = "Ab, cd. ".repeat(20_000);
     const long = [{ str: `${filler}needle in the haystack${filler}` }, { str: "after" }];
-    const startedAt = performance.now();
-    const ranges = findMatchingItemRanges(long, "needle in the haystack");
-    expect(performance.now() - startedAt).toBeLessThan(3000);
+    // The work is counted in characters read (compress() normalises each string
+    // it is given), so a slow machine cannot fail this. Compressing every
+    // prefix in turn, as it once did, reads the run tens of thousands of times
+    // over, and stops here at a hundred.
+    const budget = 100 * long[0].str.length;
+    let read = 0;
+    const normalize = String.prototype.normalize;
+    const spy = vi.spyOn(String.prototype, "normalize").mockImplementation(function (this: string, form?: string) {
+      read += this.length;
+      if (read > budget) throw new Error(`read more than ${budget} characters`);
+      return normalize.call(this, form);
+    });
+    let ranges: ReturnType<typeof findMatchingItemRanges>;
+    try {
+      ranges = findMatchingItemRanges(long, "needle in the haystack");
+    } finally {
+      spy.mockRestore();
+    }
+    expect(read).toBeGreaterThan(0);
     const r = ranges.get(0)!;
     expect(long[0].str.slice(r[0], r[1])).toBe("needle in the haystack");
   });

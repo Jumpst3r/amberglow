@@ -4,14 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"os"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Jumpst3r/amberglow/backend/aiusage"
 	"github.com/Jumpst3r/amberglow/backend/db"
 	"github.com/Jumpst3r/amberglow/backend/llm"
+	"github.com/Jumpst3r/amberglow/backend/testdb"
 )
 
 // fakeSuggestions replaces the suggestions model call with reply and the
@@ -132,21 +133,23 @@ func TestSuggestionsFallBack(t *testing.T) {
 	}
 	for name, reply := range cases {
 		t.Run(name, func(t *testing.T) {
-			fakeSuggestions(t, reply, nil)
-			ctx := context.Background()
-			_, source, timedOut := suggest(ctx, "q", suggestionPapers(ctx, suggestionTestSources()))
-			if source != "fallback" || timedOut != (name == "timeout") {
-				t.Errorf("source = %q, timed out = %v", source, timedOut)
-			}
-			resp := withSuggestions(ctx, guardedResponse("id", "q", "trace", RequestClarify), "q", suggestionTestSources())
-			got := cannedAnswer(t, resp).Suggestions
-			if len(got) != 2 {
-				t.Fatalf("suggestions = %+v, want one per library paper", got)
-			}
-			if got[0].Label != "A replicated log for distributed databases" || got[0].DocID != "a" ||
-				got[0].Question != "What does “A replicated log for distributed databases” say about this?" {
-				t.Errorf("fallback = %+v", got[0])
-			}
+			synctest.Test(t, func(t *testing.T) { // the timeout passes on a fake clock
+				fakeSuggestions(t, reply, nil)
+				ctx := context.Background()
+				_, source, timedOut := suggest(ctx, "q", suggestionPapers(ctx, suggestionTestSources()))
+				if source != "fallback" || timedOut != (name == "timeout") {
+					t.Errorf("source = %q, timed out = %v", source, timedOut)
+				}
+				resp := withSuggestions(ctx, guardedResponse("id", "q", "trace", RequestClarify), "q", suggestionTestSources())
+				got := cannedAnswer(t, resp).Suggestions
+				if len(got) != 2 {
+					t.Fatalf("suggestions = %+v, want one per library paper", got)
+				}
+				if got[0].Label != "A replicated log for distributed databases" || got[0].DocID != "a" ||
+					got[0].Question != "What does “A replicated log for distributed databases” say about this?" {
+					t.Errorf("fallback = %+v", got[0])
+				}
+			})
 		})
 	}
 }
@@ -190,10 +193,7 @@ func TestSuggestionsOnlyForClarifyAndInsufficientEvidence(t *testing.T) {
 // Suggestions are part of the stored structured answer, so the saved
 // conversation, and the thread it is a follow-up in, return them on reload.
 func TestSuggestionsStoredWithConversation(t *testing.T) {
-	dsn := os.Getenv("TEST_POSTGRES_URL")
-	if dsn == "" {
-		t.Skip("TEST_POSTGRES_URL not set; skipping database integration test")
-	}
+	dsn := testdb.DSN(t)
 	if db.DB == nil {
 		if err := db.Connect(dsn); err != nil {
 			t.Fatalf("connecting to the test database: %v", err)

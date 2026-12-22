@@ -41,12 +41,13 @@ const button = (label: string) =>
   [...host!.querySelectorAll("button")].find((b) => b.textContent === label) as HTMLButtonElement | undefined;
 
 /** Lets the page sit in front of the person long enough for Allow to work. */
-const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, ALLOW_DELAY_MS + 50)));
+const settle = () => act(() => vi.advanceTimersByTimeAsync(ALLOW_DELAY_MS + 50));
 
 const json = (status: number, body: unknown) =>
   Promise.resolve(new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } }));
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   leaveFor.mockReset();
   fetchMock.mockReset();
   vi.stubGlobal("fetch", fetchMock);
@@ -59,6 +60,7 @@ afterEach(() => {
   act(() => root?.unmount());
   host?.remove();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 describe("OAuthConsent", () => {

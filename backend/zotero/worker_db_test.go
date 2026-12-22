@@ -8,16 +8,14 @@ import (
 	"testing"
 
 	"github.com/Jumpst3r/amberglow/backend/db"
+	"github.com/Jumpst3r/amberglow/backend/testdb"
 )
 
 // TestInsertReferenceWritesTheExport checks the row an imported Zotero item
 // becomes, against a real database: metadata, the recreated collection tree,
 // tags, the pinned citation key and the sanitised note.
 func TestInsertReferenceWritesTheExport(t *testing.T) {
-	dsn := os.Getenv("TEST_POSTGRES_URL")
-	if dsn == "" {
-		t.Skip("TEST_POSTGRES_URL not set; skipping database integration test")
-	}
+	dsn := testdb.DSN(t)
 	if db.DB == nil {
 		if err := db.Connect(dsn); err != nil {
 			t.Fatal(err)
@@ -94,10 +92,7 @@ func TestInsertReferenceWritesTheExport(t *testing.T) {
 // amberglow.json, and the read-only "Highlights" note written for Zotero is
 // not imported a second time as notes.
 func TestInsertReferenceRestoresSidecarHighlights(t *testing.T) {
-	dsn := os.Getenv("TEST_POSTGRES_URL")
-	if dsn == "" {
-		t.Skip("TEST_POSTGRES_URL not set; skipping database integration test")
-	}
+	dsn := testdb.DSN(t)
 	if db.DB == nil {
 		if err := db.Connect(dsn); err != nil {
 			t.Fatal(err)
@@ -164,10 +159,7 @@ func TestInsertReferenceRestoresSidecarHighlights(t *testing.T) {
 // library list while the importer fills it in, and in it, settled, once the
 // item's import is done.
 func TestImportedRowStaysHiddenUntilWhole(t *testing.T) {
-	dsn := os.Getenv("TEST_POSTGRES_URL")
-	if dsn == "" {
-		t.Skip("TEST_POSTGRES_URL not set; skipping database integration test")
-	}
+	dsn := testdb.DSN(t)
 	if db.DB == nil {
 		if err := db.Connect(dsn); err != nil {
 			t.Fatal(err)

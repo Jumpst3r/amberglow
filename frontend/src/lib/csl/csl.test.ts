@@ -71,12 +71,12 @@ describe("renderBibliography", () => {
     expect(out.text[0]).toBe("Doe, J. (Ed.). (2019). Handbook of things. MIT Press.");
   });
 
-  it("renders every bundled style", async () => {
-    for (const style of STYLES) {
-      const out = await renderBibliography([paper, preprint, editedBook], style.id);
-      expect(out.text, style.id).toHaveLength(3);
-      expect(out.inText, style.id).not.toBe("");
-    }
+  // One test per style, here and below: compiling them all in one came close
+  // to the time limit.
+  it.each(STYLES)("renders bundled style $id", async (style) => {
+    const out = await renderBibliography([paper, preprint, editedBook], style.id);
+    expect(out.text, style.id).toHaveLength(3);
+    expect(out.inText, style.id).not.toBe("");
   });
 
   it("disambiguates same-author, same-year works", async () => {
@@ -206,16 +206,14 @@ describe("DOCUMENT_STYLES", () => {
     }
   });
 
-  it("renders every document style", async () => {
-    for (const style of DOCUMENT_STYLES) {
-      const out = await renderCitedDocument(
-        [paper, preprint, editedBook],
-        [{ id: "c", items: [{ id: "dvorak2020" }, { id: "hu2021lora" }] }, { id: "d", items: [{ id: "doe2019" }] }],
-        style.id,
-      );
-      expect(out.citations.c, style.id).toBeTruthy();
-      expect(out.bibliography.text.length, style.id).toBeGreaterThan(0);
-    }
+  it.each(DOCUMENT_STYLES)("renders document style $id", async (style) => {
+    const out = await renderCitedDocument(
+      [paper, preprint, editedBook],
+      [{ id: "c", items: [{ id: "dvorak2020" }, { id: "hu2021lora" }] }, { id: "d", items: [{ id: "doe2019" }] }],
+      style.id,
+    );
+    expect(out.citations.c, style.id).toBeTruthy();
+    expect(out.bibliography.text.length, style.id).toBeGreaterThan(0);
   });
 });
 

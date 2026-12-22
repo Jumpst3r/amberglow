@@ -17,6 +17,7 @@ import (
 
 	"github.com/Jumpst3r/amberglow/backend/db"
 	"github.com/Jumpst3r/amberglow/backend/middleware"
+	"github.com/Jumpst3r/amberglow/backend/testdb"
 )
 
 // fakeProvider signs people in as whatever identity its code names.
@@ -104,10 +105,7 @@ type flowEnv struct {
 
 func newFlowEnv(t *testing.T) *flowEnv {
 	t.Helper()
-	dsn := os.Getenv("TEST_POSTGRES_URL")
-	if dsn == "" {
-		t.Skip("TEST_POSTGRES_URL not set; skipping sign-in flow integration test")
-	}
+	dsn := testdb.DSN(t)
 	if db.DB == nil {
 		if err := db.Connect(dsn); err != nil {
 			t.Fatalf("connecting to the test database: %v", err)

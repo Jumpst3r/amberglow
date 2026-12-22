@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -17,6 +18,16 @@ func newTestClient(srv *httptest.Server) *Client {
 	c := NewClient()
 	c.http = srv.Client()
 	return c
+}
+
+// inMemory answers a client's requests by calling a handler directly. With no
+// sockets, a test can run in a synctest bubble, whose clock skips the waits.
+type inMemory http.HandlerFunc
+
+func (h inMemory) RoundTrip(r *http.Request) (*http.Response, error) {
+	w := httptest.NewRecorder()
+	h(w, r)
+	return w.Result(), nil
 }
 
 // citationCountJSON returns a minimal citation-count JSON payload.
@@ -28,107 +39,108 @@ func citationCountJSON(count int) string {
 // Retry-After header and retries the request after the specified delay when the
 // server returns 429.
 func TestGetRetriesOn429WithRetryAfterHeader(t *testing.T) {
-	var calls atomic.Int32
+	synctest.Test(t, func(t *testing.T) {
+		var calls atomic.Int32
 
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		n := calls.Add(1)
-		if n < 3 {
-			// Return 429 with a short Retry-After for the first two calls.
-			w.Header().Set("Retry-After", "1")
-			w.WriteHeader(http.StatusTooManyRequests)
-			return
+		c := NewClient()
+		c.http.Transport = inMemory(func(w http.ResponseWriter, r *http.Request) {
+			n := calls.Add(1)
+			if n < 3 {
+				// Return 429 with a short Retry-After for the first two calls.
+				w.Header().Set("Retry-After", "1")
+				w.WriteHeader(http.StatusTooManyRequests)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprint(w, citationCountJSON(42))
+		})
+
+		url := "http://opencitations.test/index/v2/citation-count/doi:10.1000/test"
+		body, err := c.get(context.Background(), url)
+		if err != nil {
+			t.Fatalf("expected no error after retries, got: %v", err)
 		}
-		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprint(w, citationCountJSON(42))
-	}))
-	defer srv.Close()
+		if body == nil {
+			t.Fatal("expected a non-nil body")
+		}
 
-	c := newTestClient(srv)
+		var result []citationCountResponse
+		if err := json.Unmarshal(body, &result); err != nil {
+			t.Fatalf("failed to unmarshal body: %v", err)
+		}
+		if len(result) != 1 || result[0].Count != "42" {
+			t.Errorf("unexpected result: %+v", result)
+		}
 
-	url := srv.URL + "/index/v2/citation-count/doi:10.1000/test"
-	body, err := c.get(context.Background(), url)
-	if err != nil {
-		t.Fatalf("expected no error after retries, got: %v", err)
-	}
-	if body == nil {
-		t.Fatal("expected a non-nil body")
-	}
-
-	var result []citationCountResponse
-	if err := json.Unmarshal(body, &result); err != nil {
-		t.Fatalf("failed to unmarshal body: %v", err)
-	}
-	if len(result) != 1 || result[0].Count != "42" {
-		t.Errorf("unexpected result: %+v", result)
-	}
-
-	if got := int(calls.Load()); got != 3 {
-		t.Errorf("expected 3 calls (2×429 + 1×200), got %d", got)
-	}
+		if got := int(calls.Load()); got != 3 {
+			t.Errorf("expected 3 calls (2×429 + 1×200), got %d", got)
+		}
+	})
 }
 
 // TestGetRetriesOn429WithExponentialBackoff verifies that the client uses
 // exponential backoff when the server returns 429 without a Retry-After header.
 func TestGetRetriesOn429WithExponentialBackoff(t *testing.T) {
-	var calls atomic.Int32
+	synctest.Test(t, func(t *testing.T) {
+		var calls atomic.Int32
 
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		n := calls.Add(1)
-		if n == 1 {
-			w.WriteHeader(http.StatusTooManyRequests)
-			return
+		c := NewClient()
+		c.http.Transport = inMemory(func(w http.ResponseWriter, r *http.Request) {
+			n := calls.Add(1)
+			if n == 1 {
+				w.WriteHeader(http.StatusTooManyRequests)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprint(w, citationCountJSON(7))
+		})
+
+		c.http.Timeout = 5 * time.Second
+
+		// Without Retry-After the first backoff is 10 s of the bubble's clock;
+		// the deadline only keeps a broken retry loop from hanging the run.
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+
+		url := "http://opencitations.test/index/v2/citation-count/doi:10.1000/test"
+		body, err := c.get(ctx, url)
+		if err != nil {
+			t.Fatalf("expected no error after retry, got: %v", err)
 		}
-		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprint(w, citationCountJSON(7))
-	}))
-	defer srv.Close()
+		if body == nil {
+			t.Fatal("expected a non-nil body")
+		}
 
-	c := newTestClient(srv)
-	c.http.Timeout = 5 * time.Second
-
-	// Without Retry-After the first backoff is 10 s, so this test waits that
-	// long; the deadline only keeps a broken retry loop from hanging the run.
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-
-	url := srv.URL + "/index/v2/citation-count/doi:10.1000/test"
-	body, err := c.get(ctx, url)
-	if err != nil {
-		t.Fatalf("expected no error after retry, got: %v", err)
-	}
-	if body == nil {
-		t.Fatal("expected a non-nil body")
-	}
-
-	if got := int(calls.Load()); got != 2 {
-		t.Errorf("expected 2 calls (1×429 + 1×200), got %d", got)
-	}
+		if got := int(calls.Load()); got != 2 {
+			t.Errorf("expected 2 calls (1×429 + 1×200), got %d", got)
+		}
+	})
 }
 
 // TestGetGivesUpAfterMaxRetries verifies that the client returns an error when
 // the server keeps returning 429 beyond the retry limit.
 func TestGetGivesUpAfterMaxRetries(t *testing.T) {
-	var calls atomic.Int32
+	synctest.Test(t, func(t *testing.T) {
+		var calls atomic.Int32
 
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		calls.Add(1)
-		w.Header().Set("Retry-After", "1")
-		w.WriteHeader(http.StatusTooManyRequests)
-	}))
-	defer srv.Close()
+		c := NewClient()
+		c.http.Transport = inMemory(func(w http.ResponseWriter, r *http.Request) {
+			calls.Add(1)
+			w.Header().Set("Retry-After", "1")
+			w.WriteHeader(http.StatusTooManyRequests)
+		})
 
-	c := newTestClient(srv)
+		url := "http://opencitations.test/index/v2/citation-count/doi:10.1000/test"
+		_, err := c.get(context.Background(), url)
+		if err == nil {
+			t.Fatal("expected an error after exhausting retries, got nil")
+		}
 
-	url := srv.URL + "/index/v2/citation-count/doi:10.1000/test"
-	_, err := c.get(context.Background(), url)
-	if err == nil {
-		t.Fatal("expected an error after exhausting retries, got nil")
-	}
-
-	// Expect exactly maxRetries+1 calls (initial + maxRetries retries).
-	if got := int(calls.Load()); got != maxRetries+1 {
-		t.Errorf("expected %d calls, got %d", maxRetries+1, got)
-	}
+		// Expect exactly maxRetries+1 calls (initial + maxRetries retries).
+		if got := int(calls.Load()); got != maxRetries+1 {
+			t.Errorf("expected %d calls, got %d", maxRetries+1, got)
+		}
+	})
 }
 
 // TestGetPaperMetadataBatchChunksAndMaps verifies that the batch metadata
