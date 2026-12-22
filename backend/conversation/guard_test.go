@@ -1,8 +1,12 @@
 package conversation
 
 import (
+	"context"
 	"strings"
 	"testing"
+
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
 	"github.com/Jumpst3r/amberglow/backend/rerank"
 )
@@ -22,7 +26,15 @@ func TestAssessEvidence(t *testing.T) {
 		{name: "below the partial floor", sources: []Source{{Text: "Evidence", Score: minimumPartialEvidenceScore - 0.01}}, want: evidenceNone},
 		{name: "empty source", sources: []Source{{Score: 0.99}}, want: evidenceNone},
 		{name: "nothing retrieved", want: evidenceNone},
-		{name: "reranker unavailable", sources: []Source{{Text: "Evidence", Score: 0.99}}, degraded: true, want: evidenceNone},
+		{name: "reranker unavailable, no retrieval scores", sources: []Source{{Text: "Evidence", Score: 0.99}}, degraded: true, want: evidenceNone},
+		// A failed rerank is graded on the retrieval scale, never on the
+		// fused rank score the passages are ordered by.
+		{name: "reranker unavailable, strong retrieval", sources: []Source{{Text: "Weak", Score: 0.065, retrievalScore: 0.2}, {Text: "Evidence", Score: 0.03, retrievalScore: retrievalStrongEvidenceScore}}, degraded: true, want: evidenceStrong},
+		{name: "reranker unavailable, weak retrieval", sources: []Source{{Text: "Evidence", Score: 0.065, retrievalScore: retrievalStrongEvidenceScore - 0.01}}, degraded: true, want: evidenceWeak},
+		{name: "reranker unavailable, retrieval partial floor", sources: []Source{{Text: "Evidence", Score: 0.065, retrievalScore: retrievalPartialEvidenceScore}}, degraded: true, want: evidenceWeak},
+		{name: "reranker unavailable, poor retrieval", sources: []Source{{Text: "Evidence", Score: 0.065, retrievalScore: retrievalPartialEvidenceScore - 0.01}}, degraded: true, want: evidenceNone},
+		{name: "reranker unavailable, retrieval score on an empty source", sources: []Source{{Score: 0.065, retrievalScore: 0.9}}, degraded: true, want: evidenceNone},
+		{name: "rerank scores ignore the retrieval score", sources: []Source{{Text: "Evidence", Score: 0.1, retrievalScore: 0.9}}, want: evidenceNone},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -240,5 +252,92 @@ func TestAnswerContractsCarryScopeRules(t *testing.T) {
 	}
 	if !strings.Contains(requestRouterPrompt, "bundle several tasks") {
 		t.Error("router prompt lost the bundled-request rule")
+	}
+}
+
+// The policy gate: a "clarify" is overridden only by a strong, scored first
+// search; a "deny" never is.
+func TestPolicyReplyOverridesClarifyOnStrongEvidence(t *testing.T) {
+	fakeSuggestions(t, replyWith(map[string]any{"suggestions": []map[string]any{{"question": "How does the log order writes?", "paper": 1}}}), nil)
+	strong := []Source{{DocID: "a", Description: "A replicated log", Text: "Passage.", Score: 0.88}}
+	weak := []Source{{DocID: "a", Description: "A replicated log", Text: "Passage.", Score: 0.45}}
+	none := []Source{{DocID: "a", Description: "A replicated log", Text: "Passage.", Score: 0.05}}
+	// After a failed rerank the scores are retrieval order (RRF); the
+	// cosine is what is graded.
+	retrievalStrong := []Source{{DocID: "a", Description: "A replicated log", Text: "Passage.", Score: 0.03, retrievalScore: 0.62}}
+	retrievalWeak := []Source{{DocID: "a", Description: "A replicated log", Text: "Passage.", Score: 0.03, retrievalScore: 0.42}}
+
+	type want struct {
+		status     string // "" = answered
+		overridden bool
+	}
+	cases := []struct {
+		name     string
+		reranker bool
+		decision RequestDecision
+		sources  []Source
+		degraded bool
+		want     want
+	}{
+		{"clarify, strong", true, RequestClarify, strong, false, want{"", true}},
+		{"clarify, weak", true, RequestClarify, weak, false, want{"needs_clarification", false}},
+		{"clarify, none", true, RequestClarify, none, false, want{"needs_clarification", false}},
+		{"clarify, nothing found", true, RequestClarify, nil, false, want{"needs_clarification", false}},
+		{"clarify, degraded rerank, no retrieval scores", true, RequestClarify, strong, true, want{"needs_clarification", false}},
+		{"clarify, degraded rerank, strong retrieval", true, RequestClarify, retrievalStrong, true, want{"", true}},
+		{"clarify, degraded rerank, weak retrieval", true, RequestClarify, retrievalWeak, true, want{"needs_clarification", false}},
+		{"clarify, no reranker", false, RequestClarify, strong, false, want{"needs_clarification", false}},
+		{"deny, strong", true, RequestDeny, strong, false, want{"out_of_scope", false}},
+		{"allow, weak", true, RequestAllow, weak, false, want{"", false}},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Cleanup(rerank.SetConfiguredForTest(tt.reranker))
+			first := firstSearchOf(tt.sources, tt.degraded)
+
+			exporter := tracetest.NewInMemoryExporter()
+			tp := sdktrace.NewTracerProvider(sdktrace.WithSyncer(exporter))
+			ctx, root := tp.Tracer("test").Start(context.Background(), "rag.pipeline")
+			reply := policyReply(ctx, root, "id", "q", "trace", tt.decision, first, tt.sources)
+			root.End()
+
+			switch {
+			case tt.want.status == "" && reply != nil:
+				t.Fatalf("got %q, want the answer to proceed", reply.Status)
+			case tt.want.status != "" && reply == nil:
+				t.Fatalf("answer proceeded, want %q", tt.want.status)
+			case reply != nil && reply.Status != tt.want.status:
+				t.Fatalf("status = %q, want %q", reply.Status, tt.want.status)
+			}
+			if reply != nil && reply.Status == "out_of_scope" && len(cannedAnswer(t, reply).Suggestions) != 0 {
+				t.Error("out_of_scope carries suggestions")
+			}
+			if reply != nil && reply.Status == "needs_clarification" && len(tt.sources) > 0 && len(cannedAnswer(t, reply).Suggestions) == 0 {
+				t.Error("needs_clarification with papers carries no suggestions")
+			}
+
+			attrs := map[string]string{}
+			for _, s := range exporter.GetSpans() {
+				if s.Name != "rag.pipeline" {
+					continue
+				}
+				for _, a := range s.Attributes {
+					attrs[string(a.Key)] = a.Value.Emit()
+				}
+			}
+			if attrs["rag.policy.decision"] != string(tt.decision) {
+				t.Errorf("rag.policy.decision = %q, want the router's %q", attrs["rag.policy.decision"], tt.decision)
+			}
+			if got := attrs["rag.policy.overridden"] == "true"; got != tt.want.overridden {
+				t.Errorf("rag.policy.overridden = %q", attrs["rag.policy.overridden"])
+			}
+			wantEffective := string(tt.decision)
+			if tt.want.overridden {
+				wantEffective = string(RequestAllow)
+			}
+			if attrs["rag.policy.effective"] != wantEffective {
+				t.Errorf("rag.policy.effective = %q, want %q", attrs["rag.policy.effective"], wantEffective)
+			}
+		})
 	}
 }

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { warmSearch } from "../../lib/warmSearch";
 import { useAICredits } from "../../hooks/useAICredits";
 import { creditsBlockAnswers } from "../../lib/aiCredits";
@@ -41,34 +41,112 @@ export function ConversationSkeleton({ stillWriting = false }: { stillWriting?: 
   );
 }
 
-export function FollowUpBar({ onSubmit }: { onSubmit: (query: string) => void }) {
+/** Send becomes Stop where it stands: a click this soon after sending is the
+ *  second half of a double click, not a change of mind. */
+const STOP_GUARD_MS = 400;
+
+/** Most lines the composer grows to before it scrolls. */
+const COMPOSER_MAX_LINES = 6;
+
+/**
+ * The follow-up composer. One element for the life of the page, and the same
+ * to look at throughout: while an answer is written (busy) the next question
+ * can be typed, and the send button is Stop. Enter then keeps the draft and
+ * says when it can go. The caret stays in the field after sending, on a
+ * device with a keyboard at hand; a phone's on-screen keyboard is put away,
+ * as it would cover the answer.
+ *
+ * Enter sends and Shift+Enter starts a new line, as on the Ask screen.
+ */
+export function FollowUpBar({ onSubmit, busy = false, onStop }: { onSubmit: (query: string) => void; busy?: boolean; onStop?: () => void }) {
   const [query, setQuery] = useState("");
+  // Enter was pressed on a draft while an answer was being written.
+  const [held, setHeld] = useState(false);
   const { credits } = useAICredits();
   const outOfCredits = creditsBlockAnswers(credits);
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
+
+  // Grows with what is typed, up to a few lines. Empty, it is one line
+  // whatever its placeholder would wrap to.
+  useLayoutEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "";
+    if (!query) return;
+    const line = parseFloat(getComputedStyle(el).lineHeight) || 20;
+    const pad = parseFloat(getComputedStyle(el).paddingTop) + parseFloat(getComputedStyle(el).paddingBottom) || 0;
+    el.style.height = `${Math.min(el.scrollHeight, line * COMPOSER_MAX_LINES + pad)}px`;
+  }, [query]);
+
+  const sentAt = useRef(0);
+  const hasKeyboard = () => !window.matchMedia || window.matchMedia("(pointer: fine)").matches;
+
+  const send = () => {
+    const q = query.trim();
+    if (!q || (outOfCredits && !busy)) return;
+    if (busy) {
+      setHeld(true);
+      return;
+    }
+    sentAt.current = Date.now();
+    setHeld(false);
+    setQuery("");
+    if (hasKeyboard()) inputRef.current?.focus({ preventScroll: true });
+    else inputRef.current?.blur();
+    onSubmit(q);
+  };
+
+  const stop = () => {
+    if (Date.now() - sentAt.current < STOP_GUARD_MS) return;
+    onStop?.();
+    if (hasKeyboard()) inputRef.current?.focus({ preventScroll: true });
+  };
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    if (!query.trim() || outOfCredits) return;
-    onSubmit(query.trim());
+    send();
   };
 
-  if (outOfCredits) return <AICreditsBlockedNote credits={credits} className="followup-bar__credits" />;
+  // The answer being written may be the one that used the credits up: Stop
+  // stays in reach until it is done.
+  if (outOfCredits && !busy) return <AICreditsBlockedNote credits={credits} className="followup-bar__credits" />;
+
+  const showHeld = held && busy && !!query.trim();
 
   return (
     <form className="followup-bar" onSubmit={handleSubmit}>
-      <input
-        type="text"
+      <textarea
+        ref={inputRef}
+        rows={1}
         value={query}
-        onChange={(e) => { warmSearch(); setQuery(e.target.value); }}
+        onChange={(e) => { warmSearch(); setHeld(false); setQuery(e.target.value); }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+            e.preventDefault();
+            send();
+          }
+        }}
         placeholder="Ask a follow-up question…"
         aria-label="Ask a follow-up question"
+        enterKeyHint="send"
       />
-      <button type="submit" aria-label="Send" disabled={!query.trim()}>
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <line x1="22" y1="2" x2="11" y2="13" />
-          <polygon points="22 2 15 22 11 13 2 9 22 2" />
-        </svg>
-      </button>
+      <span className="followup-bar__held" role="status">
+        {showHeld ? "Send it once this answer is done" : ""}
+      </span>
+      {busy ? (
+        <button key="stop" type="button" className="followup-bar__stop" onClick={stop} aria-label="Stop answering" title="Stop answering">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <rect x="3" y="3" width="18" height="18" rx="4" />
+          </svg>
+        </button>
+      ) : (
+        <button key="send" type="submit" aria-label="Send" disabled={!query.trim()}>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <line x1="22" y1="2" x2="11" y2="13" />
+            <polygon points="22 2 15 22 11 13 2 9 22 2" />
+          </svg>
+        </button>
+      )}
     </form>
   );
 }

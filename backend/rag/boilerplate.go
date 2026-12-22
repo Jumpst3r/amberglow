@@ -3,6 +3,7 @@ package rag
 import (
 	"regexp"
 	"strings"
+	"unicode"
 )
 
 // edgeLines is how many non-empty lines at the top and bottom of each page
@@ -267,15 +268,46 @@ func pureNumericParagraph(p string) bool {
 	return pureNumeric.MatchString(strings.TrimSpace(p))
 }
 
-// captionLeader matches a caption tag and number at the start of a
-// paragraph only, so body text mentioning "Figure 3" is unaffected.
-var captionLeader = regexp.MustCompile(`(?i)^(figure|fig\.|table|algorithm|algo\.|equation|eq\.)\s+\d+`)
+// captionLeader matches a figure, table, listing, algorithm or equation
+// reference at the very start of a text: the tag, its number, and panel
+// letters or bracketed asides that belong to the reference ("Figure 3a",
+// "Table 2 (left)").
+var captionLeader = regexp.MustCompile(`(?i)^(?:figure|fig\.?|table|tbl\.?|listing|algorithm|algo\.?|alg\.?|equation|eq\.?)\s*\d+(?:[.\-–]\d+)*(?:[a-z]\b)?\s*(?:\([^()]{1,30}\)\s*)*`)
 
-// captionParagraph reports whether the paragraph is a standalone
-// figure/table/algorithm caption, which dilutes the index.
-func captionParagraph(p string) bool {
-	t := strings.TrimSpace(collapseSpaces(p))
-	return captionLeader.MatchString(t)
+// runningTextMinWords is how many words must follow a reference for
+// lowercase text without a sentence end to count as running text cut off
+// mid-sentence; fewer are a lowercase title ("Algorithm 2 order oblivious
+// loss").
+const runningTextMinWords = 7
+
+// opensWithCaption reports whether text is a figure, table, listing,
+// algorithm or equation caption, which dilutes the index, rather than prose
+// that happens to open with such a reference.
+//
+// What follows the number decides. A caption goes on with punctuation
+// ("Table 3: ...", "Fig. 2. ...", "Table 4 | ...") or a capitalised title
+// ("Figure 3 Overview of the system"), or is the bare tag. Running text goes
+// on in lowercase ("Figure 3 shows ...", "Table 2 and Table 3 ...") or with
+// the punctuation of a sentence the reference is part of ("Table 3, which",
+// "Fig. 2) and", "Table 2's rows").
+func opensWithCaption(text string) bool {
+	t := strings.TrimSpace(collapseSpaces(text))
+	loc := captionLeader.FindStringIndex(t)
+	if loc == nil {
+		return false
+	}
+	rest := t[loc[1]:]
+	r := firstRune(rest)
+	switch {
+	case r == 0:
+		return true
+	case strings.ContainsRune(",;)'’", r):
+		return false
+	case !unicode.IsLower(r):
+		return true
+	}
+	return !strings.Contains(rest, ". ") && !endsInSentencePunct(rest) &&
+		len(strings.Fields(rest)) < runningTextMinWords
 }
 
 // frontMatterPatterns match publisher front matter: copyright notices, DOI,
@@ -340,7 +372,7 @@ func dropCaptionAndFrontMatter(paragraphs []string) ([]string, []string) {
 	out := make([]string, 0, len(paragraphs))
 	var meta []string
 	for _, p := range paragraphs {
-		if captionParagraph(p) || tocParagraph(p) {
+		if opensWithCaption(p) || tocParagraph(p) {
 			out = append(out, StreamBarrier)
 			continue
 		}

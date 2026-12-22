@@ -1,23 +1,24 @@
 /* eslint-disable react-refresh/only-export-components */
-import { useRef, useState, type ReactNode, type ComponentPropsWithoutRef } from "react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
-import remarkMath from "remark-math";
-import { rehypeKatexLazy } from "../../lib/lazyKatex";
+import type { ReactNode, ComponentPropsWithoutRef } from "react";
+import RichText, { normalizeModelMarkdown, type RichTextProps } from "../RichText";
 import rehypeRaw from "rehype-raw";
 import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
-import MermaidDiagram from "../MermaidDiagram";
+import { answerPre } from "./AnswerPre";
 import AnswerLink from "./AnswerLink";
 import { splitForFade, type AnswerFade } from "../../hooks/useSmoothAnswer";
+import { splitFencedCode } from "../../lib/mathDelimiters";
 import {
   citationKey,
+  citationPage,
+  citationPages,
   citationSupHtml,
   makeRenderNonce,
   ownCitationTagRe,
-  preprocessMath,
   CITE_MARKER_RE,
   replaceCitationsWithElements,
   replaceCiteMarkersWithElements,
+  stripCitations,
+  stripCiteMarkers,
 } from "../../utils/citationHelpers";
 import type {
   SupComponentProps,
@@ -25,6 +26,10 @@ import type {
   CitedAnswer,
   ActivePdf,
 } from "../../types/conversation";
+
+/** A click on a citation mark: the cited source (0-based), its quote, and
+ *  the page the quote is on when the answer says (else the source's page). */
+export type CiteClick = (zeroBasedIndex: number, verbatimQuote: string, page?: number) => void;
 
 // ── HTML in the answer ──────────────────────────────────────
 // Answer text comes from the model, or from an MCP client on a shared page,
@@ -78,64 +83,6 @@ export const sanitizeSchema = {
     ],
   },
 };
-
-// ── Mermaid pre-renderer ────────────────────────────────────
-/**
- * Returns a ReactMarkdown `pre` component renderer that intercepts fenced
- * `mermaid` code blocks and delegates them to MermaidDiagram. All other
- * pre/code blocks pass through unchanged.
- */
-function makeMermaidPreRenderer(isStreaming: boolean | undefined) {
-  return function MermaidPre({
-    children,
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    node,
-    ...preProps
-  }: ComponentPropsWithoutRef<"pre"> & { node?: unknown }) {
-    const child = Array.isArray(children) ? children[0] : children;
-    const childProps =
-      child != null && typeof child === "object" && "props" in child
-        ? (child as { props?: { className?: string; children?: ReactNode } }).props
-        : undefined;
-    if (childProps?.className?.includes("language-mermaid")) {
-      const code = String(childProps.children ?? "").trimEnd();
-      if (isStreaming) {
-        return (
-          <div className="mermaid-pending">
-            The diagram appears when the answer is finished.
-          </div>
-        );
-      }
-      return <MermaidDiagram code={code} />;
-    }
-    return <CodeBlock preProps={preProps}>{children}</CodeBlock>;
-  };
-}
-
-/** A fenced code block with a copy button that sits in its top-right corner. */
-function CodeBlock({ preProps, children }: { preProps: ComponentPropsWithoutRef<"pre">; children: ReactNode }) {
-  const preRef = useRef<HTMLPreElement | null>(null);
-  const [copied, setCopied] = useState(false);
-  const copy = () => {
-    const text = preRef.current?.innerText ?? "";
-    void navigator.clipboard?.writeText(text.replace(/\n$/, "")).then(() => {
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1600);
-    });
-  };
-  return (
-    <div className="answer-code">
-      <pre ref={preRef} {...preProps}>{children}</pre>
-      <button type="button" className="answer-code__copy" onClick={copy} aria-label={copied ? "Copied" : "Copy code"} title="Copy code">
-        {copied ? (
-          <svg className="check-draw" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12" /></svg>
-        ) : (
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></svg>
-        )}
-      </button>
-    </div>
-  );
-}
 
 /**
  * Tables scroll inside their own wrapper, so the <table> itself can keep
@@ -211,8 +158,9 @@ function decodeQuote(raw: string): string {
 
 function makeCitationSup(
   sources: Source[],
-  onCiteClick: (zeroBasedIndex: number, verbatimQuote: string) => void,
+  onCiteClick: CiteClick,
   activePdf?: ActivePdf | null,
+  pages?: Map<string, number>,
 ) {
   return function CitationSup({ children, ...props }: SupComponentProps) {
     const cite = props.dataCite ?? props["data-cite"];
@@ -221,30 +169,33 @@ function makeCitationSup(
     const srcIdx = parseInt(props.dataSrc ?? props["data-src"] ?? "0");
     const quote = decodeQuote(props.dataQuote ?? props["data-quote"] ?? "");
     const source = srcIdx >= 1 && srcIdx <= sources.length ? sources[srcIdx - 1] : null;
+    // The page the quote is on (citationPage), the same one the reference
+    // list shows and the click opens.
+    const page = source ? citationPage(source, pages?.get(citationKey(srcIdx, quote))) : 0;
     const isActive =
       activePdf !== null &&
       activePdf !== undefined &&
       source !== null &&
       source.doc_id === activePdf.docId &&
-      source.page === activePdf.page &&
+      page === activePdf.page &&
       quote === activePdf.highlightText;
     const title = source ? (source.description || source.file_name) : "";
     const afterFigure = !!(props.dataAfterFigure ?? props["data-after-figure"]);
     return (
       <sup
         className={`citation-ref${isActive ? " citation-ref--active" : ""}${afterFigure ? " citation-ref--after-figure" : ""}`}
-        onClick={() => onCiteClick(srcIdx - 1, quote)}
+        onClick={() => onCiteClick(srcIdx - 1, quote, page || undefined)}
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === " ") {
             e.preventDefault();
-            onCiteClick(srcIdx - 1, quote);
+            onCiteClick(srcIdx - 1, quote, page || undefined);
           }
         }}
         // Read by CitationHoverCard; a native title tooltip was slow, plain
         // and cut long quotes off.
         data-num={num}
         data-tip-title={source ? title : undefined}
-        data-tip-page={source && !source.external ? String(source.page) : undefined}
+        data-tip-page={source && !source.external ? String(page) : undefined}
         data-tip-external={source?.external ? "1" : undefined}
         data-tip-quote={source ? quote : undefined}
         role="button"
@@ -253,7 +204,7 @@ function makeCitationSup(
         aria-label={source
           ? source.external
             ? `Reference ${num}: ${title}, abstract, not in your library`
-            : `Reference ${num}: ${title}, page ${source.page}`
+            : `Reference ${num}: ${title}, page ${page}`
           : `Reference ${num}`}
       >
         {num}
@@ -262,25 +213,44 @@ function makeCitationSup(
   };
 }
 
-// ── Streaming skeleton ──────────────────────────────────────
-function StreamingSkeleton() {
-  return (
-    <div className="streaming-skeleton">
-      <div className="skeleton skeleton-line skeleton-line--full" />
-      <div className="skeleton skeleton-line skeleton-line--long" />
-      <div className="skeleton skeleton-line skeleton-line--medium" />
-    </div>
-  );
-}
-
 // ── TL;DR box ───────────────────────────────────────────────
 function TldrBox({ text }: { text: string }) {
   return (
     <div className="tldr-box">
       <span className="tldr-label">In short</span>
-      <span className="tldr-text">{text}</span>
+      <span className="tldr-text"><RichText text={text} inline /></span>
     </div>
   );
+}
+
+// The answer's rehype plugins around KaTeX: only its own citation HTML is
+// parsed and kept, and citations after a formula are marked once it is set.
+function answerPipeline(nonce: string) {
+  return {
+    rehypeBefore: [[rehypeOwnHtmlOnly, nonce], rehypeRaw, [rehypeSanitize, sanitizeSchema]],
+    rehypeAfter: [rehypeMarkCitationsAfterFigures],
+  } as NonNullable<RichTextProps["answer"]>;
+}
+
+// ── Citation marks and fenced blocks ────────────────────────
+// A citation mark becomes HTML in prose only. Inside a fenced block (code, a
+// mermaid diagram) HTML is text: a mark there would reach the diagram source
+// as a `<sup …>` string and break it, so it is dropped, and the citation is
+// placed on the prose instead (attachOrphanSups).
+
+/** `md` with `prose` applied outside fenced blocks and `code` inside them. */
+function inProse(md: string, prose: (t: string) => string, code: (t: string) => string): string {
+  return splitFencedCode(md).map((seg) => (seg.fenced ? code(seg.text) : prose(seg.text))).join("");
+}
+
+/** Whether `md` ends in a fenced block (closed or still open). */
+function endsInFence(md: string): boolean {
+  return splitFencedCode(md.replace(/\s+$/, "")).at(-1)?.fenced ?? false;
+}
+
+/** The prose of `md`, its fenced blocks left out. */
+function proseOf(md: string): string {
+  return splitFencedCode(md).filter((seg) => !seg.fenced).map((seg) => seg.text).join("\n");
 }
 
 // ── Orphan citation placement ───────────────────────────────
@@ -334,17 +304,25 @@ export function renderCitedAnswer(
   answer: CitedAnswer,
   sources: Source[],
   displayNumberMap: Map<string, number>,
-  onCiteClick: (zeroBasedIndex: number, verbatimQuote: string) => void,
+  onCiteClick: CiteClick,
   isStreaming?: boolean,
   activePdf?: ActivePdf | null,
 ): ReactNode {
   const nonce = makeRenderNonce();
+  const pages = citationPages(answer.parts.flatMap((p) => p.references));
   const processedParts: string[] = [];
   for (const part of answer.parts) {
-    let processed = replaceCiteMarkersWithElements(part.markdown, part.references, displayNumberMap, nonce);
-    // Append any references that have no matching {cite:N} marker in the markdown.
+    // Math first, while the part is still markdown: the citation marks put in
+    // below are HTML whose quotes must reach the page as written.
+    let processed = inProse(
+      normalizeModelMarkdown(part.markdown),
+      (prose) => replaceCiteMarkersWithElements(prose, part.references, displayNumberMap, nonce),
+      stripCiteMarkers,
+    );
+    // Append any references that have no matching {cite:N} marker in the
+    // prose (one inside a diagram or code block cannot show there).
     const usedIndices = new Set<number>();
-    for (const match of part.markdown.matchAll(CITE_MARKER_RE)) {
+    for (const match of proseOf(part.markdown).matchAll(CITE_MARKER_RE)) {
       usedIndices.add(parseInt(match[1], 10));
     }
     const orphanSups: string[] = [];
@@ -362,26 +340,23 @@ export function renderCitedAnswer(
     }
     processedParts.push(processed);
   }
-  const fullMarkdown = preprocessMath(processedParts.join("\n\n"));
+  const fullMarkdown = processedParts.join("\n\n");
 
   return (
     <div className={`structured-answer${isStreaming ? " structured-answer--streaming" : ""}`}>
       {/* The summary leads: the model writes it first, so it is on screen
           before the body starts streaming and nothing below it moves. */}
       {answer.tldr && <TldrBox text={answer.tldr} />}
-      <ReactMarkdown
-        remarkPlugins={[remarkGfm, remarkMath]}
-        rehypePlugins={[[rehypeOwnHtmlOnly, nonce], rehypeRaw, [rehypeSanitize, sanitizeSchema], rehypeKatexLazy, rehypeMarkCitationsAfterFigures]}
+      <RichText
+        text={fullMarkdown}
+        answer={answerPipeline(nonce)}
         components={{
-          pre: makeMermaidPreRenderer(isStreaming),
+          pre: answerPre(isStreaming),
           table: AnswerTable,
-          sup: makeCitationSup(sources, onCiteClick, activePdf),
+          sup: makeCitationSup(sources, onCiteClick, activePdf, pages),
           a: AnswerLink,
         }}
-      >
-        {fullMarkdown}
-      </ReactMarkdown>
-      {isStreaming && <StreamingSkeleton />}
+      />
     </div>
   );
 }
@@ -395,7 +370,7 @@ export function renderMarkdownAnswer(
   tldr: string,
   sources: Source[],
   displayNumberMap: Map<string, number>,
-  onCiteClick: (zeroBasedIndex: number, verbatimQuote: string) => void,
+  onCiteClick: CiteClick,
   isStreaming?: boolean,
   activePdf?: ActivePdf | null,
   fade?: AnswerFade | null,
@@ -403,21 +378,25 @@ export function renderMarkdownAnswer(
   const nonce = makeRenderNonce();
   const split = fade ? splitForFade(md, fade) : null;
   const markdown = (text: string, withCursor: boolean) => {
-    let processed = replaceCitationsWithElements(preprocessMath(text), displayNumberMap, nonce);
-    if (withCursor) processed += streamingCursorHtml(nonce);
+    let processed = inProse(
+      normalizeModelMarkdown(text),
+      (prose) => replaceCitationsWithElements(prose, displayNumberMap, nonce),
+      stripCitations,
+    );
+    // The cursor is HTML, so it goes after prose only: in a fenced block it
+    // would show as text, and on a closing fence's line it unmakes the fence.
+    if (withCursor && !endsInFence(processed)) processed += streamingCursorHtml(nonce);
     return (
-      <ReactMarkdown
-        remarkPlugins={[remarkGfm, remarkMath]}
-        rehypePlugins={[[rehypeOwnHtmlOnly, nonce], rehypeRaw, [rehypeSanitize, sanitizeSchema], rehypeKatexLazy, rehypeMarkCitationsAfterFigures]}
+      <RichText
+        text={processed}
+        answer={answerPipeline(nonce)}
         components={{
-          pre: makeMermaidPreRenderer(isStreaming),
+          pre: answerPre(isStreaming),
           table: AnswerTable,
           sup: makeCitationSup(sources, onCiteClick, activePdf),
           a: AnswerLink,
         }}
-      >
-        {processed}
-      </ReactMarkdown>
+      />
     );
   };
 
@@ -437,7 +416,6 @@ export function renderMarkdownAnswer(
           )}
         </div>
       )}
-      {isStreaming && <StreamingSkeleton />}
     </div>
   );
 }

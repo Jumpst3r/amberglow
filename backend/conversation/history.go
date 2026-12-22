@@ -7,6 +7,9 @@ import (
 	"regexp"
 	"strings"
 
+	"go.opentelemetry.io/otel/attribute"
+	oteltrace "go.opentelemetry.io/otel/trace"
+
 	"github.com/Jumpst3r/amberglow/backend/db"
 	"github.com/Jumpst3r/amberglow/backend/logging"
 )
@@ -122,6 +125,9 @@ type answerHistory struct {
 	// reformat follow-up reuses earlier passages only from papers Reader can
 	// still read (reusedSources); empty, none are reused.
 	Reader string
+	// Carried is set when the context holds the passages the previous
+	// answer cited (withCarriedSources).
+	Carried bool
 }
 
 // isFollowUp reports whether the question continues an earlier exchange.
@@ -155,9 +161,19 @@ const historyPreamble = "Earlier turns of this conversation, oldest first. They 
 
 const followUpInstruction = "The question below is a follow-up to that exchange. Resolve its pronouns and ellipses against it, then answer it in full from the sources — do not answer the previous question again.\n\n"
 
+// carriedInstruction follows followUpInstruction when the sources hold the
+// passages the previous answer cited (withCarriedSources).
+const carriedInstruction = "The passages the previous answer cited are among the sources above, with their papers' headers: a question about the papers it discussed is answered for every one of them from those passages and headers.\n\n"
+
 // reformatInstruction replaces followUpInstruction when the reader asked to
-// rework the previous answer rather than to learn something new.
-const reformatInstruction = "The question below asks to rework the previous answer — its form, length, emphasis or audience — rather than for new information. The sources above are the passages that answer was written from. Rewrite it as asked, keeping its substance and citing the same passages; do not drop findings the reader did not ask to drop.\n\n"
+// rework the previous answer rather than to learn something new. The
+// sources are every passage that answer was given (retrieveMultiDoc reuses
+// them), not only those it cited, so the instruction keeps the rework to
+// the papers it presented: a table built from the sources could gain a row
+// for a paper it never named, or for a paper it cited only for what that
+// paper says about another, and lose that finding from the other's row.
+const reformatInstruction = "The question below asks to rework the previous answer — its form, length, emphasis or audience — rather than for new information. The sources above are the passages that answer was written from. Rewrite it as asked, keeping its substance and citing the same passages; do not drop findings the reader did not ask to drop.\n\n" +
+	"Keep to the papers the previous answer presented as its subjects, even where the resolved question lists others; add a paper only when the question asks for more. The sources also hold passages that answer was given but did not use. A passage of one paper that it cited for what that paper says about another backs the other paper's entry, as it did before, and is not an entry of its own: keep every finding with the passage that backed it.\n\n"
 
 // questionSection renders the trailing question block of the user message,
 // including the earlier turns and the resolved standalone reading when
@@ -188,6 +204,9 @@ func (h answerHistory) questionSection(originalQuery string) string {
 			b.WriteString(reformatInstruction)
 		} else {
 			b.WriteString(followUpInstruction)
+			if h.Carried {
+				b.WriteString(carriedInstruction)
+			}
 		}
 	}
 	fmt.Fprintf(&b, "## Question\n\n%s", originalQuery)
@@ -216,7 +235,7 @@ func (h answerHistory) plannerContext() string {
 		fmt.Fprintf(&b, "Last answer (excerpt): %s\n", body)
 	}
 	if titles := last.focusTitles(); len(titles) > 0 {
-		fmt.Fprintf(&b, "Papers the last answer cited: %s\n", strings.Join(titles, "; "))
+		fmt.Fprintf(&b, "Papers whose passages the last answer cited (one may be cited only for what it says about another): %s\n", strings.Join(titles, "; "))
 	}
 	return b.String()
 }
@@ -296,6 +315,11 @@ func decodeStoredSources(raw json.RawMessage) []Source {
 		if s.ChunkIndex != nil {
 			src.ChunkIndex = *s.ChunkIndex
 		}
+		// Sources stored before passages had roles get theirs here, from
+		// the same heading and text retrieval derives them from.
+		if src.Role == "" {
+			src.Role = roleOf(src)
+		}
 		// A blank source is kept: the stored answer's citations index this
 		// list, so dropping one would shift every later citation. What reads
 		// passage text (reusedSources) skips blanks itself.
@@ -370,4 +394,217 @@ func (h answerHistory) priorExternalSources() []Source {
 		out = append(out, s)
 	}
 	return out
+}
+
+// Carried passages.
+//
+// A follow-up about the papers just discussed ("put those in a table with
+// year and venue") is retrieved for afresh, and the new search, ranked
+// against the new question, can leave out a paper the previous answer
+// rested on: its row then reads "not available", although the library
+// holds the paper. So a follow-up that reworks, drills into or expands the
+// previous answer (carriesPriorSources) always has in its context the
+// passages that answer cited, whatever retrieval and research chose, and
+// their papers' headers with them. They are added after the evidence gate,
+// which judges the new search alone, and after every cap on the context,
+// so nothing evicts them.
+
+// maxCarriedSources bounds the passages a follow-up carries, first one per
+// paper the previous answer cited, then the rest in order. A passage is some
+// 300 prompt tokens and each neighbour shown beside it as much again, so the
+// cap bounds the growth near 10,000 tokens; a passage the new search found
+// again adds nothing, and most are.
+const maxCarriedSources = 12
+
+// carriesPriorSources reports whether a follow-up of kind k keeps the
+// previous answer's cited passages in its context. A new topic does not,
+// nor a first question.
+func carriesPriorSources(k followUpKind) bool {
+	switch k {
+	case followUpReformat, followUpDrillDown, followUpElaborate:
+		return true
+	}
+	return false
+}
+
+// carriedCandidates is the previous answer's cited passages, at most
+// maxCarriedSources: the first of each paper, in order, then the others.
+// capped is how many cited passages the cap left out.
+func (t priorTurn) carriedCandidates() (out []Source, capped int) {
+	cited := t.citedSources()
+	var first, rest []Source
+	seen := make(map[string]bool)
+	for _, s := range cited {
+		if strings.TrimSpace(s.Text) == "" {
+			continue
+		}
+		if !seen[s.DocID] {
+			seen[s.DocID] = true
+			first = append(first, s)
+		} else {
+			rest = append(rest, s)
+		}
+	}
+	out = append(first, rest...)
+	if len(out) > maxCarriedSources {
+		return out[:maxCarriedSources], len(out) - maxCarriedSources
+	}
+	return out, 0
+}
+
+// Why a cited passage was not carried (rag.follow_up.carried_filtered.*).
+const (
+	// carryNotReusable: its paper failed a reuse check (reusableDocIDs):
+	// trashed, no longer readable by the reader, outside the scope, or no
+	// reader to check against.
+	carryNotReusable = "not_reusable"
+	// carryCheckFailed: the reuse checks could not be run.
+	carryCheckFailed = "check_failed"
+)
+
+var carryFilterReasons = []string{carryNotReusable, carryCheckFailed}
+
+// carriedSources holds the cited passages a follow-up's context lacks to
+// the checks a reused passage is (reusedSources): the paper is still the
+// searcher's, readable by the reader and inside the current scope. It
+// returns those that pass, and how many were left out, by reason.
+func carriedSources(ctx context.Context, hist answerHistory, searchUserID string, scope CollectionScope, missing []Source) (kept []Source, filtered map[string]int) {
+	filtered = map[string]int{}
+	if len(missing) == 0 {
+		return nil, filtered
+	}
+	var ids []string
+	seen := make(map[string]bool)
+	for _, s := range missing {
+		if !s.External && s.DocID != "" && !seen[s.DocID] {
+			seen[s.DocID] = true
+			ids = append(ids, s.DocID)
+		}
+	}
+	allowed, err := reusableDocIDs(hist.Reader, searchUserID, scope, libraryDocIDs(ids))
+	if err != nil {
+		logging.Ctx(ctx).Warnf("[conversation] checking carried passages failed (carrying only outside papers): %v", err)
+	}
+	for _, s := range missing {
+		switch {
+		case s.External || allowed[s.DocID]:
+			kept = append(kept, s)
+		case err != nil:
+			filtered[carryCheckFailed]++
+		default:
+			filtered[carryNotReusable]++
+		}
+	}
+	return kept, filtered
+}
+
+// carriedKey identifies a passage across turns: its paper and chunk, or its
+// paper and text when the chunk is unknown.
+func carriedKey(s Source) string {
+	if s.ChunkIndex >= 0 && !s.External {
+		return neighborKey(s.DocID, s.ChunkIndex)
+	}
+	return carriedTextKey(s)
+}
+
+// carriedTextKey identifies a passage by its paper and text, so that a
+// passage stored before chunk positions were (ChunkIndex -1) is the same
+// passage as its chunk found again with its position.
+func carriedTextKey(s Source) string {
+	return s.DocID + "\x00" + normalizeForMatch(s.Text)
+}
+
+// passageSet is the passages a context holds, by chunk and by text.
+type passageSet map[string]bool
+
+func passagesOf(sources []Source) passageSet {
+	set := make(passageSet, 2*len(sources))
+	for _, s := range sources {
+		set.add(s)
+	}
+	return set
+}
+
+func (p passageSet) add(s Source) {
+	p[carriedKey(s)] = true
+	p[carriedTextKey(s)] = true
+}
+
+func (p passageSet) has(s Source) bool {
+	return p[carriedKey(s)] || p[carriedTextKey(s)]
+}
+
+// missingCarried splits the cited passages into those sources already hold
+// (present: by chunk, or by text when either side lacks the chunk
+// position) and those they lack.
+func missingCarried(sources, cited []Source) (missing []Source, present int) {
+	have := passagesOf(sources)
+	for _, s := range cited {
+		if have.has(s) {
+			present++
+			continue
+		}
+		missing = append(missing, s)
+	}
+	return missing, present
+}
+
+// mergeCarried appends to sources the carried passages it does not already
+// hold, and returns how many passages and how many papers new to the
+// context were added. The sources keep their order and numbering; a
+// carried passage of a paper already in the context joins that paper's
+// group (formatSourceBlocksGrouped).
+func mergeCarried(sources, carried []Source) (merged []Source, added, newPapers int) {
+	have := passagesOf(sources)
+	papers := make(map[string]bool, len(sources))
+	for _, s := range sources {
+		papers[s.DocID] = true
+	}
+	merged = sources
+	for _, s := range carried {
+		if have.has(s) {
+			continue
+		}
+		have.add(s)
+		if !papers[s.DocID] {
+			papers[s.DocID] = true
+			newPapers++
+		}
+		merged = append(merged, s)
+		added++
+	}
+	return merged, added, newPapers
+}
+
+// withCarriedSources adds the passages the previous answer cited to a
+// follow-up's context (see Carried passages above), records on the span
+// what became of them (rag.follow_up.carried_*: candidates, of which
+// present were already in the context, sources were added, filtered were
+// left out by a reuse check, by reason, and capped were past the cap), and
+// marks hist so the answer prompt says they are there.
+func withCarriedSources(ctx context.Context, hist *answerHistory, searchUserID string, scope CollectionScope, sources []Source) []Source {
+	last := hist.last()
+	if !carriesPriorSources(hist.FollowUp) || last == nil {
+		return sources
+	}
+	cited, capped := last.carriedCandidates()
+	missing, present := missingCarried(sources, cited)
+	kept, filtered := carriedSources(ctx, *hist, searchUserID, scope, missing)
+	merged, added, newPapers := mergeCarried(sources, kept)
+	attrs := []attribute.KeyValue{
+		attribute.Int("rag.follow_up.carried_candidates", len(cited)),
+		attribute.Int("rag.follow_up.carried_present", present),
+		attribute.Int("rag.follow_up.carried_sources", added),
+		attribute.Int("rag.follow_up.carried_papers", newPapers),
+		attribute.Int("rag.follow_up.carried_capped", capped),
+	}
+	total := 0
+	for _, reason := range carryFilterReasons {
+		attrs = append(attrs, attribute.Int("rag.follow_up.carried_filtered."+reason, filtered[reason]))
+		total += filtered[reason]
+	}
+	attrs = append(attrs, attribute.Int("rag.follow_up.carried_filtered", total))
+	oteltrace.SpanFromContext(ctx).SetAttributes(attrs...)
+	hist.Carried = present+len(kept) > 0
+	return merged
 }

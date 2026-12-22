@@ -7,10 +7,7 @@ import { useResizablePane } from "../hooks/useResizablePane";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { EMPTY_SCOPE } from "../lib/chatScope";
 import ExternalSourcePane from "./conversation/ExternalSourcePane";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
-import remarkMath from "remark-math";
-import { rehypeKatexLazy, useKatexReady } from "../lib/lazyKatex";
+import RichText from "./RichText";
 
 import LazyPaneFallback from "./LazyPaneFallback";
 
@@ -23,7 +20,6 @@ import NerdStats from "./conversation/NerdStats";
 import { LivePipelineStatus } from "./OnboardingOverlay";
 import { useStreamingConversation } from "../hooks/useStreamingConversation";
 import { renderCitedAnswer, renderMarkdownAnswer } from "./conversation/AnswerRenderer";
-import AnswerLink, { MODEL_MARKDOWN_DISALLOWED } from "./conversation/AnswerLink";
 import ReferenceList from "./conversation/ReferenceList";
 import CopyAnswerButton from "./conversation/CopyAnswerButton";
 import { PublicFollowUpBar, PublicShareBar, PublicShareCta, PublicShareUnavailable, SharedPapers } from "./conversation/PublicShareChrome";
@@ -35,7 +31,10 @@ import ReadingControls from "./conversation/ReadingControls";
 import SourcePane from "./conversation/SourcePane";
 import ErrorModal from "./conversation/ErrorModal";
 import { AI_CREDITS_EXHAUSTED } from "../lib/aiCredits";
-import { CompletedFollowUp, ActiveFollowUp } from "./conversation/FollowUpSection";
+import { FollowUpTurn } from "./conversation/FollowUpSection";
+import { scrollToTopOfColumn } from "./conversation/scrollColumn";
+import SuggestionPills from "./conversation/SuggestionPills";
+import { replySuggestions } from "../lib/replySuggestions";
 import { ConversationSkeleton, FollowUpBar, PipelineWarning } from "./conversation/ConversationHelpers";
 import StoppedPanel from "./conversation/StoppedPanel";
 import ResearchTrail, { ResearchDeeperButton } from "./conversation/ResearchTrail";
@@ -65,7 +64,7 @@ import {
 } from "../lib/pendingChats";
 
 import {
-  preprocessMath,
+  citationPage,
   sharedReferenceItems,
   stripCiteMarkers,
   parseCitedAnswer,
@@ -94,8 +93,6 @@ const ANSWER_MIN_W = 520;
 const RESEARCH_DEEPER_QUERY = "Research this further";
 
 export default function ConversationPage({ onNewConversation, shareToken, signedIn = true }: { onNewConversation?: () => void; shareToken?: string; signedIn?: boolean }) {
-  // Re-render with KaTeX once an answer with math has loaded it (lib/lazyKatex).
-  useKatexReady();
   const { id } = useParams<{ id: string }>();
   const location = useLocation();
   const navigate = useNavigate();
@@ -175,9 +172,12 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
   // sending the reader off to another site. Its stored link (often an
   // open-access copy) is used when known.
   const externalLinks = useRef(new Map<string, string>());
+  // Numbers every request, so the open viewer can tell a second click on the
+  // same passage from a re-render (see ActivePdf.request).
+  const sourceRequest = useRef(0);
   const openSource = useCallback((pdf: ActivePdf & { url?: string }) => {
     if (pdf.url && isExternalDocId(pdf.docId)) externalLinks.current.set(pdf.docId, pdf.url);
-    setActivePdf({ docId: pdf.docId, page: pdf.page, highlightText: pdf.highlightText });
+    setActivePdf({ docId: pdf.docId, page: pdf.page, highlightText: pdf.highlightText, request: ++sourceRequest.current });
   }, []);
   const [refsHintVisible, setRefsHintVisible] = useState(
     () => localStorage.getItem("refs-hint-seen") !== "1",
@@ -203,7 +203,7 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
   );
 
   const hasAnswerContent = stream.tldr !== null || stream.markdownChunks.length > 0;
-  const streamingAnswer = isPending && hasAnswerContent && !stream.finalData;
+  const streamingAnswer = isPending && hasAnswerContent && !stream.finalData && !stopped;
   const showOverlay = isPending && !hasAnswerContent && !stream.finalData && !stream.error && !stopped;
 
   // ── Follow-up stream ──────────────────────────────────────
@@ -236,41 +236,48 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
   );
 
   // A follow-up shows no summary box, so its answer starts with the body: the
-  // loading panel stays until there is body text to replace it.
+  // status line stays until there is body text to replace it.
   const fuHasContent = followUpStream.markdownChunks.length > 0;
-  const fuStreaming = followUpQuery !== null && fuHasContent && !followUpStream.finalData;
+  const fuStreaming = followUpQuery !== null && fuHasContent && !followUpStream.finalData && !fuStopped;
   const fuShowOverlay = followUpQuery !== null && !fuHasContent && !followUpStream.finalData && !followUpStream.error && !fuStopped;
   const fuActive = followUpQuery !== null;
   // A failed or stopped follow-up must not lock the composer.
   const fuBusy = fuActive && !followUpStream.error && !fuStopped;
 
   const fuSources = useMemo<Source[]>(() => (followUpStream.sources as Source[] | null) ?? [], [followUpStream.sources]);
-  const fuMarkdownText = fuStreaming ? followUpStream.markdownChunks : "";
   const { displayNumberMap: fuDisplayNumberMap, citedItems: fuCitedItems } = useMemo(() => {
     if (followUpStream.markdownChunks.length > 0) return parseCitationsFromMarkdown(followUpStream.markdownChunks);
     return { displayNumberMap: new Map<string, number>(), citedItems: [] as CitationItem[] };
   }, [followUpStream.markdownChunks]);
-
-  const fuHandleCiteClick = (zeroBasedIndex: number, verbatimQuote?: string) => {
-    const source = fuSources[zeroBasedIndex];
-    if (source) openSource({ docId: source.doc_id, page: source.page, highlightText: verbatimQuote ?? "" });
-  };
+  // Research ran for this follow-up: the one part of its progress worth
+  // more than a line.
+  const fuResearch = followUpStream.stages.research !== "pending";
 
   const [cameFromStream, setCameFromStream] = useState(false);
 
-  // Asking a follow-up hands the rail back to its progress timeline: an open
-  // paper from the previous answer would otherwise hide what this one is
-  // drawing on. Every paper in the timeline opens again with one click.
+  // Each follow-up asked on this page is a turn with a key of its own, which
+  // it keeps when its saved answer replaces the streamed one (doneTurnKeys):
+  // the turn is updated in place rather than drawn again.
+  const [fuTurn, setFuTurn] = useState(0);
+  const [doneTurnKeys, setDoneTurnKeys] = useState<Record<string, string>>({});
+  const liveTurnKey = `turn-${fuTurn}`;
+
+  // A paper open beside the answer stays open: the reader may be reading it
+  // as they ask. On a phone the paper covers the answer, so it closes there
+  // to show the new question.
   const { retry: retryFollowUp, cancel: cancelFollowUp } = followUpStream;
   const askFollowUp = useCallback((q: string, research = false) => {
-    setActivePdf(null);
+    if (isPhoneViewport) setActivePdf(null);
     setFuStopped(false);
     setFollowUpResearch(research);
     // The same question again (after Stop) is a retry; state alone would not
     // restart the stream.
     if (q === followUpQuery) retryFollowUp();
-    else setFollowUpQuery(q);
-  }, [followUpQuery, retryFollowUp]);
+    else {
+      setFollowUpQuery(q);
+      setFuTurn((n) => n + 1);
+    }
+  }, [followUpQuery, retryFollowUp, isPhoneViewport]);
   const stopFollowUp = useCallback(() => {
     cancelFollowUp();
     setFuStopped(true);
@@ -283,34 +290,20 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
   const askTypedFollowUp = useCallback((q: string) => askFollowUp(q), [askFollowUp]);
   const researchDeeper = useCallback(() => askFollowUp(RESEARCH_DEEPER_QUERY, true), [askFollowUp]);
 
-  // Bring a new follow-up into view, and keep following it while its answer
-  // is written until the question reaches the top of the column. The reader
-  // scrolling themselves ends it.
-  const activeFollowUpRef = useRef<HTMLDivElement | null>(null);
-  const followingFuRef = useRef(false);
+  // A new follow-up is brought to the top of the column once, when it is
+  // sent. The turn holds a screen's room below its question
+  // (.followup-section--latest), so the answer is written into space already
+  // in view: nothing scrolls while it streams, and a reader who scrolls back
+  // up to the answer before it is left there.
+  const activeFollowUpRef = useRef<HTMLElement | null>(null);
   useEffect(() => {
-    if (followUpQuery === null) return;
-    followingFuRef.current = true;
-    const stopFollowing = () => { followingFuRef.current = false; };
-    window.addEventListener("wheel", stopFollowing, { passive: true });
-    window.addEventListener("touchmove", stopFollowing, { passive: true });
-    window.addEventListener("keydown", stopFollowing);
+    if (fuTurn === 0) return;
     const smooth = !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     const frame = requestAnimationFrame(() => {
       scrollToTopOfColumn(activeFollowUpRef.current, contentRef.current, smooth);
     });
-    return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener("wheel", stopFollowing);
-      window.removeEventListener("touchmove", stopFollowing);
-      window.removeEventListener("keydown", stopFollowing);
-    };
-  }, [followUpQuery, followUpStream.startedAt]);
-  const fuAnswerLength = followUpStream.markdownChunks.length;
-  useEffect(() => {
-    if (!followingFuRef.current || fuAnswerLength === 0) return;
-    scrollToTopOfColumn(activeFollowUpRef.current, contentRef.current, false);
-  }, [fuAnswerLength]);
+    return () => cancelAnimationFrame(frame);
+  }, [fuTurn]);
 
   // ── Finalization effects ──────────────────────────────────
   const navigatedRef = useRef(false);
@@ -342,13 +335,15 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
     const warning = followUpStream.warning;
     // A cached copy of the thread no longer holds all of it.
     if (id) forgetConversation(id);
+    const turnKey = liveTurnKey;
     startTransition(() => {
       setCompletedFollowUps((prev) => [...prev, d as unknown as ConversationData]);
+      if (d.id) setDoneTurnKeys((prev) => ({ ...prev, [d.id]: turnKey }));
       if (warning && d.id) setFuWarnings((prev) => ({ ...prev, [d.id]: warning }));
       setFollowUpQuery(null);
     });
     onNewConversationRef.current?.();
-  }, [followUpStream.finalData, followUpStream.warning, id]);
+  }, [followUpStream.finalData, followUpStream.warning, id, liveTurnKey]);
 
   // ── In-progress tracking ───────────────────────────────────
   // The sidebar lists a question from the moment it is sent. If the reader
@@ -544,7 +539,9 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
 
   // The rail shows the timeline while an answer is written (desktop); the
   // loading panel then leaves its own copy of the steps and papers out.
-  const railShowsTimeline = showTwoColumn && !activePdf && (mainLive || fuLive);
+  // A follow-up keeps the rail as it was (the reader's paper, or the hint)
+  // unless it researches, whose steps and papers are worth the room.
+  const railShowsTimeline = showTwoColumn && !activePdf && (mainLive || (fuLive && fuResearch));
 
   // A paper from a research step, live in the rail or in a saved trail. An
   // outside paper is labelled as opening its page, and the step knows little
@@ -668,11 +665,11 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
     }
   };
 
-  const handleCiteClick = (zeroBasedIndex: number, verbatimQuote?: string) => {
+  const handleCiteClick = (zeroBasedIndex: number, verbatimQuote?: string, page?: number) => {
     const sources = data?.sources ?? activeSources;
     if (!sources) return;
     const source = sources[zeroBasedIndex];
-    if (source) openSource({ docId: source.doc_id, page: source.page, highlightText: verbatimQuote ?? "" });
+    if (source) openSource({ docId: source.doc_id, page: citationPage(source, page), highlightText: verbatimQuote ?? "" });
   };
 
   const handleOpenPdf = (docId: string, page: number, highlightText: string) => {
@@ -896,19 +893,9 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
               </div>
             )}
             <div className="answer-text">
-              {stopped && !hasAnswerContent ? (
-                <StoppedPanel
-                  query={pendingQuery ?? ""}
-                  editing={editing}
-                  onEdit={() => setEditing(true)}
-                  onCancelEdit={() => setEditing(false)}
-                  onAskAgain={handleAskAgain}
-                  onSubmitEdit={handleSubmitEdit}
-                />
-              ) : showOverlay ? (
+              {showOverlay ? (
                 <LivePipelineStatus
                   stages={stream.stages}
-                  onStop={handleStopGenerating}
                   onAnswerNow={stream.answerNow}
                   answerNowSent={stream.answerNowSent}
                   sources={stream.sources}
@@ -933,9 +920,21 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
                   streamingAnswer ? stream.answerFade : null,
                 )
               ) : data?.answer ? (
-                <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatexLazy]} disallowedElements={MODEL_MARKDOWN_DISALLOWED} components={{ a: AnswerLink }}>{preprocessMath(data.answer)}</ReactMarkdown>
+                <RichText text={data.answer} />
               ) : null}
             </div>
+
+            {stopped && !isFinalized && (
+              <StoppedPanel
+                query={pendingQuery ?? ""}
+                partial={hasAnswerContent}
+                editing={editing}
+                onEdit={() => setEditing(true)}
+                onCancelEdit={() => setEditing(false)}
+                onAskAgain={handleAskAgain}
+                onSubmitEdit={handleSubmitEdit}
+              />
+            )}
 
             {readOnly && hasCitations && (
               <p className="share-refs-note">
@@ -956,6 +955,13 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
             )}
 
             {readOnly && !signedIn && <PublicShareCta paperCount={sharedPaperCount} />}
+
+            {/* A reply that asked for a clearer question, or found too
+                little, offers questions to ask next: on the latest turn
+                only, and not while a follow-up is being answered. */}
+            {!readOnly && isFinalized && completedFollowUps.length === 0 && !fuActive && (
+              <SuggestionPills suggestions={replySuggestions(data)} onSelect={askTypedFollowUp} />
+            )}
 
             {!readOnly && isFinalized && (
               <ResearchTrail stats={data?.stats} onOpen={openTimelineTarget} />
@@ -979,71 +985,72 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
           </div>
         )}
 
-        {/* Completed follow-ups, each with its own references and rating */}
-        {!readOnly && completedFollowUps.map((fu, i) => (
-          <CompletedFollowUp
-            key={fu.id || i}
-            followUp={fu}
-            warning={fuWarnings[fu.id]}
-            activePdf={activePdf}
-            onCiteClick={(docId, page, highlightText) => openSource({ docId, page, highlightText })}
-            onOpenStepPaper={openTimelineTarget}
-            onResearchDeeper={canResearchDeeper && i === completedFollowUps.length - 1 && !fuActive ? researchDeeper : undefined}
-          />
-        ))}
+        {/* The follow-ups, each with its own references and rating, and the
+            one being answered last. One list, so a turn keeps its place and
+            its element when its answer lands. */}
+        {!readOnly && [
+          ...completedFollowUps.map((fu, i) => {
+            const last = i === completedFollowUps.length - 1;
+            return (
+              <FollowUpTurn
+                key={doneTurnKeys[fu.id] ?? (fu.id || `saved-${i}`)}
+                query={fu.query}
+                followUp={fu}
+                warning={fuWarnings[fu.id]}
+                activePdf={activePdf}
+                onCiteClick={handleOpenPdf}
+                onOpenStepPaper={openTimelineTarget}
+                onResearchDeeper={canResearchDeeper && last && !fuActive ? researchDeeper : undefined}
+                onAskSuggestion={last && !fuActive ? askTypedFollowUp : undefined}
+                latest={last && !fuActive && fu.id in doneTurnKeys}
+              />
+            );
+          }),
+          fuActive ? (
+            <FollowUpTurn
+              key={liveTurnKey}
+              ref={activeFollowUpRef}
+              query={followUpQuery!}
+              warning={followUpStream.warning}
+              activePdf={activePdf}
+              onCiteClick={handleOpenPdf}
+              onOpenStepPaper={openTimelineTarget}
+              latest
+              live={{
+                markdown: followUpStream.markdownChunks,
+                fade: followUpStream.answerFade,
+                sources: fuSources,
+                displayNumberMap: fuDisplayNumberMap,
+                streaming: fuStreaming,
+                showStatus: fuShowOverlay,
+                error: followUpStream.error,
+                stages: followUpStream.stages,
+                agentSteps: followUpStream.agentSteps,
+                startedAt: followUpStream.startedAt,
+                critiqueIteration: followUpStream.critiqueIteration,
+                selfCritique: conversationSelfCritique,
+                trailInRail: railShowsTimeline,
+                stopped: fuStopped,
+                onAnswerNow: followUpStream.answerNow,
+                answerNowSent: followUpStream.answerNowSent,
+                onRetry: followUpStream.error?.error !== AI_CREDITS_EXHAUSTED ? retryFollowUp : undefined,
+                onAskAgain: askFollowUpAgain,
+                onSubmitEdit: askTypedFollowUp,
+              }}
+            />
+          ) : null,
+        ]}
 
-        {/* Active follow-up stream */}
-        {!readOnly && fuActive && (
-          <ActiveFollowUp
-            key={followUpQuery}
-            ref={activeFollowUpRef}
-            query={followUpQuery!}
-            markdownChunks={followUpStream.markdownChunks}
-            fade={followUpStream.answerFade}
-            markdownText={fuMarkdownText}
-            sources={fuSources}
-            displayNumberMap={fuDisplayNumberMap}
-            streaming={fuStreaming}
-            showOverlay={fuShowOverlay}
-            error={followUpStream.error}
-            warning={followUpStream.warning}
-            activePdf={activePdf}
-            stages={followUpStream.stages}
-            onCiteClick={fuHandleCiteClick}
-            LivePipelineStatus={LivePipelineStatus}
-            startedAt={followUpStream.startedAt}
-            critiqueIteration={followUpStream.critiqueIteration}
-            selfCritique={conversationSelfCritique}
-            draft={followUpStream.draft}
-            agentSteps={followUpStream.agentSteps}
-            foundInRail={railShowsTimeline}
-            stopped={fuStopped}
-            onStop={stopFollowUp}
-            onAnswerNow={followUpStream.answerNow}
-            answerNowSent={followUpStream.answerNowSent}
-            onRetry={retryFollowUp}
-            onAskAgain={askFollowUpAgain}
-            onSubmitEdit={askTypedFollowUp}
-          />
-        )}
-
-        {/* The composer closes the column and stays in reach while reading. */}
+        {/* The composer closes the column and stays in reach while reading.
+            It is one element throughout: while an answer is written the next
+            question can be drafted in it, and its button stops the answer. */}
         {!readOnly && !hasError && (isFinalized || completedFollowUps.length > 0 || streamingAnswer || showOverlay) && (
           <div className="followup-dock">
-            {!fuBusy && (isFinalized || completedFollowUps.length > 0) ? (
-              <FollowUpBar onSubmit={askTypedFollowUp} />
-            ) : (
-              <div className="followup-bar followup-bar--disabled" aria-disabled="true">
-                <input type="text" placeholder="Ask a follow-up question…" disabled aria-describedby="followup-wait-note" />
-                <span id="followup-wait-note" className="followup-bar__wait">Available when this answer is done</span>
-                <button type="button" disabled aria-label="Send">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <line x1="22" y1="2" x2="11" y2="13" />
-                    <polygon points="22 2 15 22 11 13 2 9 22 2" />
-                  </svg>
-                </button>
-              </div>
-            )}
+            <FollowUpBar
+              onSubmit={askTypedFollowUp}
+              busy={fuBusy || !(isFinalized || completedFollowUps.length > 0)}
+              onStop={fuBusy ? stopFollowUp : handleStopGenerating}
+            />
           </div>
         )}
         {/* A signed-out reader can start a follow-up; sending it asks them
@@ -1101,11 +1108,12 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
               <Suspense fallback={<LazyPaneFallback />}>
               {readOnly && shareToken ? (
                 <PublicPdfViewer
-                  key={`${activePdf.docId}-${activePdf.page}-${activePdf.highlightText}`}
+                  key={activePdf.docId}
                   token={shareToken}
                   docId={activePdf.docId}
                   page={activePdf.page}
                   highlightText={activePdf.highlightText}
+                  request={activePdf.request}
                 />
               ) : (
                 <SourcePane
@@ -1138,25 +1146,4 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
       )}
     </div>
   );
-}
-
-/**
- * Scrolls the answer column so `el` sits at its top, as far as the column
- * can scroll. On a desktop the column is its own scroller; stacked (phone,
- * narrow window) the page scrolls. Unlike scrollIntoView this moves only that
- * one scroller, never the workspace around it, which would drag the source
- * rail off screen.
- */
-function scrollToTopOfColumn(el: HTMLElement | null, column: HTMLElement | null, smooth: boolean) {
-  if (!el) return;
-  const behavior: ScrollBehavior = smooth ? "smooth" : "auto";
-  const margin = parseFloat(getComputedStyle(el).scrollMarginTop) || 0;
-  const columnScrolls = !!column && /(auto|scroll)/.test(getComputedStyle(column).overflowY) && column.scrollHeight > column.clientHeight;
-  if (column && columnScrolls) {
-    const delta = el.getBoundingClientRect().top - column.getBoundingClientRect().top - margin;
-    if (Math.abs(delta) > 1) column.scrollTo({ top: column.scrollTop + delta, behavior });
-    return;
-  }
-  const delta = el.getBoundingClientRect().top - margin;
-  if (Math.abs(delta) > 1) window.scrollTo({ top: window.scrollY + delta, behavior });
 }

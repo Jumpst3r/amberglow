@@ -9,18 +9,23 @@ export function citationKey(sourceIndex: number, verbatimQuote: string): string 
   return `${sourceIndex}\x00${verbatimQuote}`;
 }
 
-// ── Math pre-processing ───────────────────────────────────────
+// ── Citation page ─────────────────────────────────────────────
 
-export function preprocessMath(text: string): string {
-  const parts = text.split(/(```[\s\S]*?```|`[^`]*?`)/g);
-  return parts
-    .map((part, i) => {
-      if (i % 2 === 1) return part;
-      let out = part.replace(/\\\[([\s\S]*?)\\\]/g, (_m, inner) => `$$${inner}$$`);
-      out = out.replace(/\\\(([\s\S]*?)\\\)/g, (_m, inner) => `$${inner}$`);
-      return out;
-    })
-    .join("");
+/** The page a citation shows and opens: the page its quote is on, as the
+ *  server found it, or else the cited passage's own page. Every view of a
+ *  citation (its mark and preview, the reference list, the PDF it opens, the
+ *  export) reads its page here, so they cannot disagree. */
+export function citationPage(source: Pick<Source, "page">, page?: number): number {
+  return typeof page === "number" && Number.isSafeInteger(page) && page > 0 ? page : source.page;
+}
+
+/** The server's page for each of an answer's quotes, by citationKey. */
+export function citationPages(refs: Iterable<{ source_index: number; quote: string; page?: number }>): Map<string, number> {
+  const pages = new Map<string, number>();
+  for (const ref of refs) {
+    if (ref.page && ref.page > 0) pages.set(citationKey(ref.source_index, ref.quote), ref.page);
+  }
+  return pages;
 }
 
 // ── Markdown citation regex ───────────────────────────────────
@@ -122,7 +127,7 @@ export function parseCitationsFromCitedAnswer(answer: CitedAnswer): {
       const key = citationKey(ref.source_index, ref.quote);
       if (!displayNumberMap.has(key)) {
         displayNumberMap.set(key, counter);
-        citedItems.push({ sourceIndex: ref.source_index, verbatimQuote: ref.quote, displayNum: counter });
+        citedItems.push({ sourceIndex: ref.source_index, verbatimQuote: ref.quote, displayNum: counter, page: ref.page });
         counter++;
       }
     }
@@ -132,6 +137,11 @@ export function parseCitationsFromCitedAnswer(answer: CitedAnswer): {
 
 export function stripCiteMarkers(text: string): string {
   return text.replace(CITE_MARKER_RE, "");
+}
+
+/** Text with its `[^N|quote]` citation markers removed. */
+export function stripCitations(text: string): string {
+  return text.replace(CITATION_RE, "");
 }
 
 export function replaceCiteMarkersWithElements(
@@ -188,7 +198,7 @@ function appendFootnotes(lines: string[], citedItems: CitationItem[], sources: S
       if (source.authors) parts.push(source.authors);
       if (source.description) parts.push(source.description);
       if (source.version) parts.push(source.version);
-      parts.push(`p. ${source.page}`);
+      parts.push(`p. ${citationPage(source, item.page)}`);
       const label = parts.join(", ");
       lines.push(item.verbatimQuote ? `[^${item.displayNum}]: ${label} — "${item.verbatimQuote}"` : `[^${item.displayNum}]: ${label}`);
     }

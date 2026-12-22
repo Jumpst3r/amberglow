@@ -89,7 +89,7 @@ func TestDemoteNoiseSections(t *testing.T) {
 		{SectionHeading: "References", Score: 0.95},
 		{SectionHeading: "Results", Score: 0.60},
 	}
-	out := demoteNoiseSections(sources)
+	out := demoteNoiseSections(sources, "")
 	if out[0].SectionHeading != "Results" {
 		t.Errorf("expected References chunk to be demoted; first heading was %q (score=%.3f)", out[0].SectionHeading, out[0].Score)
 	}
@@ -381,5 +381,50 @@ func TestVerifyCitationsReattributesQuoteToAdjacentSource(t *testing.T) {
 	}
 	if refs[0].SourceIndex != 2 || refs[1].SourceIndex != 2 || refs[2].SourceIndex != 1 {
 		t.Errorf("source indices = %d, %d, %d; want 2, 2, 1", refs[0].SourceIndex, refs[1].SourceIndex, refs[2].SourceIndex)
+	}
+}
+
+func TestDemoteMetadataAndReferenceFormatChunks(t *testing.T) {
+	refBlock := "ACM Reference Format:\nA. Author and B. Author. 2024. A Log-Structured Merge Tree for Tiered Storage. In Proceedings of a Systems Conference. ACM, New York, NY, USA, 14 pages. https://doi.org/10.1145/0000000.0000000"
+	sources := []Source{
+		{SectionHeading: rag.MetaHeading, Text: "Permission to make digital or hard copies | Copyright held by the owner", Score: 0.93},
+		{SectionHeading: "", Text: refBlock, Score: 0.92},
+		{SectionHeading: "Abstract", Text: "We present a compaction policy for LSM trees that halves write amplification.", Score: 0.80},
+	}
+	out := demoteNoiseSections(sources, "")
+	if out[0].SectionHeading != "Abstract" {
+		t.Fatalf("first source = %q (%.2f), want the abstract", out[0].SectionHeading, out[0].Score)
+	}
+}
+
+func TestIsReferenceFormatBlock(t *testing.T) {
+	block := "ACM Reference Format: C. Author. 2023. Raft Revisited. In Proceedings of a Distributed Systems Workshop. ACM, New York, NY, USA, 8 pages. https://doi.org/10.1145/1111111.1111111"
+	prose := strings.Repeat("Leader election completes within two round trips in the common case, and the log is replicated to a quorum before commit. ", 6)
+	cases := []struct {
+		name string
+		text string
+		want bool
+	}{
+		{"block alone", block, true},
+		{"block after a short line", "KEYWORDS consensus, replication\n" + block, true},
+		{"block then a long introduction", block + "\n1 INTRODUCTION\n" + prose, false},
+		{"no block", prose, false},
+		{"phrase in passing inside prose", prose + " The ACM reference format is described elsewhere.", false},
+	}
+	for _, c := range cases {
+		if got := isReferenceFormatBlock(c.text); got != c.want {
+			t.Errorf("%s: isReferenceFormatBlock = %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+func TestAnswerContractsSayMentioningIsNotDoing(t *testing.T) {
+	for _, biblio := range []bool{true, false} {
+		c := answerContractFor(biblio)
+		for _, want := range []string{"Mentioning is not doing", "threat model or related work", "out of scope"} {
+			if !strings.Contains(c, want) {
+				t.Errorf("contract (biblio=%v) lacks %q", biblio, want)
+			}
+		}
 	}
 }

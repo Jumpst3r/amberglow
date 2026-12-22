@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
+import RichText from "../RichText";
 
 interface CardState {
   num: string;
@@ -130,7 +131,7 @@ export default function CitationHoverCard({ rootRef }: { rootRef: RefObject<HTML
           ? <span className="cite-card__page">abstract</span>
           : card.page && <span className="cite-card__page">p. {card.page}</span>}
       </div>
-      {card.quote && <p className="cite-card__quote">“{card.quote}”</p>}
+      {card.quote && <p className="cite-card__quote">“<RichText text={card.quote} mode="math" />”</p>}
       <div className="cite-card__hint">
         {card.external ? "Not in your library. Click to open the paper's page" : "Click to open at this passage"}
       </div>

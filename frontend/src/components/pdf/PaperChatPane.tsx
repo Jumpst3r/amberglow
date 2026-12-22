@@ -2,13 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AI_CREDITS_EXHAUSTED, creditsBlockAnswers, creditsExhaustedMessage, emitAICreditsChanged, emitAICreditsRefused } from "../../lib/aiCredits";
 import { useAICredits } from "../../hooks/useAICredits";
 import AICreditsBlockedNote from "../AICreditsBlockedNote";
-import ReactMarkdown from "react-markdown";
-import AnswerLink, { MODEL_MARKDOWN_DISALLOWED } from "../conversation/AnswerLink";
-import remarkGfm from "remark-gfm";
-import remarkMath from "remark-math";
-import { rehypeKatexLazy, useKatexReady } from "../../lib/lazyKatex";
+import RichText from "../RichText";
 import { authFetch } from "../../lib/authFetch";
-import { preprocessMath } from "../../utils/citationHelpers";
 
 // Turn-by-turn chat with the paper open in reading mode. The backend hands the
 // paper's full text (first 30 pages of a longer one) to the heavy model with
@@ -51,8 +46,6 @@ interface PaperChatPaneProps {
 export default function PaperChatPane({ docId }: PaperChatPaneProps) {
   const { credits } = useAICredits();
   const outOfCredits = creditsBlockAnswers(credits);
-  // Re-render with KaTeX once an answer with math has loaded it (lib/lazyKatex).
-  useKatexReady();
   const [messages, setMessages] = useState<ChatMessage[]>(() => sessions.get(docId)?.messages ?? []);
   const [coverage, setCoverage] = useState<PaperCoverage | null>(() => sessions.get(docId)?.coverage ?? null);
   const [input, setInput] = useState("");
@@ -225,9 +218,7 @@ export default function PaperChatPane({ docId }: PaperChatPaneProps) {
           <div key={i} className={`paper-chat-msg paper-chat-msg--${m.role}`}>
             {m.role === "assistant" ? (
               <div className="paper-chat-md">
-                <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatexLazy]} disallowedElements={MODEL_MARKDOWN_DISALLOWED} components={{ a: AnswerLink }}>
-                  {preprocessMath(m.content)}
-                </ReactMarkdown>
+                <RichText text={m.content} />
               </div>
             ) : (
               <div className="paper-chat-user-text">{m.content}</div>

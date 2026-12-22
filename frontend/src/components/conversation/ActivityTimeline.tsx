@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { AgentStep, PipelineStage, StageStatus, StepPaper, StreamPlan } from "../../hooks/useStreamingConversation";
 import { displayTitle, formatPages, passagePreview } from "../../lib/sourceDisplay";
+import RichText from "../RichText";
 import { shortAuthors } from "../../lib/authors";
 import { timelineNodes, type NodeState } from "../../lib/activityTimeline";
 
@@ -113,7 +114,7 @@ function Shortlist({ papers, onOpen }: { papers: ShortlistPaper[]; onOpen: (t: O
               </span>
               <span className="rail-found__body">
                 <span className="rail-found__name">{p.title}</span>
-                {p.text && <span className="rail-found__snippet">{passagePreview(p.text)}</span>}
+                {p.text && <span className="rail-found__snippet"><RichText text={passagePreview(p.text)} mode="math" /></span>}
                 <span className="rail-found__meta">
                   <span className="rail-found__strength" aria-hidden="true">
                     <span style={{ width: `${Math.round((p.passages / max) * 100)}%` }} />
@@ -187,7 +188,7 @@ export function ActivityTimeline({
           <li key={n.id} className={`timeline__item timeline__item--${n.state} timeline__item--${n.kind}`}>
             <NodeMark state={n.state} />
             <div className="timeline__body">
-              <p className="timeline__title">{n.title}</p>
+              <p className="timeline__title"><RichText text={n.title} mode="math" /></p>
               {n.kind === "shortlist" ? (
                 <Shortlist papers={shortlist} onOpen={onOpen} />
               ) : (
@@ -195,7 +196,7 @@ export function ActivityTimeline({
                   {n.detail && <p className="timeline__detail">{n.detail}</p>}
                   {n.queries && (
                     <ul className="timeline__queries" aria-label="Searches">
-                      {n.queries.map((q) => <li key={q}>{q}</li>)}
+                      {n.queries.map((q) => <li key={q}><RichText text={q} mode="math" /></li>)}
                     </ul>
                   )}
                   {n.step?.papers && n.step.papers.length > 0 && !n.collapsed && (

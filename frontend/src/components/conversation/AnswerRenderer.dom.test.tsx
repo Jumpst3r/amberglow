@@ -77,6 +77,20 @@ describe("renderCitedAnswer", () => {
     const map = new Map([[citationKey(1, quote), 1]]);
     expect(() => mount(renderCitedAnswer(answer, sources, map, noop))).not.toThrow();
   });
+  it("shows dollar amounts as text and keeps a quote with a dollar sign", () => {
+    const quote = "priced at $5 and $6";
+    const answer: CitedAnswer = {
+      tldr: "",
+      parts: [{ markdown: "A kit costs $500 and a full setup under $1000 {cite:0}, so $n$ kits cost more.", references: [{ source_index: 1, quote }] }],
+    };
+    const { displayNumberMap } = parseCitationsFromCitedAnswer(answer);
+    const el = mount(renderCitedAnswer(answer, sources, displayNumberMap, noop));
+    expect(el.textContent).toContain("A kit costs $500 and a full setup under $1000");
+    // One formula: raw until KaTeX has loaded (an earlier test may start the
+    // lazy load), set by KaTeX after.
+    expect(el.querySelectorAll("code.language-math, span.katex")).toHaveLength(1);
+    expect(el.querySelector("sup.citation-ref")?.getAttribute("data-tip-quote")).toBe(quote);
+  });
 });
 
 describe("renderMarkdownAnswer", () => {
@@ -104,5 +118,16 @@ describe("renderMarkdownAnswer", () => {
     expect(ext.getAttribute("rel")).toBe("noopener noreferrer nofollow");
     expect(local.getAttribute("target")).toBeNull();
     expect(local.getAttribute("rel")).toContain("nofollow");
+  });
+
+  it("shows dollar amounts as text and keeps a quote with a dollar sign", () => {
+    const md = "Between $5 and $10 per hour [^1|priced at $5 and $6], or $x$ in total.";
+    const { displayNumberMap } = parseCitationsFromMarkdown(md);
+    const el = mount(renderMarkdownAnswer(md, "", sources, displayNumberMap, noop, false));
+    expect(el.textContent).toContain("Between $5 and $10 per hour");
+    // One formula: raw until KaTeX has loaded (an earlier test may start the
+    // lazy load), set by KaTeX after.
+    expect(el.querySelectorAll("code.language-math, span.katex")).toHaveLength(1);
+    expect(el.querySelector("sup.citation-ref")?.getAttribute("data-tip-quote")).toBe("priced at $5 and $6");
   });
 });

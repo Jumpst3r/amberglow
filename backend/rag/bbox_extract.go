@@ -300,10 +300,6 @@ func stripInvalidXMLChars(s string) string {
 	return string(buf)
 }
 
-// captionPrefix matches the leading tokens of figure/listing/table/algorithm
-// captions, whose blocks are dropped.
-var captionPrefix = regexp.MustCompile(`(?i)^(figure|fig\.?|table|tbl\.?|listing|algorithm|algo\.?|alg\.?)\s*\d`)
-
 // renderBboxPage filters the page's blocks (captions, fragments,
 // footnotes, rotated text) and emits the kept blocks as paragraphs in
 // reading order. It returns (text, openTail): openTail is the final
@@ -321,7 +317,7 @@ func renderBboxPage(p bbPage) (string, string) {
 	// like "model." alone at the top of a column.
 	cands := make([]bbCand, 0, len(p.Blocks))
 	for bi, b := range p.Blocks {
-		if isCaptionBlock(b) || isRotatedBlock(b) || isFootnoteBlock(b, medianLineHeight, p.Height) {
+		if opensWithCaption(blockPlainText(b)) || isRotatedBlock(b) || isFootnoteBlock(b, medianLineHeight, p.Height) {
 			continue
 		}
 		if isPageNumberBlock(b) {
@@ -687,23 +683,6 @@ func nearestColumn(x float64, centers []float64) int {
 		}
 	}
 	return best
-}
-
-// isCaptionBlock reports whether the block's first line opens with a
-// caption tag (Figure N., Listing N., Table N., Algorithm N.).
-func isCaptionBlock(b bbBlock) bool {
-	if len(b.Lines) == 0 || len(b.Lines[0].Words) == 0 {
-		return false
-	}
-	var head []string
-	for i, w := range b.Lines[0].Words {
-		if i >= 3 {
-			break
-		}
-		head = append(head, w.Text)
-	}
-	first := strings.Join(head, " ")
-	return captionPrefix.MatchString(first)
 }
 
 // isRotatedBlock reports whether the block is taller than 3x its width, the

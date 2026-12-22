@@ -6,6 +6,7 @@ import { useFloatingGeometry } from "./useFloatingAnchor";
 import type { AnchorRect } from "./types";
 import { UnpaywallImportButton } from "../library/discoveryPrimitives";
 import { CheckIcon, CloseIcon, CopyIcon, ExternalIcon, LocateIcon } from "./annotationIcons";
+import RichText from "../RichText";
 
 export interface ReferencePreview {
   title: string;
@@ -160,7 +161,7 @@ export default function ReferenceCard({ state, collection, alreadyImported, onIm
         )}
         {abstract && (
           <div className={`ref-card__abstract${expanded ? " ref-card__abstract--open" : ""}`}>
-            <p>{abstract}</p>
+            <p><RichText text={abstract} mode="math" /></p>
             {abstract.length > 260 && (
               <button type="button" className="ref-card__more" onClick={() => setExpanded((v) => !v)}>
                 {expanded ? "Show less" : "Show more"}

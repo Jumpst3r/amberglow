@@ -7,6 +7,7 @@ import { LoginLink } from "../LoginLink";
 import { useSignupMode } from "../../hooks/useSignInProviders";
 
 import type { CitationItem, Source } from "../../types/conversation";
+import { citationPage } from "../../utils/citationHelpers";
 
 /* The frame around a conversation opened from a share link
    (/share/conversation/:token): whose page this is, that it is read-only,
@@ -96,7 +97,7 @@ export function SharedPapers({ citedItems, sources, onOpen }: {
               <button
                 type="button"
                 className="shared-papers__item"
-                onClick={() => onOpen(source.doc_id, source.page, item.verbatimQuote)}
+                onClick={() => onOpen(source.doc_id, citationPage(source, item.page), item.verbatimQuote)}
                 title={title}
               >
                 <span className="shared-papers__title">{title}</span>

@@ -1,9 +1,5 @@
-import ReactMarkdown from "react-markdown";
-import AnswerLink, { MODEL_MARKDOWN_DISALLOWED } from "../conversation/AnswerLink";
-import remarkGfm from "remark-gfm";
-import remarkMath from "remark-math";
-import { rehypeKatexLazy, useKatexReady } from "../../lib/lazyKatex";
-import { normalizeMathDelimiters } from "../../lib/mathDelimiters";
+import type { Components } from "react-markdown";
+import RichText from "../RichText";
 
 /** One `## Heading` block of the generated summary. */
 interface SummarySection {
@@ -34,14 +30,18 @@ function splitSummarySections(markdown: string): SummarySection[] {
     .filter((sec) => sec.body !== "");
 }
 
+const SUMMARY_COMPONENTS: Components = {
+  h1: ({ children }) => <h3 className="doc-summary-heading">{children}</h3>,
+  h2: ({ children }) => <h3 className="doc-summary-heading">{children}</h3>,
+  h3: ({ children }) => <h3 className="doc-summary-heading">{children}</h3>,
+  p: ({ children }) => <p className="doc-summary-text">{children}</p>,
+};
+
 /**
  * The generated summary as the paper detail pane sets it. Shared with the
  * conversation's source pane so a paper reads the same wherever it is opened.
  */
 export default function DocAiSummary({ summary }: { summary: string }) {
-  // Math is set as answers set it (KaTeX, fetched once a formula appears);
-  // re-render when it has arrived.
-  useKatexReady();
   // Strip an outer code fence first (the LLM sometimes wraps the
   // whole summary in ```markdown … ```), then cut the Sample
   // Questions section. Doing this in the other order would remove
@@ -50,24 +50,9 @@ export default function DocAiSummary({ summary }: { summary: string }) {
   let displaySummary = summary.trim().replace(/^(?:`{3,}|~{3,})[^\n]*\n([\s\S]*?)\n?(?:`{3,}|~{3,})\s*$/i, "$1").trim();
   const sqIdx = displaySummary.indexOf("## Sample Questions");
   if (sqIdx !== -1) displaySummary = displaySummary.slice(0, sqIdx).trimEnd();
-  displaySummary = normalizeMathDelimiters(displaySummary);
 
-  const md = (body: string) => (
-    <ReactMarkdown
-      remarkPlugins={[remarkGfm, remarkMath]}
-      rehypePlugins={[rehypeKatexLazy]}
-      disallowedElements={MODEL_MARKDOWN_DISALLOWED}
-      components={{
-        a: AnswerLink,
-        h1: ({ children }) => <h3 className="doc-summary-heading">{children}</h3>,
-        h2: ({ children }) => <h3 className="doc-summary-heading">{children}</h3>,
-        h3: ({ children }) => <h3 className="doc-summary-heading">{children}</h3>,
-        p: ({ children }) => <p className="doc-summary-text">{children}</p>,
-      }}
-    >
-      {body}
-    </ReactMarkdown>
-  );
+  // Math is set as answers set it (RichText: KaTeX, fetched once a formula appears).
+  const md = (body: string) => <RichText text={body} components={SUMMARY_COMPONENTS} />;
 
   // The summary normally has fixed headings (Overview, Methodology, Results,
   // Limitations), each set as a labelled row.
@@ -77,7 +62,7 @@ export default function DocAiSummary({ summary }: { summary: string }) {
     <dl className="doc-ai-rows">
       {sections.map((sec) => (
         <div className="doc-ai-row" key={sec.label}>
-          <dt className="doc-ai-row__label">{sec.label}</dt>
+          <dt className="doc-ai-row__label"><RichText text={sec.label} inline /></dt>
           <dd className="doc-ai-row__body">{md(sec.body)}</dd>
         </div>
       ))}

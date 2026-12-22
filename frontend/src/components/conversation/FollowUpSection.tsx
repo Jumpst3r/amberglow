@@ -1,21 +1,20 @@
 import { forwardRef, useState } from "react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
-import remarkMath from "remark-math";
-import { rehypeKatexLazy, useKatexReady } from "../../lib/lazyKatex";
+import FollowUpStatus from "./FollowUpStatus";
+import RichText from "../RichText";
 
 import { renderCitedAnswer, renderMarkdownAnswer } from "./AnswerRenderer";
-import AnswerLink, { MODEL_MARKDOWN_DISALLOWED } from "./AnswerLink";
 import ReferenceList from "./ReferenceList";
 import CopyAnswerButton from "./CopyAnswerButton";
 import FeedbackForm from "../FeedbackForm";
 import NerdStats from "./NerdStats";
 import StoppedPanel from "./StoppedPanel";
 import ResearchTrail, { ResearchDeeperButton } from "./ResearchTrail";
+import SuggestionPills from "./SuggestionPills";
+import { replySuggestions } from "../../lib/replySuggestions";
 import type { OpenTarget } from "./ActivityTimeline";
 import { PipelineWarning } from "./ConversationHelpers";
 import {
-  preprocessMath,
+  citationPage,
   stripCiteMarkers,
   detectAnswerFormat,
   parseMarkdownAnswer,
@@ -30,8 +29,45 @@ import { usePreloadCitedPdfs } from "../../hooks/usePreloadCitedPdfs";
 import type { AnswerFade } from "../../hooks/useSmoothAnswer";
 import { polishQuery } from "../../utils/polishQuery";
 
-interface CompletedFollowUpProps {
-  followUp: ConversationData;
+/** A follow-up whose answer is still being written: the stream's state and
+ *  what the reader can do meanwhile. */
+export interface LiveFollowUp {
+  /** The answer so far, as the reader sees it (smoothed). */
+  markdown: string;
+  /** A replacement fading in the streamed text (useSmoothAnswer). */
+  fade?: AnswerFade | null;
+  sources: Source[];
+  displayNumberMap: Map<string, number>;
+  /** Text is arriving. */
+  streaming: boolean;
+  /** Nothing of the answer yet: the status line stands in for it. */
+  showStatus: boolean;
+  error: { error?: string; message?: string } | null;
+  stages: Record<PipelineStage, StageStatus>;
+  agentSteps?: AgentStep[];
+  startedAt?: number | null;
+  critiqueIteration?: number | null;
+  selfCritique?: boolean;
+  /** The rail beside the answer lists the research steps (desktop). */
+  trailInRail?: boolean;
+  /** The reader pressed Stop. What had arrived of the answer stays. */
+  stopped?: boolean;
+  /** Ends research and answers from what it found. */
+  onAnswerNow?: () => void;
+  answerNowSent?: boolean;
+  /** Absent when another try cannot help (out of AI credits). */
+  onRetry?: () => void;
+  /** Ask the question again, as asked or as edited, after Stop. */
+  onAskAgain?: () => void;
+  onSubmitEdit?: (query: string) => void;
+}
+
+interface FollowUpTurnProps {
+  query: string;
+  /** The saved answer, once it has landed. */
+  followUp?: ConversationData | null;
+  /** The stream, while the answer is written (ignored once followUp is set). */
+  live?: LiveFollowUp | null;
   activePdf: ActivePdf | null;
   onCiteClick: (docId: string, page: number, highlightText: string) => void;
   /** The stream's warning about this answer (e.g. thin evidence), if any. */
@@ -40,6 +76,13 @@ interface CompletedFollowUpProps {
   onOpenStepPaper: (target: OpenTarget) => void;
   /** Offered on the latest answer: research its question further. */
   onResearchDeeper?: () => void;
+  /** Offered on the latest reply: ask one of its suggested questions as the
+   *  next follow-up. Without it no suggestions are shown. */
+  onAskSuggestion?: (question: string) => void;
+  /** The turn just asked on this page: it holds a screen's room below its
+   *  question, so the question can be brought to the top of the column when
+   *  it is sent and the answer is written into space already there. */
+  latest?: boolean;
 }
 
 // A follow-up has no "In short" box: it continues an answer the reader has
@@ -47,159 +90,102 @@ interface CompletedFollowUpProps {
 // model still writes one (the next turn's context carries it); the page and
 // the export leave it out.
 
-export function CompletedFollowUp({ followUp: fu, activePdf, onCiteClick, warning, onOpenStepPaper, onResearchDeeper }: CompletedFollowUpProps) {
-  // Re-render with KaTeX once an answer with math has loaded it (lib/lazyKatex).
-  useKatexReady();
-  const [warningDismissed, setWarningDismissed] = useState(false);
-  const fuFmt = fu.structured_answer ? detectAnswerFormat(fu.structured_answer) : null;
-  const fuCitedAns = fu.structured_answer ? parseCitedAnswer(fu.structured_answer) : null;
-  const fuMd = fu.structured_answer ? parseMarkdownAnswer(fu.structured_answer) : null;
-  const fuSrcs: Source[] = fu.sources ?? [];
-  const { displayNumberMap: fuDnm, citedItems: fuCited } = fuFmt === "cited" && fuCitedAns
-    ? parseCitationsFromCitedAnswer(fuCitedAns)
-    : fuFmt === "markdown" && fuMd
-    ? parseCitationsFromMarkdown(fuMd.markdown)
-    : { displayNumberMap: new Map<string, number>(), citedItems: [] as CitationItem[] };
-  usePreloadCitedPdfs(fuCited, fuSrcs);
-  const fuCiteClick = (idx: number, quote?: string) => {
-    const src = fuSrcs[idx];
-    if (src) onCiteClick(src.doc_id, src.page, quote ?? "");
-  };
-
-  const copyText = () => buildMarkdownExport(fu, fuFmt, fuMd, fuCited, [], fuCitedAns);
-
-  return (
-    <div className="followup-section">
-      <div className="conversation-query conversation-query--followup" data-question={polishQuery(fu.query)}>
-        <span className="sr-only">Follow-up</span>
-        <p>{polishQuery(fu.query)}</p>
-      </div>
-      {warning && !warningDismissed && (
-        <PipelineWarning message={warning} onDismiss={() => setWarningDismissed(true)} />
-      )}
-      <div className="conversation-answer">
-        <div className="answer-text">
-          {fuFmt === "cited" && fuCitedAns
-            ? renderCitedAnswer({ ...fuCitedAns, tldr: "" }, fuSrcs, fuDnm, fuCiteClick, undefined, activePdf)
-            : fuFmt === "markdown" && fuMd
-            ? renderMarkdownAnswer(fuMd.markdown, "", fuSrcs, fuDnm, fuCiteClick, false, activePdf)
-            : fu.answer
-            ? <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatexLazy]} disallowedElements={MODEL_MARKDOWN_DISALLOWED} components={{ a: AnswerLink }}>{preprocessMath(fu.answer)}</ReactMarkdown>
-            : null}
-        </div>
-        <ReferenceList
-          citedItems={fuCited}
-          sources={fuSrcs}
-          activePdf={activePdf}
-          onOpenPdf={onCiteClick}
-        />
-        <ResearchTrail stats={fu.stats} onOpen={onOpenStepPaper} />
-        <div className="answer-footer">
-          {onResearchDeeper && (fu.stats?.pipeline === undefined || fu.stats.pipeline === "multi_doc") && (
-            <ResearchDeeperButton researched={!!fu.stats?.research_trigger} onClick={onResearchDeeper} />
-          )}
-          {fu.id && <FeedbackForm conversationId={fu.id} />}
-          <CopyAnswerButton getText={copyText} label="Copy this answer" iconOnly />
-          <NerdStats
-            stats={fu.stats}
-            sources={fuSrcs}
-            citedItems={fuCited}
-            durationMs={fu.duration_ms}
-            traceId={fu.trace_id}
-          />
-        </div>
-      </div>
-    </div>
-  );
-}
-
-interface ActiveFollowUpProps {
-  query: string;
-  markdownChunks: string;
-  /** A replacement fading in the streamed text (useSmoothAnswer). */
-  fade?: AnswerFade | null;
-  markdownText: string;
-  sources: Source[];
-  displayNumberMap: Map<string, number>;
-  streaming: boolean;
-  showOverlay: boolean;
-  error: { message?: string } | null;
-  warning?: string | null;
-  activePdf: ActivePdf | null;
-  stages: Record<PipelineStage, StageStatus>;
-  onCiteClick: (zeroBasedIndex: number, verbatimQuote?: string) => void;
-  LivePipelineStatus: React.ComponentType<{
-    stages: Record<PipelineStage, StageStatus>;
-    onStop?: () => void;
-    sources?: Source[] | null;
-    startedAt?: number | null;
-    critiqueIteration?: number | null;
-    selfCritique?: boolean;
-    draft?: string | null;
-    foundInRail?: boolean;
-    agentSteps?: AgentStep[];
-    onAnswerNow?: () => void;
-    answerNowSent?: boolean;
-  }>;
-  startedAt?: number | null;
-  critiqueIteration?: number | null;
-  selfCritique?: boolean;
-  draft?: string | null;
-  agentSteps?: AgentStep[];
-  /** The rail beside the answer shows the progress timeline (desktop). */
-  foundInRail?: boolean;
-  /** The reader pressed Stop before any of the answer arrived. */
-  stopped?: boolean;
-  onStop?: () => void;
-  /** Ends research and answers from what it found. */
-  onAnswerNow?: () => void;
-  answerNowSent?: boolean;
-  onRetry?: () => void;
-  /** Ask the question again, as asked or as edited, after Stop. */
-  onAskAgain?: () => void;
-  onSubmitEdit?: (query: string) => void;
-}
-
-export const ActiveFollowUp = forwardRef<HTMLDivElement, ActiveFollowUpProps>(function ActiveFollowUp({
+/**
+ * One follow-up turn: its question and its answer, from the moment it is
+ * sent until long after. The same element serves the answer being written
+ * and the saved one that replaces it, so the turn is updated in place when
+ * the answer lands: the text the reader is on stays where it is and nothing
+ * above it moves.
+ */
+export const FollowUpTurn = forwardRef<HTMLElement, FollowUpTurnProps>(function FollowUpTurn({
   query,
-  markdownChunks,
-  fade,
-  markdownText,
-  sources,
-  displayNumberMap,
-  streaming,
-  showOverlay,
-  error,
-  warning,
+  followUp,
+  live,
   activePdf,
-  stages,
   onCiteClick,
-  LivePipelineStatus,
-  startedAt,
-  critiqueIteration,
-  selfCritique,
-  draft,
-  agentSteps,
-  foundInRail,
-  stopped,
-  onStop,
-  onAnswerNow,
-  answerNowSent,
-  onRetry,
-  onAskAgain,
-  onSubmitEdit,
+  warning,
+  onOpenStepPaper,
+  onResearchDeeper,
+  onAskSuggestion,
+  latest,
 }, ref) {
-  // Re-render with KaTeX once an answer with math has loaded it (lib/lazyKatex).
-  useKatexReady();
-  const [editing, setEditing] = useState(false);
   const [warningDismissed, setWarningDismissed] = useState(false);
-  const hasContent = markdownChunks.length > 0;
+  const [editing, setEditing] = useState(false);
+  const saved = followUp ?? null;
+  const stream = saved ? null : live ?? null;
+
+  const fmt = saved?.structured_answer ? detectAnswerFormat(saved.structured_answer) : null;
+  const citedAns = saved?.structured_answer ? parseCitedAnswer(saved.structured_answer) : null;
+  const md = saved?.structured_answer ? parseMarkdownAnswer(saved.structured_answer) : null;
+  const savedSources: Source[] = saved?.sources ?? [];
+  const { displayNumberMap: savedDnm, citedItems: cited } = fmt === "cited" && citedAns
+    ? parseCitationsFromCitedAnswer(citedAns)
+    : fmt === "markdown" && md
+    ? parseCitationsFromMarkdown(md.markdown)
+    : { displayNumberMap: new Map<string, number>(), citedItems: [] as CitationItem[] };
+  usePreloadCitedPdfs(cited, savedSources);
+
+  const sources = stream ? stream.sources : savedSources;
+  const citeClick = (idx: number, quote?: string, page?: number) => {
+    const src = sources[idx];
+    if (src) onCiteClick(src.doc_id, citationPage(src, page), quote ?? "");
+  };
+  const copyText = () => (saved ? buildMarkdownExport(saved, fmt, md, cited, [], citedAns) : "");
+
+  const hasContent = !!stream && stream.markdown.length > 0;
+  const error = stream?.error ?? null;
+  // Said to screen readers when an answer asked for here has landed; the
+  // wait before it has its own line (FollowUpStatus).
+  const progress = saved && latest ? "Answer ready." : "";
+
+  let body: React.ReactNode = null;
+  if (saved) {
+    body = fmt === "cited" && citedAns
+      ? renderCitedAnswer({ ...citedAns, tldr: "" }, savedSources, savedDnm, citeClick, undefined, activePdf)
+      : fmt === "markdown" && md
+      ? renderMarkdownAnswer(md.markdown, "", savedSources, savedDnm, citeClick, false, activePdf)
+      : saved.answer
+      ? <RichText text={saved.answer} />
+      : null;
+  } else if (stream) {
+    if (stream.showStatus) {
+      body = (
+        <FollowUpStatus
+          stages={stream.stages}
+          agentSteps={stream.agentSteps}
+          startedAt={stream.startedAt}
+          critiqueIteration={stream.critiqueIteration}
+          selfCritique={stream.selfCritique}
+          trailInRail={stream.trailInRail}
+          onAnswerNow={stream.onAnswerNow}
+          answerNowSent={stream.answerNowSent}
+        />
+      );
+    } else if (hasContent) {
+      body = renderMarkdownAnswer(
+        stripCiteMarkers(stream.markdown),
+        "",
+        stream.sources,
+        stream.displayNumberMap,
+        citeClick,
+        stream.streaming,
+        activePdf,
+        stream.streaming ? stream.fade : null,
+      );
+    }
+  }
+
   return (
-    <div className="followup-section" ref={ref}>
+    <section
+      className={`followup-section${latest ? " followup-section--latest" : ""}`}
+      ref={ref}
+      aria-busy={stream && !error && !stream.stopped ? true : undefined}
+    >
       <div className="conversation-query conversation-query--followup" data-question={polishQuery(query)}>
         <span className="sr-only">Follow-up</span>
         <p>{polishQuery(query)}</p>
       </div>
+      <span className="sr-only" role="status" aria-live="polite">{progress}</span>
       {warning && !warningDismissed && (
         <PipelineWarning message={warning} onDismiss={() => setWarningDismissed(true)} />
       )}
@@ -207,60 +193,72 @@ export const ActiveFollowUp = forwardRef<HTMLDivElement, ActiveFollowUpProps>(fu
           but the error; one partway leaves what arrived readable above it. */}
       {(!error || hasContent) && (
         <div className="conversation-answer">
-          <div className="answer-text">
-            {stopped && !hasContent ? (
-              <StoppedPanel
-                query={query}
-                editing={editing}
-                onEdit={() => setEditing(true)}
-                onCancelEdit={() => setEditing(false)}
-                onAskAgain={() => { setEditing(false); onAskAgain?.(); }}
-                onSubmitEdit={(q) => { setEditing(false); onSubmitEdit?.(q); }}
+          <div className="answer-text">{body}</div>
+          {stream?.stopped && (
+            <StoppedPanel
+              query={query}
+              partial={hasContent}
+              editing={editing}
+              onEdit={() => setEditing(true)}
+              onCancelEdit={() => setEditing(false)}
+              onAskAgain={() => { setEditing(false); stream.onAskAgain?.(); }}
+              onSubmitEdit={(q) => { setEditing(false); stream.onSubmitEdit?.(q); }}
+            />
+          )}
+          {saved && (
+            <>
+              <ReferenceList
+                citedItems={cited}
+                sources={savedSources}
+                activePdf={activePdf}
+                onOpenPdf={onCiteClick}
               />
-            ) : showOverlay ? (
-              <LivePipelineStatus
-                stages={stages}
-                onStop={onStop}
-                onAnswerNow={onAnswerNow}
-                answerNowSent={answerNowSent}
-                sources={sources.length > 0 ? sources : null}
-                startedAt={startedAt}
-                critiqueIteration={critiqueIteration}
-                selfCritique={selfCritique}
-                draft={draft}
-                foundInRail={foundInRail}
-                agentSteps={agentSteps}
-              />
-            ) : hasContent ? (
-              renderMarkdownAnswer(
-                stripCiteMarkers(markdownText || markdownChunks),
-                "",
-                sources,
-                displayNumberMap,
-                onCiteClick,
-                streaming,
-                activePdf,
-                streaming ? fade : null,
-              )
-            ) : null}
-          </div>
-        </div>
-      )}
-      {error && (
-        <div className="conversation-error-card">
-          <div className="error-icon error-icon--danger">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <polygon points="7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2" />
-              <line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" />
-            </svg>
-          </div>
-          <h3>Follow-up failed</h3>
-          <p>{error.message || "Try rephrasing your question."}</p>
-          {onRetry && (
-            <button type="button" className="conversation-error__btn" onClick={onRetry}>Try again</button>
+              {onAskSuggestion && <SuggestionPills suggestions={replySuggestions(saved)} onSelect={onAskSuggestion} />}
+              <ResearchTrail stats={saved.stats} onOpen={onOpenStepPaper} />
+              <div className="answer-footer">
+                {onResearchDeeper && (saved.stats?.pipeline === undefined || saved.stats.pipeline === "multi_doc") && (
+                  <ResearchDeeperButton researched={!!saved.stats?.research_trigger} onClick={onResearchDeeper} />
+                )}
+                {saved.id && <FeedbackForm conversationId={saved.id} />}
+                <CopyAnswerButton getText={copyText} label="Copy this answer" iconOnly />
+                <NerdStats
+                  stats={saved.stats}
+                  sources={savedSources}
+                  citedItems={cited}
+                  durationMs={saved.duration_ms}
+                  traceId={saved.trace_id}
+                />
+              </div>
+            </>
           )}
         </div>
       )}
-    </div>
+      {error && <FollowUpError message={error.message} onRetry={stream?.onRetry} />}
+    </section>
   );
 });
+
+/** A saved follow-up (a reloaded thread). */
+export function CompletedFollowUp({ followUp, ...rest }: Omit<FollowUpTurnProps, "query" | "live"> & { followUp: ConversationData }) {
+  return <FollowUpTurn query={followUp.query} followUp={followUp} {...rest} />;
+}
+
+/** A follow-up that failed: one line in the turn, with another try. The
+ *  conversation above it is untouched. */
+function FollowUpError({ message, onRetry }: { message?: string; onRetry?: () => void }) {
+  return (
+    <div className="fu-error" role="alert">
+      <svg className="fu-error__icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="10" />
+        <line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" />
+      </svg>
+      <span className="fu-error__msg">
+        <span className="sr-only">This follow-up failed. </span>
+        {message || "This follow-up could not be answered."}
+      </span>
+      {onRetry && (
+        <button type="button" className="fu-error__retry" onClick={onRetry}>Try again</button>
+      )}
+    </div>
+  );
+}

@@ -20,6 +20,13 @@ export interface PdfViewerProps {
    * stray sentence matched on an earlier page can't take the jump.
    */
   highlightPage?: number;
+  /**
+   * Changes with every citation click. A new quote, page or request moves the
+   * open document to the passage from where the reader is (see citationNav.ts),
+   * so a host keeps one viewer per paper rather than re-keying it per citation;
+   * a repeated click on the passage on screen only flashes its outline.
+   */
+  highlightRequest?: number;
   /** Externally managed highlights (when lifted to parent). If provided, internal fetch is skipped. */
   externalHighlights?: Highlight[];
   /** Callback when highlights change (created/updated/deleted). */

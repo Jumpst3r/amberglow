@@ -6,6 +6,7 @@ import AICreditsBlockedNote from "../AICreditsBlockedNote";
 /** What the answer area shows after Stop: the way back into the question. */
 export default function StoppedPanel({
   query,
+  partial = false,
   editing,
   onEdit,
   onCancelEdit,
@@ -13,6 +14,8 @@ export default function StoppedPanel({
   onSubmitEdit,
 }: {
   query: string;
+  /** Some of the answer had arrived, and is shown above. */
+  partial?: boolean;
   editing: boolean;
   onEdit: () => void;
   onCancelEdit: () => void;
@@ -54,7 +57,7 @@ export default function StoppedPanel({
   }
   return (
     <div className="stopped-panel" role="status">
-      <p className="stopped-panel__text">You stopped this answer.</p>
+      <p className="stopped-panel__text">{partial ? "You stopped this answer. What was written is not saved." : "You stopped this answer."}</p>
       <div className="stopped-panel__actions">
         <button type="button" className="stopped-panel__btn stopped-panel__btn--primary" onClick={onAskAgain}>Ask again</button>
         <button type="button" className="stopped-panel__btn" onClick={onEdit}>Edit question</button>

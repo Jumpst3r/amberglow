@@ -41,6 +41,7 @@ import { rememberLibraryView } from "../../lib/libraryReturn";
 import { filingsOf } from "../../lib/libraryScope";
 import { useNavigate } from "react-router-dom";
 import NotIndexedNotice from "./NotIndexedNotice";
+import RichText from "../RichText";
 
 // The PDF viewer (pdf.js), the collaborative notes editor (TipTap + Yjs) and
 // the citation chart (recharts) are fetched the first time their tab or
@@ -1351,7 +1352,7 @@ export default function DocumentDetailPane({
               <aside className="doc-pane-abstract doc-summary-layout__aside">
                 <h3 className="doc-pane-abstract__label">Abstract</h3>
                 <p ref={abstractRef} className={`doc-pane-abstract__text${abstractExpanded ? "" : " doc-pane-abstract__text--clamped"}`}>
-                  {abstract}
+                  <RichText text={abstract} mode="math" />
                 </p>
                 {(abstractExpanded || abstractClipped) && (
                   <button

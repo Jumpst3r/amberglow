@@ -65,6 +65,11 @@ export interface MarkdownAnswer {
 export interface AnswerReference {
   source_index: number;
   quote: string;
+  /** The page the quote is printed on, set by the server when it verified
+   *  the quote: the passage's own page, or its neighbour's when the quote
+   *  comes from the text around it. Absent in older answers; read it through
+   *  citationPage, which falls back to the source's page. */
+  page?: number;
 }
 
 interface AnswerPart {
@@ -72,9 +77,20 @@ interface AnswerPart {
   references: AnswerReference[];
 }
 
+/** A question offered under a reply that is not an answer (backend
+ *  AnswerSuggestion): `label` is shown, `question` is asked. */
+export interface AnswerSuggestion {
+  label: string;
+  question: string;
+  doc_id?: string;
+}
+
 export interface CitedAnswer {
   tldr: string;
   parts: AnswerPart[];
+  /** Suggested next questions, on a request for clarification or a refusal
+   *  for want of evidence. */
+  suggestions?: AnswerSuggestion[];
 }
 
 // --------------------------------
@@ -116,6 +132,9 @@ export interface ConversationData {
   rewritten_query?: string;
   answer?: string;
   structured_answer?: string;
+  /** How the reply ended ("grounded", "needs_clarification", …): sent with
+   *  the live reply, not stored, so absent on a reloaded conversation. */
+  status?: string;
   sources?: Source[];
   error?: string;
   message?: string;
@@ -134,6 +153,12 @@ export interface ActivePdf {
   docId: string;
   page: number;
   highlightText: string;
+  /**
+   * Different for every citation click. The source pane keeps one viewer per
+   * paper and moves it to each new request, so a click on the passage already
+   * open is still seen (and answered with a flash of its outline).
+   */
+  request?: number;
 }
 
 // --- Citation helpers (shared) ---
@@ -142,6 +167,9 @@ export interface CitationItem {
   sourceIndex: number;   // 1-based, into sources array
   verbatimQuote: string;
   displayNum: number;
+  /** The quote's page from its reference (AnswerReference.page); read it
+   *  through citationPage. */
+  page?: number;
 }
 
 // --- Answer format detection ---

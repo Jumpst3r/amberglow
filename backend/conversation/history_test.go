@@ -133,7 +133,7 @@ func TestPlannerContext(t *testing.T) {
 		{Query: "q2", TLDR: "t2", Body: strings.Repeat("x", plannerBodyRunes*2), Sources: []Source{{DocID: "d", Description: "Attention Is All You Need", Text: "t"}}, Cited: []int{0}},
 	}}
 	got := h.plannerContext()
-	for _, want := range []string{"Turn 1 question: q1", "Turn 2 answer summary: t2", "Papers the last answer cited: Attention Is All You Need"} {
+	for _, want := range []string{"Turn 1 question: q1", "Turn 2 answer summary: t2", "Papers whose passages the last answer cited (one may be cited only for what it says about another): Attention Is All You Need"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("planner context missing %q:\n%s", want, got)
 		}

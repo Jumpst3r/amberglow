@@ -85,6 +85,16 @@ type Source struct {
 	DOI      string `json:"doi,omitempty"`
 	Venue    string `json:"venue,omitempty"`
 	URL      string `json:"url,omitempty"`
+	// Role is the part of its paper the passage comes from: "body",
+	// "related_work", "references" or "front_matter" ("" = unknown);
+	// set by retrieval (see source_role.go).
+	Role string `json:"role,omitempty"`
+	// retrievalScore is the passage's best text-vector cosine similarity
+	// to any of the question's search variants, set by the library search
+	// (multiQuerySearchFiltered); 0 when unknown (a lead chunk, a passage
+	// from another search, one decoded from a saved conversation). The
+	// evidence gate reads it when the rerank failed (assessEvidence).
+	retrievalScore float32
 }
 
 // CollectionScope is the collection filter for one request, resolved against
@@ -448,9 +458,11 @@ func streamHandler(c *gin.Context) {
 	stats.recordScope(req.DocID, scope)
 	start := time.Now()
 	// The earlier turns of the thread, read from the database when the client
-	// names the conversation it follows up.
+	// names the conversation it follows up. The client may name any turn of
+	// it; the thread is named by, and the follow-up saved under, its first.
 	hist := loadHistory(usageCtx, user.Email, req.ParentID, req.PreviousQuery, req.PreviousTLDR)
-	usageCtx = withThread(usageCtx, req.ParentID)
+	root := threadRoot(usageCtx, user.Email, req.ParentID)
+	usageCtx = withThread(usageCtx, root)
 	var result *createResponse
 	var err error
 	// A few short papers are read whole instead of searched; if they cannot
@@ -517,7 +529,7 @@ func streamHandler(c *gin.Context) {
 		Sources:              sourcesJSON,
 		TraceID:              result.TraceID,
 		DurationMs:           durationMs,
-		ParentConversationID: req.ParentID,
+		ParentConversationID: root,
 	}
 	if statsJSON, err := json.Marshal(stats); err == nil {
 		conv.Stats = statsJSON
@@ -588,7 +600,8 @@ func createHandler(c *gin.Context) {
 	usageCtx = tracing.WithContentConsent(usageCtx, db.TraceContentConsent(user.Email, searchUserID), user.Email, searchUserID)
 	start := time.Now()
 	hist := loadHistory(usageCtx, user.Email, req.ParentID, req.PreviousQuery, req.PreviousTLDR)
-	usageCtx = withThread(usageCtx, req.ParentID)
+	root := threadRoot(usageCtx, user.Email, req.ParentID)
+	usageCtx = withThread(usageCtx, root)
 	var result *createResponse
 	var err error
 	if docs := fullContextDocs(req.DocID, scope); docs != nil {
@@ -642,7 +655,7 @@ func createHandler(c *gin.Context) {
 		Sources:              sourcesJSON,
 		TraceID:              result.TraceID,
 		DurationMs:           durationMs,
-		ParentConversationID: req.ParentID,
+		ParentConversationID: root,
 	}
 	if err := db.InsertConversation(conv); err != nil {
 		logging.Ctx(usageCtx).Errorf("[conversation %s] failed to persist: %v", id, err)

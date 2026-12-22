@@ -76,14 +76,14 @@ describe("Answer now", () => {
 
   it("is offered only while research runs", () => {
     const onAnswerNow = vi.fn();
-    let el = mount(<LivePipelineStatus stages={stages("running")} onAnswerNow={onAnswerNow} onStop={() => {}} />);
+    let el = mount(<LivePipelineStatus stages={stages("running")} onAnswerNow={onAnswerNow} />);
     const button = el.querySelector<HTMLButtonElement>(".conv-stream__answer-now")!;
     act(() => button.click());
     expect(onAnswerNow).toHaveBeenCalledTimes(1);
     act(() => root?.unmount());
     host?.remove();
 
-    el = mount(<LivePipelineStatus stages={stages("done")} onAnswerNow={onAnswerNow} onStop={() => {}} />);
+    el = mount(<LivePipelineStatus stages={stages("done")} onAnswerNow={onAnswerNow} />);
     expect(el.querySelector(".conv-stream__answer-now")).toBeNull();
   });
 

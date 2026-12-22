@@ -3,6 +3,7 @@ import { externalDoi, externalLinkLabel, externalUrl } from "../../lib/externalS
 import { shortAuthors } from "../../lib/authors";
 import { displayTitle } from "../../lib/sourceDisplay";
 import { UnpaywallImportButton } from "../library/discoveryPrimitives";
+import RichText from "../RichText";
 
 /**
  * A cited paper that research found outside the library, opened where a
@@ -62,13 +63,13 @@ export default function ExternalSourcePane({
         {passage && (
           <figure className="external-source__quote">
             <figcaption className="external-source__label">Cited passage</figcaption>
-            <blockquote>{passage}</blockquote>
+            <blockquote><RichText text={passage} mode="math" /></blockquote>
           </figure>
         )}
         {abstract && abstract !== passage && (
           <section className="external-source__abstract" aria-label="Abstract">
             <h3 className="external-source__label">Abstract</h3>
-            <p>{abstract}</p>
+            <p><RichText text={abstract} mode="math" /></p>
           </section>
         )}
         <p className="external-source__note">

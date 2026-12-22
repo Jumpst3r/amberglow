@@ -38,6 +38,7 @@ import CitedPassageSvg from "./pdf/CitedPassageSvg";
 import { citedOutline, type CitedOutline } from "./pdf/citedPassage";
 import MobileZoomBar from "./pdf/MobileZoomBar";
 import { useTextLayerSelection } from "./pdf/useTextLayerSelection";
+import { bandInView, citationNavKey, citationScrollBehavior, pageInView } from "./pdf/citationNav";
 
 
 /** Structural equality for the chunk-highlight map, so re-deriving it doesn't re-trigger scrolls. */
@@ -201,12 +202,21 @@ interface PendingColumnFocus {
    * reader's horizontal position is theirs.
    */
   verticalOnly?: boolean;
+  /**
+   * Height of the passage in PDF units, for a move within a document already
+   * on screen: when the passage is wholly in view the scroll is skipped, so a
+   * citation of the passage being read doesn't move the page.
+   */
+  keepIfVisibleHeight?: number;
+  /** Flash the passage's outline once the scroll has landed (a move in place). */
+  flash?: boolean;
 }
 
 function PdfViewerInner({
   docId,
   highlightText,
   highlightPage,
+  highlightRequest,
   externalHighlights,
   onHighlightsChange,
   scrollToPage,
@@ -260,6 +270,9 @@ function PdfViewerInner({
   const [pdfProxy, setPdfProxy] = useState<PdfDocument | null>(null);
   const pdfProxyRef = useRef<PdfDocument | null>(null);
   const [highlightMap, setHighlightMap] = useState<Map<number, Set<number>>>(new Map());
+  // The quote `highlightMap` was matched for. A new quote reaches the render
+  // before its matches do, and a jump must not take the old quote's passage.
+  const [highlightMapText, setHighlightMapText] = useState("");
   const [containerWidth, setContainerWidth] = useState<number>(600);
   const [metadata, setMetadata] = useState<DocMetadata | null>(null);
   const [copied, setCopied] = useState(false);
@@ -322,6 +335,20 @@ function PdfViewerInner({
   // jump's zoom before the cited page is.
   const [citationHold, setCitationHold] = useState(() => !!highlightText?.trim());
   const releaseCitationHold = useCallback(() => setCitationHold(false), []);
+  // Set once the viewer is sent to a second citation: from then on a citation
+  // moves the open document from where the reader is instead of opening it.
+  const inPlaceRef = useRef(false);
+  const navKeyRef = useRef<string | null>(null);
+  // Bumped with every citation request, so a repeated click on the same
+  // passage is sent again (and flashes it) even though no prop but the
+  // request changed.
+  const [citationNav, setCitationNav] = useState(0);
+  // Bumped when a move in place lands, to replay the outline's flash.
+  const [citationFlash, setCitationFlash] = useState(0);
+  // The page the background text pass starts from: the one the viewer opened
+  // on. A later citation doesn't restart the pass (it would re-read every
+  // page); the pass reaches its page in turn, and the jump waits for that.
+  const [textFirstPage] = useState(() => (highlightText?.trim() ? highlightPage : undefined));
 
   // React-PDF keeps the first onItemClick callback it receives. Keep that
   // callback stable and read changing document state through refs instead.
@@ -468,6 +495,8 @@ function PdfViewerInner({
     pageDimsRef.current.clear();
     pendingColumnFocusRef.current = null;
     citationFocusedRef.current.clear();
+    // Another paper opens like the first one did, not as a move within this one.
+    inPlaceRef.current = false;
     setInlineZoom(1);
     chunkMatchCacheRef.current.clear();
     startTransition(() => { setFailure(null); setFile(null); setBlobUrl(null); setStreamComplete(false); setPdfProxy(null); setNumPages(0); setHighlightMap(new Map()); setPageItemsVersion((v) => v + 1); setHitIdx(0); });
@@ -586,7 +615,7 @@ function PdfViewerInner({
       if (changed) setPageItemsVersion((v) => v + 1);
     }, [recordPageItems]),
     // The cited page first: the jump below waits on its text and nothing else.
-    highlightText?.trim() ? highlightPage : undefined,
+    textFirstPage,
   );
 
   const statedPageAspect = useCallback((pageIndex: number) => {
@@ -618,8 +647,16 @@ function PdfViewerInner({
   }, [citationHold, pdfProxy, openOnCitedPage]);
   useEffect(() => { if (error || readingMode) releaseCitationHold(); }, [error, readingMode, releaseCitationHold]);
 
-  // A new cited passage is a new jump: whichever surface is open gets sent to it.
-  useEffect(() => { citationFocusedRef.current.clear(); }, [highlightText]);
+  // A new citation is a new jump: whichever surface is open gets sent to it.
+  // After the first, the jump starts from wherever the reader is.
+  useEffect(() => {
+    const key = citationNavKey(highlightText, highlightPage, highlightRequest);
+    if (navKeyRef.current === key) return;
+    if (navKeyRef.current !== null) inPlaceRef.current = true;
+    navKeyRef.current = key;
+    citationFocusedRef.current.clear();
+    setCitationNav((n) => n + 1);
+  }, [highlightText, highlightPage, highlightRequest]);
 
   // Closing reading mode arms it again, because re-opening it is how a reader
   // gets back to the quote: the scroll-restore on entry stands aside whenever
@@ -630,6 +667,7 @@ function PdfViewerInner({
   // from whichever pages happen to be rendered.
   useEffect(() => {
     const text = highlightText?.trim() ?? "";
+    setHighlightMapText(text);
     if (!text) {
       chunkMatchCacheRef.current.clear();
       setHighlightMap((prev) => (prev.size === 0 ? prev : new Map()));
@@ -670,8 +708,9 @@ function PdfViewerInner({
 
   const renderCitedPassage = useCallback((pageIndex: number, rotate: number) => {
     const outline = citedOutlines.get(pageIndex);
-    return outline ? <CitedPassageSvg outline={outline} rotate={rotate} /> : null;
-  }, [citedOutlines]);
+    // Re-keyed per flash, so the outline's animation plays again.
+    return outline ? <CitedPassageSvg key={citationFlash} outline={outline} rotate={rotate} flash={citationFlash > 0} /> : null;
+  }, [citedOutlines, citationFlash]);
 
   // Scroll to page requested by parent.
   useEffect(() => {
@@ -797,18 +836,23 @@ function PdfViewerInner({
         const above = focus.height !== undefined && targetHeight <= root.clientHeight * CENTERED_PASSAGE_MAX_RATIO
           ? (root.clientHeight - targetHeight) / 2
           : root.clientHeight * focus.anchorRatio;
-        const top = Math.max(0, root.scrollTop + rect.top + focus.top * scale - rootRect.top - above);
+        const passageTop = rect.top + focus.top * scale - rootRect.top;
+        const top = Math.max(0, root.scrollTop + passageTop - above);
         const targetWidth = (focus.columnWidth ?? 0) * scale;
         const beside = focus.columnWidth !== undefined && targetWidth <= root.clientWidth
           ? (root.clientWidth - targetWidth) / 2
           : COLUMN_PADDING_PX / 2;
-        if (focus.verticalOnly) root.scrollTo({ top, behavior: "smooth" });
+        const alreadyInView = focus.keepIfVisibleHeight !== undefined
+          && bandInView(passageTop, passageTop + focus.keepIfVisibleHeight * scale, root.clientHeight);
+        if (alreadyInView) { /* the passage is on screen: leave the page where it is */ }
+        else if (focus.verticalOnly) root.scrollTo({ top, behavior: citationScrollBehavior() });
         else root.scrollTo({
           left: Math.max(0, root.scrollLeft + rect.left + focus.columnLeft * scale - rootRect.left - beside),
           top,
           behavior: "instant",
         });
         pendingColumnFocusRef.current = null;
+        if (focus.flash) setCitationFlash((n) => n + 1);
         if (focus.surface === "inline") releaseCitationHold();
         return;
       }
@@ -828,6 +872,8 @@ function PdfViewerInner({
    */
   const scrollToCitedChunk = useCallback((surface: PdfSurface): void => {
     if (highlightMap.size === 0 || citationFocusedRef.current.has(surface)) return;
+    // Matches still being worked out for a quote that has just changed.
+    if (highlightMapText !== (highlightText?.trim() ?? "")) return;
     // The source names the page the passage is on. Until that page's text is
     // in, a match elsewhere may only be one of the quote's sentences turning up
     // on another page, so wait for it; once it is in, prefer its match.
@@ -853,11 +899,12 @@ function PdfViewerInner({
     const boxes = spanBoxes(items, dims.height);
     const passage = boundsOfItems(boxes, highlightMap.get(pageIndex) ?? []);
     if (!passage) {
-      (surface === "reading" ? readingPageRefs : pageRefs).current.get(pageIndex)?.scrollIntoView({ behavior: "smooth", block: "start" });
+      (surface === "reading" ? readingPageRefs : pageRefs).current.get(pageIndex)?.scrollIntoView({ behavior: citationScrollBehavior(), block: "start" });
       releaseCitationHold();
       return;
     }
-    const focus = { pageIndex, top: passage.top, pageWidth: dims.width, anchorRatio: CITATION_ANCHOR_RATIO };
+    const inPlace = inPlaceRef.current;
+    const focus = { pageIndex, top: passage.top, pageWidth: dims.width, anchorRatio: CITATION_ANCHOR_RATIO, flash: inPlace };
     if (isPhone) {
       // A fitted page is unreadable on a phone: zoom the passage's column to
       // the width of the screen.
@@ -877,10 +924,36 @@ function PdfViewerInner({
     }
     // Keep the reader's zoom and bring the passage itself into view, not just
     // its page: on a short pane a passage low on the page would be off-screen.
-    zoomTo(surface, surface === "reading" ? zoom : inlineZoom, { ...focus, columnLeft: 0, verticalOnly: true });
-    // `pageItemsVersion` is what says the page geometry above may have arrived.
+    // A move in place leaves a passage that is already on screen where it is.
+    zoomTo(surface, surface === "reading" ? zoom : inlineZoom, {
+      ...focus,
+      columnLeft: 0,
+      verticalOnly: true,
+      keepIfVisibleHeight: inPlace ? passage.bottom - passage.top : undefined,
+    });
+    // `pageItemsVersion` is what says the page geometry above may have arrived;
+    // `citationNav` re-sends a repeated click on the same passage.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [highlightMap, highlightPage, numPages, isPhone, zoomTo, surfaceGeometry, zoom, inlineZoom, pageItemsVersion, releaseCitationHold]);
+  }, [highlightMap, highlightMapText, highlightText, highlightPage, numPages, isPhone, zoomTo, surfaceGeometry, zoom, inlineZoom, pageItemsVersion, releaseCitationHold, citationNav]);
+
+  // A move in place whose quote is on no page (or that has none) can still go
+  // to the page the source names, unless that page is the one being read.
+  useEffect(() => {
+    if (!inPlaceRef.current || readingMode || numPages === 0 || highlightPage === undefined) return;
+    if (citationFocusedRef.current.has("inline")) return;
+    const text = highlightText?.trim() ?? "";
+    if (text && (highlightMapText !== text || highlightMap.size > 0 || pageItemsRef.current.size < numPages)) return;
+    const root = containerRef.current;
+    const el = pageRefs.current.get(highlightPage - 1);
+    if (!root || !el) return;
+    citationFocusedRef.current.add("inline");
+    const rootTop = root.getBoundingClientRect().top;
+    const rect = el.getBoundingClientRect();
+    if (!pageInView(rect.top - rootTop, rect.bottom - rootTop, root.clientHeight)) {
+      root.scrollTo({ top: Math.max(0, root.scrollTop + rect.top - rootTop), behavior: citationScrollBehavior() });
+    }
+    // `pageItemsVersion` says more pages' text has been read.
+  }, [highlightText, highlightPage, highlightMap, highlightMapText, numPages, readingMode, pageItemsVersion, citationNav]);
 
   // Scroll to chunk-highlight match.
   useEffect(() => {
@@ -1623,6 +1696,7 @@ const PdfViewer = memo(PdfViewerInner, (prev, next) => {
   if (prev.docId !== next.docId) return false;
   if (prev.highlightText !== next.highlightText) return false;
   if (prev.highlightPage !== next.highlightPage) return false;
+  if (prev.highlightRequest !== next.highlightRequest) return false;
   if (prev.scrollToPage !== next.scrollToPage) return false;
   if (prev.onHighlightsChange !== next.onHighlightsChange) return false;
   if (prev.onScrollToPageDone !== next.onScrollToPageDone) return false;

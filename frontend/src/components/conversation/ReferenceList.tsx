@@ -1,6 +1,8 @@
 import { useCallback, useId, useState } from "react";
 import type { Source, CitationItem, ActivePdf } from "../../types/conversation";
 import ExternalPaperActions from "./ExternalPaperActions";
+import RichText from "../RichText";
+import { citationPage } from "../../utils/citationHelpers";
 
 interface ReferenceListProps {
   citedItems: CitationItem[];
@@ -66,12 +68,17 @@ export default function ReferenceList({
   }, []);
   const listId = useId();
 
-  const groups = new Map<string, { source: Source; items: CitationItem[] }>();
+  // Grouped by paper, but each row keeps its own passage: two quotes from one
+  // paper are usually from different passages, on different pages, and a row
+  // shows and opens the page its own quote is on (citationPage), the same
+  // page its citation mark's preview names. The group's source only labels
+  // the paper.
+  const groups = new Map<string, { source: Source; items: { item: CitationItem; source: Source; page: number }[] }>();
   for (const item of citedItems) {
     const source = sources[item.sourceIndex - 1];
     if (!source) continue;
     if (!groups.has(source.doc_id)) groups.set(source.doc_id, { source, items: [] });
-    groups.get(source.doc_id)!.items.push(item);
+    groups.get(source.doc_id)!.items.push({ item, source, page: citationPage(source, item.page) });
   }
   const shownCount = [...groups.values()].reduce((n, g) => n + g.items.length, 0);
   if (shownCount === 0) return null;
@@ -132,31 +139,31 @@ export default function ReferenceList({
           height): inert keeps them out of the tab order and the reading order. */}
       <div id={listId} className={`reference-items-wrapper${open ? " reference-items-wrapper--open" : ""}`} inert={!open}>
         <div className="reference-items-inner">
-          {[...groups.entries()].map(([docKey, { source, items }]) => (
+          {[...groups.entries()].map(([docKey, { source: paper, items }]) => (
             <div key={docKey} className="reference-group">
-              <div className="reference-group__label" title={source.description || source.file_name}>
-                <span className="reference-group__title">{source.description || source.file_name}</span>
-                {source.authors && <span className="reference-group__authors">{source.authors}</span>}
-                {source.external && (
+              <div className="reference-group__label" title={paper.description || paper.file_name}>
+                <span className="reference-group__title">{paper.description || paper.file_name}</span>
+                {paper.authors && <span className="reference-group__authors">{paper.authors}</span>}
+                {paper.external && (
                   <ExternalPaperActions
-                    source={source}
+                    source={paper}
                     readOnly={readOnly}
                     addAll={addAll}
-                    addAllDelayMs={Math.max(0, outsideOrder.indexOf(source.doc_id)) * 400}
+                    addAllDelayMs={Math.max(0, outsideOrder.indexOf(paper.doc_id)) * 400}
                     addRestWithoutPdf={addRest}
                     onNeedsChoice={onNeedsChoice}
                   />
                 )}
               </div>
-              {items.map((item) => {
+              {items.map(({ item, source, page }) => {
                 const quote = item.verbatimQuote.trim();
                 const isExpanded = readOnly || expanded.has(item.displayNum);
                 const isActive =
                   activePdf?.docId === source.doc_id &&
-                  activePdf?.page === source.page &&
+                  activePdf?.page === page &&
                   activePdf?.highlightText === item.verbatimQuote;
-                const meta = [source.version, source.external ? "abstract" : `p. ${source.page}`].filter(Boolean).join(" · ");
-                const openPdf = () => onOpenPdf(source.doc_id, source.page, item.verbatimQuote);
+                const meta = [source.version, source.external ? "abstract" : `p. ${page}`].filter(Boolean).join(" · ");
+                const openPdf = () => onOpenPdf(source.doc_id, page, item.verbatimQuote);
                 const toggle = (e: React.MouseEvent) => {
                   e.stopPropagation();
                   setExpanded((prev) => {
@@ -186,12 +193,12 @@ export default function ReferenceList({
                     tabIndex={0}
                     aria-label={source.external
                       ? `Open reference ${item.displayNum}: ${source.description || source.file_name}, the paper's page (not in your library)`
-                      : `Open reference ${item.displayNum}: ${source.description || source.file_name}, page ${source.page}`}
+                      : `Open reference ${item.displayNum}: ${source.description || source.file_name}, page ${page}`}
                   >
                     <span className="reference-number" aria-hidden="true">{item.displayNum}</span>
                     <div className="reference-body">
                       {quote ? (
-                        <p className={`reference-quote${isExpanded ? " reference-quote--open" : ""}`}>“{quote}”</p>
+                        <p className={`reference-quote${isExpanded ? " reference-quote--open" : ""}`}>“<RichText text={quote} mode="math" />”</p>
                       ) : (
                         <p className="reference-quote reference-quote--none">Cited passage</p>
                       )}

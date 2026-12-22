@@ -19,7 +19,8 @@
 //	RERANK_URL            a Cohere-v2-compatible rerank API (optional)
 //	RERANK_MODEL
 //	RERANK_API_KEY
-//	RERANK_MAX_ATTEMPTS   default 6
+//	RERANK_MAX_ATTEMPTS   default 6; 1 makes no retry after a failed rerank, more
+//	                      allows the one retry a rerank makes (package rerank)
 //
 // A deployment can replace all of it (ConfigureFunc), for example with an API
 // that names the model in the URL and authenticates with its own transport.
@@ -171,7 +172,8 @@ func OpenAI(base, key string) API {
 }
 
 // DefaultRerankAttempts is the total number of rerank attempts (initial +
-// retries) on retryable failures.
+// retries) on retryable failures. Package rerank retries once at most, so
+// any value above 1 allows that retry and 1 turns it off.
 const DefaultRerankAttempts = 6
 
 // MaxAttempts reads a rerank attempt count from env, DefaultRerankAttempts

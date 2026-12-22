@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
 import type { AgentStep, PipelineStage, StageStatus } from "../hooks/useStreamingConversation";
-import { deriveSteps, slowAfterSeconds, STEP_CAPTION, STEP_LABEL } from "../lib/pipelineSteps";
+import { deriveSteps, liveCaption, slowAfterSeconds, STEP_LABEL } from "../lib/pipelineSteps";
 import { displayTitle } from "../lib/sourceDisplay";
 import { useAICredits } from "../hooks/useAICredits";
+import { formatElapsed, useElapsed } from "../hooks/useElapsed";
 
 /**
  * Loading state of an answer: the pipeline's real stages as a short list of
@@ -22,24 +22,8 @@ interface FoundSource {
   description?: string;
 }
 
-function useElapsed(startedAt: number | null | undefined): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const t = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(t);
-  }, []);
-  if (!startedAt) return 0;
-  return Math.max(0, Math.floor((now - startedAt) / 1000));
-}
-
-function formatElapsed(s: number): string {
-  if (s < 60) return `${s}s`;
-  return `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, "0")}s`;
-}
-
 export function LivePipelineStatus({
   stages,
-  onStop,
   sources,
   startedAt,
   critiqueIteration,
@@ -51,7 +35,6 @@ export function LivePipelineStatus({
   answerNowSent,
 }: {
   stages: Record<PipelineStage, StageStatus>;
-  onStop?: () => void;
   /** Ends research and writes the answer from what it found; offered while
    *  research runs. */
   onAnswerNow?: () => void;
@@ -74,13 +57,8 @@ export function LivePipelineStatus({
   const steps = deriveSteps(stages, selfCritique);
   const activeStep = steps.find((s) => s.state === "active")?.id ?? "write";
   const warming = stages.warming === "running";
-  let caption = warming ? STEP_CAPTION.search : STEP_CAPTION[activeStep];
   // While researching, the caption says what the agent is doing right now.
-  const runningAction = [...(agentSteps ?? [])].reverse().find((s) => s.status === "running");
-  if (activeStep === "research" && runningAction) caption = runningAction.label;
-  if (activeStep === "review" && critiqueIteration && critiqueIteration > 1) {
-    caption = `${STEP_CAPTION.review} (pass ${critiqueIteration})`;
-  }
+  const caption = liveCaption(stages, steps, agentSteps, critiqueIteration);
   const elapsed = useElapsed(startedAt);
   const slowAfter = slowAfterSeconds(steps, critiqueIteration);
   const slow = elapsed >= slowAfter;
@@ -147,14 +125,6 @@ export function LivePipelineStatus({
             title="Stop researching and write the answer from what has been found so far"
           >
             {answerNowSent ? "Answering…" : "Answer now"}
-          </button>
-        )}
-        {onStop && (
-          <button type="button" className="conv-stream__stop" onClick={onStop}>
-            <svg width="9" height="9" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-              <rect x="3" y="3" width="18" height="18" rx="3" />
-            </svg>
-            Stop
           </button>
         )}
       </div>

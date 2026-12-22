@@ -360,7 +360,8 @@ const reviseSystemPrompt = `Return a complete replacement answer as the required
 Keep the citation format of the current answer exactly:
 - Each part's "markdown" carries inline {cite:N} markers, where N is the 0-based index into that same part's "references" array. Never write citations as [1], [Source 3] or (Author, Year) instead.
 - Each reference is {"source_index": <the 1-based [Source N] number>, "quote": <1-2 sentences copied character-for-character from that source's [primary] block>}. The paper headers and the [context before]/[context after] blocks may not be quoted.
-- Every part, and every section under a heading, needs at least one {cite:N} marker backed by a reference; uncited parts are removed before the answer is shown.`
+- Every part, and every section under a heading, needs at least one {cite:N} marker backed by a reference; uncited parts are removed before the answer is shown.
+- "not_stated" reports what the question asks for that the sources do not state: scope "none", "part" or "all", and "what" as a short phrase in the question's own words. Update it to match your answer.`
 
 // answerGrounds reports whether answerJSON would survive citation
 // verification and the grounding check against these sources. It works on a

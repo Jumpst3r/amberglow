@@ -1446,6 +1446,9 @@ a.icon-btn {
 
 .conversation-page--with-viewer .conversation-content {
   flex: 1;
+  /* Contains what is positioned in it: a screen-reader label far down the
+     thread would otherwise stretch the document past the window. */
+  position: relative;
   min-width: 0;
   width: 50%;
   /* No top padding: the conversation bar is the column's first row. */

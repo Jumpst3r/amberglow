@@ -84,6 +84,46 @@ func TestListConversationThread(t *testing.T) {
 	}
 }
 
+func TestConversationThreadRoot(t *testing.T) {
+	requireTestDB(t)
+	owner, other := "thread-root-owner@example.com", "thread-root-other@example.com"
+	t.Cleanup(func() {
+		DB.Exec(`DELETE FROM conversations WHERE user_email IN ($1, $2)`, owner, other)
+	})
+	insert := func(email, parent string) string {
+		t.Helper()
+		id := uuid.NewString()
+		c := &Conversation{ID: id, UserEmail: email, Query: "q", Sources: json.RawMessage(`[]`), ParentConversationID: parent}
+		if err := InsertConversation(c); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	root := insert(owner, "")
+	second := insert(owner, root)
+	foreign := insert(other, "")
+
+	cases := []struct {
+		name, id, email, want string
+	}{
+		{"first turn names itself", root, owner, root},
+		{"follow-up names its first turn", second, owner, root},
+		{"another account's turn", second, other, ""},
+		{"another account's conversation", foreign, owner, ""},
+		{"unknown id", uuid.NewString(), owner, ""},
+		{"not an id", "not-a-uuid", owner, ""},
+	}
+	for _, tc := range cases {
+		got, err := ConversationThreadRoot(tc.id, tc.email)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if got != tc.want {
+			t.Errorf("%s: root = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
 func TestFilterDocumentsByMetadataAndLiveIDs(t *testing.T) {
 	requireTestDB(t)
 	user := "metadata-filter@example.com"

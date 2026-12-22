@@ -21,6 +21,15 @@ type retrievalShape struct {
 	candidates int
 	// candidatePerDoc caps one paper's share of those candidates (0: none).
 	candidatePerDoc int
+	// rerankHeadroom is how many reranked sources beyond topK the reranker
+	// returns for diversification to choose from (0: topK more). The
+	// reranker bills by the documents sent, not by how many it returns, so
+	// more headroom costs nothing.
+	rerankHeadroom int
+	// docsFirst diversifies with diversifyDocsFirst instead of
+	// diversifyTopK: every relevant paper gets its best passage before any
+	// paper gets a second.
+	docsFirst bool
 }
 
 func shapeFor(intent questionIntent) retrievalShape {
@@ -30,7 +39,10 @@ func shapeFor(intent questionIntent) retrievalShape {
 	case intentSurvey:
 		return retrievalShape{topK: 16, perDoc: 2, candidates: 80, candidatePerDoc: 4}
 	case intentListPapers:
-		return retrievalShape{topK: 20, perDoc: 1, candidates: 100, candidatePerDoc: 3}
+		// A list of papers is judged by the papers it names: each relevant
+		// paper's best passage first (docsFirst), chosen from 60 reranked
+		// passages rather than 40.
+		return retrievalShape{topK: 20, perDoc: 1, candidates: 100, candidatePerDoc: 3, rerankHeadroom: 40, docsFirst: true}
 	default:
 		return retrievalShape{topK: rerankTopK, perDoc: maxChunksPerDoc, candidates: rerankCandidates}
 	}
