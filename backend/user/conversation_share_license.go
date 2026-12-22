@@ -261,4 +261,4 @@ func PublicConversationSources(raw json.RawMessage, structured string) (json.Raw
 }
 
 // restrictedShareMessage explains the refusal to the sharer.
-const restrictedShareMessage = "This conversation can't be shared publicly: it cites papers whose licence doesn't allow them to be republished, or that are no longer in your library. Only papers under CC BY, CC BY-SA, CC0 or in the public domain can appear on a public link."
+const restrictedShareMessage = "This conversation can't be shared publicly: it cites papers whose license doesn't allow them to be republished, or that are no longer in your library. Only papers under CC BY, CC BY-SA, CC0 or in the public domain can appear on a public link."

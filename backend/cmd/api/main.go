@@ -823,7 +823,7 @@ func liveConversationShare(c *gin.Context) (*db.ConversationShareLink, *db.Conve
 	if len(restricted) > 0 {
 		c.Header("Cache-Control", "no-store")
 		c.JSON(http.StatusForbidden, gin.H{
-			"error": "This conversation is no longer shared publicly: it draws on papers that are no longer available or whose licence doesn't allow them to be republished.",
+			"error": "This conversation is no longer shared publicly: it draws on papers that are no longer available or whose license doesn't allow them to be republished.",
 			"code":  "license_restricted",
 		})
 		return nil, nil, false
