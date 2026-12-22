@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
@@ -51,6 +51,10 @@ beforeEach(() => {
   mermaidMock.render.mockClear();
   forgetDrawnDiagrams();
 });
+
+// The follow-up preloads the PDF viewer; an import still running when the file
+// ends fails the whole run.
+afterAll(() => vi.dynamicImportSettled());
 
 afterEach(() => {
   act(() => root?.unmount());
