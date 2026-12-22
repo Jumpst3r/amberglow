@@ -362,11 +362,10 @@ export default function ChatComposer({ sources, scope, onScopeChange, hasDocumen
   };
 
   const empty = isScopeEmpty(scope);
-  const placeholder = disabled
-    ? "Upload a paper to start asking questions"
-    : empty
-      ? "Ask anything about your papers…"
-      : `Ask about ${docCount === 1 ? "this paper" : `these ${docCount} papers`}…`;
+  // With no papers the box is off, and the panel beside it says what to do.
+  const placeholder = disabled || empty
+    ? "Ask anything about your papers…"
+    : `Ask about ${docCount === 1 ? "this paper" : `these ${docCount} papers`}…`;
   const scopePlaceholder = empty ? "Search collections and papers…" : "Add more…";
 
   return (

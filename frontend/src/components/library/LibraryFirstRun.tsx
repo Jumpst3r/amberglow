@@ -1,10 +1,9 @@
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useExtension } from "../../hooks/useExtension";
 import { overlayLinkState } from "../../lib/overlayRoutes";
 import { firstRunActions, type FirstRunAction } from "../../lib/firstRunActions";
 import { EXAMPLE_PAPERS, EXAMPLE_COLLECTION_NAME } from "../../lib/exampleCollection";
-import { EXAMPLE_FIRST_QUESTION } from "../../lib/firstQuestion";
 import { useExampleImport } from "../../hooks/useExampleImport";
 import { useIsPhone } from "../../hooks/useMediaQuery";
 import ImportLinkField from "./ImportLinkField";
@@ -34,10 +33,11 @@ const STEPS: { title: string; hint: string }[] = [
 /**
  * The library, for an account that has nothing in it yet.
  *
- * It opens with the three things the product does, then three ways to a
- * first paper: a file (dropped anywhere on the page), a link, or the example
- * shelf. Routes that need setting up elsewhere (Zotero, the extension, an
- * agent) are a line of links underneath.
+ * It opens with the three things the product does, then one main way to a
+ * first paper, a file (dropped anywhere on the page), and one for a reader
+ * with none to hand, the example shelf. Everything else (a link, Zotero, the
+ * extension, an agent) is a line of links underneath; the link field unfolds
+ * in place.
  */
 export default function LibraryFirstRun({ onUploadClick, onFilesPicked, onLinkImported, onImportZoteroClick }: Props) {
   const navigate = useNavigate();
@@ -46,6 +46,8 @@ export default function LibraryFirstRun({ onUploadClick, onFilesPicked, onLinkIm
   const { state: exampleImport, start: startExample } = useExampleImport();
   const isPhone = useIsPhone();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const failureRef = useRef<HTMLParagraphElement>(null);
+  const [linkOpen, setLinkOpen] = useState(false);
 
   const actions = firstRunActions({
     canImportZotero: !!onImportZoteroClick,
@@ -75,18 +77,28 @@ export default function LibraryFirstRun({ onUploadClick, onFilesPicked, onLinkIm
       startExample();
       return;
     }
+    if (action.id === "link") {
+      setLinkOpen((open) => !open);
+      return;
+    }
     if (action.id === "zotero") onImportZoteroClick?.();
     else pickFiles();
   };
 
   const exampleFailed = exampleImport.status === "done" && exampleImport.failed > 0;
 
+  // The page was swapped for the import's progress and has just come back, so
+  // the button that failed may be off a phone's screen.
+  useEffect(() => {
+    if (exampleFailed) failureRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [exampleFailed]);
+
   return (
     <div className="library-first-run">
       <h2 className="library-first-run__title">Start your library</h2>
       <ol className="library-first-run__steps" aria-label="How it works">
         {STEPS.map((step, i) => (
-          <li key={step.title} className="library-first-run__step" aria-current={i === 0 ? "step" : undefined}>
+          <li key={step.title} className="library-first-run__step">
             <span className="library-first-run__step-n" aria-hidden="true">{i + 1}</span>
             <span className="library-first-run__step-copy">
               <span className="library-first-run__step-title">{step.title}</span>
@@ -95,16 +107,9 @@ export default function LibraryFirstRun({ onUploadClick, onFilesPicked, onLinkIm
           </li>
         ))}
       </ol>
-      {exampleFailed && (
-        <p className="library-first-run__notice" role="alert">
-          {exampleImport.failed === EXAMPLE_PAPERS.length
-            ? "Couldn't fetch the example papers from arXiv. Try again in a minute, or add a paper of your own."
-            : `Couldn't fetch ${exampleImport.failed} of the example papers from arXiv.`}
-        </p>
-      )}
 
       {upload && (
-        <div className="library-first-run__add">
+        <>
           <button type="button" className="library-first-run__drop" onClick={pickFiles}>
             <svg className="library-first-run__drop-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
@@ -112,11 +117,10 @@ export default function LibraryFirstRun({ onUploadClick, onFilesPicked, onLinkIm
               <line x1="12" y1="3" x2="12" y2="15" />
             </svg>
             <span className="library-first-run__drop-copy">
-              <span className="library-first-run__drop-title">
-                {isPhone ? "Choose PDFs" : <>Drop PDFs here, or <span className="library-first-run__drop-link">choose files</span></>}
-              </span>
+              <span className="library-first-run__drop-title">{isPhone ? "Add your papers" : "Drop PDFs here"}</span>
               <span className="library-first-run__drop-hint">{upload.hint}</span>
             </span>
+            <span className="library-first-run__drop-btn">{upload.label}</span>
           </button>
           {onFilesPicked && (
             <input
@@ -132,19 +136,13 @@ export default function LibraryFirstRun({ onUploadClick, onFilesPicked, onLinkIm
               }}
             />
           )}
-          <ImportLinkField
-            inputId="first-run-link"
-            label="Or paste an arXiv link or DOI"
-            collection=""
-            onImported={() => onLinkImported?.()}
-          />
-        </div>
+        </>
       )}
 
       {example && (
         <div className="library-first-run__example">
           <div className="library-first-run__example-copy">
-            <p className="library-first-run__example-title">Or start with four example papers</p>
+            <p className="library-first-run__example-title">No papers to hand? Start with four examples</p>
             <p className="library-first-run__example-hint">{example.hint}</p>
             <ul className="library-first-run__example-papers" aria-label={`In ${EXAMPLE_COLLECTION_NAME}`}>
               {EXAMPLE_PAPERS.slice(0, EXAMPLE_PREVIEW).map((p) => (
@@ -154,38 +152,54 @@ export default function LibraryFirstRun({ onUploadClick, onFilesPicked, onLinkIm
                 <li className="library-first-run__example-more">+{EXAMPLE_PAPERS.length - EXAMPLE_PREVIEW} more</li>
               )}
             </ul>
-            <p className="library-first-run__example-ask">
-              <span>Then ask</span> {EXAMPLE_FIRST_QUESTION.split("?")[0]}?
-            </p>
           </div>
-          <button
-            type="button"
-            className="library-first-run__btn"
-            onClick={() => run(example)}
-            disabled={exampleRunning}
-          >
-            {exampleRunning ? "Loading…" : exampleFailed ? "Try again" : example.label}
-          </button>
+          <div className="library-first-run__example-go">
+            {exampleFailed && (
+              <p ref={failureRef} className="library-first-run__notice" role="alert">
+                {exampleImport.failed === EXAMPLE_PAPERS.length
+                  ? "Couldn't fetch the example papers from arXiv. Try again in a minute, or add a paper of your own."
+                  : `Couldn't fetch ${exampleImport.failed} of the example papers from arXiv.`}
+              </p>
+            )}
+            <button
+              type="button"
+              className="library-first-run__btn"
+              onClick={() => run(example)}
+              disabled={exampleRunning}
+            >
+              {exampleRunning ? "Loading…" : exampleFailed ? "Try again" : example.label}
+            </button>
+          </div>
         </div>
       )}
 
       {more.length > 0 && (
-        <p className="library-first-run__more">
-          <span>Other ways in:</span>{" "}
-          {more.map((action, i) => (
-            <span key={action.id}>
-              {i > 0 && <span aria-hidden="true"> · </span>}
-              <button
-                type="button"
-                className="library-first-run__link"
-                onClick={() => run(action)}
-                title={action.hint}
-              >
-                {action.label}
-              </button>
-            </span>
-          ))}
-        </p>
+        <div className="library-first-run__more">
+          <p className="library-first-run__more-label" id="first-run-more">More ways to start</p>
+          <ul className="library-first-run__more-list" aria-labelledby="first-run-more">
+            {more.map((action) => (
+              <li key={action.id}>
+                <button
+                  type="button"
+                  className="library-first-run__link"
+                  onClick={() => run(action)}
+                  title={action.hint}
+                  aria-expanded={action.kind === "reveal" ? linkOpen : undefined}
+                >
+                  {action.label}
+                </button>
+              </li>
+            ))}
+          </ul>
+          {linkOpen && (
+            <ImportLinkField
+              inputId="first-run-link"
+              autoFocus
+              collection=""
+              onImported={() => onLinkImported?.()}
+            />
+          )}
+        </div>
       )}
     </div>
   );

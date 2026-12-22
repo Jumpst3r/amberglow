@@ -12,29 +12,38 @@
 }
 
 .library-first-run__title {
+  margin-bottom: 1.25rem;
   font-size: var(--fs-2xl);
   letter-spacing: -0.01em;
 }
 
+/* A sequence to read, not a control: no box, no selected step, and a line
+   running from each number to the next. */
 .library-first-run__steps {
   display: grid;
+  --step-gap: 1rem;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0;
-  margin: 0 0 1.75rem;
+  gap: var(--step-gap);
+  margin: 0 0 2rem;
   padding: 0;
   list-style: none;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--bg-subtle);
 }
 .library-first-run__step {
+  position: relative;
   display: flex;
-  gap: 0.625rem;
-  padding: 0.875rem 1rem;
+  flex-direction: column;
+  gap: 0.5rem;
   min-width: 0;
 }
-.library-first-run__step + .library-first-run__step {
-  border-left: 1px solid var(--border);
+.library-first-run__step + .library-first-run__step::before {
+  content: "";
+  position: absolute;
+  top: 0.6875rem;
+  right: calc(100% + 0.5rem);
+  /* From the previous number to this one, 0.5rem clear of each. */
+  width: calc(100% + var(--step-gap) - 2.375rem);
+  height: 1px;
+  background: var(--border-strong);
 }
 .library-first-run__step-n {
   flex: 0 0 auto;
@@ -45,14 +54,9 @@
   font-family: var(--font-mono);
   font-size: var(--fs-3xs);
   font-weight: 600;
-  color: var(--text-tertiary);
-  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  background: var(--selected-bg);
   border-radius: var(--radius-full);
-}
-.library-first-run__step[aria-current="step"] .library-first-run__step-n {
-  color: var(--accent-on);
-  background: var(--accent);
-  border-color: var(--accent);
 }
 .library-first-run__step-copy {
   display: flex;
@@ -75,14 +79,13 @@
 /* The example shelf is the fastest way to a first answer, so its button is
    a real second choice rather than a grey afterthought. */
 .library-first-run__example { align-items: flex-end; }
-.library-first-run__example-ask {
-  margin: 0.75rem 0 0;
-  font-size: var(--fs-sm);
-  line-height: var(--lh-snug);
-  color: var(--text);
-}
-.library-first-run__example-ask span {
-  color: var(--text-tertiary);
+.library-first-run__example-go {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.625rem;
+  max-width: 15rem;
 }
 .library-first-run__btn {
   font-weight: 600;
@@ -104,12 +107,16 @@
   .library-first-run__title { font-size: var(--fs-xl); }
   /* Three columns of hints do not fit, and a stacked list would push the
      first action off the screen: one row, titles only. */
-  .library-first-run__steps { margin-bottom: 1.25rem; }
-  .library-first-run__step { flex-direction: column; align-items: flex-start; gap: 0.375rem; padding: 0.625rem 0.75rem; }
+  .library-first-run__title { margin-bottom: 1rem; }
+  .library-first-run__steps { --step-gap: 0.75rem; margin-bottom: 1.5rem; }
+  .library-first-run__step { gap: 0.375rem; }
   .library-first-run__step-hint { display: none; }
   .library-first-run__step-title { font-size: var(--fs-xs); }
   .library-first-run__example { align-items: stretch; }
-  .library-first-run__btn { min-height: var(--tap-min, 44px); }
+  .library-first-run__example-go { align-items: stretch; max-width: none; }
+  .library-first-run__btn { min-height: var(--tap-min); }
+  .library-first-run__more-list { gap: 0 1.25rem; }
+  .library-first-run__link { min-height: var(--tap-min); min-width: var(--tap-min); }
 }
 
 /* ── The first import ──────────────────────────────────────── */
@@ -179,6 +186,23 @@
   font-size: var(--fs-xs);
   color: var(--text-tertiary);
 }
+.first-import__cancel {
+  flex: 0 0 auto;
+  align-self: center;
+  display: grid;
+  place-items: center;
+  width: var(--ctl-sm);
+  height: var(--ctl-sm);
+  margin: -0.25rem -0.5rem -0.25rem -0.375rem;
+  padding: 0;
+  color: var(--text-tertiary);
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.first-import__cancel:hover { color: var(--text); background: var(--hover-bg); }
+.first-import__cancel:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 /* Progress along the row's bottom edge: how far through the pipeline. */
 .first-import__bar {
   position: absolute;
@@ -269,7 +293,16 @@
   .first-import { padding: 1.5rem 1rem 8rem; }
   .first-import__title { font-size: var(--fs-xl); }
   .first-import__row { flex-direction: column; gap: 0.125rem; }
-  .first-import__row-title { width: 100%; }
+  .first-import__row-title { width: 100%; box-sizing: border-box; }
+  .first-import__row:has(.first-import__cancel) { padding-right: calc(var(--tap-min) + 0.25rem); }
+  .first-import__cancel {
+    position: absolute;
+    top: 50%;
+    right: 0.25rem;
+    width: var(--tap-min);
+    height: var(--tap-min);
+    margin: calc(var(--tap-min) / -2) 0 0;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .first-import,

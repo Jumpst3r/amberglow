@@ -22,6 +22,14 @@ export function isWebPageQuestion(query: string): boolean {
   return /^What are the key points of "/.test(query);
 }
 
+/** How the panel refers to the one paper its question is about. "This paper"
+ *  only means something while there is no other: beside several it is the
+ *  newest, which is the one firstQuestionState picks. */
+export function firstQuestionSubject(documentCount: number, web: boolean): string {
+  const noun = web ? "page" : "paper";
+  return documentCount === 1 ? `this ${noun}` : `your newest ${noun}`;
+}
+
 /** What the example shelf is asked first. Shown before the shelf is loaded
  *  too, so the offer says what it leads to.
  *

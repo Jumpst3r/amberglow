@@ -136,7 +136,7 @@ export default function WorkspaceBootstrap({
   const recommendation = !hasCorpus
     ? "Add your first papers."
     : !hasRetrieval
-      ? (hasIndexed ? "Ask your first question." : "Your papers are being prepared.")
+      ? (hasIndexed ? "Ask your first question." : documents.length === 1 ? "Your paper is being prepared." : "Your papers are being prepared.")
       : "Setup complete.";
 
   return (

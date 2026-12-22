@@ -91,8 +91,8 @@
 
 /* ── Library first-run empty state ──────────────────────────
  * Left-aligned in the library's own frame. One drop target (the whole page
- * takes drops; this says so), the link field under it, the example shelf as
- * the fallback, and the routes that need setup elsewhere as plain links. */
+ * takes drops; this says so), the example shelf as the fallback, and every
+ * other route folded into a line of plain links. */
 .library-first-run,
 .library-unified--table .library-list-col > .library-first-run {
   display: flex;
@@ -114,16 +114,10 @@
 }
 
 .library-first-run__notice {
-  margin: 0 0 0.875rem;
+  margin: 0;
   font-size: var(--fs-sm);
-  color: var(--danger);
-}
-
-/* Own papers: the drop target, then the link field. */
-.library-first-run__add {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
+  line-height: var(--lh-snug);
+  color: color-mix(in srgb, var(--danger) 80%, var(--text));
 }
 
 .library-first-run__drop {
@@ -171,12 +165,24 @@
   font-weight: 600;
   line-height: var(--lh-snug);
 }
-.library-first-run__drop-link {
-  color: var(--accent-text);
-  text-decoration: underline;
-  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
-  text-underline-offset: 3px;
+/* The page's one filled button. The whole target is the control, so this is
+   only its label. */
+.library-first-run__drop-btn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--ctl-lg);
+  margin-left: auto;
+  padding: 0 1rem;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--accent-on);
+  background: var(--accent);
+  border-radius: var(--radius-md);
+  transition: background var(--dur-1) ease-out;
 }
+.library-first-run__drop:hover .library-first-run__drop-btn { background: var(--accent-hover); }
 .library-first-run__drop-hint {
   font-size: var(--fs-sm);
   line-height: var(--lh-snug);
@@ -251,19 +257,32 @@
 .library-first-run__btn:disabled { cursor: progress; opacity: 0.6; }
 
 .library-first-run__more {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
   margin: 1.5rem 0 0;
   font-size: var(--fs-sm);
   color: var(--text-tertiary);
-  line-height: var(--lh-prose);
 }
+.library-first-run__more-label { margin: 0; line-height: var(--lh-snug); }
+.library-first-run__more-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.library-first-run__more .import-link { margin-top: 0.375rem; }
 .library-first-run__link {
+  min-height: var(--ctl-sm);
   padding: 0;
   font: inherit;
   color: var(--text-secondary);
   background: none;
   border: 0;
   text-decoration: underline;
-  text-decoration-color: var(--border);
+  text-decoration-color: var(--border-strong);
   text-underline-offset: 3px;
   cursor: pointer;
 }
@@ -272,7 +291,9 @@
 @media (max-width: 640px) {
   .library-first-run { padding: 1.75rem 1rem 2rem; }
   /* A phone has no files to drag: the target is a plain, full-width button. */
-  .library-first-run__drop { padding: 1rem; border-style: solid; }
+  .library-first-run__drop { flex-wrap: wrap; padding: 1rem; border-style: solid; }
+  .library-first-run__drop-copy { flex: 1 1 0; }
+  .library-first-run__drop-btn { width: 100%; height: var(--tap-min); }
   .library-first-run__example { flex-direction: column; align-items: stretch; gap: 0.875rem; }
   .library-first-run__btn { width: 100%; }
 }

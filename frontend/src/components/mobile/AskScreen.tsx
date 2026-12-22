@@ -226,11 +226,10 @@ export default function AskScreen({
   };
 
   const sourcesLabel = empty ? "All papers" : `${docCount.toLocaleString()} ${docCount === 1 ? "paper" : "papers"}`;
-  const placeholder = !hasDocuments
-    ? "Upload a paper to start asking"
-    : empty
-      ? "Ask about your papers…"
-      : `Ask about ${docCount === 1 ? "this paper" : `these ${docCount} papers`}…`;
+  // With no papers the box is off, and the panel beside it says what to do.
+  const placeholder = !hasDocuments || empty
+    ? "Ask about your papers…"
+    : `Ask about ${docCount === 1 ? "this paper" : `these ${docCount} papers`}…`;
   const shownRecent = recent.slice(0, RECENT_SHOWN);
 
   return (
