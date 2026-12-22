@@ -4,6 +4,7 @@ import type { UploadJob } from "../../types/library";
 import type { QueuedFileInfo } from "../UploadPage";
 import { rangeFor } from "./UploadProgress";
 import BatchImportRow from "./BatchImportRow";
+import { canRetryImport, failureReason } from "../../lib/importFailure";
 import { batchAdded, batchAwaitsOwner, batchFraction, batchProgressText, batchSourceLabel } from "../../lib/zoteroImport";
 import {
   batchRemainingMs, formatEta, newSession, observe, smoothEta, summarize, trackedFileFraction,
@@ -70,22 +71,6 @@ function formatDuration(ms: number): string {
   return rem === 0 ? `${m}m` : `${m}m ${rem}s`;
 }
 
-// Map a job's error string to a short user-facing reason. Falls back to a
-// generic phrase when the error is missing or opaque.
-function failureReason(err?: string): string {
-  if (!err) return "import failed";
-  const m = err.toLowerCase();
-  if (m.includes("password") || m.includes("encrypted")) return "PDF is password-protected";
-  if (m.includes("duplicate") || m.includes("already")) return "already in your library";
-  if (m.includes("too large") || m.includes("size")) return "file too large";
-  if (m.includes("network") || m.includes("timeout") || m.includes("fetch")) return "network error";
-  if (m.includes("unsupported") || m.includes("format") || m.includes("not a pdf")) return "unsupported format";
-  if (m.includes("extract") || m.includes("parse")) return "couldn't extract text";
-  // Truncate raw error for unknown shapes; keep it readable.
-  const trimmed = err.trim().replace(/\s+/g, " ");
-  return trimmed.length > 80 ? trimmed.slice(0, 77) + "…" : trimmed;
-}
-
 /** "12 of 30 pages" while the backend is counting the row's current stage. */
 function stageCountLabel(r: { stage: string; job: UploadJob | null }): string | null {
   const p = r.job?.stage_progress;
@@ -143,12 +128,16 @@ interface ImportingTrayProps {
   onDismissBatch?: (jobId: string) => void;
   onConfirmBatch?: (jobId: string) => Promise<void> | void;
   onReviewBatch?: (jobId: string) => void;
+  /** The page itself is showing these papers arrive (FirstImportProgress), so
+   *  the tray keeps quiet unless it has something the page does not: a
+   *  failure, or a whole library being imported. */
+  shownOnPage?: boolean;
 }
 
 export default function ImportingTray({
   placeholderCards, jobByFileName, allJobs,
   onProgressModalOpen, onCancelJob, onRetryJob,
-  batchJobs = [], onDismissBatch, onConfirmBatch, onReviewBatch,
+  batchJobs = [], onDismissBatch, onConfirmBatch, onReviewBatch, shownOnPage = false,
 }: ImportingTrayProps) {
   const activeBatches = batchJobs.filter((j) => j.stage !== "done" && j.stage !== "failed");
   const finishedBatches = batchJobs.filter((j) => j.stage === "done" || j.stage === "failed");
@@ -372,6 +361,9 @@ export default function ImportingTray({
 
   if (nothingShown && completionPulse === null) return null;
   if (hidden) return null;
+  // Hidden rather than unmounted: the session's count and timing carry on, so
+  // the tray picks up where the page leaves off.
+  if (shownOnPage && failedCount === 0 && batchJobs.length === 0) return null;
 
   // ── Summary text ────────────────────────────────────────────────
   const isCompletion = nothingShown && completionPulse !== null;
@@ -481,7 +473,7 @@ export default function ImportingTray({
     );
   }
 
-  const failedJobs = rows.filter((r) => r.stage === "failed" && r.job);
+  const retryableJobs = rows.filter((r) => r.stage === "failed" && r.job && canRetryImport(r.job.error));
   const cancelableJobs = rows.filter((r) => r.stage !== "failed" && r.job);
 
   function handleConfirmCancelAll() {
@@ -654,14 +646,16 @@ export default function ImportingTray({
                   <div className="importing-tray__row-actions">
                     {failed && r.job && (
                       <>
-                        <button
-                          type="button"
-                          className="importing-tray__row-retry"
-                          onClick={() => r.job && onRetryJob(r.job.id)}
-                          aria-label={`Retry ${r.fileName}`}
-                        >
-                          Retry
-                        </button>
+                        {canRetryImport(r.job.error) && (
+                          <button
+                            type="button"
+                            className="importing-tray__row-retry"
+                            onClick={() => r.job && onRetryJob(r.job.id)}
+                            aria-label={`Retry ${r.fileName}`}
+                          >
+                            Retry
+                          </button>
+                        )}
                         <button
                           type="button"
                           className="importing-tray__row-icon-btn"
@@ -694,7 +688,7 @@ export default function ImportingTray({
             })}
           </ul>
 
-          {(failedJobs.length > 1 || cancelableJobs.length > 1) && (
+          {(retryableJobs.length > 1 || cancelableJobs.length > 1) && (
             <div className="importing-tray__footer">
               {!confirmingCancel && cancelableJobs.length > 1 && (
                 <button
@@ -727,13 +721,13 @@ export default function ImportingTray({
                   </button>
                 </div>
               )}
-              {failedJobs.length > 1 && !confirmingCancel && (
+              {retryableJobs.length > 1 && !confirmingCancel && (
                 <button
                   type="button"
                   className="importing-tray__bulk-btn importing-tray__bulk-btn--retry"
-                  onClick={() => failedJobs.forEach((r) => r.job && onRetryJob(r.job.id))}
+                  onClick={() => retryableJobs.forEach((r) => r.job && onRetryJob(r.job.id))}
                 >
-                  Retry all failed ({failedJobs.length})
+                  Retry failed ({retryableJobs.length})
                 </button>
               )}
             </div>

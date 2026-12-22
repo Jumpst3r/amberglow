@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { creditsExhaustedMessage, creditsLeft, creditsLevel, creditsPercent, renewalDay, renewalMoment, type AICredits } from "./aiCredits";
+import { creditsExhaustedMessage, creditsLeft, creditsLevel, creditsPercent, creditsUploadNote, renewalDay, renewalMoment, type AICredits } from "./aiCredits";
 
 const base: AICredits = {
   used_credits: 0, limit_credits: 1000, fraction: 0, warn: false, exhausted: false,
@@ -95,5 +95,18 @@ describe("renewalMoment", () => {
   it("is null without a usable date", () => {
     expect(renewalMoment(undefined)).toBeNull();
     expect(renewalMoment("not a date")).toBeNull();
+  });
+});
+
+describe("creditsUploadNote", () => {
+  const credits = (used_credits: number) => ({
+    used_credits, limit_credits: 1000, fraction: used_credits / 1000, warn: true, exhausted: true, resets_at: "2027-01-01T00:00:00Z",
+  });
+
+  it("says used up only when nothing is left", () => {
+    expect(creditsUploadNote(credits(1000)).lead).toBe("Your AI credits are used up.");
+    expect(creditsUploadNote(credits(1012)).lead).toBe("Your AI credits are used up.");
+    expect(creditsUploadNote(credits(988)).lead).toBe("You have 12 AI credits left.");
+    expect(creditsUploadNote(credits(999)).lead).toBe("You have 1 AI credit left.");
   });
 });

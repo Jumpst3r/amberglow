@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { EXAMPLE_FIRST_QUESTION, firstQuestionState, isIndexed, isWebPageQuestion } from "./firstQuestion";
+import { EXAMPLE_FIRST_QUESTION, firstQuestionState, firstQuestionSubject, isIndexed, isWebPageQuestion } from "./firstQuestion";
 import { EXAMPLE_COLLECTION_NAME, EXAMPLE_PAPERS } from "./exampleCollection";
 import type { UserDocument } from "../types/library";
 
@@ -61,6 +61,15 @@ describe("firstQuestionState", () => {
     const state = firstQuestionState([doc({})], { id: "abc", name: "Lab reading" });
     expect(state?.collectionId).toBe("abc");
     expect(state?.query).toContain("Lab reading");
+  });
+});
+
+describe("firstQuestionSubject", () => {
+  it("says \"this\" only when there is one to mean", () => {
+    expect(firstQuestionSubject(1, false)).toBe("this paper");
+    expect(firstQuestionSubject(3, false)).toBe("your newest paper");
+    expect(firstQuestionSubject(1, true)).toBe("this page");
+    expect(firstQuestionSubject(2, true)).toBe("your newest page");
   });
 });
 

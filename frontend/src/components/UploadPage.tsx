@@ -6,13 +6,14 @@ import { uploadWithProgress } from "../lib/uploadWithProgress";
 import { uploadZoteroInChunks, ZOTERO_MAX_BYTES } from "../lib/chunkedUpload";
 import ZoteroHelpModal from "./ZoteroHelpModal";
 import ImportLinkField from "./library/ImportLinkField";
-import UploadCollectionPicker, { AUTO_TARGET, describeTarget, type SharedTarget } from "./library/UploadCollectionPicker";
+import UploadCollectionPicker, { AUTO_TARGET, targetPhrase, type SharedTarget } from "./library/UploadCollectionPicker";
 import { emitStorageChanged } from "../hooks/useStorageUsage";
 import { classifyLibraryDrop, formatFileSize, isPdf } from "../lib/uploadFiles";
 import { useExtension } from "../hooks/useExtension";
 import { isOverlayPath, overlayLinkState } from "../lib/overlayRoutes";
 import { useAICredits } from "../hooks/useAICredits";
-import { creditsBlockAnswers, renewalDay } from "../lib/aiCredits";
+import { creditsBlockAnswers, creditsUploadNote, renewalDay } from "../lib/aiCredits";
+import { canRetryUpload } from "../lib/importFailure";
 
 // ── Types ──────────────────────────────────────────────────────
 
@@ -43,9 +44,16 @@ interface PendingFile {
   version: string;
   is_research_paper: boolean;
   errorMsg?: string;
+  /** Sending the same file again could go through. */
+  canRetry?: boolean;
   duplicate_of?: string;
-  /** Set when the destination came from Auto. */
+  /** The collection Auto picked. */
   autoTarget?: AutoTarget;
+  /** Where the file was sent: a collection value ("" is the main library).
+   *  Unset until that is settled. */
+  filedIn?: string;
+  /** Auto proposed a shared collection and the reader kept the file out. */
+  declinedShared?: boolean;
   /** Held while a shared-collection suggestion waits for the reader's OK. */
   heldPayload?: UploadReadyPayload;
 }
@@ -201,9 +209,9 @@ function IconUpload({ size = 28 }: { size?: number }) {
   );
 }
 
-function IconZotero() {
+function IconZotero({ size = 14 }: { size?: number }) {
   return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={size > 20 ? 1.6 : 2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" /><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
     </svg>
   );
@@ -303,8 +311,12 @@ export default function UploadPage({ documents, collections, sharedCollections =
   const [importMode, setImportMode] = useState<ImportMode>(initialMode);
   const [linkImported, setLinkImported] = useState(false);
 
-  const target = describeTarget(selectedCollection, sharedCollections);
   const isAuto = selectedCollection === AUTO_TARGET;
+  // Auto reads each PDF as it is uploaded, which a library import does not
+  // do: there the picker shows, and the import uses, the main library.
+  const zoteroTarget = isAuto ? "" : selectedCollection;
+  const destination = importMode === "zotero" ? zoteroTarget : selectedCollection;
+  const targetText = targetPhrase(destination, sharedCollections);
   const sharedTarget = selectedCollection.startsWith("shared:");
 
   useEffect(() => {
@@ -352,7 +364,7 @@ export default function UploadPage({ documents, collections, sharedCollections =
   }, [sharedCollections]);
 
   const confirmUpload = useCallback(async (payload: UploadReadyPayload) => {
-    updatePending(payload.id, { status: "submitting" });
+    updatePending(payload.id, { status: "submitting", filedIn: payload.collection });
     try {
       const uploadRes = await rateLimitedFetch("/api/user/confirm-upload", {
         method: "POST",
@@ -372,7 +384,7 @@ export default function UploadPage({ documents, collections, sharedCollections =
       });
       if (!uploadRes.ok) {
         const err = await uploadRes.json().catch(() => ({ error: "unknown error" }));
-        updatePending(payload.id, { status: "error", errorMsg: err.error ?? "Upload failed" });
+        updatePending(payload.id, { status: "error", errorMsg: err.error ?? "Upload failed", canRetry: canRetryUpload(uploadRes.status, err) });
         onFileFailed?.(payload.id);
         return;
       }
@@ -383,7 +395,7 @@ export default function UploadPage({ documents, collections, sharedCollections =
       onDocumentsChange();
       onCollectionsChange();
     } catch {
-      updatePending(payload.id, { status: "error", errorMsg: "Couldn't reach the server. Check your connection." });
+      updatePending(payload.id, { status: "error", errorMsg: "Couldn't reach the server. Check your connection.", canRetry: true });
       onFileFailed?.(payload.id);
     }
   }, [updatePending, onDocumentsChange, onCollectionsChange, onFileFailed]);
@@ -401,7 +413,7 @@ export default function UploadPage({ documents, collections, sharedCollections =
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({ error: "unknown error" }));
-        updatePending(id, { status: "error", errorMsg: err.error ?? "Couldn't read this PDF" });
+        updatePending(id, { status: "error", errorMsg: err.error ?? "Couldn't read this PDF", canRetry: canRetryUpload(res.status, err) });
         // Pull the placeholder out of the import tray: nothing was queued.
         onFileFailed?.(id);
         return null;
@@ -498,7 +510,7 @@ export default function UploadPage({ documents, collections, sharedCollections =
       }
       return readyPayload;
     } catch {
-      updatePending(id, { status: "error", errorMsg: "Couldn't reach the server. Check your connection." });
+      updatePending(id, { status: "error", errorMsg: "Couldn't reach the server. Check your connection.", canRetry: true });
       onFileFailed?.(id);
       return null;
     }
@@ -560,13 +572,13 @@ export default function UploadPage({ documents, collections, sharedCollections =
     const held = entry.heldPayload;
     if (!held || !entry.autoTarget) return;
     const payload = { ...held, collection: intoShared ? `shared:${entry.autoTarget.id}` : "" };
-    updatePending(entry.id, { heldPayload: undefined, autoTarget: intoShared ? entry.autoTarget : undefined });
+    updatePending(entry.id, { heldPayload: undefined, autoTarget: intoShared ? entry.autoTarget : undefined, declinedShared: !intoShared });
     void confirmUpload(payload);
   }, [confirmUpload, updatePending]);
 
   const retryEntry = useCallback((entry: PendingFile) => {
-    const fresh: PendingFile = { ...entry, status: "extracting", errorMsg: undefined };
-    updatePending(entry.id, { status: "extracting", errorMsg: undefined });
+    const fresh: PendingFile = { ...entry, status: "extracting", errorMsg: undefined, autoTarget: undefined, filedIn: undefined };
+    updatePending(entry.id, { status: "extracting", errorMsg: undefined, autoTarget: undefined, filedIn: undefined });
     processEntries([fresh]);
   }, [processEntries, updatePending]);
 
@@ -660,13 +672,10 @@ export default function UploadPage({ documents, collections, sharedCollections =
 
   const handleZoteroFiles = useCallback((files: FileList | File[]) => {
     const drop = classifyLibraryDrop(Array.from(files));
-    // Auto chooses per paper at PDF upload; a library import keeps its own
-    // structure, so it lands in the main library.
-    const target = selectedCollection === AUTO_TARGET ? "" : selectedCollection;
-    if (drop.kind === "refs") void importRefs(drop.file, drop.pdfs, target);
-    else if (drop.kind === "zotero") void importZotero(drop.file, target);
+    if (drop.kind === "refs") void importRefs(drop.file, drop.pdfs, zoteroTarget);
+    else if (drop.kind === "zotero") void importZotero(drop.file, zoteroTarget);
     else setZoteroState({ status: "error", message: "Choose a Zotero export (.rdf or .zip) or a reference file (.bib, .ris, CSL-JSON)." });
-  }, [importZotero, importRefs, selectedCollection]);
+  }, [importZotero, importRefs, zoteroTarget]);
 
   // ── Drag-drop: the whole dialog is the target ────────────────
 
@@ -732,16 +741,29 @@ export default function UploadPage({ documents, collections, sharedCollections =
   const somethingAdded = counts.added > 0 || counts.working > 0 || linkImported || zoteroState.status === "started";
   const canClear = counts.added + counts.dup > 0;
 
-  const destinationLine = isAuto ? (
-    <span className="upload-v2__dest">
-      Each paper goes to the collection it fits best, or stays in the main library
-    </span>
-  ) : (
-    <span className="upload-v2__dest">
-      Adding to <strong>{target.label}</strong>
-      {selectedCollection.startsWith("shared:") && target.context ? ` · ${target.context}` : ""}
-    </span>
+  // Where a library import files its papers, as the options stand: a Zotero
+  // export can bring its own collections, a reference list has none.
+  const keepsCollections = zoteroKeepCollections && !sharedTarget;
+  const zoteroDestinationLine = (
+    <p className="upload-v2__dest">
+      {zoteroTarget
+        ? <>Papers go to <strong>{targetText}</strong>{keepsCollections && ", with your Zotero collections recreated inside it"}.</>
+        : keepsCollections
+          ? "Papers keep the collections they have in Zotero. The rest go to your main library."
+          : "Papers go to your main library, outside any collection."}
+    </p>
   );
+  const creditsNote = aiCredits && creditsBlockAnswers(aiCredits) ? creditsUploadNote(aiCredits) : null;
+  const renews = renewalDay(aiCredits?.resets_at);
+
+  /** Where a file went, for its row: a collection's path, or that Auto left
+   *  it out of one. */
+  const filedLabel = (entry: PendingFile): string | null => {
+    if (entry.filedIn === undefined || entry.status === "error" || entry.status === "duplicate") return null;
+    if (entry.filedIn) return prettyPath(resolveCollectionName(entry.filedIn) || entry.autoTarget?.path || "Shared collection");
+    // A shared suggestion the reader turned down was a close match.
+    return entry.collection === AUTO_TARGET && !entry.declinedShared ? "Main library, no close match" : "Main library";
+  };
 
   return (
     <div
@@ -760,7 +782,7 @@ export default function UploadPage({ documents, collections, sharedCollections =
           <p className="upload-v2__drop-overlay-title">
             {importMode === "zotero" ? "Drop your library export" : "Drop to add"}
           </p>
-          <p className="upload-v2__drop-overlay-hint">to {target.label}</p>
+          <p className="upload-v2__drop-overlay-hint">to {targetText}</p>
         </div>
       )}
 
@@ -777,16 +799,15 @@ export default function UploadPage({ documents, collections, sharedCollections =
       </div>
 
       <div className="upload-v2__body">
-        {importMode === "pdf" && creditsBlockAnswers(aiCredits) && (
+        {importMode === "pdf" && creditsNote && (
           <p className="credits-blocked" role="status">
             <svg className="credits-blocked__icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
               strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M4 18a8 8 0 1 1 16 0" /><path d="M12 18l4-5" />
             </svg>
             <span>
-              Your AI credits are nearly used up. New papers are still saved and readable; any your remaining credits
-              can't cover are marked <strong>Not indexed yet</strong> and added to search, chat and summaries
-              {renewalDay(aiCredits?.resets_at) ? ` when credits renew on ${renewalDay(aiCredits?.resets_at)}` : " when credits renew"}.
+              {creditsNote.lead} New papers are still saved and readable; {creditsNote.which} marked{" "}
+              <strong>Not indexed yet</strong> and added to search, chat and summaries when credits renew{renews ? ` on ${renews}` : ""}.
             </span>
           </p>
         )}
@@ -794,7 +815,7 @@ export default function UploadPage({ documents, collections, sharedCollections =
           collections={collections}
           documents={documents as { collection?: string | null }[]}
           sharedCollections={sharedCollections}
-          value={selectedCollection}
+          value={destination}
           onChange={setSelectedCollection}
           allowAuto={allowAuto && importMode === "pdf"}
         />
@@ -806,7 +827,7 @@ export default function UploadPage({ documents, collections, sharedCollections =
               role="button"
               tabIndex={0}
               data-autofocus
-              aria-label={`Choose PDFs to add to ${target.label}. You can also drop files anywhere in this dialog.`}
+              aria-label={`Choose PDFs to add to ${targetText}. You can also drop files anywhere in this dialog.`}
               onClick={() => fileInputRef.current?.click()}
               onKeyDown={(e) => {
                 if (e.key === "Enter" || e.key === " ") {
@@ -853,6 +874,16 @@ export default function UploadPage({ documents, collections, sharedCollections =
               </div>
             )}
 
+            {pending.length === 0 && <div className="upload-v2__or" aria-hidden="true"><span>or</span></div>}
+
+            <ImportLinkField
+              collection={resolveCollectionName(selectedCollection)}
+              autoCollection={isAuto}
+              initialValue={initialLink}
+              onImported={() => { setLinkImported(true); onDocumentsChange(); emitStorageChanged(); }}
+              onUploadPdf={() => fileInputRef.current?.click()}
+            />
+
             {/* Per-file results: every file stays listed with its outcome, so
                 "added", "already there" and "failed" are told apart instead of
                 one optimistic banner covering all three. */}
@@ -872,6 +903,7 @@ export default function UploadPage({ documents, collections, sharedCollections =
                   {pending.map((entry) => {
                     const title = entry.description || placeholderTitleFor(entry.file);
                     const label = STATUS_LABEL[entry.status];
+                    const filed = filedLabel(entry);
                     return (
                       <li key={entry.id} className={`upload-v2__frow upload-v2__frow--${entry.status}`}>
                         <span className="upload-v2__frow-icon"><StatusIcon status={entry.status} /></span>
@@ -885,11 +917,11 @@ export default function UploadPage({ documents, collections, sharedCollections =
                           {entry.status === "error" && entry.errorMsg && (
                             <span className="upload-v2__frow-error">{entry.errorMsg}</span>
                           )}
-                          {entry.autoTarget && entry.status !== "confirm-shared" && entry.status !== "error" && entry.status !== "duplicate" && (
+                          {filed && (
                             <span className="upload-v2__frow-dest">
-                              <span className="upload-v2__auto-tag">Auto</span>
-                              {entry.autoTarget.shared && <IconShared />}
-                              {prettyPath(entry.autoTarget.path)}
+                              {entry.collection === AUTO_TARGET && <span className="upload-v2__auto-tag">Auto</span>}
+                              {entry.filedIn?.startsWith("shared:") && <IconShared />}
+                              <span className="upload-v2__frow-dest-path" title={filed}>{filed}</span>
                             </span>
                           )}
                           {entry.status === "confirm-shared" && entry.autoTarget && (
@@ -916,7 +948,7 @@ export default function UploadPage({ documents, collections, sharedCollections =
                               View
                             </button>
                           )}
-                          {entry.status === "error" && (
+                          {entry.status === "error" && entry.canRetry && (
                             <button type="button" className="upload-v2__frow-btn" onClick={() => retryEntry(entry)}>
                               Retry
                             </button>
@@ -939,21 +971,11 @@ export default function UploadPage({ documents, collections, sharedCollections =
                 </ul>
                 {(counts.added > 0 || counts.working > 0) && (
                   <p className="upload-v2__results-note">
-                    You can close this; progress stays in the import tray.
+                    You can close this; papers keep importing.
                   </p>
                 )}
               </section>
             )}
-
-            <div className="upload-v2__or" aria-hidden="true"><span>or</span></div>
-
-            <ImportLinkField
-              collection={resolveCollectionName(selectedCollection)}
-              autoCollection={isAuto}
-              initialValue={initialLink}
-              onImported={() => { setLinkImported(true); onDocumentsChange(); emitStorageChanged(); }}
-              onUploadPdf={() => fileInputRef.current?.click()}
-            />
           </>
         ) : (
           <div className="upload-v2__zotero">
@@ -983,13 +1005,14 @@ export default function UploadPage({ documents, collections, sharedCollections =
                 }
               }}
             >
-              <span className="upload-v2__dropzone-badge"><IconZotero /></span>
+              <span className="upload-v2__dropzone-badge"><IconZotero size={28} /></span>
               <p className="upload-v2__dropzone-label">
                 <span className="upload-v2__dropzone-label-pointer">Drop a Zotero export or reference file, or <span className="upload-v2__dropzone-link">browse</span></span>
                 <span className="upload-v2__dropzone-label-touch">Tap to choose a Zotero export or reference file</span>
               </p>
-              <p className="upload-v2__dropzone-hint">Zotero .rdf or .zip · .bib, .ris or CSL-JSON (add a .zip of PDFs alongside) · {destinationLine}</p>
+              <p className="upload-v2__dropzone-hint">Zotero .rdf or .zip · .bib, .ris or CSL-JSON (add a .zip of PDFs alongside)</p>
             </div>
+            {zoteroDestinationLine}
             <div className="upload-v2__zotero-options" role="group" aria-label="Import options">
               <label className="upload-v2__zotero-option">
                 <input

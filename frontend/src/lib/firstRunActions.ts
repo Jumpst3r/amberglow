@@ -1,6 +1,6 @@
 /**
  * What a brand-new account is offered in place of its empty library: every
- * way in (uploads, the example shelf, Zotero, the browser extension, an MCP
+ * way in (uploads, the example shelf, a link, Zotero, the browser extension, an MCP
  * client), not just an upload button, for the reader who arrives with no
  * shared collection to start from.
  *
@@ -8,7 +8,7 @@
  * tested without rendering a library.
  */
 
-export type FirstRunActionId = "upload" | "example" | "zotero" | "extension" | "mcp";
+export type FirstRunActionId = "upload" | "example" | "link" | "zotero" | "extension" | "mcp";
 
 interface FirstRunState {
   /** The importer's Zotero tab is reachable: the library page handed one in. */
@@ -27,22 +27,22 @@ export interface FirstRunAction {
   hint: string;
   /**
    * "import" opens the importer on the tab the id names; "route" navigates to
-   * `to`. The component maps these onto handlers; it does not decide which
+   * `to`; "reveal" unfolds a field on the page. The component maps these onto handlers; it does not decide which
    * options exist.
    */
-  kind: "import" | "route";
+  kind: "import" | "route" | "reveal";
   /** Set for "route" actions only. */
   to?: string;
   /** The one option that gets the filled treatment. Exactly one is primary. */
   primary?: boolean;
-  /** Listed as a line of links under the two main buttons. */
+  /** Folded into the line of links under the two main choices. */
   secondary?: boolean;
 }
 
 const UPLOAD: FirstRunAction = {
   id: "upload",
-  label: "Upload PDFs",
-  hint: "Each one is ready to read and ask about, usually within a minute.",
+  label: "Choose PDFs",
+  hint: "Ready to read and ask about, usually within a minute.",
   kind: "import",
   primary: true,
 };
@@ -50,8 +50,16 @@ const UPLOAD: FirstRunAction = {
 const EXAMPLE: FirstRunAction = {
   id: "example",
   label: "Load the example papers",
-  hint: "Four scene-understanding papers, in their own collection.",
+  hint: "On scene understanding, in a collection of their own.",
   kind: "import",
+};
+
+const LINK: FirstRunAction = {
+  id: "link",
+  label: "Paste a link or DOI",
+  hint: "An arXiv, bioRxiv or medRxiv link, or any paper's DOI.",
+  kind: "reveal",
+  secondary: true,
 };
 
 const ZOTERO: FirstRunAction = {
@@ -86,15 +94,15 @@ const MCP: FirstRunAction = {
  * Uploading leads because it produces a corpus of the reader's own. The
  * example collection follows it: the other way to have something to ask
  * about straight away, for a reader with no paper to hand. The rest are
- * alternatives, not steps, so nothing here is a checklist and nothing is ever
- * marked done.
+ * alternatives, folded under those two, so nothing here is a checklist and
+ * nothing is ever marked done.
  */
 export function firstRunActions({
   canImportZotero,
   extensionDetected,
   isPhone = false,
 }: FirstRunState): FirstRunAction[] {
-  const actions: FirstRunAction[] = [UPLOAD, EXAMPLE];
+  const actions: FirstRunAction[] = [UPLOAD, EXAMPLE, LINK];
   if (canImportZotero) actions.push(ZOTERO);
   // Neither of these can be set up from a phone: mobile browsers do not take
   // extensions, and an MCP client runs on a desktop.

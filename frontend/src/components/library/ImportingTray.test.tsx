@@ -22,7 +22,7 @@ function job(over: Partial<UploadJob>): UploadJob {
   };
 }
 
-function render(cards: QueuedFileInfo[], jobs: UploadJob[], batchJobs: UploadJob[] = []) {
+function render(cards: QueuedFileInfo[], jobs: UploadJob[], batchJobs: UploadJob[] = [], shownOnPage = false) {
   const byName = new Map(jobs.map((j) => [j.file_name, j]));
   act(() => root!.render(
     <ImportingTray
@@ -33,6 +33,7 @@ function render(cards: QueuedFileInfo[], jobs: UploadJob[], batchJobs: UploadJob
       onCancelJob={() => {}}
       onRetryJob={() => {}}
       batchJobs={batchJobs}
+      shownOnPage={shownOnPage}
     />,
   ));
 }
@@ -96,5 +97,20 @@ describe("ImportingTray", () => {
     expect(text()).toContain("1 to review");
     expect(document.querySelector(".importing-tray__icon-spin")).toBeNull();
     expect(document.querySelector(".importing-tray__icon-waiting")).not.toBeNull();
+  });
+
+  it("stands down while the page shows the same papers, but not for a failure", () => {
+    render([card], [job({ stage: "extracting" })], [], true);
+    expect(tray()).toBeNull();
+    render([card], [job({ stage: "failed", error: "timeout" })], [], true);
+    expect(text()).toContain("Failed");
+  });
+
+  it("offers Retry only where it can help", () => {
+    const retry = () => document.querySelector(".importing-tray__row-retry");
+    render([], [job({ stage: "failed", error: "timeout" })]);
+    expect(retry()).not.toBeNull();
+    render([], [job({ stage: "failed", error: "PDF appears to be scanned or image-only; OCR is not supported" })]);
+    expect(retry()).toBeNull();
   });
 });

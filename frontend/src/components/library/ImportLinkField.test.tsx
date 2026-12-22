@@ -6,7 +6,13 @@ import { createRoot, type Root } from "react-dom/client";
 const authFetch = vi.fn();
 vi.mock("../../lib/authFetch", () => ({ authFetch: (...args: unknown[]) => authFetch(...args) }));
 
+const jobs = vi.hoisted(() => ({ allJobs: [] as Partial<UploadJob>[] }));
+vi.mock("../../hooks/JobsContext", () => ({ useJobsOptional: () => jobs }));
+const library = vi.hoisted(() => ({ documents: [] as Partial<UserDocument>[] }));
+vi.mock("../../lib/documentsStore", () => ({ useDocuments: () => library }));
+
 import ImportLinkField from "./ImportLinkField";
+import type { UploadJob, UserDocument } from "../../types/library";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -33,6 +39,8 @@ const button = (label: string) =>
 
 beforeEach(() => {
   authFetch.mockReset();
+  jobs.allJobs = [];
+  library.documents = [];
   host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
@@ -71,5 +79,36 @@ describe("ImportLinkField", () => {
     expect(JSON.parse(init.body)).toMatchObject({ doi: "10.48550/arXiv.1512.03385" });
     expect(onImported).toHaveBeenCalledOnce();
     expect(host!.textContent).toContain("Added without a PDF");
+  });
+
+  it("follows an accepted link to its title and where it was filed", async () => {
+    authFetch.mockImplementation(() => reply(202, { job_id: "j1", doc_id: "d1" }));
+    const show = async () => {
+      await act(async () => { root!.render(<ImportLinkField collection="" onImported={() => {}} />); });
+      return host!.querySelector(".import-link__job")!;
+    };
+    await submit();
+    let row = await show();
+    expect(row.textContent).toBe("https://arxiv.org/abs/1512.03385Importing…");
+    expect(row.querySelector(".spinner")).not.toBeNull();
+
+    // The paper is listed while its job is still saving: not done yet.
+    jobs.allJobs = [{ id: "j1", stage: "saving", description: "Deep Residual Learning" }];
+    library.documents = [{ id: "d1", description: "Deep Residual Learning", collections: ["Thesis/Vision"], collection: "Thesis/Vision" }];
+    row = await show();
+    expect(row.textContent).toContain("Deep Residual Learning");
+    expect(row.querySelector(".spinner")).not.toBeNull();
+
+    jobs.allJobs = [{ id: "j1", stage: "done", description: "Deep Residual Learning" }];
+    row = await show();
+    expect(row.textContent).toBe("Deep Residual LearningAdded to Thesis › Vision");
+    expect(row.querySelector(".spinner")).toBeNull();
+  });
+
+  it("says why an accepted link did not import", async () => {
+    authFetch.mockImplementation(() => reply(202, { job_id: "j1", doc_id: "d1" }));
+    jobs.allJobs = [{ id: "j1", stage: "failed", error: "could not read pdf: password protected" }];
+    await submit();
+    expect(host!.querySelector(".import-link__job--failed")!.textContent).toContain("Couldn't import: PDF is password-protected");
   });
 });

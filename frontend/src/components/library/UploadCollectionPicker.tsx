@@ -136,6 +136,14 @@ export function describeTarget(value: string, shared: SharedTarget[]): { label: 
   return { label: collectionLabel(value), context: parent ? parent.split("/").join(" / ") : undefined };
 }
 
+/** A destination in the middle of a sentence: "to your main library". */
+// eslint-disable-next-line react-refresh/only-export-components
+export function targetPhrase(value: string, shared: SharedTarget[]): string {
+  if (!value) return "your main library";
+  if (value === AUTO_TARGET) return "the collection each paper fits best";
+  return describeTarget(value, shared).label;
+}
+
 export default function UploadCollectionPicker({ collections, documents, sharedCollections, value, onChange, allowAuto = false }: Props) {
   const baseId = useId();
   const listId = `${baseId}-list`;

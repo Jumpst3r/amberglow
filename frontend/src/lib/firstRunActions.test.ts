@@ -7,7 +7,7 @@ const ids = (state: { canImportZotero: boolean; extensionDetected: boolean; isPh
 describe("firstRunActions", () => {
   it("offers every way in when nothing is connected yet", () => {
     expect(ids({ canImportZotero: true, extensionDetected: false }))
-      .toEqual(["upload", "example", "zotero", "extension", "mcp"]);
+      .toEqual(["upload", "example", "link", "zotero", "extension", "mcp"]);
   });
 
   it("leads with upload", () => {
@@ -22,22 +22,22 @@ describe("firstRunActions", () => {
 
   it("drops the extension once it has announced itself", () => {
     expect(ids({ canImportZotero: true, extensionDetected: true }))
-      .toEqual(["upload", "example", "zotero", "mcp"]);
+      .toEqual(["upload", "example", "link", "zotero", "mcp"]);
   });
 
   it("drops Zotero when the importer cannot open on that tab", () => {
     expect(ids({ canImportZotero: false, extensionDetected: false }))
-      .toEqual(["upload", "example", "extension", "mcp"]);
+      .toEqual(["upload", "example", "link", "extension", "mcp"]);
   });
 
   it("always leaves something to do", () => {
     expect(ids({ canImportZotero: false, extensionDetected: true }))
-      .toEqual(["upload", "example", "mcp"]);
+      .toEqual(["upload", "example", "link", "mcp"]);
   });
 
   it("offers only what a phone can do", () => {
     expect(ids({ canImportZotero: true, extensionDetected: false, isPhone: true }))
-      .toEqual(["upload", "example", "zotero"]);
+      .toEqual(["upload", "example", "link", "zotero"]);
   });
 
   it("keeps upload and the example shelf as the two main choices", () => {

@@ -99,6 +99,16 @@ export function creditsBlockedNote(c: AICredits | null | undefined): string {
   return `${why} Questions resume${day ? ` on ${day}` : " when they renew"}. Your library, reading and notes keep working.`;
 }
 
+/** What the Add dialog says about uploads while creditsBlockAnswers: used up
+ *  means nothing is left, the same line Settings draws. A remainder too small
+ *  for an answer may still index a paper. */
+export function creditsUploadNote(c: AICredits): { lead: string; which: string } {
+  const left = creditsLeft(c);
+  return left > 0
+    ? { lead: `You have ${left.toLocaleString()} AI ${left === 1 ? "credit" : "credits"} left.`, which: "any your credits can't cover are" }
+    : { lead: "Your AI credits are used up.", which: "they are" };
+}
+
 /** How full the bar is drawn, clamped to the track. */
 export function creditsPercent(c: AICredits): number {
   if (!c.limit_credits) return 0;
