@@ -217,7 +217,7 @@ export default function AdminOverview() {
           label="Retrieval relevance"
           title="Median rerank score of each question's best source, last 7 days"
           loading={rag.loading && !rag.data}
-          to="/console/rag-metrics"
+          to="/console/quality?view=retrieval&days=7"
           value={r && r.summary.scored_count > 0 ? fmtScore(r.summary.median_top1) : "—"}
           tone={ragTone}
           toneLabel={ragTone ? TONE_WORD[ragTone] : undefined}
@@ -227,7 +227,7 @@ export default function AdminOverview() {
           label="No relevant source"
           title="Share of questions whose best source scored under the relevance threshold, last 7 days"
           loading={rag.loading && !rag.data}
-          to="/console/rag-metrics"
+          to="/console/quality?view=retrieval&days=7"
           value={r ? fmtShare(r.summary.weak_count, r.summary.scored_count) : "—"}
           tone={weakTone}
           toneLabel={weakTone ? TONE_WORD[weakTone] : undefined}

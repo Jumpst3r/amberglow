@@ -100,7 +100,7 @@ export function attentionItems({ health: h, upstream: up, rag: r, backfill, refr
           ? `${fmtInt(r.summary.weak_count)} of ${plural(r.summary.scored_count, "question")} this week found no relevant source`
           : `${fmtPct(r.summary.weak_rate)} of questions this week found no relevant source`,
         detail: `Their best source scored under ${r.relevance_threshold}, the relevance threshold.`,
-        to: "/console/rag-metrics",
+        to: "/console/quality?view=retrieval&days=7",
         action: "Inspect",
       });
   }

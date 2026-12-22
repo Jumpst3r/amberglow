@@ -109,21 +109,8 @@ const CORE_NAV: AdminNavGroup[] = [
       {
         to: "/console/library-health",
         label: "Library health",
-        keywords: "metadata coverage doi references citations missing",
+        keywords: "metadata coverage doi references citations missing chunks storage embedding limit too large not embedded searchable file size pages per user diagnostics",
         icon: svg(<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8z" />),
-      },
-      {
-        to: "/console/chunks",
-        label: "Chunks & storage",
-        keywords: "embedding limit too large not embedded file size pages per user diagnostics",
-        icon: svg(
-          <>
-            <rect x="3" y="3" width="7" height="7" rx="1" />
-            <rect x="14" y="3" width="7" height="7" rx="1" />
-            <rect x="3" y="14" width="7" height="7" rx="1" />
-            <rect x="14" y="14" width="7" height="7" rx="1" />
-          </>,
-        ),
       },
       {
         to: "/console/maintenance",

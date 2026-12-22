@@ -6,7 +6,6 @@ import "../styles/17-admin-console.css";
 import AdminOverview from "./admin/AdminOverview";
 import AdminUsers from "./admin/AdminUsers";
 import AdminLibraryHealth from "./admin/AdminLibraryHealth";
-import AdminChunks from "./admin/AdminChunks";
 import AdminMaintenance from "./admin/AdminMaintenance";
 import AdminTaxonomy from "./admin/AdminTaxonomy";
 import AdminIngest from "./admin/AdminIngest";
@@ -85,7 +84,7 @@ export default function AdminConsole() {
           <Route index element={<AdminOverview />} />
           <Route path="users" element={<AdminUsers />} />
           <Route path="library-health" element={<AdminLibraryHealth />} />
-          <Route path="chunks" element={<AdminChunks />} />
+          <Route path="chunks" element={<Navigate to="/console/library-health?view=storage" replace />} />
           <Route path="maintenance" element={<AdminMaintenance />} />
           <Route path="taxonomy" element={<AdminTaxonomy />} />
           <Route path="ingest" element={<AdminIngest />} />
@@ -93,6 +92,8 @@ export default function AdminConsole() {
           {(hosted.adminPages ?? []).map((p) => (
             <Route key={p.path} path={p.path} element={p.element} />
           ))}
+          {/* Before retrieval became a view of the answer quality page. */}
+          <Route path="rag-metrics" element={<Navigate to="/console/quality?view=retrieval&days=7" replace />} />
           <Route path="audit" element={<AdminAudit />} />
           <Route path="*" element={<Navigate to="/console" replace />} />
         </Routes>

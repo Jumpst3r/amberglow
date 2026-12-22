@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useAdminData } from "./useAdminData";
 import { BarList, Badge, Coverage, Empty, ErrorBanner, Grid, Kpi, LastUpdated, PageHeader, Panel, RefreshButton, SimpleTable } from "./ui";
@@ -6,7 +7,7 @@ import { fmtBytes, fmtCompact, fmtDate, fmtInt, fmtPct, plural } from "./format"
 import type { ChunkDistribution, ChunkDocRow, ChunkStats } from "./types";
 
 /**
- * Chunks and storage: how large documents come out once chunked, how close
+ * Library health's indexing and storage view: how large documents come out once chunked, how close
  * they come to the per-document embedding limit, and which are stored
  * without being embedded. Diagnostics only — every figure is a counter on a
  * document row, and a document appears by its id alone: no title, file name
@@ -37,7 +38,7 @@ function spreadRow({ label, d, format }: { label: string; d: ChunkDistribution |
   return [label, fmtInt(d.count), format(d.mean), format(d.p50), format(d.p90), format(d.p99), format(d.max)];
 }
 
-export default function AdminChunks() {
+export default function AdminChunks({ switcher }: { switcher: ReactNode }) {
   const { data: s, error, loading, reload, updatedAt } = useAdminData<ChunkStats>("/api/admin/chunk-stats");
   const sm = s?.summary;
   const notEmbedded = sm ? sm.too_large + sm.skipped_other + sm.unexplained : undefined;
@@ -69,10 +70,11 @@ export default function AdminChunks() {
   return (
     <>
       <PageHeader
-        title="Chunks & storage"
+        title="Library health"
         description="How large documents are once split into chunks for search, and which ones are not searchable. Documents appear by id only, never by title or content."
         actions={
           <div className="admin-toolbar">
+            {switcher}
             <LastUpdated at={updatedAt} />
             <RefreshButton onClick={reload} loading={loading} />
           </div>

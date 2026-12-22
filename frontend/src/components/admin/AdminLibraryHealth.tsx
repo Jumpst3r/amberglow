@@ -1,11 +1,30 @@
+import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useAdminData } from "./useAdminData";
-import { Coverage, Empty, ErrorBanner, Grid, Kpi, LastUpdated, PageHeader, Panel, RefreshButton } from "./ui";
+import { usePageView } from "./usePageView";
+import AdminChunks from "./AdminChunks";
+import { Coverage, Empty, ErrorBanner, Grid, Kpi, LastUpdated, PageHeader, Panel, RefreshButton, Segmented } from "./ui";
 import { STATUS } from "./chartTokens";
 import { fmtInt, fmtShare, plural } from "./format";
 import type { DashboardStats, MetadataStats } from "./types";
 
+const VIEWS = ["metadata", "storage"] as const;
+
+/** The state of everyone's papers: their records, and their search index. */
 export default function AdminLibraryHealth() {
+  const [view, setView] = usePageView(VIEWS);
+  const switcher = (
+    <Segmented
+      label="View"
+      value={view}
+      onChange={setView}
+      options={[{ value: "metadata", label: "Metadata" }, { value: "storage", label: "Indexing & storage" }]}
+    />
+  );
+  return view === "storage" ? <AdminChunks switcher={switcher} /> : <MetadataHealth switcher={switcher} />;
+}
+
+function MetadataHealth({ switcher }: { switcher: ReactNode }) {
   const meta = useAdminData<MetadataStats>("/api/admin/metadata-stats");
   const stats = useAdminData<DashboardStats>("/api/admin/stats");
 
@@ -24,6 +43,7 @@ export default function AdminLibraryHealth() {
         description="How complete the bibliographic records are, across everyone’s research papers. Only counts: which papers people keep is their own business."
         actions={
           <div className="admin-toolbar">
+            {switcher}
             <LastUpdated at={meta.updatedAt} />
             <RefreshButton onClick={reload} loading={meta.loading || stats.loading} />
             <Link to="/console/maintenance" className="admin-btn admin-btn--sm">
