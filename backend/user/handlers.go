@@ -347,15 +347,15 @@ func extractMetadataHandler(c *gin.Context) {
 			middleware.RespondBodyTooLarge(c)
 			return
 		}
-		c.JSON(http.StatusBadRequest, gin.H{"error": "file is required"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": msgNoFile})
 		return
 	}
-	if filepath.Ext(file.Filename) != ".pdf" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "only PDF files are accepted"})
+	if !strings.EqualFold(filepath.Ext(file.Filename), ".pdf") {
+		c.JSON(http.StatusBadRequest, gin.H{"error": msgNotPDF})
 		return
 	}
 	if file.Size > maxUploadBytes {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "file exceeds maximum allowed size (200 MB)"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": msgPDFTooLarge})
 		return
 	}
 	// Checked before a byte is staged: the alternative is uploading 180 MB to
@@ -371,7 +371,7 @@ func extractMetadataHandler(c *gin.Context) {
 	src, err := file.Open()
 	if err != nil {
 		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to open uploaded file"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": msgUploadFailed})
 		return
 	}
 	defer src.Close()
@@ -383,7 +383,7 @@ func extractMetadataHandler(c *gin.Context) {
 	tmp, err := staging.CreateTemp("techno-rag-extract-*.pdf")
 	if err != nil {
 		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create temp file"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": msgUploadFailed})
 		return
 	}
 	tmpPath := tmp.Name()
@@ -396,13 +396,13 @@ func extractMetadataHandler(c *gin.Context) {
 		tmp.Close()
 		cleanupTmp()
 		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to read uploaded file"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": msgUploadFailed})
 		return
 	}
 	if err := tmp.Close(); err != nil {
 		cleanupTmp()
 		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to write uploaded file"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": msgUploadFailed})
 		return
 	}
 	contentHash := hex.EncodeToString(hasher.Sum(nil))
@@ -416,7 +416,7 @@ func extractMetadataHandler(c *gin.Context) {
 	if err != nil {
 		cleanupTmp()
 		logging.Ctx(c.Request.Context()).Errorf("user extractMetadata: inspect %q: %v", file.Filename, err)
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "the PDF could not be checked right now; please try again shortly"})
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": msgPDFNotChecked})
 		return
 	}
 
@@ -424,7 +424,7 @@ func extractMetadataHandler(c *gin.Context) {
 	// that the worker will only fail on. OCR is explicitly unsupported.
 	if inspected.TextErr() != nil || !rag.TextIsExtractable(firstPagesOf(inspected.Text, 2)) {
 		cleanupTmp()
-		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": "PDF appears to be scanned or image-only; OCR is not supported"})
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": msgPDFScanned})
 		return
 	}
 
@@ -448,7 +448,7 @@ func extractMetadataHandler(c *gin.Context) {
 		if openErr != nil {
 			cleanupTmp()
 			_ = c.Error(openErr)
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to open temp file"})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": msgUploadFailed})
 			return
 		}
 		uploadErr := blob.UploadStream(pendingBlobName, f)
@@ -463,14 +463,14 @@ func extractMetadataHandler(c *gin.Context) {
 		if mkErr := staging.EnsureDir(uploadDir); mkErr != nil {
 			logging.Ctx(c.Request.Context()).Errorf("user extractMetadata: mkdir error: %v", mkErr)
 			cleanupTmp()
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to prepare upload directory"})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": msgUploadFailed})
 			return
 		}
 		pendingFilePath = filepath.Join(uploadDir, token+".pdf")
 		if renameErr := os.Rename(tmpPath, pendingFilePath); renameErr != nil {
 			logging.Ctx(c.Request.Context()).Errorf("user extractMetadata: rename error: %v", renameErr)
 			cleanupTmp()
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to save file"})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": msgUploadFailed})
 			return
 		}
 		// The worker reads the file from pendingFilePath; nothing to clean up.
@@ -505,7 +505,7 @@ func extractMetadataHandler(c *gin.Context) {
 		// Without its row nothing would ever confirm, purge or reap the
 		// staged copy, so remove it here.
 		discardStagedUpload(c.Request.Context(), pendingBlobName, pendingFilePath)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to register pending upload"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": msgUploadFailed})
 		return
 	}
 
@@ -619,7 +619,8 @@ func confirmUploadHandler(c *gin.Context) {
 		WorkInference string `json:"work_inference"`
 	}
 	if err := c.ShouldBindJSON(&body); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid JSON body: " + err.Error()})
+		_ = c.Error(err)
+		c.JSON(http.StatusBadRequest, gin.H{"error": msgBadRequest})
 		return
 	}
 
@@ -630,12 +631,12 @@ func confirmUploadHandler(c *gin.Context) {
 	if body.CollectionID != "" {
 		ok, err := db.UserHasCollectionAccess(user.Email, body.CollectionID, "write")
 		if err != nil || !ok {
-			c.JSON(http.StatusForbidden, gin.H{"error": "no write access to this collection"})
+			c.JSON(http.StatusForbidden, gin.H{"error": msgNoWriteAccess})
 			return
 		}
 		col, err := db.GetCollectionByID(body.CollectionID)
 		if err != nil || col == nil {
-			c.JSON(http.StatusNotFound, gin.H{"error": "collection not found"})
+			c.JSON(http.StatusNotFound, gin.H{"error": msgCollectionGone})
 			return
 		}
 		resolvedCollectionID = col.ID
@@ -644,11 +645,11 @@ func confirmUploadHandler(c *gin.Context) {
 	pending, err := db.GetAndDeletePendingUpload(body.Token, user.Email)
 	if err != nil {
 		logging.Ctx(c.Request.Context()).Errorf("user confirmUpload: GetAndDeletePendingUpload: %v", err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": msgUploadFailed})
 		return
 	}
 	if pending == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "token not found or already used"})
+		c.JSON(http.StatusNotFound, gin.H{"error": msgUploadExpired})
 		return
 	}
 
@@ -706,7 +707,7 @@ func confirmUploadHandler(c *gin.Context) {
 		// The pending row is gone and no job took the PDF: nothing else
 		// would ever delete it.
 		rag.RemoveStagedFiles("confirm-upload", []db.StagedFile{{BlobName: pending.BlobName, FilePath: pending.FilePath}})
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create processing job"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": msgUploadFailed})
 		return
 	}
 	logging.Ctx(c.Request.Context()).Infof("user confirmUpload: enqueued job %s for %q (doc_id=%s, user=%s)", jobID, logsafe.Ref(pending.FileName), newDocID, logsafe.User(user.Email))
@@ -914,11 +915,11 @@ func cancelJobHandler(c *gin.Context) {
 		}
 	}
 	if job == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "job not found"})
+		c.JSON(http.StatusNotFound, gin.H{"error": msgImportGone})
 		return
 	}
 	if job.UserID() != user.Email {
-		c.JSON(http.StatusForbidden, gin.H{"error": "not your job"})
+		c.JSON(http.StatusForbidden, gin.H{"error": msgImportGone})
 		return
 	}
 
@@ -1012,11 +1013,11 @@ func retryJobHandler(c *gin.Context) {
 		}
 	}
 	if job == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "job not found"})
+		c.JSON(http.StatusNotFound, gin.H{"error": msgImportGone})
 		return
 	}
 	if job.UserID() != user.Email {
-		c.JSON(http.StatusForbidden, gin.H{"error": "not your job"})
+		c.JSON(http.StatusForbidden, gin.H{"error": msgImportGone})
 		return
 	}
 	retryFailedJob(c, job, user.Email, user.Name)
@@ -1032,12 +1033,12 @@ func AdminRetryJob(c *gin.Context, jobID string) {
 		}
 	}
 	if job == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "job not found"})
+		c.JSON(http.StatusNotFound, gin.H{"error": msgImportGone})
 		return
 	}
 	owner, err := db.GetUserByID(job.UserID())
 	if err != nil || owner == nil {
-		c.JSON(http.StatusConflict, gin.H{"error": "the job's account no longer exists"})
+		c.JSON(http.StatusConflict, gin.H{"error": "The account this import belonged to no longer exists."})
 		return
 	}
 	name := owner.DisplayName
@@ -1052,12 +1053,12 @@ func AdminRetryJob(c *gin.Context, jobID string) {
 func retryFailedJob(c *gin.Context, job *jobs.Job, ownerID, ownerName string) {
 	jobID := job.ID()
 	if job.Status() != "failed" {
-		c.JSON(http.StatusConflict, gin.H{"error": "only failed jobs can be retried"})
+		c.JSON(http.StatusConflict, gin.H{"error": msgRetryNotFailed})
 		return
 	}
 
 	if job.Type() != rag.JobType {
-		c.JSON(http.StatusConflict, gin.H{"error": "a batch import cannot be retried; import the file again"})
+		c.JSON(http.StatusConflict, gin.H{"error": msgRetryBatch})
 		return
 	}
 
@@ -1120,17 +1121,18 @@ func retryFailedJob(c *gin.Context, job *jobs.Job, ownerID, ownerName string) {
 		expectedUploadDir := filepath.Join(os.TempDir(), "techno-rag-uploads")
 		cleanPath := filepath.Clean(filePath)
 		if !strings.HasPrefix(cleanPath, expectedUploadDir+string(filepath.Separator)) || !(strings.HasSuffix(cleanPath, ".pdf") || (boolVal("web_capture") && strings.HasSuffix(cleanPath, ".html"))) {
-			c.JSON(http.StatusUnprocessableEntity, gin.H{"error": "invalid file path in failed job"})
+			logging.Ctx(c.Request.Context()).Errorf("user retryJob: job %s names a file outside the upload directory", jobID)
+			c.JSON(http.StatusUnprocessableEntity, gin.H{"error": msgPDFGone})
 			return
 		}
 		if _, statErr := os.Stat(cleanPath); statErr != nil {
-			c.JSON(http.StatusUnprocessableEntity, gin.H{"error": "PDF file is no longer available; please upload again"})
+			c.JSON(http.StatusUnprocessableEntity, gin.H{"error": msgPDFGone})
 			return
 		}
 		usePath = cleanPath
 	}
 	if blobName == "" && usePath == "" {
-		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": "PDF file is no longer available; please upload again"})
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": msgPDFGone})
 		return
 	}
 
@@ -1184,7 +1186,7 @@ func retryFailedJob(c *gin.Context, job *jobs.Job, ownerID, ownerName string) {
 	newJobID, err := rag.SubmitJob(usePath, meta)
 	if err != nil {
 		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create processing job"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": msgImportFailed})
 		return
 	}
 	logging.Ctx(c.Request.Context()).Infof("user retryJob: re-enqueued failed job %s as new job %s for %q (user=%s)", jobID, newJobID, logsafe.Ref(meta.FileName), logsafe.User(ownerID))
@@ -3499,7 +3501,7 @@ func respondNotImportable(c *gin.Context, link string, err error) {
 	switch {
 	case errors.As(err, &restricted):
 		c.JSON(http.StatusForbidden, gin.H{
-			"error":         restricted.Error() + ". Open it and save it with the browser extension, or download it and upload the file.",
+			"error":         restrictedMessage(restricted.License),
 			"code":          "license_restricted",
 			"license":       restricted.License.ID,
 			"license_label": restricted.License.Label(),
@@ -3509,7 +3511,7 @@ func respondNotImportable(c *gin.Context, link string, err error) {
 		_ = c.Error(err)
 		c.Header("Retry-After", "10")
 		resp := gin.H{
-			"error": "Couldn't check this paper's licence right now, so its PDF can't be fetched yet.",
+			"error": "Couldn't check this paper's license right now, so its PDF can't be fetched yet. Please try again in a moment.",
 			"code":  "license_unchecked",
 		}
 		if doi := linkDOI(link); doi != "" {
@@ -3517,8 +3519,18 @@ func respondNotImportable(c *gin.Context, link string, err error) {
 		}
 		c.JSON(http.StatusServiceUnavailable, resp)
 	default:
-		c.JSON(http.StatusBadRequest, gin.H{"error": "URL must be from a supported open-access source (" + oafetch.ImportHostsLabel + ")"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": msgHostUnsupported})
 	}
+}
+
+// restrictedMessage says why the server won't fetch a paper itself, and how
+// the reader can bring it in.
+func restrictedMessage(lic oafetch.License) string {
+	why := "This paper has no open license, so Amberglow can't download it for you."
+	if label := lic.Label(); label != "" {
+		why = "This paper's license (" + label + ") doesn't let Amberglow download it for you."
+	}
+	return why + " Open it and save it with the browser extension, or download it and upload the file."
 }
 
 // resolveUnpaywallHandler resolves a DOI's open-access copy (oafetch.Resolve:
@@ -3528,7 +3540,7 @@ func respondNotImportable(c *gin.Context, link string, err error) {
 func resolveUnpaywallHandler(c *gin.Context) {
 	doi := c.Query("doi")
 	if doi == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "doi is required"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Enter a DOI to look up."})
 		return
 	}
 	requester := ""
@@ -3552,7 +3564,7 @@ func resolveUnpaywallHandler(c *gin.Context) {
 	loc, err := resolveOA(fetchCtx, doi)
 	if err != nil {
 		_ = c.Error(err)
-		c.JSON(http.StatusBadGateway, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadGateway, gin.H{"error": msgDOILookupFailed})
 		return
 	}
 	// server_import says whether import-from-url will fetch pdf_url: it must
@@ -3607,17 +3619,18 @@ func importFromURLHandler(c *gin.Context) {
 		CollectionMode string `json:"collection_mode"`
 	}
 	if err := c.ShouldBindJSON(&body); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid JSON body: " + err.Error()})
+		_ = c.Error(err)
+		c.JSON(http.StatusBadRequest, gin.H{"error": msgBadRequest})
 		return
 	}
 
 	parsed, err := url.ParseRequestURI(body.URL)
 	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid URL"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": msgBadLink})
 		return
 	}
 	if !oafetch.ImportHostAllowed(parsed.Host) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "URL must be from a supported open-access source (" + oafetch.ImportHostsLabel + ")"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": msgHostUnsupported})
 		return
 	}
 
@@ -3662,28 +3675,30 @@ func importFromURLHandler(c *gin.Context) {
 	if err != nil {
 		logging.Ctx(dlCtx).Errorf("[import-from-url] download error for %s: %v", logsafe.URL(body.URL), err)
 		if errors.Is(err, oafetch.ErrBusy) {
-			c.JSON(http.StatusServiceUnavailable, gin.H{"error": oafetch.ErrBusy.Error()})
+			c.JSON(http.StatusServiceUnavailable, gin.H{"error": msgHostBusy})
 			return
 		}
-		c.JSON(http.StatusBadGateway, gin.H{"error": "failed to download PDF"})
+		c.JSON(http.StatusBadGateway, gin.H{"error": msgDownloadFailed})
 		return
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		c.JSON(http.StatusBadGateway, gin.H{"error": fmt.Sprintf("upstream returned %s", resp.Status)})
+		logging.Ctx(dlCtx).Warnf("[import-from-url] %s returned %s", logsafe.URL(body.URL), resp.Status)
+		c.JSON(http.StatusBadGateway, gin.H{"error": msgDownloadFailed})
 		return
 	}
 	ct := resp.Header.Get("Content-Type")
 	if !strings.Contains(ct, "pdf") && !strings.Contains(ct, "octet-stream") {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "URL does not point to a PDF (content-type: " + ct + ")"})
+		logging.Ctx(dlCtx).Infof("[import-from-url] %s is not a PDF (content-type %q)", logsafe.URL(body.URL), ct)
+		c.JSON(http.StatusBadRequest, gin.H{"error": msgLinkNotPDF})
 		return
 	}
 
 	uploadDir := filepath.Join(os.TempDir(), "techno-rag-uploads")
 	if err := staging.EnsureDir(uploadDir); err != nil {
 		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to prepare upload directory"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": msgImportFailed})
 		return
 	}
 
@@ -3695,7 +3710,7 @@ func importFromURLHandler(c *gin.Context) {
 	out, err := os.Create(tmpPath)
 	if err != nil {
 		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to save PDF"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": msgImportFailed})
 		return
 	}
 	hasher := sha256.New()
@@ -3704,13 +3719,13 @@ func importFromURLHandler(c *gin.Context) {
 		out.Close()
 		os.Remove(tmpPath)
 		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to read PDF body"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": msgDownloadFailed})
 		return
 	}
 	if err := out.Close(); err != nil {
 		os.Remove(tmpPath)
 		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to save PDF"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": msgImportFailed})
 		return
 	}
 	contentHash := hex.EncodeToString(hasher.Sum(nil))
@@ -3826,7 +3841,7 @@ func importFromURLHandler(c *gin.Context) {
 	if err != nil {
 		releaseReservation()
 		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create processing job"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": msgImportFailed})
 		return
 	}
 	logging.Ctx(dlCtx).Infof("[import-from-url] enqueued job %s for %q (doc_id=%s, user=%s, collection=%q)",
@@ -4599,7 +4614,7 @@ func deleteAccountHandler(c *gin.Context) {
 	if err := DeleteAccount(user.Email); err != nil {
 		_ = c.Error(err)
 		secevent.Record(c, secevent.Event{Type: secevent.AccountClosed, Outcome: secevent.Failure, Subject: user.Email, Reason: "self_service"})
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Your account couldn't be deleted just now. Please try again."})
 		return
 	}
 	secevent.Record(c, secevent.Event{Type: secevent.AccountClosed, Subject: user.Email, Reason: "self_service"})

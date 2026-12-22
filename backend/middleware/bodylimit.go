@@ -112,7 +112,7 @@ func MaxBody(limit int64) gin.HandlerFunc {
 func refuseTooLarge(c *gin.Context, limit int64) {
 	c.Header("Connection", "close")
 	c.AbortWithStatusJSON(http.StatusRequestEntityTooLarge, gin.H{
-		"error": fmt.Sprintf("request body exceeds the %s limit", humanBytes(limit)),
+		"error": fmt.Sprintf("That is too large to send. The limit is %s.", humanBytes(limit)),
 		"code":  "body_too_large",
 	})
 }
@@ -128,7 +128,7 @@ func BodyTooLarge(err error) bool {
 func RespondBodyTooLarge(c *gin.Context) {
 	c.Header("Connection", "close")
 	c.JSON(http.StatusRequestEntityTooLarge, gin.H{
-		"error": "request body too large",
+		"error": "That is too large to send.",
 		"code":  "body_too_large",
 	})
 }

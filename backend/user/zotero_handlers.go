@@ -58,7 +58,7 @@ func importZoteroHandler(c *gin.Context) {
 			middleware.RespondBodyTooLarge(c)
 			return
 		}
-		c.JSON(http.StatusBadRequest, gin.H{"error": "file is required"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": msgNoFile})
 		return
 	}
 	if file.Size > maxZoteroImportBytes {
@@ -67,7 +67,7 @@ func importZoteroHandler(c *gin.Context) {
 	}
 	ext, ok := zoteroExportExt(file.Filename)
 	if !ok {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "expected a .zip or .rdf Zotero export"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": msgNotZotero})
 		return
 	}
 	// The archive is a floor, not a ceiling, on what the import will store —
@@ -91,7 +91,7 @@ func importZoteroHandler(c *gin.Context) {
 	src, err := file.Open()
 	if err != nil {
 		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to open uploaded file"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": msgUploadFailed})
 		return
 	}
 	defer src.Close()
@@ -100,26 +100,26 @@ func importZoteroHandler(c *gin.Context) {
 	stagedPath, err := zoteroStagedPath(importToken, ext)
 	if err != nil {
 		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to prepare staging directory"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": msgImportFailed})
 		return
 	}
 	out, err := os.Create(stagedPath)
 	if err != nil {
 		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create staging file"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": msgUploadFailed})
 		return
 	}
 	if _, err := io.Copy(out, io.LimitReader(src, maxZoteroImportBytes)); err != nil {
 		out.Close()
 		os.Remove(stagedPath)
 		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to save upload"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": msgUploadFailed})
 		return
 	}
 	if err := out.Close(); err != nil {
 		os.Remove(stagedPath)
 		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to save upload"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": msgUploadFailed})
 		return
 	}
 
@@ -144,7 +144,7 @@ func importZoteroHandler(c *gin.Context) {
 }
 
 // zoteroTooLargeMessage is the refusal for an export over maxZoteroImportBytes.
-const zoteroTooLargeMessage = "file exceeds maximum allowed size (768 MB). Export a few sub-collections at a time instead."
+const zoteroTooLargeMessage = "This export is over the 768 MB limit. Export a few sub-collections at a time instead."
 
 // zoteroExportExt returns the lower-cased extension of an accepted export
 // file name (.zip or .rdf).
@@ -197,12 +197,12 @@ func parseZoteroImportOptions(c *gin.Context, userID, fileName, ext string) (zot
 	if collectionID := c.PostForm("collection_id"); collectionID != "" {
 		ok, err := db.UserHasCollectionAccess(userID, collectionID, "write")
 		if err != nil || !ok {
-			c.JSON(http.StatusForbidden, gin.H{"error": "no write access to this collection"})
+			c.JSON(http.StatusForbidden, gin.H{"error": msgNoWriteAccess})
 			return opts, false
 		}
 		col, err := db.GetCollectionByID(collectionID)
 		if err != nil || col == nil {
-			c.JSON(http.StatusNotFound, gin.H{"error": "collection not found"})
+			c.JSON(http.StatusNotFound, gin.H{"error": msgCollectionGone})
 			return opts, false
 		}
 		opts.collectionID = col.ID
@@ -264,7 +264,7 @@ func startZoteroImport(c *gin.Context, userID, userName string, opts zoteroImpor
 	if job == nil {
 		// Best-effort cleanup of the staged upload.
 		cleanup()
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create import job. A previous import may still be running: try again in a moment or check the job status"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "This import couldn't start. If another Zotero import is still running, wait for it to finish and try again."})
 		return
 	}
 	if err := db.EnqueueZoteroImport(job.ID(), blobName, filePath); err != nil {
@@ -273,7 +273,7 @@ func startZoteroImport(c *gin.Context, userID, userName string, opts zoteroImpor
 		// UI, and clean up the staged upload that nothing will read now.
 		job.Fail(err)
 		cleanup()
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to queue import"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": msgImportFailed})
 		return
 	}
 	workerwake.Notify()
@@ -291,7 +291,7 @@ func zoteroImportListHandler(c *gin.Context) {
 	rows, err := db.ListJobsByUserAndType(user.Email, ZoteroImportJobType, 20)
 	if err != nil {
 		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": msgImportUnread})
 		return
 	}
 	out := make([]gin.H, 0, len(rows))
@@ -328,22 +328,22 @@ func zoteroImportStatusHandler(c *gin.Context) {
 	user := middleware.GetUser(c)
 	jobID := c.Param("jobId")
 	if jobID == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "job id is required"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": msgImportGone})
 		return
 	}
 
 	row, err := db.GetJobByID(jobID)
 	if err != nil {
 		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": msgImportUnread})
 		return
 	}
 	if row == nil || row.Type != ZoteroImportJobType {
-		c.JSON(http.StatusNotFound, gin.H{"error": "job not found"})
+		c.JSON(http.StatusNotFound, gin.H{"error": msgImportGone})
 		return
 	}
 	if row.UserID != user.Email {
-		c.JSON(http.StatusForbidden, gin.H{"error": "not your job"})
+		c.JSON(http.StatusForbidden, gin.H{"error": msgImportGone})
 		return
 	}
 
@@ -378,19 +378,19 @@ func zoteroImportConfirmHandler(c *gin.Context) {
 	row, err := db.GetJobByID(jobID)
 	if err != nil {
 		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": msgImportUnread})
 		return
 	}
 	if row == nil || row.Type != ZoteroImportJobType {
-		c.JSON(http.StatusNotFound, gin.H{"error": "job not found"})
+		c.JSON(http.StatusNotFound, gin.H{"error": msgImportGone})
 		return
 	}
 	if row.UserID != user.Email {
-		c.JSON(http.StatusForbidden, gin.H{"error": "not your job"})
+		c.JSON(http.StatusForbidden, gin.H{"error": msgImportGone})
 		return
 	}
 	if stage, _ := row.Extra["stage"].(string); row.Status != "paused" || stage != "awaiting_confirm" {
-		c.JSON(http.StatusConflict, gin.H{"error": "this import is not waiting to be confirmed"})
+		c.JSON(http.StatusConflict, gin.H{"error": "This import isn't waiting for your review any more."})
 		return
 	}
 	job := jobs.R.GetByID(jobID)
@@ -405,7 +405,7 @@ func zoteroImportConfirmHandler(c *gin.Context) {
 	job.SetStatus("queued")
 	if err := db.UnholdZoteroImport(jobID); err != nil {
 		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to resume the import"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "The import couldn't be resumed. Please try again in a moment."})
 		return
 	}
 	workerwake.Notify()

@@ -194,7 +194,7 @@ func attachPDFHandler(c *gin.Context) {
 
 	doc, err := db.GetDocument(docID)
 	if err != nil || doc == nil || doc.DeletedAt != nil || doc.UserID != u.Email {
-		c.JSON(http.StatusNotFound, gin.H{"error": "document not found"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "This paper is no longer in your library."})
 		return
 	}
 	if doc.HasPDF != nil && *doc.HasPDF {
@@ -202,7 +202,7 @@ func attachPDFHandler(c *gin.Context) {
 		return
 	}
 	if !blob.Enabled() {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "PDF storage is not configured on this instance."})
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "This server isn't set up to store PDFs. Ask whoever runs it."})
 		return
 	}
 
@@ -212,15 +212,15 @@ func attachPDFHandler(c *gin.Context) {
 			middleware.RespondBodyTooLarge(c)
 			return
 		}
-		c.JSON(http.StatusBadRequest, gin.H{"error": "file is required"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": msgNoFile})
 		return
 	}
 	if !strings.EqualFold(filepath.Ext(file.Filename), ".pdf") {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "only PDF files are accepted"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": msgNotPDF})
 		return
 	}
 	if file.Size > maxUploadBytes {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "file exceeds maximum allowed size (200 MB)"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": msgPDFTooLarge})
 		return
 	}
 	// The paper exists: only the PDF's bytes are new. Set aside until the
@@ -241,14 +241,14 @@ func attachPDFHandler(c *gin.Context) {
 	uploadDir := filepath.Join(os.TempDir(), "techno-rag-uploads")
 	if err := staging.EnsureDir(uploadDir); err != nil {
 		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to prepare upload directory"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": msgUploadFailed})
 		return
 	}
 	tmpPath := filepath.Join(uploadDir, uuid.New().String()+".pdf")
 	contentHash, err := saveAndHash(file, tmpPath)
 	if err != nil {
 		logging.Ctx(c.Request.Context()).Errorf("[attach-pdf] save upload for %s: %v", docID, err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to save file"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": msgUploadFailed})
 		return
 	}
 	defer func() {
@@ -261,11 +261,11 @@ func attachPDFHandler(c *gin.Context) {
 	inspected, err := pdfinspect.Inspect(c.Request.Context(), tmpPath, 2, pdfinspect.ForAccount(u.Email))
 	if err != nil {
 		logging.Ctx(c.Request.Context()).Errorf("[attach-pdf] inspect upload for %s: %v", docID, err)
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "the PDF could not be checked right now; please try again shortly"})
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": msgPDFNotChecked})
 		return
 	}
 	if inspected.TextErr() != nil || !rag.TextIsExtractable(inspected.Text) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "This PDF has no extractable text (it may be a scan). OCR is not supported."})
+		c.JSON(http.StatusBadRequest, gin.H{"error": msgPDFScanned})
 		return
 	}
 	if existing, err := db.FindDocumentByHashAndUser(contentHash, u.Email); err == nil && existing != nil && existing.ID != docID {
@@ -280,14 +280,14 @@ func attachPDFHandler(c *gin.Context) {
 	blobName := blob.BlobName(docID)
 	if err := blob.UploadFromFile(blobName, tmpPath); err != nil {
 		logging.Ctx(c.Request.Context()).Errorf("[attach-pdf] blob upload for %s: %v", docID, err)
-		c.JSON(http.StatusBadGateway, gin.H{"error": "failed to store the PDF"})
+		c.JSON(http.StatusBadGateway, gin.H{"error": msgUploadFailed})
 		return
 	}
 
 	collectionID, err := db.DocumentPrimaryCollectionID(docID)
 	if err != nil {
 		logging.Ctx(c.Request.Context()).Errorf("[attach-pdf] read collection of %s: %v", docID, err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to read the paper's collection"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": msgUploadFailed})
 		return
 	}
 	meta := rag.Metadata{
@@ -310,7 +310,7 @@ func attachPDFHandler(c *gin.Context) {
 	jobID, err := rag.SubmitJob(tmpPath, meta)
 	if err != nil {
 		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create processing job"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": msgUploadFailed})
 		return
 	}
 	submitted = true

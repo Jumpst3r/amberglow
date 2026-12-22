@@ -117,7 +117,7 @@ func dataFits(c *gin.Context, userID string, growth int64) bool {
 
 func writeQuotaUnavailable(c *gin.Context) {
 	c.JSON(http.StatusServiceUnavailable, gin.H{
-		"error": "storage quota cannot be verified right now; try again shortly",
+		"error": "Your storage limit couldn't be checked just now, so the file wasn't saved. Please try again in a moment.",
 		"code":  "storage_quota_unavailable",
 	})
 }
