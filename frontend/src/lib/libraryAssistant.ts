@@ -28,7 +28,7 @@ export class AssistantError extends Error {
 }
 
 /** The server words its errors as fragments; the organizer shows them whole. */
-function asSentence(text: string): string {
+export function asSentence(text: string): string {
   const said = text.charAt(0).toUpperCase() + text.slice(1);
   return /[.!?]$/.test(said) ? said : `${said}.`;
 }
@@ -39,7 +39,7 @@ async function responseError(res: Response): Promise<AssistantError> {
   // of the app closes its composers too.
   if (isCreditsRefusal(data)) emitAICreditsRefused();
   return new AssistantError(
-    asSentence(data?.error || "The assistant couldn't complete that request."),
+    data?.error || "The assistant couldn't complete that request.",
     data?.code || "",
     res.status,
   );

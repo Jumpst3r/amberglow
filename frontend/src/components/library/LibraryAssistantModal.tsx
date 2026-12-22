@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
-import { AssistantError, applyOrganizationPlan, createOrganizationPlan } from "../../lib/libraryAssistant";
+import { asSentence, AssistantError, applyOrganizationPlan, createOrganizationPlan } from "../../lib/libraryAssistant";
 import { getCollectionColor } from "../../lib/collectionColors";
 import { collectionLabel, compareCollectionPaths } from "../../lib/collectionTree";
 import {
@@ -689,7 +689,7 @@ export default function LibraryAssistantModal({
           <div className="organizer__body organizer-state">
             <span className="organizer-state__glyph organizer-state__glyph--warn" aria-hidden="true"><IconX /></span>
             <h3>Couldn't make a plan</h3>
-            <p role="alert">{error || "The assistant couldn't create a plan."}</p>
+            <p role="alert">{asSentence(error || "The assistant couldn't create a plan.")}</p>
             <p className="organizer-state__quiet">Nothing in your library was changed.</p>
           </div>
         )}
@@ -784,7 +784,7 @@ export default function LibraryAssistantModal({
                 </form>
               )}
 
-              {error && stage === "review" && <p className="organizer-banner organizer-banner--error" role="alert">{error}</p>}
+              {error && stage === "review" && <p className="organizer-banner organizer-banner--error" role="alert">{asSentence(error)}</p>}
               {notice && <p className="organizer-banner" role="status">{notice}</p>}
               {Boolean(plan.deferred) && (
                 <p className="organizer-banner" role="note">
