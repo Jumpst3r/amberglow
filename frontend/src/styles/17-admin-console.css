@@ -29,6 +29,7 @@
   --status-bad-text: #b91c1c;
   --status-bad-bg: rgba(220, 38, 38, 0.1);
   --status-info: #2563eb;
+  --status-info-text: #1d4ed8;
   --status-info-bg: rgba(37, 99, 235, 0.08);
   --viz-grid: rgba(120, 113, 108, 0.16);
   --viz-track: #ebe8e4;
@@ -59,6 +60,7 @@
   --status-bad-text: #fca5a5;
   --status-bad-bg: rgba(239, 68, 68, 0.14);
   --status-info: #60a5fa;
+  --status-info-text: #93c5fd;
   --status-info-bg: rgba(96, 165, 250, 0.12);
   --viz-grid: rgba(168, 159, 150, 0.14);
   --viz-track: #3a3431;
@@ -448,9 +450,21 @@ a.admin-kpi:hover {
   min-height: 1.1rem;
 }
 
+/* The sparkline stands beside the number, so tiles with and without one are
+   the same height. */
+.admin-kpi:has(> .admin-kpi__spark) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 7.5rem);
+  justify-content: space-between;
+  align-content: start;
+}
+.admin-kpi:has(> .admin-kpi__spark) > .admin-kpi__label,
+.admin-kpi:has(> .admin-kpi__spark) > .admin-kpi__foot { grid-column: 1 / -1; }
+
 .admin-kpi__spark {
-  margin-top: 0.125rem;
-  height: 28px;
+  grid-area: 2 / 2;
+  align-self: end;
+  min-width: 0;
 }
 
 .admin-skeleton {
@@ -484,8 +498,8 @@ a.admin-kpi:hover {
   font-variant-numeric: tabular-nums;
 }
 
-.admin-delta--good { color: var(--status-good); }
-.admin-delta--bad { color: var(--status-bad); }
+.admin-delta--good { color: var(--status-good-text); }
+.admin-delta--bad { color: var(--status-bad-text); }
 .admin-delta--neutral { color: var(--text-secondary); }
 
 .admin-badge {
@@ -505,7 +519,7 @@ a.admin-kpi:hover {
 .admin-badge--good { color: var(--status-good-text); background: var(--status-good-bg); }
 .admin-badge--warn { color: var(--status-warn-text); background: var(--status-warn-bg); }
 .admin-badge--bad { color: var(--status-bad-text); background: var(--status-bad-bg); }
-.admin-badge--info { color: var(--status-info); background: var(--status-info-bg); }
+.admin-badge--info { color: var(--status-info-text); background: var(--status-info-bg); }
 .admin-badge--neutral { color: var(--text-secondary); background: var(--bg-subtle); }
 
 .admin-chips {
@@ -523,8 +537,8 @@ a.admin-kpi:hover {
   font-variant-numeric: tabular-nums;
 }
 
-.admin-chips .is-bad strong { color: var(--status-bad); }
-.admin-chips .is-good strong { color: var(--status-good); }
+.admin-chips .is-bad strong { color: var(--status-bad-text); }
+.admin-chips .is-good strong { color: var(--status-good-text); }
 
 /* ── Attention list ────────────────────────────────────────── */
 
@@ -546,6 +560,13 @@ a.admin-kpi:hover {
 
 .admin-attention__item:first-child { border-top: 0; padding-top: 0; }
 .admin-attention__item:last-child { padding-bottom: 0; }
+
+/* One width for every verdict, so the texts line up. */
+.admin-attention__item > .admin-badge {
+  width: 4.5rem;
+  flex-shrink: 0;
+  justify-content: center;
+}
 
 .admin-attention__text {
   flex: 1;
@@ -707,9 +728,12 @@ a.admin-kpi:hover {
 
 .admin-barlist__label {
   color: var(--text);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  line-height: var(--lh-snug);
 }
 
 .admin-barlist__track {
@@ -879,7 +903,7 @@ a.admin-kpi:hover {
   padding: 0.75rem 1rem;
   border-radius: var(--radius-md);
   background: var(--status-bad-bg);
-  color: var(--status-bad);
+  color: var(--status-bad-text);
   font-size: var(--fs-sm);
 }
 
@@ -1331,8 +1355,7 @@ textarea.admin-input {
 }
 
 .admin-invite-form label,
-.admin-limits label,
-.admin-danger__confirm label {
+.admin-limits label {
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
@@ -1466,8 +1489,6 @@ textarea.admin-input {
   align-items: center;
   gap: 0.5rem;
   margin-left: auto;
-  padding-left: 0.75rem;
-  border-left: 1px solid var(--border);
 }
 
 .admin-drawer__section h3 {
@@ -1519,16 +1540,6 @@ textarea.admin-input {
 .admin-limits .admin-input { width: 10rem; }
 
 .admin-danger { display: flex; flex-direction: column; gap: 0.75rem; }
-
-.admin-danger__confirm {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  padding: 0.875rem 1rem;
-  border-radius: var(--radius-md);
-  background: var(--status-bad-bg);
-  font-size: var(--fs-sm);
-}
 
 .admin-timeline {
   margin: 0;
@@ -1656,7 +1667,7 @@ textarea.admin-input {
 }
 
 .admin-btn--danger-ghost {
-  color: var(--danger);
+  color: var(--status-bad-text);
   border-color: color-mix(in srgb, var(--danger) 35%, var(--border));
   background: transparent;
 }
@@ -1684,7 +1695,7 @@ textarea.admin-input {
 .admin-schedule > svg { color: var(--text-tertiary); flex-shrink: 0; }
 .admin-schedule__label { display: inline-flex; }
 .admin-schedule__next { color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
-.admin-schedule__error { color: var(--status-bad); }
+.admin-schedule__error { color: var(--status-bad-text); }
 
 .admin-console .sr-only {
   position: absolute;
@@ -1694,6 +1705,86 @@ textarea.admin-input {
   overflow: hidden;
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
+}
+
+/* ── Taxonomy ──────────────────────────────────────────────── */
+
+.admin-tax {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.5fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.admin-tax .admin-panel--flush { padding-bottom: 0; gap: 0.75rem; }
+
+.admin-tax__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 32rem;
+  overflow-y: auto;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.admin-tax__row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.5rem;
+  padding: 0 0.5rem 0 1.25rem;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.admin-tax__row:last-child { border-bottom: 0; }
+.admin-tax__row:hover { background: var(--hover-bg); }
+.admin-tax__row.is-selected { background: var(--selected-bg); }
+
+.admin-tax__pick {
+  flex: 1;
+  min-width: 0;
+  align-self: stretch;
+  padding: 0.375rem 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--fs-sm);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.admin-tax__row.is-selected .admin-tax__pick { font-weight: 600; }
+.admin-tax__pick:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; border-radius: var(--radius-xs); }
+
+.admin-tax__venue {
+  flex: 1;
+  min-width: 0;
+  padding: 0.375rem 0;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-snug);
+}
+.admin-tax__venue strong { font-weight: 500; color: var(--text); }
+.admin-tax__venue small { display: block; font-size: var(--fs-2xs); color: var(--text-tertiary); }
+
+.admin-tax__form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  flex: 1;
+  min-width: 0;
+}
+.admin-tax__form .admin-input { flex: 1 1 8rem; min-width: 0; }
+.admin-tax__form--venue .admin-input:first-child { flex-basis: 100%; }
+.admin-tax__form .admin-tax__abbr { flex-basis: 6rem; }
+.admin-tax__row .admin-tax__form { padding: 0.375rem 0; }
+.admin-tax .admin-panel > .admin-tax__form {
+  padding: 0.75rem 1.25rem;
+  border-top: 1px solid var(--border-subtle);
+}
+
+@media (max-width: 1100px) {
+  .admin-tax { grid-template-columns: minmax(0, 1fr); }
+  /* Stacked, an empty list only pushes the page down. */
+  .admin-tax__waiting { display: none; }
 }
 
 /* ── Overview: metadata upkeep ─────────────────────────────── */
@@ -1746,22 +1837,9 @@ textarea.admin-input {
 }
 
 .admin-upkeep__total {
-  display: flex;
-  align-items: baseline;
-  gap: 0.5rem;
-}
-
-.admin-upkeep__total span {
-  font-size: var(--fs-2xl);
-  font-weight: 600;
-  letter-spacing: -0.03em;
-  color: var(--text);
-  font-variant-numeric: tabular-nums;
-}
-
-.admin-upkeep__total small {
   font-size: var(--fs-xs);
-  color: var(--text-tertiary);
+  font-weight: 500;
+  color: var(--text-secondary);
 }
 
 .admin-upkeep__queue ul {
@@ -1793,7 +1871,7 @@ textarea.admin-input {
 }
 
 .admin-note--good {
-  color: var(--status-good);
+  color: var(--status-good-text);
 }
 
 .admin-table__check {
@@ -1846,6 +1924,30 @@ textarea.admin-input {
   overflow: hidden;
 }
 
+.admin-ingest__msg--full {
+  display: block;
+  white-space: pre-wrap;
+}
+
+/* A small text action inside a row: quieter than a button, still a button. */
+.admin-textbtn {
+  padding: 0.25rem 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+  color: var(--accent-text);
+  cursor: pointer;
+}
+.admin-textbtn:hover { text-decoration: underline; }
+.admin-textbtn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--radius-xs); }
+
+.admin-table-more {
+  padding: 0.5rem 1.25rem 0.75rem;
+}
+
+
 .admin-table--ingest .admin-cell-title { max-width: 22rem; }
 .admin-table--ingest .muted { color: var(--text-tertiary); }
 
@@ -1888,7 +1990,7 @@ textarea.admin-input {
   }
   .admin-table--cards td.admin-table__actions .admin-btn {
     flex: 1;
-    height: var(--ctl-md);
+    height: var(--tap-min, 2.75rem);
     margin: 0;
   }
   .admin-table--cards tbody tr:hover td { background: none; }
@@ -1933,19 +2035,26 @@ textarea.admin-input {
 
   /* Comfortable tap targets. */
   .admin-btn,
-  .admin-btn--sm { height: 2.5rem; padding: 0 0.875rem; font-size: var(--fs-sm); }
+  .admin-btn--sm { height: var(--tap-min); padding: 0 0.875rem; font-size: var(--fs-sm); }
   .admin-btn--icon,
-  .admin-btn--icon.admin-btn--sm { width: 2.5rem; padding: 0; }
+  .admin-btn--icon.admin-btn--sm { width: var(--tap-min); padding: 0; }
   .admin-input,
-  .admin-input--sm { height: 2.5rem; font-size: 16px; } /* 16px stops iOS zooming on focus */
-  .admin-seg button { height: 2.125rem; font-size: var(--fs-sm); }
-  .admin-check { font-size: var(--fs-sm); min-height: 2.5rem; }
+  .admin-input--sm { min-height: var(--tap-min); font-size: 16px; } /* 16px stops iOS zooming on focus */
+  .admin-seg button { height: var(--tap-min); font-size: var(--fs-sm); }
+  .admin-check { font-size: var(--fs-sm); min-height: var(--tap-min); }
   .admin-check input,
   .admin-table__check input,
   .admin-table td.check input { width: 1.25rem; height: 1.25rem; }
 
   /* Page and panel toolbars take the full width: the window switch first,
      stretched like a native segmented control, then the rest. */
+  .admin-details > summary { min-height: var(--tap-min); display: flex; align-items: center; }
+  .admin-textbtn { min-height: var(--tap-min); }
+  /* A row's checkbox and name take a full tap target without moving. */
+  .admin-hit { display: flex; align-items: flex-start; justify-content: center; width: var(--tap-min); min-height: var(--tap-min); margin: -0.75rem; padding-top: 0.75rem; }
+  .admin-usercell .admin-linkish { min-height: var(--tap-min); margin: -0.75rem 0; }
+  .admin-tax__row { min-height: var(--tap-min); }
+
   .admin-page-head { gap: 0.75rem; }
   .admin-page-head .admin-page-actions,
   .admin-page-head .admin-toolbar { width: 100%; }
@@ -1977,7 +2086,9 @@ textarea.admin-input {
     gap: 0.375rem 0.625rem;
   }
   a.admin-attention__item { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; }
-  .admin-attention__go { align-self: center; }
+  /* The whole row is the link; a chevron leaves the text its width. */
+  .admin-attention__go { align-self: center; font-size: 0; }
+  .admin-attention__go::after { content: "›"; font-size: var(--fs-lg); }
   .admin-attention__actions {
     grid-column: 1 / -1;
     display: flex;
@@ -2038,7 +2149,10 @@ textarea.admin-input {
   /* The first column names the row: full width, no label. */
   .admin-table--auto td:first-child { grid-column: 1 / -1; font-weight: 500; }
   .admin-table--auto td:first-child::before { display: none; }
-  .admin-table--auto td:empty { display: none; }
+  .admin-table--auto td:empty,
+  .admin-table--users td.is-empty { display: none; }
+  /* A name that links somewhere is the card's title, and its tap target. */
+  .admin-table--auto td:first-child .admin-link { display: inline-flex; align-items: center; min-height: var(--tap-min); }
   .admin-table--auto .admin-cell-title { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
   .admin-table--auto tbody tr:hover td { background: none; }
 
@@ -2059,7 +2173,8 @@ textarea.admin-input {
   .admin-table--users td:nth-child(3) { grid-column: 3 / 4; align-items: flex-end; justify-content: center; }
   .admin-table--users td.actions,
   .admin-table--users td.actions:last-child { grid-column: 2 / 4; width: auto; align-items: flex-end; margin-top: -0.25rem; padding: 0; }
-  .admin-table--users td.actions:empty { display: none; }
+  /* Deleting is in the user sheet, one tap away. */
+  .admin-table--users td.actions { display: none; }
   .admin-table--users .admin-cell-title { max-width: 100% !important; }
   .admin-table--users .admin-inline-bar { display: none; }
   .admin-table--users tbody tr:hover td { background: none; }

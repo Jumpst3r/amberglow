@@ -8,8 +8,9 @@ import { hosted } from "../../ext";
  * phone, where there is no sidebar. Both read this list so the two cannot
  * drift apart.
  *
- * Two groups: the monitoring views, read top to bottom when checking on the
- * deployment, then the pages an admin goes to in order to change something.
+ * Grouped by what an admin comes for: how the deployment is doing, who uses
+ * it, and the state of everyone's papers. A deployment's own pages join these
+ * groups or add their own.
  */
 
 export interface AdminNavItem {
@@ -72,7 +73,7 @@ const CORE_NAV: AdminNavGroup[] = [
     ],
   },
   {
-    label: "Manage",
+    label: "Accounts",
     items: [
       {
         to: "/console/users",
@@ -90,8 +91,25 @@ const CORE_NAV: AdminNavGroup[] = [
         ),
       },
       {
+        to: "/console/audit",
+        label: "Action log",
+        keywords: "audit history log",
+        icon: svg(
+          <>
+            <circle cx="12" cy="12" r="9" />
+            <polyline points="12 7 12 12 15 14" />
+          </>,
+        ),
+      },
+    ],
+  },
+  {
+    label: "Library",
+    items: [
+      {
         to: "/console/library-health",
         label: "Library health",
+        keywords: "metadata coverage doi references citations missing",
         icon: svg(<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8z" />),
       },
       {
@@ -110,28 +128,19 @@ const CORE_NAV: AdminNavGroup[] = [
       {
         to: "/console/maintenance",
         label: "Maintenance",
+        keywords: "backfill refresh citations jobs schedule re-embed reembed index tracing",
         icon: svg(<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z" />),
       },
       {
         to: "/console/taxonomy",
         label: "Taxonomy",
+        keywords: "fields subcategories venues conferences journals",
         icon: svg(
           <>
             <path d="M3 6h18M3 12h18M3 18h18" />
             <circle cx="6" cy="6" r="1.5" fill="currentColor" />
             <circle cx="10" cy="12" r="1.5" fill="currentColor" />
             <circle cx="14" cy="18" r="1.5" fill="currentColor" />
-          </>,
-        ),
-      },
-      {
-        to: "/console/audit",
-        label: "Action log",
-        keywords: "audit history log",
-        icon: svg(
-          <>
-            <circle cx="12" cy="12" r="9" />
-            <polyline points="12 7 12 12 15 14" />
           </>,
         ),
       },
@@ -147,7 +156,13 @@ export function adminNav(): AdminNavGroup[] {
   if (merged) return merged;
   merged = CORE_NAV.map((g) => ({ ...g, items: [...g.items] }));
   for (const page of hosted.adminPages ?? []) {
-    const group = merged.find((g) => g.label === page.group) ?? merged[0];
+    let group = merged.find((g) => g.label === page.group);
+    if (!group) {
+      // A group of the deployment's own, after the one its first page follows.
+      group = { label: page.group, items: [] };
+      const prev = merged.findIndex((g) => g.items.some((it) => it.to === page.after));
+      merged.splice(prev < 0 ? merged.length : prev + 1, 0, group);
+    }
     const at = group.items.findIndex((it) => it.to === page.after);
     group.items.splice(at < 0 ? group.items.length : at + 1, 0, page.nav);
   }

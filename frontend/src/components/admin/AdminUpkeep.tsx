@@ -61,7 +61,7 @@ export default function UpkeepPanel({ meta, refresh, loading }: { meta: Metadata
       }
     >
       {!meta && !refresh ? (
-        <Empty>{loading ? "Loading…" : "No data"}</Empty>
+        <Empty>{loading ? "Loading…" : "Not loaded."}</Empty>
       ) : (
         <div className="admin-upkeep">
           <ul className="admin-upkeep__jobs">
@@ -70,18 +70,17 @@ export default function UpkeepPanel({ meta, refresh, loading }: { meta: Metadata
           </ul>
           {c && (
             <div className="admin-upkeep__queue">
-              <div className="admin-upkeep__total">
-                <span>{fmtInt(waiting)}</span>
-                <small>{waiting === 1 ? "item waits" : "items wait"} for the next backfill</small>
+              <div className="admin-upkeep__total" title="A paper can wait in more than one step, so the counts don’t add up to papers.">
+                {waiting > 0 ? "Papers waiting for the next backfill, by step" : "No papers wait for the next backfill"}
               </div>
-              <ul>
+              {waiting > 0 && <ul>
                 {queue.map((q) => (
                   <li key={q.label} className={q.n ? undefined : "is-zero"}>
                     <span>{q.label}</span>
                     <strong>{fmtInt(q.n)}</strong>
                   </li>
                 ))}
-              </ul>
+              </ul>}
             </div>
           )}
         </div>

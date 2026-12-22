@@ -2,46 +2,13 @@ import { Link, useSearchParams } from "react-router-dom";
 import { useAdminData } from "./useAdminData";
 import { Empty, ErrorBanner, LastUpdated, PageHeader, Panel, RefreshButton } from "./ui";
 import { useCardLabels } from "./useCardLabels";
-import { fmtDateTime, fmtRelative } from "./format";
+import { fmtDateTime, fmtInt, fmtRelative } from "./format";
+import { actionText, detailText } from "./auditText";
 import type { AuditEntry } from "./types";
 
 const PAGE = 100;
 
-const ACTION_TEXT: Record<string, string> = {
-  "user.approve": "Approved account",
-  "user.reject": "Denied account",
-  "user.suspend": "Suspended account",
-  "user.unsuspend": "Lifted suspension",
-  "user.revoke_sessions": "Signed account out everywhere",
-  "user.limits": "Changed limits",
-  "user.export": "Exported account data",
-  "user.delete": "Deleted account",
-  "invite.create": "Created invite link",
-  "invite.revoke": "Revoked invite link",
-  "POST /backfill-metadata": "Started metadata backfill",
-  "POST /backfill-metadata/cancel": "Stopped metadata backfill",
-  "POST /refresh-metadata": "Started citation refresh",
-  "POST /refresh-metadata/cancel": "Stopped citation refresh",
-  "PUT /job-schedules/:kind": "Changed a job schedule",
-  "POST /failed-jobs/:id/retry": "Retried a failed upload",
-  "POST /failed-jobs/dismiss": "Dismissed failed jobs",
-  "POST /reembed-all": "Re-embedded every PDF",
-  "POST /model-status/check": "Re-checked the model setup",
-  "POST /tracing": "Toggled LangSmith tracing",
-};
-
-function describe(e: AuditEntry): string {
-  return ACTION_TEXT[e.action] ?? e.action;
-}
-
-function detailText(e: AuditEntry): string {
-  const parts = Object.entries(e.detail ?? {})
-    .filter(([, v]) => v !== null && v !== "" && v !== undefined)
-    .map(([k, v]) => `${k.replace(/_/g, " ")}: ${typeof v === "object" ? JSON.stringify(v) : String(v)}`);
-  return parts.join(" · ");
-}
-
-/** Every administrative write, newest first. Entries do not record which admin acted. */
+/** Every administrative write, newest first. */
 export default function AdminAudit() {
   const t1Ref = useCardLabels();
 
@@ -76,10 +43,23 @@ export default function AdminAudit() {
       {error && <ErrorBanner message={error} onRetry={reload} />}
       <Panel
         flush
-        title={target ? `Actions on ${target}` : `All actions${data ? ` (${data.total})` : ""}`}
+        title={target ? `Actions on ${target}` : `All actions${data ? ` (${fmtInt(data.total)})` : ""}`}
         actions={
           <div className="admin-toolbar">
-            <input className="admin-input" type="search" placeholder="Filter by account or id…" defaultValue={target} onKeyDown={(e) => e.key === "Enter" && set("target", (e.target as HTMLInputElement).value.trim() || null)} aria-label="Filter by target" />
+            <form
+              className="admin-toolbar"
+              role="search"
+              onSubmit={(e) => {
+                e.preventDefault();
+                set("target", String(new FormData(e.currentTarget).get("target") ?? "").trim() || null);
+              }}
+            >
+              {/* Keyed so the box follows the filter when "Show all" or Back changes it. */}
+              <input key={target} name="target" className="admin-input" type="search" placeholder="Exact account or link id" defaultValue={target} aria-label="Filter by exact account or link id" />
+              <button type="submit" className="admin-btn admin-btn--sm">
+                Filter
+              </button>
+            </form>
             {target && (
               <button type="button" className="admin-btn admin-btn--sm admin-btn--ghost" onClick={() => set("target", null)}>
                 Show all
@@ -89,10 +69,10 @@ export default function AdminAudit() {
         }
       >
         {!data || data.entries.length === 0 ? (
-          <Empty>{loading ? "Loading…" : "Nothing recorded yet."}</Empty>
+          <Empty>{loading ? "Loading…" : error ? "Not loaded." : target ? `Nothing recorded for ${target}. The filter needs the full id.` : "Nothing recorded yet."}</Empty>
         ) : (
           <div className="admin-table-wrap">
-            <table ref={t1Ref} className="admin-table admin-table--auto">
+            <table ref={t1Ref} className="admin-table admin-table--auto admin-table--top">
               <thead>
                 <tr>
                   <th>When</th>
@@ -105,9 +85,12 @@ export default function AdminAudit() {
               <tbody>
                 {data.entries.map((e) => (
                   <tr key={e.id}>
-                    <td title={fmtDateTime(e.created_at)}>{fmtRelative(e.created_at)}</td>
+                    <td>
+                      {fmtRelative(e.created_at)}
+                      <span className="admin-cell-sub">{fmtDateTime(e.created_at)}</span>
+                    </td>
                     <td>{e.actor || "—"}</td>
-                    <td>{describe(e)}</td>
+                    <td>{actionText(e.action)}</td>
                     <td>
                       {e.target && e.action.startsWith("user.") && e.action !== "user.delete" ? (
                         <Link className="admin-link" to={`/console/users?user=${encodeURIComponent(e.target)}`}>
@@ -117,7 +100,7 @@ export default function AdminAudit() {
                         e.target || "—"
                       )}
                     </td>
-                    <td className="admin-cell-sub">{detailText(e) || "—"}</td>
+                    <td>{e.detail && detailText(e.detail) ? <span className="admin-cell-sub">{detailText(e.detail)}</span> : "—"}</td>
                   </tr>
                 ))}
               </tbody>

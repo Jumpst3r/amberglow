@@ -8,7 +8,7 @@ import AdminUsers from "./admin/AdminUsers";
 import AdminLibraryHealth from "./admin/AdminLibraryHealth";
 import AdminChunks from "./admin/AdminChunks";
 import AdminMaintenance from "./admin/AdminMaintenance";
-import TaxonomyAdmin from "./TaxonomyAdmin";
+import AdminTaxonomy from "./admin/AdminTaxonomy";
 import AdminIngest from "./admin/AdminIngest";
 import AdminAudit from "./admin/AdminAudit";
 import AdminCommandPalette from "./admin/AdminCommandPalette";
@@ -87,7 +87,7 @@ export default function AdminConsole() {
           <Route path="library-health" element={<AdminLibraryHealth />} />
           <Route path="chunks" element={<AdminChunks />} />
           <Route path="maintenance" element={<AdminMaintenance />} />
-          <Route path="taxonomy" element={<TaxonomyAdmin />} />
+          <Route path="taxonomy" element={<AdminTaxonomy />} />
           <Route path="ingest" element={<AdminIngest />} />
           {/* The deployment's own pages (ext.tsx: adminPages). */}
           {(hosted.adminPages ?? []).map((p) => (
