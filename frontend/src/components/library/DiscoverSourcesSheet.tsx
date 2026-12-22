@@ -82,7 +82,7 @@ export default function DiscoverSourcesSheet({ open, onClose, collections, onOpe
   const body = () => {
     if (tab === "collections") {
       if (sorted.length === 0) {
-        return <p className="dsc-src__empty">Add papers to your library and discovery will start tracking what cites them.</p>;
+        return <p className="dsc-src__empty">Add papers to your library and Discover will start tracking what cites them.</p>;
       }
       return (
         <ul className="dsc-src__list">

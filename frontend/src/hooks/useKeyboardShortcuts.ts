@@ -183,7 +183,7 @@ export function useKeyboardShortcuts() {
         clearTimeout(pendingTimer.current);
         if (e.key === "l") { e.preventDefault(); navigate("/library"); return; }
         if (e.key === "u") { e.preventDefault(); navigate("/library/upload"); return; }
-        if (e.key === "h") { e.preventDefault(); navigate("/"); return; }
+        if (e.key === "h") { e.preventDefault(); navigate("/search"); return; }
         if (e.key === "c") { e.preventDefault(); navigate("/library/citations"); return; }
         if (e.key === "w") { e.preventDefault(); navigate("/library/watches"); return; }
         return;

@@ -367,7 +367,7 @@ export default function CollectionRowMenu({
         >
           <IconArchive />
           {archivedByParent ? "Archived with parent" : (node.archived ? "Unarchive" : "Archive")}
-          {!archivedByParent && <span className="ctree-menu__hint">{node.archived ? "show it again" : "hide from chat and discovery"}</span>}
+          {!archivedByParent && <span className="ctree-menu__hint">{node.archived ? "show it again" : "hide from chat and Discover"}</span>}
         </button>
       )}
 

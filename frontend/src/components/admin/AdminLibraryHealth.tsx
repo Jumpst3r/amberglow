@@ -82,7 +82,7 @@ export default function AdminLibraryHealth() {
               note={`${fmtInt(m.with_doi)} papers with a DOI`}
               segments={[
                 { label: "Not checked", value: m.cited_by_missing, color: STATUS.bad, hint: "The citation count was never fetched." },
-                { label: "Count only", value: m.cited_by_partial, color: STATUS.warn, hint: "A count but no cached citing papers, so discovery can’t show them." },
+                { label: "Count only", value: m.cited_by_partial, color: STATUS.warn, hint: "A count but no cached citing papers, so Discover can’t show them." },
                 { label: "Complete", value: m.cited_by_complete, color: STATUS.good, hint: "Count and citing papers cached, including papers nobody cites yet." },
               ]}
             />

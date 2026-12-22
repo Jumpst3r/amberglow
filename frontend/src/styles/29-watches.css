@@ -71,8 +71,7 @@
 }
 
 /* Something arrived since the last visit. */
-.sidebar-rail__dot,
-.ctree__fresh {
+.sidebar-rail__dot {
   flex-shrink: 0;
   width: 6px;
   height: 6px;

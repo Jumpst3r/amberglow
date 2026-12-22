@@ -485,7 +485,7 @@ export function collectionHint(c: DiscoveryCollection, hasChildren = false): str
       return `Everything citing these ${papers}${subtreeScope} is already in your library`;
     case "empty":
     default:
-      return "Add papers here and discovery will track what cites them";
+      return "Add papers here and Discover will track what cites them";
   }
 }
 
