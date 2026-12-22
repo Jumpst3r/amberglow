@@ -3,12 +3,14 @@ import ImportingTray from "./ImportingTray";
 import { UploadProgressModal } from "./UploadProgress";
 import RefImportReviewModal from "./RefImportReviewModal";
 import { useJobs } from "../../hooks/JobsContext";
+import { useFirstImportShown } from "../../lib/firstImportView";
 
 // App-level mount point for the importing dock. Pulls all state from the
 // JobsContext so the dock stays alive across route changes (library,
 // citations, search, conversation, etc.).
 export default function GlobalImportingDock() {
   const jobs = useJobs();
+  const shownOnPage = useFirstImportShown();
   const [progressFileName, setProgressFileName] = useState<string | null>(null);
   const [reviewJobId, setReviewJobId] = useState<string | null>(null);
   const modalJob = progressFileName
@@ -32,6 +34,7 @@ export default function GlobalImportingDock() {
           onDismissBatch={jobs.dismissBatchJob}
           onConfirmBatch={jobs.confirmBatchJob}
           onReviewBatch={setReviewJobId}
+          shownOnPage={shownOnPage}
         />
       )}
       {reviewJobId && (

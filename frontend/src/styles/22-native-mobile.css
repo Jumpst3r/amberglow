@@ -503,8 +503,12 @@
     gap: 0.625rem;
     padding: 0.625rem 0.875rem 0.75rem;
   }
-  .bottom-stack > .importing-tray .importing-tray__summary { flex-wrap: nowrap; white-space: nowrap; overflow: hidden; }
-  .bottom-stack > .importing-tray .importing-tray__summary-frag { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* One line of whole phrases: a count that does not fit wraps onto a second
+     line, which is not shown, rather than being cut mid-word. A failure is
+     the last to go. */
+  .bottom-stack > .importing-tray .importing-tray__summary { height: calc(var(--fs-sm) * var(--lh-snug)); white-space: nowrap; overflow: hidden; }
+  .bottom-stack > .importing-tray .importing-tray__summary-strong { order: -2; }
+  .bottom-stack > .importing-tray .importing-tray__summary-frag.importing-tray__summary-failed { order: -1; }
   .bottom-stack > .importing-tray .importing-tray__focus { font-family: var(--font-body); font-size: var(--fs-xs); letter-spacing: 0; }
   .bottom-stack > .importing-tray:not(.document-delete-tray) .importing-tray__focus-sep,
   .bottom-stack > .importing-tray:not(.document-delete-tray) .importing-tray__focus-stage,
