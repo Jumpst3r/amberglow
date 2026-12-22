@@ -41,6 +41,9 @@ interface Props {
   saveLabel?: string;
   /** Reports whether the form holds edits that have not been saved yet. */
   onDirtyChange?: (dirty: boolean) => void;
+  /** The values shown were filled in for the reader and never saved, so
+   *  they can be saved as they stand. */
+  unsaved?: boolean;
 }
 
 interface ComboboxProps {
@@ -162,7 +165,7 @@ function sameIDs(current: Set<number>, saved: number[]): boolean {
   return saved.every((id) => current.has(id));
 }
 
-export default function ProfileForm({ initialValues, onSave, saving, error, onSkip, compact = false, saveLabel = "Save profile", onDirtyChange }: Props) {
+export default function ProfileForm({ initialValues, onSave, saving, error, onSkip, compact = false, saveLabel = "Save profile", onDirtyChange, unsaved = false }: Props) {
   const [displayName, setDisplayName] = useState(initialValues.display_name);
   const [institution, setInstitution] = useState(initialValues.institution);
   const [fieldID, setFieldID] = useState<number | null>(initialValues.academic_field_id);
@@ -255,8 +258,9 @@ export default function ProfileForm({ initialValues, onSave, saving, error, onSk
   // navigating away from it, and clearing the flag is the parent's job once a
   // save lands — the form has no way to know the write succeeded.
   const dirty =
-    displayName !== initialValues.display_name ||
-    institution !== initialValues.institution ||
+    // Trimmed as a save trims them, so a trailing space is not a change.
+    displayName.trim() !== initialValues.display_name.trim() ||
+    institution.trim() !== initialValues.institution.trim() ||
     fieldID !== initialValues.academic_field_id ||
     subcatID !== initialValues.field_subcategory_id ||
     !sameIDs(venueIDs, initialValues.followed_venue_ids);
@@ -299,7 +303,7 @@ export default function ProfileForm({ initialValues, onSave, saving, error, onSk
         <input
           id="profile-display-name"
           type="text"
-          className="profile-form-input"
+          className="settings-input"
           value={displayName}
           onChange={(e) => setDisplayName(e.target.value)}
           placeholder="How you appear to collaborators"
@@ -315,7 +319,7 @@ export default function ProfileForm({ initialValues, onSave, saving, error, onSk
           <input
             id="profile-institution"
             type="text"
-            className="profile-form-input"
+            className="settings-input"
             value={institution}
             onChange={(e) => setInstitution(e.target.value)}
             placeholder="University, company, or organization"
@@ -436,8 +440,8 @@ export default function ProfileForm({ initialValues, onSave, saving, error, onSk
         )}
         <button
           type="submit"
-          className="profile-save-btn"
-          disabled={saving || !displayName.trim()}
+          className="settings-btn settings-btn--primary"
+          disabled={saving || !displayName.trim() || !(dirty || unsaved)}
         >
           {saving ? (
             <>

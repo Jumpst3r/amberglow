@@ -356,6 +356,12 @@ p, li, dd, blockquote {
   text-wrap: pretty;
 }
 
+/* Code is read and copied character by character: no ligatures, which draw
+   "--" as one dash and "://" as a joined glyph. */
+code, pre, kbd, samp {
+  font-variant-ligatures: none;
+}
+
 /* ── Scrollbar ────────────────────────────────────────────── */
 ::-webkit-scrollbar {
   width: 6px;

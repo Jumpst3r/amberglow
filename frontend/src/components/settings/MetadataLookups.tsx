@@ -19,7 +19,7 @@ const EMPTY: IntegrationPrefs = {
 /**
  * The outside services asked for paper details: one switch each, saying what
  * the service receives while on and what is missing while off, with a switch
- * for all of them against the heading.
+ * for all of them on the first row.
  *
  * Writes go to PATCH /api/user/integrations, not to the profile: a profile
  * save also marks onboarding complete.
@@ -67,16 +67,20 @@ export default function MetadataLookups() {
     <Section
       title="Metadata lookups"
       description="Services asked for abstracts, venues and citations."
-      action={
-        <Switch
-          checked={prefs !== null && !allOff}
-          label="All metadata lookups"
-          disabled={prefs === null || saving !== null}
-          onChange={(next) => void setAll(next)}
-        />
-      }
     >
       <Card>
+        <Row
+          label="All metadata lookups"
+          help="Turns every service below on or off."
+          control={
+            <Switch
+              checked={prefs !== null && !allOff}
+              label="All metadata lookups"
+              disabled={prefs === null || saving !== null}
+              onChange={(next) => void setAll(next)}
+            />
+          }
+        />
         {INTEGRATIONS.map((info) => {
           const off = prefs?.[`disable_${info.key}`] ?? false;
           const busy = saving === info.key || saving === "all";

@@ -67,6 +67,22 @@ export function fillPercent(usage: StorageUsage): number {
   return Math.max(0, Math.min(100, (usage.used_bytes / usage.limit_bytes) * 100));
 }
 
+/** Under this share of the bar a slice would be about a pixel wide. */
+const NEGLIGIBLE_PERCENT = 0.2;
+
+/**
+ * One part of the breakdown as a bar width, in percent of the limit, or of
+ * what is used when there is no limit. A small part is floored so it can be
+ * seen; a negligible one is not drawn, rather than drawn many times its size.
+ */
+export function slicePercent(bytes: number, usage: Pick<StorageUsage, "limit_bytes" | "used_bytes">): number {
+  const whole = usage.limit_bytes || usage.used_bytes;
+  if (!whole) return 0;
+  const percent = (bytes / whole) * 100;
+  if (percent < NEGLIGIBLE_PERCENT) return 0;
+  return Math.max(1, Math.min(100, percent));
+}
+
 /** Three states, because they call for three different things from the
  *  reader: nothing, a look at the trash, and a decision about what to keep. */
 type StorageLevel = "ok" | "warning" | "full";

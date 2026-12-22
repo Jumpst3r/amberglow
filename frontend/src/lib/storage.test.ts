@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { formatBytes, fillPercent, storageLevel, type StorageUsage } from "./storage";
+import { formatBytes, fillPercent, slicePercent, storageLevel, type StorageUsage } from "./storage";
 
 const GB = 1024 * 1024 * 1024;
 
@@ -75,5 +75,23 @@ describe("storageLevel", () => {
   // A single-user install has no limit: remaining_bytes reads 0 there.
   it("is never full without a limit", () => {
     expect(storageLevel(usage({ used_bytes: 5 * GB, limit_bytes: 0 }))).toBe("ok");
+  });
+});
+
+describe("slicePercent", () => {
+  it("draws no slice for a few hundred bytes of notes", () => {
+    expect(slicePercent(594, usage({ limit_bytes: GB }))).toBe(0);
+    expect(slicePercent(0, usage({ limit_bytes: GB }))).toBe(0);
+  });
+
+  it("keeps a small slice wide enough to see, and a real one to scale", () => {
+    expect(slicePercent(0.005 * GB, usage({ limit_bytes: GB }))).toBe(1);
+    expect(slicePercent(0.25 * GB, usage({ limit_bytes: GB }))).toBe(25);
+    expect(slicePercent(3 * GB, usage({ limit_bytes: GB }))).toBe(100);
+  });
+
+  it("measures against what is used when there is no limit", () => {
+    expect(slicePercent(GB, usage({ used_bytes: 2 * GB, limit_bytes: 0 }))).toBe(50);
+    expect(slicePercent(0, usage({ used_bytes: 0, limit_bytes: 0 }))).toBe(0);
   });
 });

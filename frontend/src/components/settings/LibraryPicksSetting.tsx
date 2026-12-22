@@ -52,7 +52,7 @@ export default function LibraryPicksSetting() {
     <Row
       label="Discovery picks"
       labelId={switchId}
-      help="Pin a few of Discover's top picks above your papers, for the shelf you're on."
+      help="Show a few of Discover's top picks above your papers, chosen for the collection you have open."
       control={<Switch checked={on} labelledBy={switchId} disabled={saving} onChange={(next) => void save(next)} />}
     >
       <FlashFor flash={flash} at="picks" />

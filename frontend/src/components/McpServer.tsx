@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 // Settings styles ride with the pages that use them (see styles/README.md).
 import "../styles/23-settings.css";
 import { authFetch } from "../lib/authFetch";
 import { useIsPhone } from "../hooks/useMediaQuery";
 import { MCP_CLIENTS, TOKEN_PLACEHOLDER } from "../lib/mcpClients";
 import { timeAgo } from "../lib/timeAgo";
-import { Card, Row, Section, Status } from "./settings/ui";
+import { Card, Disclosure, EmptyRow, Row, Section, Segmented, Status } from "./settings/ui";
 
 const CopyIcon = () => (
   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -27,7 +27,7 @@ const TOOLS: { name: string; summary: string }[] = [
   { name: "list_collections", summary: "Collections you own and ones shared with you." },
   { name: "list_documents", summary: "Documents with metadata, collection and tags; paged, filterable by collection or tag." },
   { name: "query_rag", summary: "Semantic search over your papers' text; returns matching passages, not an answer." },
-  { name: "present_answer", summary: "Publish a synthesised answer as a citable page, after checking every citation." },
+  { name: "present_answer", summary: "Publish a synthesized answer as a citable page, after checking every citation." },
   { name: "find_related_work", summary: "Most-cited papers your library references but does not hold." },
   { name: "upload_document", summary: "Add a PDF sent as base64 bytes; returns a job id." },
   { name: "get_job_status", summary: "Follow an upload until its paper is searchable." },
@@ -69,6 +69,21 @@ interface ConnectedApp {
 /** How the agent gets in: it signs in by itself (OAuth, the default), or
  *  carries a token pasted from this page. */
 type AuthMode = "signin" | "token";
+
+const AUTH_MODES: { key: AuthMode; label: string }[] = [
+  { key: "signin", label: "Sign in from the agent" },
+  { key: "token", label: "Paste a token" },
+];
+
+/**
+ * A command as shown. A line that goes on with a trailing backslash keeps it
+ * beside the character before it, so a narrow block wraps earlier instead of
+ * leaving the backslash alone on a line. The text itself is unchanged.
+ */
+function commandText(snippet: string): ReactNode {
+  return snippet.split(/(\S \\(?=\n))/).map((part, i) =>
+    i % 2 ? <span key={i} className="mcp-code-block__continue">{part}</span> : part);
+}
 
 /** Days a hand-made token lasts (backend auth.mcpTokenTTL). */
 const TOKEN_DAYS = 7;
@@ -187,23 +202,7 @@ export default function McpServer({ isLoggedIn, embedded = false }: McpServerPro
   );
 
   const authToggle = (
-    <div className="mcp-client-tabs mcp-auth-mode" role="radiogroup" aria-label="How your agent signs in">
-      {([
-        ["signin", "Sign in from the agent"],
-        ["token", "Paste a token"],
-      ] as const).map(([mode, label]) => (
-        <button
-          key={mode}
-          role="radio"
-          type="button"
-          aria-checked={authMode === mode}
-          className={`mcp-client-tab${authMode === mode ? " is-active" : ""}`}
-          onClick={() => setAuthMode(mode)}
-        >
-          {label}
-        </button>
-      ))}
-    </div>
+    <Segmented options={AUTH_MODES} value={authMode} onChange={setAuthMode} label="How your agent signs in" />
   );
 
   const commandBlock = (
@@ -230,7 +229,7 @@ export default function McpServer({ isLoggedIn, embedded = false }: McpServerPro
             Copy
           </button>
         </div>
-        <pre><code>{snippet}</code></pre>
+        <pre><code>{commandText(snippet)}</code></pre>
       </div>
       {snippetNote && <p className="mcp-client-note">{snippetNote}</p>}
     </div>
@@ -304,9 +303,9 @@ export default function McpServer({ isLoggedIn, embedded = false }: McpServerPro
           title="Connect your agent"
           description="Add the server to your agent. The first time it connects, it opens your browser to ask for access; approve it, and it keeps itself signed in."
         >
-          <Card padded>
-            {authToggle}
-            {commandBlock}
+          <Card>
+            <Row label="How it signs in" control={authToggle} />
+            <Row label="Your agent">{commandBlock}</Row>
           </Card>
         </Section>
 
@@ -353,7 +352,34 @@ export default function McpServer({ isLoggedIn, embedded = false }: McpServerPro
             title="Connected apps"
             description="Agents you approved in the browser. Disconnecting one signs it out at once."
           >
-            <Card padded>{appsBlock}</Card>
+            <Card>
+              {appsError ? (
+                <Row
+                  label={appsError}
+                  control={<button type="button" className="settings-btn" onClick={() => void loadApps()}>Retry</button>}
+                />
+              ) : apps === null ? (
+                <Row label="Loading…" />
+              ) : apps.length === 0 ? (
+                <EmptyRow label="No connected apps yet" help="Once you approve an agent, it is listed here." />
+              ) : (
+                apps.map((a) => (
+                  <Row
+                    key={a.id}
+                    label={a.client_name}
+                    help={`Connected ${new Date(a.created_at).toLocaleDateString()} · last active ${timeAgo(a.last_used_at)}`}
+                    control={pendingRevokeId === a.id ? (
+                      <span className="setup-actions">
+                        <button type="button" className="settings-btn" onClick={() => setPendingRevokeId(null)}>Cancel</button>
+                        <button type="button" className="settings-btn settings-btn--danger" onClick={() => revokeApp(a.id)}>Disconnect</button>
+                      </span>
+                    ) : (
+                      <button type="button" className="settings-btn" onClick={() => setPendingRevokeId(a.id)}>Disconnect</button>
+                    )}
+                  />
+                ))
+              )}
+            </Card>
           </Section>
         )}
 
@@ -366,18 +392,19 @@ export default function McpServer({ isLoggedIn, embedded = false }: McpServerPro
         </Section>
 
         <Section title="Tools">
-          <Card padded>
-            <details className="setup-tools-disclosure">
-              <summary className="settings-row__label">{TOOLS.length} tools exposed to your agent</summary>
-              <ul className="setup-tools">
-                {TOOLS.map((t) => (
-                  <li key={t.name} className="setup-tool">
-                    <code className="setup-tool__name">{t.name}</code>
-                    <span className="setup-tool__summary">{t.summary}</span>
-                  </li>
-                ))}
-              </ul>
-            </details>
+          <Card>
+            <Row label={`${TOOLS.length} tools`} help="What your agent can use once it is connected.">
+              <Disclosure summary="List the tools">
+                <ul className="setup-tools">
+                  {TOOLS.map((t) => (
+                    <li key={t.name} className="setup-tool">
+                      <code className="setup-tool__name">{t.name}</code>
+                      <span className="setup-tool__summary">{t.summary}</span>
+                    </li>
+                  ))}
+                </ul>
+              </Disclosure>
+            </Row>
           </Card>
         </Section>
       </div>
@@ -406,7 +433,7 @@ export default function McpServer({ isLoggedIn, embedded = false }: McpServerPro
           Pick the client you use and paste in what it expects. A client not
           listed here connects to <code>{serverUrl}</code> over HTTP.
         </p>
-        {authToggle}
+        <div className="mcp-auth-mode">{authToggle}</div>
         {!signIn && (
           <>
             <p className="mcp-step-desc">

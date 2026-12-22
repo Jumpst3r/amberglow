@@ -5,7 +5,8 @@ import { authFetch } from "../lib/authFetch";
 import { CHROME_WEB_STORE_URL, isFirefox } from "../lib/extensionStore";
 import { hosted } from "../ext";
 import { timeAgo } from "../lib/timeAgo";
-import { Card, Row, Section, Status } from "./settings/ui";
+import { useIsPhone } from "../hooks/useMediaQuery";
+import { Card, EmptyRow, Row, Section, Status } from "./settings/ui";
 
 /** A browser the extension signed in from (GET /api/oauth/apps?scope=extension). */
 interface SignedInBrowser {
@@ -36,6 +37,8 @@ interface Props {
 }
 
 export default function ExtensionPage({ isLoggedIn, embedded = false }: Props) {
+  const isPhone = useIsPhone();
+  const [linkCopied, setLinkCopied] = useState(false);
   const [tokens, setTokens] = useState<ExtensionToken[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -120,14 +123,14 @@ export default function ExtensionPage({ isLoggedIn, embedded = false }: Props) {
      the extension, which are no longer issued. Shown only while there are
      any, so they can be revoked. */
   const tokensTable = loading ? (
-    <p className="ext-tokens-empty">Loading…</p>
+    <p className="mcp-client-note">Loading…</p>
   ) : loadError ? (
     <div className="ext-error" role="alert">
       <span>{loadError}</span>
       <button className="ext-error-retry" onClick={loadTokens}>Retry</button>
     </div>
   ) : tokens.length === 0 ? (
-    <p className="ext-tokens-empty">No keys.</p>
+    <p className="mcp-client-note">No keys.</p>
   ) : (
     <table className="ext-tokens-table">
       <thead>
@@ -196,7 +199,7 @@ export default function ExtensionPage({ isLoggedIn, embedded = false }: Props) {
       <button className="ext-error-retry" onClick={() => void loadBrowsers()}>Retry</button>
     </div>
   ) : browsers === null ? null : browsers.length === 0 ? (
-    <p className="ext-tokens-empty">No browser has signed in yet.</p>
+    <p className="mcp-client-note">No browser has signed in yet.</p>
   ) : (
     <table className="ext-tokens-table">
       <thead>
@@ -247,13 +250,26 @@ export default function ExtensionPage({ isLoggedIn, embedded = false }: Props) {
       Add to Firefox
     </a>
   );
-  const storeLink = (
+  const copyInstallLink = () => {
+    navigator.clipboard.writeText(`${serverUrl}/extension`).then(() => {
+      setLinkCopied(true);
+      setTimeout(() => setLinkCopied(false), 2000);
+    });
+  };
+  // Neither store installs it in a phone's browser, so a phone gets the link
+  // to open on a computer instead.
+  const storeLink = isPhone ? (
+    <button type="button" className="settings-btn" onClick={copyInstallLink}>
+      {linkCopied ? "Copied" : "Copy link"}
+    </button>
+  ) : (
     <div className="ext-install-links">
       {!firefoxLink ? chromeLink : isFirefox() ? [firefoxLink, chromeLink] : [chromeLink, firefoxLink]}
     </div>
   );
-  const installNote =
-    "Chrome, Edge, Brave and other Chromium browsers install it from the Chrome Web Store." +
+  const installNote = isPhone
+    ? `The extension is for a browser on a computer. Open ${serverUrl}/extension there to install it.`
+    : "Chrome, Edge, Brave and other Chromium browsers install it from the Chrome Web Store." +
     (firefoxLink ? " Firefox on desktop (version 140 or later) installs it from here and keeps it up to date." : "");
 
   /* Inside the overlay this is a settings panel: the install links, how to
@@ -286,7 +302,7 @@ export default function ExtensionPage({ isLoggedIn, embedded = false }: Props) {
               ) : browsers === null ? (
                 <Row label="Loading…" />
               ) : browsers.length === 0 ? (
-                <Row label="No browser has signed in yet" />
+                <EmptyRow label="No signed-in browsers yet" help="Sign in from the extension, and the browser is listed here." />
               ) : (
                 browsers.map((b) => (
                   <Row
