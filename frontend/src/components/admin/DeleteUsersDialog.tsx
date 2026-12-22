@@ -41,7 +41,7 @@ export function DeleteUsersDialog({ users, onCancel, onConfirm }: { users: { use
         <span>
           Type <code>{expected}</code> to confirm
         </span>
-        <input className="admin-input" value={typed} onChange={(e) => setTyped(e.target.value)} autoFocus />
+        <input className="admin-input" value={typed} onChange={(e) => setTyped(e.target.value)} />
       </label>
     </Dialog>
   );

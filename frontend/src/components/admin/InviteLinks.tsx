@@ -1,19 +1,19 @@
 import { useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { adminSend, useAdminData } from "./useAdminData";
-import { Badge, Empty, ErrorBanner, Panel } from "./ui";
-import { fmtDate, fmtDateTime, fmtRelative } from "./format";
+import { Badge, ConfirmDialog, Empty, ErrorBanner, Panel } from "./ui";
+import { fmtDate, fmtDateTime, fmtRelative, plural } from "./format";
 import type { InviteLink } from "./types";
 
 function inviteUrl(token: string) {
   return `${window.location.origin}/api/auth/login?invite=${encodeURIComponent(token)}`;
 }
 
-function linkState(l: InviteLink): { tone: "good" | "bad" | "neutral"; label: string } {
+function linkState(l: InviteLink): { tone: "good" | "neutral"; label: string } {
   if (l.revoked_at) return { tone: "neutral", label: "Revoked" };
   if (l.live) return { tone: "good", label: "Live" };
-  if (l.expires_at && new Date(l.expires_at) < new Date()) return { tone: "bad", label: "Expired" };
-  return { tone: "bad", label: "Used up" };
+  if (l.expires_at && new Date(l.expires_at) < new Date()) return { tone: "neutral", label: "Expired" };
+  return { tone: "neutral", label: "Used up" };
 }
 
 function NewInviteForm({ onCreated }: { onCreated: () => void }) {
@@ -86,13 +86,11 @@ function InviteRow({ link, onChange }: { link: InviteLink; onChange: () => void 
   };
 
   const revoke = () => {
+    setConfirming(false);
     setBusy(true);
     setError(null);
     adminSend(`/api/admin/invites/${link.id}/revoke`)
-      .then(() => {
-        setConfirming(false);
-        onChange();
-      })
+      .then(onChange)
       .catch((e: Error) => setError(e.message))
       .finally(() => setBusy(false));
   };
@@ -103,8 +101,7 @@ function InviteRow({ link, onChange }: { link: InviteLink; onChange: () => void 
         <strong>{link.label || "Untitled link"}</strong>
         <Badge tone={state.tone}>{state.label}</Badge>
         <span className="admin-note">
-          {link.use_count} use{link.use_count === 1 ? "" : "s"}
-          {link.max_uses ? ` of ${link.max_uses}` : ""}
+          {link.max_uses ? `${link.use_count} of ${plural(link.max_uses, "use")}` : plural(link.use_count, "use")}
           {link.expires_at ? ` · ${link.live ? "expires" : "expired"} ${fmtDate(link.expires_at)}` : ""}
           {link.last_used_at ? ` · last used ${fmtRelative(link.last_used_at)}` : ""}
         </span>
@@ -114,8 +111,8 @@ function InviteRow({ link, onChange }: { link: InviteLink; onChange: () => void 
           <span className="admin-note">
             This link still works, but it can’t be shown again here (it was saved under an earlier server secret). Revoke it and create a new one to share it.
           </span>
-          <button type="button" className="admin-btn admin-btn--sm admin-btn--ghost" onClick={revoke} disabled={busy}>
-            {busy ? "Revoking…" : "Revoke"}
+          <button type="button" className="admin-btn admin-btn--sm admin-btn--ghost" onClick={() => setConfirming(true)} disabled={busy}>
+            {busy ? "Revoking…" : "Revoke…"}
           </button>
         </div>
       )}
@@ -134,31 +131,24 @@ function InviteRow({ link, onChange }: { link: InviteLink; onChange: () => void 
             <button type="button" className="admin-btn admin-btn--sm" onClick={() => setShowQr((v) => !v)}>
               {showQr ? "Hide QR code" : "Show QR code"}
             </button>
-            {confirming ? (
-              <span className="admin-reset__confirm">
-                The link and its QR code stop working.
-                <button type="button" className="admin-btn admin-btn--sm admin-btn--danger" onClick={revoke} disabled={busy}>
-                  {busy ? "Revoking…" : "Revoke"}
-                </button>
-                <button type="button" className="admin-btn admin-btn--sm admin-btn--ghost" onClick={() => setConfirming(false)}>
-                  Cancel
-                </button>
-              </span>
-            ) : (
-              <button type="button" className="admin-btn admin-btn--sm admin-btn--ghost" onClick={() => setConfirming(true)}>
-                Revoke…
-              </button>
-            )}
+            <button type="button" className="admin-btn admin-btn--sm admin-btn--ghost" onClick={() => setConfirming(true)} disabled={busy}>
+              {busy ? "Revoking…" : "Revoke…"}
+            </button>
           </div>
         </>
       )}
       {!link.live && <div className="admin-note">Created {fmtDateTime(link.created_at)}</div>}
       {error && <ErrorBanner message={error} />}
+      {confirming && (
+        <ConfirmDialog title={`Revoke “${link.label || "Untitled link"}”?`} confirmLabel="Revoke" onCancel={() => setConfirming(false)} onConfirm={revoke}>
+          <p>The link and its QR code stop working at once. People who already joined through it keep their accounts.</p>
+        </ConfirmDialog>
+      )}
     </div>
   );
 }
 
-/** Signup links: anyone who signs in through a live one skips the queue. */
+/** Sign-up links: anyone who signs in through a live one skips the queue. */
 export default function InviteLinks() {
   const { data, error, reload, loading } = useAdminData<InviteLink[]>("/api/admin/invites");
   const [showDead, setShowDead] = useState(false);
@@ -168,12 +158,12 @@ export default function InviteLinks() {
   return (
     <Panel
       title="Invite links"
-      description="Anyone who signs in through a live link is approved automatically. Give each audience its own link so you can see where people came from and revoke one without the others."
+      description="Anyone who signs in through a live link skips the approval queue. Give each audience its own link, so you can tell where people came from and revoke one without the others."
     >
       {error && <ErrorBanner message={error} onRetry={reload} />}
       <NewInviteForm onCreated={reload} />
       {live.length === 0 ? (
-        <Empty>{loading ? "Loading…" : "No live links. Create one above."}</Empty>
+        <Empty>{loading ? "Loading…" : data ? "No live links. Create one above." : "Not loaded."}</Empty>
       ) : (
         <div className="admin-invites">
           {live.map((l) => (

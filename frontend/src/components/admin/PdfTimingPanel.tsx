@@ -9,12 +9,13 @@ import {
 } from "recharts";
 import { Panel, Empty } from "./ui";
 import { ChartTooltip, Legend } from "./charts";
-import { OTHER, SERIES, axis, grid } from "./chartTokens";
+import { OTHER, SERIES, axis, durationAxis, grid } from "./chartTokens";
 import {
   fmtBucket,
   fmtDuration,
   fmtDurationTick,
   fmtInt,
+  plural,
 } from "./format";
 import type { DashboardStats, IngestPhases } from "./types";
 
@@ -85,9 +86,9 @@ export default function PdfTimingPanel({
   let description =
     "Daily average per phase over the last 30 days, stacked to the total.";
   if (pt && pt.count + pt.outliers > 0) {
-    description += ` Median ${fmtDuration(pt.p50_ms)}, p95 ${fmtDuration(pt.p95_ms)} over ${fmtInt(pt.count + pt.outliers)} PDFs.`;
+    description += ` Half of ${plural(pt.count + pt.outliers, "PDF")} took ${fmtDuration(pt.p50_ms)} or less, 95% took ${fmtDuration(pt.p95_ms)} or less.`;
     if (pt.outliers > 0) {
-      description += ` ${fmtInt(pt.outliers)} outlier${pt.outliers === 1 ? "" : "s"} over ${fmtDuration(pt.outlier_fence_ms)} left out of the averages.`;
+      description += ` The averages leave out ${plural(pt.outliers, "PDF")} over ${fmtDuration(pt.outlier_fence_ms)}.`;
     }
   }
 
@@ -95,7 +96,7 @@ export default function PdfTimingPanel({
     <Panel title="PDF processing time" description={description}>
       {!pt || daily.length === 0 ? (
         <Empty>
-          {loading ? "Loading…" : "No PDFs processed in the last 30 days"}
+          {loading ? "Loading…" : stats ? "No PDFs processed in the last 30 days." : "Not loaded."}
         </Empty>
       ) : (
         <>
@@ -116,7 +117,7 @@ export default function PdfTimingPanel({
                   tickFormatter={(v: string) => fmtBucket(v)}
                   minTickGap={28}
                 />
-                <YAxis {...axis} width={48} tickFormatter={fmtDurationTick} />
+                <YAxis {...axis} {...durationAxis(daily.map((d) => phaseSum({ ...d })))} width={48} tickFormatter={fmtDurationTick} />
                 <Tooltip
                   cursor={{ fill: "var(--accent-subtle)" }}
                   content={
@@ -160,7 +161,7 @@ export default function PdfTimingPanel({
 
           {pt.count > 0 && (
             <div className="admin-note">
-              Average of {fmtInt(pt.count)} PDFs: {fmtDuration(pt.avg_total_ms)}{" "}
+              Average of {plural(pt.count, "PDF")}: {fmtDuration(pt.avg_total_ms)}{" "}
               (
               {PHASES.map(
                 (p) => `${p.label.toLowerCase()} ${fmtDuration(pt.avg[p.key])}`,

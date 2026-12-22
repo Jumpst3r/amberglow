@@ -50,7 +50,8 @@ export interface ExtraPage {
 export interface AdminPage {
   /** Its path under /console/. */
   path: string;
-  /** The navigation group it sits in ("Monitor", "Manage"). */
+  /** The navigation group it sits in: a core one ("Monitor", "Accounts",
+   *  "Library") or a new one, placed after the group that holds `after`. */
   group: string;
   /** The `to` of the entry it follows; at the group's end without one. */
   after?: string;

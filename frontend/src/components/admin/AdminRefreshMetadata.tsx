@@ -40,7 +40,7 @@ export default function RefreshMetadataJob() {
           {!running && (
             <label className="admin-check" title="Also refresh papers refreshed in the last 24 hours">
               <input type="checkbox" checked={force} onChange={(e) => setForce(e.target.checked)} />
-              Include fresh
+              Include recent
             </label>
           )}
           <JobAction
@@ -69,7 +69,7 @@ export default function RefreshMetadataJob() {
         <p>
           Uses the same code as the per-paper action, so the shared OpenCitations and OpenAlex rate limiters, each owner’s source opt-outs
           and the rule that a failed fetch never wipes stored data all apply. Papers refreshed in the last 24 hours are left alone unless
-          “Include fresh” is ticked. Scheduled runs never include them. A full pass takes a while; Stop ends it after the current paper.
+          “Include recent” is ticked. Scheduled runs never include them. A full pass takes a while; Stop ends it after the current paper.
         </p>
       }
     >
@@ -82,7 +82,7 @@ export default function RefreshMetadataJob() {
             { label: "new references", value: fmtInt(k.new_references), tone: k.new_references ? "good" : undefined },
             { label: "papers changed", value: fmtInt(k.changed) },
             { label: "refreshed", value: fmtInt(k.refreshed) },
-            { label: "fresh (<24h)", value: fmtInt(k.throttled) },
+            { label: "refreshed under 24 h ago", value: fmtInt(k.throttled) },
             { label: "skipped", value: fmtInt(k.skipped) },
             { label: "no source answered", value: fmtInt(k.no_data), tone: k.no_data ? "bad" : undefined },
           ]} />

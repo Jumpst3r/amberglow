@@ -19,4 +19,5 @@ export const SOURCE_LABEL: Record<string, string> = {
   invite: "Invite link",
   share: "Shared collection",
   admin: "Admin",
+  open: "Open sign-up",
 };
