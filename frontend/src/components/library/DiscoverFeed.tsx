@@ -740,7 +740,7 @@ export default function DiscoverFeed({ collection, collectionNames, onBack, refr
   if (desktop) {
     const open = !!selectedWork;
     const total = data.items.length;
-    const countLabel = loading ? "" : feedCountLabel(visible.length, total, collapsed);
+    const countLabel = loading || error ? "" : feedCountLabel(visible.length, total, collapsed);
 
     return (
       <>
@@ -845,7 +845,7 @@ export default function DiscoverFeed({ collection, collectionNames, onBack, refr
                     <p>{error}</p>
                     <p className="discover-empty-hint">
                       <button type="button" className="discover-import-retry" onClick={reload}>Try again</button>
-                      {" "}
+                      {" · "}
                       <button type="button" className="discover-import-retry" onClick={onBack}>Back to Discover</button>
                     </p>
                   </div>
@@ -965,7 +965,7 @@ export default function DiscoverFeed({ collection, collectionNames, onBack, refr
         />
 
         <PhoneMeta
-          loading={loading}
+          loading={loading || !!error}
           total={data.items.length}
           visible={visible.length}
           picksOnly={collapsed}
@@ -996,7 +996,7 @@ export default function DiscoverFeed({ collection, collectionNames, onBack, refr
                   <p>{error}</p>
                   <p className="discover-empty-hint">
                     <button type="button" className="discover-import-retry" onClick={reload}>Try again</button>
-                    {" "}
+                    {" · "}
                     <button type="button" className="discover-import-retry" onClick={onBack}>Back to Discover</button>
                   </p>
                 </div>

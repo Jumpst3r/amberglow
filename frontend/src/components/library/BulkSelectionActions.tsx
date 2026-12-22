@@ -41,7 +41,7 @@ async function fetchSelection(ids: string[], format: string): Promise<Response> 
   });
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
-    throw new Error(data.error ?? `HTTP ${res.status}`);
+    throw new Error(data.error ?? "Couldn't finish that. Try again.");
   }
   return res;
 }

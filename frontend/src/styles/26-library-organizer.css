@@ -306,6 +306,9 @@
 /* ── Review: the rail ──────────────────────────────────────── */
 
 .organizer-review { display: grid; grid-template-columns: 15rem minmax(0, 1fr); }
+/* Nothing to organize: no list of destinations beside the reason. */
+.organizer-main:first-child { grid-column: 1 / -1; padding-top: 1rem; }
+.organizer--sheet .organizer-main:first-child { padding-top: 1rem; }
 
 .organizer-rail {
   display: flex;

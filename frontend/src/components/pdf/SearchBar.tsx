@@ -37,7 +37,7 @@ export default function SearchBar({
         ref={inputRef}
         className="pdf-search-input"
         type="text"
-        placeholder="Search in PDF\u2026"
+        placeholder="Search in PDF…"
         value={query}
         onChange={(e) => onQueryChange(e.target.value)}
         onKeyDown={onKeyDown}

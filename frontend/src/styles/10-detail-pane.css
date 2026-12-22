@@ -913,3 +913,6 @@
   padding-left: 0.75rem;
   color: var(--text-secondary);
 }
+
+/* The paper behind an old link is gone. */
+.doc-pane-missing { padding: 3rem 1.5rem calc(3rem + var(--safe-bottom, 0px)); }

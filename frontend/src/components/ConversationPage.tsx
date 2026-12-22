@@ -53,7 +53,7 @@ import {
   type ConversationShareLink,
   type RestrictedSource,
 } from "../lib/conversationSharing";
-import { forgetConversation, getConversation } from "../lib/conversationCache";
+import { forgetConversation, getConversation, isTemporaryFailure } from "../lib/conversationCache";
 import { displayTitle } from "../lib/sourceDisplay";
 import { ActivityTimeline, type ShortlistPaper } from "./conversation/ActivityTimeline";
 import { isExternalDocId, openExternalSource } from "../lib/externalSource";
@@ -120,6 +120,9 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
   // A public link refused because a cited paper's licence does not allow it:
   // the server's explanation, shown in place of "not found".
   const [shareRefusal, setShareRefusal] = useState<string | null>(null);
+  // It could not be read (no connection, a server error), which says nothing
+  // about whether it exists.
+  const [loadFailed, setLoadFailed] = useState(false);
   const [activePdf, setActivePdf] = useState<ActivePdf | null>(null);
   // On a phone the source covers the answer, so back returns to the answer.
   const isPhoneViewport = useIsPhone();
@@ -388,15 +391,16 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
       ? fetch(`/api/share/conversation/${encodeURIComponent(shareToken)}`)
         .then(async (res) => {
           if (res.ok) return res.json();
+          if (isTemporaryFailure(res.status)) throw new Error(`shared conversation: ${res.status}`);
           const body = await res.json().catch(() => ({}));
           if (body.code === "license_restricted" && typeof body.error === "string" && !cancelled) {
             setShareRefusal(body.error);
           }
           return null;
         })
-        .catch(() => null)
       : getConversation(id!);
-    request.then((d) => {
+    let failed = false;
+    request.catch(() => { failed = true; return null; }).then((d) => {
       if (cancelled) return;
       if (d) {
         setData(d);
@@ -416,6 +420,7 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
         return;
       }
       setStillWriting(false);
+      setLoadFailed(failed);
       setFetchError(true);
       setLoading(false);
     });
@@ -700,6 +705,24 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
   if (loading) return <ConversationSkeleton stillWriting={stillWriting} />;
 
   if (fetchError || (!data && !streamingAnswer && !showOverlay && !stream.finalData && !stream.error && !stopped)) {
+    if (loadFailed) {
+      return (
+        <div className="conversation-page">
+          <div className="conversation-error" role="alert">
+            <p>Couldn't load this conversation. Check your connection and try again.</p>
+            <div className="conversation-error__actions">
+              <button
+                className="conversation-error__btn"
+                onClick={() => { setLoadFailed(false); setFetchError(false); setLoading(true); setFetchAttempt((n) => n + 1); }}
+              >
+                Try again
+              </button>
+              {!readOnly && <button className="conversation-error__btn conversation-error__btn--secondary" onClick={() => navigate("/library")}>Go to library</button>}
+            </div>
+          </div>
+        </div>
+      );
+    }
     if (readOnly) return <PublicShareUnavailable message={shareRefusal} signedIn={signedIn} />;
     return (
       <div className="conversation-page">

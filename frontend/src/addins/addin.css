@@ -687,11 +687,12 @@ select.ctl:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 3px va
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.25rem;
+  gap: 0.25rem 0.75rem;
   margin: 0 0.9rem 1rem;
   color: var(--text-3);
   font-size: var(--fs-2xs);
 }
+.cv__tips > span { white-space: nowrap; }
 
 /* ── Document Preferences ─────────────────────────────────── */
 
@@ -811,7 +812,7 @@ select.ctl:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 3px va
 .welcome__brand img { border-radius: 0.4rem; }
 .welcome__brand span { font-size: var(--fs-xs); font-weight: 700; letter-spacing: 0.02em; }
 .welcome__title { font-size: 1.35rem; font-weight: 700; line-height: 1.2; letter-spacing: -0.01em; }
-.welcome__lede { color: var(--text-2); font-size: var(--fs-sm); }
+.welcome__lede { margin-top: 0.4rem; color: var(--text-2); font-size: var(--fs-sm); }
 
 /* A citation drawn the way the pane will write it, as the home page does. */
 .welcome__demo {

@@ -150,6 +150,9 @@ export default function DocumentDetailPane({
   const [summary, setSummary] = useState("");
   const [summaryLoading, setSummaryLoading] = useState(false);
   const [summaryNote, setSummaryNote] = useState<string | null>(null);
+  // The server has no such paper for this reader (an old link, one deleted
+  // since, a collection no longer shared).
+  const [missingId, setMissingId] = useState<string | null>(null);
 
   // Citations
   const [citations, setCitations] = useState<Citation[]>([]);
@@ -226,6 +229,7 @@ export default function DocumentDetailPane({
     const loadMetadata = (fresh = false) => fetchDocMetadata<DocMetaResponse>(docId, { fresh })
       .then((data) => {
         if (cancelled) return;
+        setMissingId(data === null ? docId : null);
         setAbstract(data?.abstract ?? "");
         setCreators(Array.isArray(data?.creators) ? data.creators : []);
         setArtifacts(Array.isArray(data?.artifacts) ? data.artifacts : []);
@@ -1056,6 +1060,24 @@ export default function DocumentDetailPane({
       </div>
     </div>
   );
+
+  if (!doc && missingId === docId) {
+    return (
+      <>
+        {!docked && (
+          <div ref={backdropRef} className={`doc-summary-backdrop${paneClosing ? " doc-summary-backdrop--closing" : ""}`} onMouseDown={!paneClosing ? closeWithAnimation : undefined} aria-label="Close document details" />
+        )}
+        <aside ref={sheetRef} tabIndex={-1} data-nav-zone="detail" className={`doc-summary-pane${docked ? " doc-summary-pane--docked" : " doc-summary-pane--drop"}${paneClosing ? " doc-summary-pane--closing" : ""}`}>
+          {isPhone && !docked && <div className="doc-sheet-grab" data-sheet-handle aria-hidden="true" />}
+          <DocPaneNavbar onClose={closeWithAnimation} closeProps={{ "data-nav-action": "close-detail" }} />
+          <div className="library-empty doc-pane-missing" role="status">
+            <p className="library-empty-title">This paper isn't in your library</p>
+            <p className="library-empty-hint">It may have been deleted, or the collection it was in is no longer shared with you.</p>
+          </div>
+        </aside>
+      </>
+    );
+  }
 
   return (
     <>

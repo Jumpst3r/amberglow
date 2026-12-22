@@ -23,7 +23,12 @@ export function fetchDocMetadata<T = Record<string, unknown>>(
   if (!opts.fresh && hit && Date.now() - hit.at < TTL_MS) return hit.promise as Promise<T | null>;
 
   const promise = authFetch(`/api/documents/${docId}/metadata`, { credentials: "include" })
-    .then((res) => (res.ok ? (res.json() as Promise<T>) : null));
+    .then((res) => {
+      if (res.ok) return res.json() as Promise<T>;
+      // Null says there is no such paper; any other refusal says nothing.
+      if (res.status === 404) return null;
+      throw new Error(`metadata: ${res.status}`);
+    });
   const entry: Entry = { at: Date.now(), promise };
   cache.delete(docId);
   cache.set(docId, entry);

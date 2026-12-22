@@ -4746,3 +4746,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* The loading outline has no conversation bar yet; it leaves the bar's room so
+   the text does not start under the window's edge and drop when it arrives. */
+.conversation-page.conversation-page--loading .conversation-content { padding-top: 3.75rem; }

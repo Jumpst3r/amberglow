@@ -625,7 +625,7 @@ export default function UploadPage({ documents, collections, sharedCollections =
       if (!res.ok) {
         const message = res.status === 413 && !data.error
           ? zoteroTooLargeMessage(file.size)
-          : data.error ?? `Import failed (HTTP ${res.status})`;
+          : data.error ?? "The import couldn't start. Try again.";
         setZoteroState({ status: "error", fileName: file.name, message });
         return;
       }
@@ -660,7 +660,7 @@ export default function UploadPage({ documents, collections, sharedCollections =
         setZoteroState((prev) => (prev.status === "uploading" ? { ...prev, progress } : prev)));
       const data = res.data as { error?: string; job_id?: string };
       if (!res.ok || !data.job_id) {
-        setZoteroState({ status: "error", fileName: file.name, message: data.error ?? `Import failed (HTTP ${res.status})` });
+        setZoteroState({ status: "error", fileName: file.name, message: data.error ?? "The import couldn't start. Try again." });
         return;
       }
       setZoteroState({ status: "started", fileName: file.name, jobId: data.job_id, refs: true, withPdfs: !!pdfs });

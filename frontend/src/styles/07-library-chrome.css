@@ -782,7 +782,7 @@ button.lib-export-menu__item:disabled:not([aria-busy="true"]) {
 
 .lib-tab-menu__confirm-yes {
   border-color: var(--danger);
-  color: var(--danger);
+  color: var(--danger-text);
 }
 
 .lib-tab-menu__confirm-yes:hover {

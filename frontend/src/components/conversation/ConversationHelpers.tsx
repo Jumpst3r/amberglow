@@ -12,7 +12,7 @@ import AICreditsBlockedNote from "../AICreditsBlockedNote";
  */
 export function ConversationSkeleton({ stillWriting = false }: { stillWriting?: boolean }) {
   return (
-    <div className="conversation-page conversation-page--with-viewer page-enter" aria-busy="true">
+    <div className="conversation-page conversation-page--with-viewer conversation-page--loading page-enter" aria-busy="true">
       <div className="conversation-content">
         <div className="skeleton skeleton-tag" style={{ width: "3.5rem", marginBottom: "1.5rem" }} />
         <div style={{ marginBottom: "2rem" }}>

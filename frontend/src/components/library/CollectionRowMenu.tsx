@@ -67,6 +67,12 @@ interface Props {
   onNavigate?: () => void;
 }
 
+/** The menu fills a phone's screen, so the question it asks last would open
+ *  under the bottom edge. */
+function revealConfirm(el: HTMLDivElement | null) {
+  el?.scrollIntoView?.({ block: "end" });
+}
+
 /**
  * Everything you can do to one collection, as a menu: share, rename, create
  * inside, move, file in a folder, archive, export, delete.
@@ -287,8 +293,9 @@ export default function CollectionRowMenu({
       </button>
       {/* Structure is decided here, looking at the tree, more often than it is
           decided in the toolbar above the list. The organizer itself belongs
-          to the library page, so this opens that collection and asks for it. */}
-      {node.detail && (
+          to the library page, so this opens that collection and asks for it.
+          Only papers filed right here can be split. */}
+      {node.detail && node.ownCount > 0 && (
         <button
           type="button" role="menuitem" className="lib-tab-menu__item"
           onClick={() => {
@@ -379,7 +386,7 @@ export default function CollectionRowMenu({
       />
 
       {confirmingDelete ? (
-        <div className="lib-tab-menu__confirm">
+        <div className="lib-tab-menu__confirm" ref={revealConfirm}>
           <span className="lib-tab-menu__confirm-msg">
             Delete “{node.label}”
             {node.ownCount > 0 && ` and its ${node.ownCount} paper${node.ownCount !== 1 ? "s" : ""}`}?

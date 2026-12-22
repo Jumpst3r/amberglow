@@ -784,7 +784,10 @@ export default function CiteView({ host, api, style, locale, busy, run, fail, re
 
       {!picked.length && !q && (
         <p className="cv__tips">
-          <kbd>↑</kbd><kbd>↓</kbd> choose · <kbd>↵</kbd> add · <kbd>↵</kbd> again to insert · click a paper's bubble for pages
+          <span><kbd>↑</kbd> <kbd>↓</kbd> choose</span>
+          <span><kbd>↵</kbd> add</span>
+          <span><kbd>↵</kbd> again to insert</span>
+          <span>Click a paper's bubble for pages</span>
         </p>
       )}
     </div>

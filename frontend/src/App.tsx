@@ -17,6 +17,8 @@ import QuestionCandidates from "./components/QuestionCandidates";
 import { lazyWithPreload } from "./lib/lazyWithPreload";
 import { AdminConsole, McpServer, ExtensionPage, SettingsPage } from "./lib/routeChunks";
 import { hosted, hasAdminPages, type AccountInfo } from "./ext";
+import { ServerUnreachable } from "./components/AccountGate";
+import { TitledScreen } from "./components/AccountScreens";
 import { accountGateFor } from "./lib/accountGateFor";
 import InstallBanner from "./components/InstallBanner";
 import ModelStatusBanner from "./components/ModelStatusBanner";
@@ -97,6 +99,16 @@ function routeSection(path: string): string {
   return first;
 }
 
+/** The server's readable "signed in" cookie (see public/theme-init.js). */
+function hasSignedInCookie(): boolean {
+  return /(?:^|;\s*)signed_in=1(?:;|$)/.test(document.cookie);
+}
+
+/** Screens that need an account, as opposed to pages anyone can open. */
+function isAppPath(path: string): boolean {
+  return path === "/" || /^\/(library|search|conversation|settings|console|oauth)(\/|$)/.test(path);
+}
+
 function PublicConversationRoute({ signedIn }: { signedIn: boolean }) {
   const { token } = useParams<{ token: string }>();
   if (!token) return <Navigate to="/" replace />;
@@ -162,6 +174,8 @@ const OVERLAY_ICONS: Record<string, ReactElement> = {
 function App() {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  // The account request got no answer, and this browser was signed in.
+  const [accountUnknown, setAccountUnknown] = useState(false);
   const [sessionExpired, setSessionExpired] = useState(false);
   // Set while the sign-in screens are handing over to the app: on the page
   // load that returns from the provider, and when a waiting account is let
@@ -441,9 +455,12 @@ function App() {
   fetchCollectionsRef.current = fetchCollections;
 
   useEffect(() => {
+    let refused = false;
     fetch("/api/auth/me", { credentials: "include" })
       .then((res) => {
         if (res.ok) return res.json();
+        if (res.status >= 500 || res.status === 429) throw new Error(`auth: ${res.status}`);
+        refused = true;
         return null;
       })
       .then((data) => {
@@ -465,7 +482,9 @@ function App() {
           void clearListCache();
         }
       })
-      .catch(() => {})
+      // No answer is not "signed out": someone who was signed in a moment ago
+      // must not land on the public site, or lose what this browser keeps.
+      .catch(() => { if (!refused && hasSignedInCookie()) setAccountUnknown(true); })
       .finally(() => setLoading(false));
 
   }, []);
@@ -494,7 +513,7 @@ function App() {
     if (loading) return;
     // Pending, refused and suspended accounts get a full-screen notice, not
     // the library, so their visits keep the plain canvas too.
-    if (!user || (user.status ?? "approved") !== "approved") document.cookie = "signed_in=; Max-Age=0; path=/";
+    if (!accountUnknown && (!user || (user.status ?? "approved") !== "approved")) document.cookie = "signed_in=; Max-Age=0; path=/";
     try { localStorage.removeItem("signed-in"); } catch { /* the old flag; unused now */ }
     // Under the arrival veil, the backdrop painted for it goes at once: the
     // veil is the same picture. Anything else fades, then is removed; the
@@ -519,7 +538,7 @@ function App() {
     // The veil is drawn only past any account gate (see the render below).
     retire("boot-arrival", arrival !== null && isApproved && !gated);
     return () => timers.forEach((t) => window.clearTimeout(t));
-  }, [loading, user, arrival, isApproved, gated]);
+  }, [loading, user, accountUnknown, arrival, isApproved, gated]);
 
   // After login, check if there's a pending share token and redirect to accept it.
   // Do NOT remove the token if the account is still pending approval: preserve it
@@ -695,6 +714,12 @@ function App() {
       ),
     });
   };
+
+  // The server did not say who this is. The app's own screens would send a
+  // signed-in reader to the public site; pages anyone can open still open.
+  if (accountUnknown && !user && isAppPath(location.pathname)) {
+    return <TitledScreen title="Can't connect"><ServerUnreachable /></TitledScreen>;
+  }
 
   // Sign-in failures land on /login, which explains them; an old link or
   // bookmark to /?error=… is sent there too.

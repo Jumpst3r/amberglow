@@ -466,6 +466,8 @@ export default function WatchesPage() {
   const firstLoad = !loaded && loading;
   const topic = loc.topic !== null ? data.watches.find((w) => w.id === loc.topic) ?? null : null;
   const author = loc.author !== null ? data.authors.find((a) => a.author_id === loc.author) ?? null : null;
+  // The first read failed: there is no list to say anything about.
+  const unread = !loaded && !loading && !!error;
   const nothingWatched = loaded && data.watches.length === 0 && data.authors.length === 0;
   const active = hasWatchFilters(filters);
   const rowBase = (key: string) => ({
@@ -518,7 +520,17 @@ export default function WatchesPage() {
     return { label: "All papers", meta: `${count}${fresh}` };
   })();
 
+  const couldNotLoad = (
+    <EmptyState
+      title="Couldn't load what you watch"
+      action={<button type="button" className="wch-btn wch-btn--primary" onClick={() => void loadWatchlist()}>Try again</button>}
+    >
+      Your topics and authors are still there. This device couldn't reach the server.
+    </EmptyState>
+  );
+
   const papersBody = () => {
+    if (unread) return couldNotLoad;
     if (firstLoad) return <><WatchTableHead kind="papers" cols={pCols} sort={loc.sort} onSort={(sort) => go({ sort }, true)} /><WatchTableSkeleton cols={pCols} /></>;
     if (nothingWatched) {
       return (
@@ -588,6 +600,7 @@ export default function WatchesPage() {
   };
 
   const topicsBody = () => {
+    if (unread) return couldNotLoad;
     if (firstLoad) return <><WatchTableHead kind="topics" cols={tCols} /><WatchTableSkeleton cols={tCols} count={4} /></>;
     if (data.watches.length === 0) {
       return (
@@ -624,6 +637,7 @@ export default function WatchesPage() {
   };
 
   const authorsBody = () => {
+    if (unread) return couldNotLoad;
     if (firstLoad) return <><WatchTableHead kind="authors" cols={aCols} /><WatchTableSkeleton cols={aCols} count={4} /></>;
     if (data.authors.length === 0) {
       return (
@@ -771,7 +785,7 @@ export default function WatchesPage() {
   if (isPhone) {
     const selectedSource = filters.topic !== null ? `t:${filters.topic}` : filters.author !== null ? `a:${filters.author}` : null;
     const anchorOf = (el: HTMLElement) => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.bottom + 4 }; };
-    const pCount = firstLoad ? null : visible.length === data.items.length ? `${visible.length}` : `${visible.length} of ${data.items.length}`;
+    const pCount = firstLoad || unread ? null : visible.length === data.items.length ? `${visible.length}` : `${visible.length} of ${data.items.length}`;
 
     const phonePapers = () => {
       if (firstLoad) return <RefRowSkeletonList count={6} />;
@@ -831,6 +845,7 @@ export default function WatchesPage() {
     };
 
     const phoneTopics = () => {
+      if (unread) return couldNotLoad;
       if (firstLoad || data.watches.length === 0 || topics.length === 0) return topicsBody();
       return (
         <div className="wch-lrows">
@@ -854,6 +869,7 @@ export default function WatchesPage() {
     };
 
     const phoneAuthors = () => {
+      if (unread) return couldNotLoad;
       if (firstLoad || data.authors.length === 0 || authors.length === 0) return authorsBody();
       return (
         <div className="wch-lrows">
@@ -904,7 +920,7 @@ export default function WatchesPage() {
               <IconPlus />
             </button>
           </div>
-          {error && !loading && (
+          {error && !loading && !unread && (
             <p className="discover-verdict-error" role="alert">
               {error}{" "}
               <button type="button" className="wch-inline-link" onClick={() => void loadWatchlist()}>Try again</button>
@@ -1061,7 +1077,7 @@ export default function WatchesPage() {
           </div>
         </div>
 
-        {error && !loading && (
+        {error && !loading && !unread && (
           <p className="discover-verdict-error" role="alert">
             {error}{" "}
             <button type="button" className="wch-inline-link" onClick={() => void loadWatchlist()}>Try again</button>
@@ -1097,7 +1113,7 @@ export default function WatchesPage() {
                 </h1>
               </span>
             </nav>
-            {!firstLoad && (
+            {!firstLoad && !unread && (
               <span className="lib-scopebar__meta" aria-live="polite">{scope.meta}</span>
             )}
             {scope.status && (

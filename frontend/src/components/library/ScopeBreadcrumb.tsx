@@ -23,8 +23,9 @@ import { IconCheck, IconX } from "./icons";
 
 interface Props {
   /** How many rows the filters left, so the line can say "12 of 40" rather than
-   *  making the reader look for the count somewhere else. */
-  filteredCount: number;
+   *  making the reader look for the count somewhere else. Null while the
+   *  papers are not there to count (loading, or they failed to load). */
+  filteredCount: number | null;
   /** Phone only: the list's sort order, as a button that opens the sort and
    *  filter sheet (a phone has no column heads to show it). */
   sortLabel?: string;
@@ -137,7 +138,7 @@ export default function ScopeBreadcrumb({ filteredCount, sortLabel, phone = sort
   // the library's filtered count says nothing about it.
   // The shelf's name sits right beside the count, so the count drops the
   // noun: "All papers · 12", not "All papers 12 papers".
-  const countLine = filteredCount === total || scope === SCOPE_TRASH
+  const countLine = filteredCount === null ? null : filteredCount === total || scope === SCOPE_TRASH
     ? String(total)
     : `${filteredCount} of ${total}`;
 
@@ -222,14 +223,14 @@ export default function ScopeBreadcrumb({ filteredCount, sortLabel, phone = sort
         )}
       </nav>
 
-      <span className="lib-scopebar__meta" aria-live="polite">
+      {countLine !== null && <span className="lib-scopebar__meta" aria-live="polite">
         {countLine}
         {/* The phone's line also carries the sort; the nested count and the
             sharing facts are said in the collections screen instead. */}
         {!phone && nested > 0 && ` · ${nested} nested`}
         {!phone && sharedWith > 0 && ` · shared with ${sharedWith}`}
         {!phone && sharedBy && ` · shared by ${sharedBy.owner_name}`}
-      </span>
+      </span>}
 
       {sortLabel && (
         <button

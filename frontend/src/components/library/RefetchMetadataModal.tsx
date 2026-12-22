@@ -2,19 +2,8 @@ import { useEffect, useReducer, useRef } from "react";
 import { createPortal } from "react-dom";
 import { authFetch } from "../../lib/authFetch";
 import { IconX } from "./icons";
+import { refetchReducer, type MetadataStep, type StepStatus } from "../../lib/refetchSteps";
 import { useMobileSheet } from "../../hooks/useMobileSheet";
-
-type StepStatus = "pending" | "querying" | "ok" | "empty" | "error" | "skipped";
-
-interface MetadataStep {
-  key: string;
-  group: string;
-  label: string;
-  source: string;
-  status: StepStatus;
-  detail: string;
-  count: number;
-}
 
 interface RefetchMetadataModalProps {
   docId: string;
@@ -23,38 +12,6 @@ interface RefetchMetadataModalProps {
   /** Called once the refetch finishes having written new data, so the detail
    *  pane can reload its references / cited-by lists. */
   onRefreshed: () => void;
-}
-
-type State = {
-  steps: MetadataStep[];
-  phase: "running" | "done" | "error";
-  message: string;
-};
-
-type Action =
-  | { type: "plan"; steps: MetadataStep[] }
-  | { type: "step"; step: Partial<MetadataStep> & { key: string } }
-  | { type: "done"; message: string }
-  | { type: "error"; message: string };
-
-function reducer(state: State, action: Action): State {
-  switch (action.type) {
-    case "plan":
-      return { ...state, steps: action.steps };
-    case "step":
-      return {
-        ...state,
-        steps: state.steps.map((s) =>
-          s.key === action.step.key ? { ...s, ...action.step } : s
-        ),
-      };
-    case "done":
-      return { ...state, phase: "done", message: action.message };
-    case "error":
-      return { ...state, phase: "error", message: action.message };
-    default:
-      return state;
-  }
 }
 
 // Group steps in plan order while preserving the first-seen order of groups.
@@ -102,7 +59,7 @@ function StatusIcon({ status }: { status: StepStatus }) {
 }
 
 export default function RefetchMetadataModal({ docId, docTitle, onClose, onRefreshed }: RefetchMetadataModalProps) {
-  const [state, dispatch] = useReducer(reducer, { steps: [], phase: "running", message: "" });
+  const [state, dispatch] = useReducer(refetchReducer, { steps: [], phase: "running", message: "" });
   // On a phone this is a bottom sheet: focus stays inside it, and a swipe
   // down throws it away.
   const sheet = useMobileSheet({ onClose });
@@ -195,6 +152,7 @@ export default function RefetchMetadataModal({ docId, docTitle, onClose, onRefre
 
   const groups = groupSteps(state.steps);
   const running = state.phase === "running";
+  const allFailed = state.steps.length > 0 && state.steps.every((s) => s.status === "error");
 
   return createPortal(
     <div className="refetch-meta-backdrop" onClick={onClose}>
@@ -209,7 +167,7 @@ export default function RefetchMetadataModal({ docId, docTitle, onClose, onRefre
       >
         {sheet.isPhone && <div className="sheet-grab" data-sheet-handle aria-hidden="true" />}
         <div className="refetch-meta-dialog__header">
-          <h3>{running ? "Refetching metadata…" : "Refetch complete"}</h3>
+          <h3>{running ? "Refetching metadata…" : state.phase === "error" || allFailed ? "Refetch failed" : "Refetch complete"}</h3>
           <button className="refetch-meta-dialog__close" onClick={onClose} aria-label="Close">
             <IconX />
           </button>
@@ -247,7 +205,9 @@ export default function RefetchMetadataModal({ docId, docTitle, onClose, onRefre
               ? state.message
               : refreshedRef.current
                 ? "Metadata updated from the latest sources."
-                : "No new metadata was available from any source."}
+                : allFailed
+                  ? "None of the sources answered. Try again later."
+                  : "No new metadata was available from any source."}
           </p>
         )}
 
