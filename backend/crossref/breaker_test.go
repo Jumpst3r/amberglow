@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"golang.org/x/time/rate"
@@ -19,6 +20,16 @@ func testClient(srv *httptest.Server) *Client {
 		breaker: circuitbreaker.NewNamed("crossref-test", cbThreshold, cbCooldown),
 		curRate: rate.Inf,
 	}
+}
+
+// inMemory answers a client's requests by calling a handler directly. With no
+// sockets, a test can run in a synctest bubble, whose clock skips the waits.
+type inMemory http.HandlerFunc
+
+func (h inMemory) RoundTrip(r *http.Request) (*http.Response, error) {
+	w := httptest.NewRecorder()
+	h(w, r)
+	return w.Result(), nil
 }
 
 // Requests Crossref refuses as malformed, which any user's DOI can produce,
@@ -69,28 +80,30 @@ func TestPlausibleDOI(t *testing.T) {
 // The half-open breaker's trial call that is told to retry goes on retrying;
 // asking the breaker again would refuse it as a second trial call.
 func TestHalfOpenTrialCallRetriesAfterA429(t *testing.T) {
-	calls := 0
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		calls++
-		if calls == 1 {
-			w.Header().Set("Retry-After", "1")
-			w.WriteHeader(http.StatusTooManyRequests)
-			return
-		}
-		_, _ = w.Write([]byte(`{}`))
-	}))
-	defer srv.Close()
+	synctest.Test(t, func(t *testing.T) {
+		calls := 0
+		answer := inMemory(func(w http.ResponseWriter, r *http.Request) {
+			calls++
+			if calls == 1 {
+				w.Header().Set("Retry-After", "1")
+				w.WriteHeader(http.StatusTooManyRequests)
+				return
+			}
+			_, _ = w.Write([]byte(`{}`))
+		})
 
-	c := testClient(srv)
-	c.breaker = circuitbreaker.NewNamed("crossref-test", 1, 3*time.Second)
-	c.breaker.Failure()
-	time.Sleep(3 * time.Second)
-	if _, err := c.get(context.Background(), srv.URL+"/works/10.1/x"); err != nil {
-		t.Fatalf("trial call failed: %v", err)
-	}
-	if calls != 2 || !c.breaker.Allow() {
-		t.Fatalf("calls = %d, breaker closed = %v; want 2 calls and a closed breaker", calls, c.breaker.Allow())
-	}
+		c := testClient(&httptest.Server{})
+		c.http = &http.Client{Transport: answer}
+		c.breaker = circuitbreaker.NewNamed("crossref-test", 1, 3*time.Second)
+		c.breaker.Failure()
+		time.Sleep(3 * time.Second)
+		if _, err := c.get(context.Background(), "http://crossref.test/works/10.1/x"); err != nil {
+			t.Fatalf("trial call failed: %v", err)
+		}
+		if calls != 2 || !c.breaker.Allow() {
+			t.Fatalf("calls = %d, breaker closed = %v; want 2 calls and a closed breaker", calls, c.breaker.Allow())
+		}
+	})
 }
 
 // A Retry-After past maxRetryAfter is not waited out.
