@@ -71,7 +71,7 @@ export const SETTINGS_TABS: SettingsTabDef[] = [
   {
     id: "extension", group: "connections", label: "Browser extension",
     hint: "Save papers as you read",
-    description: "Save papers from your browser. One key per browser.",
+    description: "Save papers from your browser as you read.",
   },
   {
     id: "data", group: "privacy", label: "Data & privacy",

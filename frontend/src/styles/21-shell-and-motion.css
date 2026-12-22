@@ -222,8 +222,7 @@ html.boot-pinned .boot-shell__panel {
   .lib-filter-btn,
   .lib-select-toggle,
   .icon-btn,
-  .settings-btn,
-  .profile-save-btn
+  .settings-btn
 ) {
   transition-property: background-color, border-color, color, box-shadow, opacity, transform;
   transition-duration: var(--dur-1);
@@ -239,8 +238,7 @@ html.boot-pinned .boot-shell__panel {
   .lib-filter-btn,
   .lib-select-toggle,
   .icon-btn,
-  .settings-btn,
-  .profile-save-btn
+  .settings-btn
 ):active:not(:disabled) {
   transform: scale(0.96);
   transition-duration: var(--dur-1);

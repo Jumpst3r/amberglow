@@ -153,23 +153,6 @@
   flex-direction: column;
   gap: 1rem;
 }
-.profile-form-input {
-  width: 100%;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--bg);
-  color: var(--text);
-  font-family: var(--font-body);
-  font-size: var(--fs-md);
-  outline: none;
-  transition: border-color var(--dur-2), box-shadow var(--dur-2);
-  box-sizing: border-box;
-}
-.profile-form-input:focus {
-  border-color: var(--field-focus);
-  box-shadow: 0 0 0 3px var(--field-ring);
-}
 .profile-form-required { color: var(--accent-text); margin-left: 2px; }
 .profile-form-optional {
   color: var(--text-tertiary);
@@ -189,23 +172,6 @@
   justify-content: space-between;
   padding-top: 0.25rem;
 }
-.profile-save-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  background: var(--accent);
-  color: var(--accent-on);
-  border: none;
-  border-radius: var(--radius-md);
-  padding: 0.5rem 1.25rem;
-  font-size: var(--fs-md);
-  font-family: var(--font-body);
-  font-weight: 600;
-  cursor: pointer;
-  transition: opacity var(--dur-1);
-}
-.profile-save-btn:disabled { opacity: 0.55; cursor: not-allowed; }
-.profile-save-btn:not(:disabled):hover { opacity: 0.85; }
 .profile-skip-btn {
   background: none;
   border: none;

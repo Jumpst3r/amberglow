@@ -57,7 +57,7 @@ describe("why a paper keeps a conversation off a public link", () => {
 
   it("names a restrictive licence, or the lack of one", () => {
     expect(restrictedSourceReason({ ...base, license: "arxiv-nonexclusive", license_label: "arXiv licence" })).toBe("arXiv licence");
-    expect(restrictedSourceReason(base)).toBe("No open licence found");
+    expect(restrictedSourceReason(base)).toBe("No open license found");
   });
 
   it("says when the paper is no longer readable", () => {

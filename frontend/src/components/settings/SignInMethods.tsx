@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { authFetch } from "../../lib/authFetch";
 import ProviderIcon from "../ProviderIcon";
 import { PROVIDER_LABEL, isSignInProvider, providerLoginUrl, type SignInProvider } from "../../lib/signIn";
-import { Card, Confirm, FlashFor, Row, Section, Status, Switch } from "./ui";
+import { Card, Confirm, EmptyRow, FlashFor, Row, Section, Status, Switch } from "./ui";
 import { useFlash } from "./useFlash";
 import DigestSettings from "./DigestSettings";
 
@@ -34,7 +34,7 @@ const LINK_MESSAGES: Record<string, string> = {
   identity_in_use: "That account already signs in to a different Amberglow account. Sign in with it and delete that account first if you want to move it here.",
   provider_already_linked: "This account already has one of those connected. Disconnect it first to connect a different one.",
   session: "The connection could not be confirmed in this browser. Please try again.",
-  cancelled: "Connecting was cancelled. Nothing changed.",
+  cancelled: "Connecting was canceled. Nothing changed.",
   provider: "The sign-in provider did not complete the connection. Please try again.",
 };
 
@@ -241,7 +241,7 @@ export default function SignInMethods() {
       >
         <Card>
           {data.verified_emails.length === 0 ? (
-            <Row
+            <EmptyRow
               label="No verified address yet"
               help="Verify an address with your sign-in provider, or link another one, and sign in again."
             />
@@ -274,7 +274,7 @@ export default function SignInMethods() {
                 help={
                   email === ""
                     ? "Choose an address above to turn this on."
-                    : "Budget warnings and similar notices. Off by default."
+                    : "When your AI credits run low, and other notices about your account. Off by default."
                 }
                 control={
                   <Switch

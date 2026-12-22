@@ -104,7 +104,7 @@ export const MEASURE_VALUES: Record<Measure, { label: string; value: string }> =
 };
 
 export const ALIGN_LABELS: Record<Align, string> = {
-  start: "Ragged",
+  start: "Left",
   justify: "Justified",
 };
 
@@ -185,7 +185,7 @@ const loadedWebFonts = new Set<AnswerFont>();
  * Pull in a reading font the first time it is chosen. Every font is bundled
  * with the app and served from its own origin: sans and mono ship in
  * styles/00-fonts.css, and serif and hyperlegible are split into their own
- * stylesheets, fetched only when picked. Nothing is requested from a
+ * stylesheets, fetched when picked or when the font chooser is open. Nothing is requested from a
  * third-party font service, so choosing a font sends no reader's IP address
  * anywhere (a deployment's privacy policy may rely on this).
  */
@@ -195,6 +195,12 @@ function ensureWebFont(font: AnswerFont): void {
   loadedWebFonts.add(font);
   // A failed chunk leaves the fallback stack in place; allow a later retry.
   load().catch(() => loadedWebFonts.delete(font));
+}
+
+/** Fetch every reading font, for a chooser that shows each option in its own
+ *  letters. */
+export function loadReadingFonts(): void {
+  for (const font of Object.keys(FONT_STACKS) as AnswerFont[]) ensureWebFont(font);
 }
 
 export function applyPrefs(prefs: ReadingPrefs): void {

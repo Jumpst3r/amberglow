@@ -51,16 +51,16 @@ func importRefsHandler(c *gin.Context) {
 			middleware.RespondBodyTooLarge(c)
 			return
 		}
-		c.JSON(http.StatusBadRequest, gin.H{"error": "file is required"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": msgNoFile})
 		return
 	}
 	if file.Size > maxRefImportBytes {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "file exceeds 64 MB limit"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "This reference file is over the 64 MB limit. Split it and import the parts."})
 		return
 	}
 	ext := strings.ToLower(filepath.Ext(file.Filename))
 	if ext != ".bib" && ext != ".bibtex" && ext != ".ris" && ext != ".json" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "expected a .bib, .ris or CSL-JSON (.json) file"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "That isn't a reference file. Choose a .bib, .ris or CSL-JSON (.json) file."})
 		return
 	}
 
@@ -69,12 +69,12 @@ func importRefsHandler(c *gin.Context) {
 	if collectionID != "" {
 		ok, err := db.UserHasCollectionAccess(user.Email, collectionID, "write")
 		if err != nil || !ok {
-			c.JSON(http.StatusForbidden, gin.H{"error": "no write access to this collection"})
+			c.JSON(http.StatusForbidden, gin.H{"error": msgNoWriteAccess})
 			return
 		}
 		col, err := db.GetCollectionByID(collectionID)
 		if err != nil || col == nil {
-			c.JSON(http.StatusNotFound, gin.H{"error": "collection not found"})
+			c.JSON(http.StatusNotFound, gin.H{"error": msgCollectionGone})
 			return
 		}
 		collectionID = col.ID
@@ -87,7 +87,7 @@ func importRefsHandler(c *gin.Context) {
 	uploadDir := filepath.Join(os.TempDir(), "techno-rag-refimport")
 	if err := staging.EnsureDir(uploadDir); err != nil {
 		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to prepare staging directory"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": msgImportFailed})
 		return
 	}
 	// The optional companion PDFs zip is checked before anything is staged,
@@ -98,11 +98,11 @@ func importRefsHandler(c *gin.Context) {
 	}
 	if pdfFile != nil {
 		if pdfFile.Size > maxRefImportPDFsBytes {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "pdfs archive exceeds 768 MB limit"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "The .zip of PDFs is over the 768 MB limit. Split it and import the parts."})
 			return
 		}
 		if strings.ToLower(filepath.Ext(pdfFile.Filename)) != ".zip" {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "pdfs archive must be a .zip"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "The PDFs have to come as one .zip file."})
 			return
 		}
 		// Only the PDFs count against storage: the reference file itself is
@@ -142,7 +142,7 @@ func importRefsHandler(c *gin.Context) {
 		// belongs in the log and not in a response body.
 		logging.Ctx(c.Request.Context()).Errorf("import-refs: staging %s failed: %v", importToken, err)
 		c.JSON(http.StatusInternalServerError, gin.H{
-			"error": "failed to stage the uploaded file",
+			"error": msgUploadFailed,
 			"code":  "upload_staging_failed",
 		})
 		return
@@ -171,7 +171,7 @@ func importRefsHandler(c *gin.Context) {
 		if err := saveUpload(pdfFile, pdfsStaged, maxRefImportPDFsBytes); err != nil {
 			logging.Ctx(c.Request.Context()).Errorf("import-refs: staging pdfs zip %s failed: %v", importToken, err)
 			c.JSON(http.StatusInternalServerError, gin.H{
-				"error": "failed to stage the uploaded PDFs archive",
+				"error": msgUploadFailed,
 				"code":  "upload_staging_failed",
 			})
 			return
@@ -209,14 +209,14 @@ func importRefsHandler(c *gin.Context) {
 		"errors":        []string{},
 	})
 	if job == nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create import job"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": msgImportFailed})
 		return
 	}
 
 	if err := db.EnqueueRefImport(job.ID(), blobName, filePathForWorker, pdfsBlob, pdfsPathForWorker); err != nil {
 		logging.Ctx(c.Request.Context()).Errorf("import-refs: enqueue work item: %v", err)
 		job.Fail(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to queue import"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": msgImportFailed})
 		return
 	}
 	queued = true
@@ -235,21 +235,21 @@ func refImportStatusHandler(c *gin.Context) {
 	user := middleware.GetUser(c)
 	jobID := c.Param("jobId")
 	if jobID == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "job id is required"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": msgImportGone})
 		return
 	}
 	row, err := db.GetJobByID(jobID)
 	if err != nil {
 		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": msgImportUnread})
 		return
 	}
 	if row == nil || row.Type != RefImportJobType {
-		c.JSON(http.StatusNotFound, gin.H{"error": "job not found"})
+		c.JSON(http.StatusNotFound, gin.H{"error": msgImportGone})
 		return
 	}
 	if row.UserID != user.Email {
-		c.JSON(http.StatusForbidden, gin.H{"error": "not your job"})
+		c.JSON(http.StatusForbidden, gin.H{"error": msgImportGone})
 		return
 	}
 
@@ -301,37 +301,37 @@ func refImportResolveHandler(c *gin.Context) {
 	user := middleware.GetUser(c)
 	jobID := c.Param("jobId")
 	if jobID == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "job id is required"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": msgImportGone})
 		return
 	}
 	row, err := db.GetJobByID(jobID)
 	if err != nil {
 		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": msgImportUnread})
 		return
 	}
 	if row == nil || row.Type != RefImportJobType {
-		c.JSON(http.StatusNotFound, gin.H{"error": "job not found"})
+		c.JSON(http.StatusNotFound, gin.H{"error": msgImportGone})
 		return
 	}
 	if row.UserID != user.Email {
-		c.JSON(http.StatusForbidden, gin.H{"error": "not your job"})
+		c.JSON(http.StatusForbidden, gin.H{"error": msgImportGone})
 		return
 	}
 
 	var body resolveBody
 	if err := c.BindJSON(&body); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid body"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": msgBadRequest})
 		return
 	}
 	for _, r := range body.Resolutions {
 		if !validResolution(r.Action) {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid action: " + r.Action})
+			c.JSON(http.StatusBadRequest, gin.H{"error": msgBadRequest})
 			return
 		}
 		entry, err := db.GetRefImportEntry(r.EntryID)
 		if err != nil || entry == nil || entry.JobID != jobID {
-			c.JSON(http.StatusNotFound, gin.H{"error": "entry not found: " + r.EntryID})
+			c.JSON(http.StatusNotFound, gin.H{"error": "One of these entries is no longer part of this import. Reload the page and try again."})
 			return
 		}
 		var fieldsJSON json.RawMessage
@@ -340,7 +340,7 @@ func refImportResolveHandler(c *gin.Context) {
 		}
 		if err := db.SetRefImportEntryResolution(r.EntryID, r.Action, fieldsJSON); err != nil {
 			_ = c.Error(err)
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to save resolution"})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Your choices couldn't be saved. Please try again in a moment."})
 			return
 		}
 	}

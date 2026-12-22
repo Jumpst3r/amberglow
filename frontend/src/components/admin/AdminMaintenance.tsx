@@ -113,7 +113,7 @@ function BackfillJob({ job }: { job: ReturnType<typeof useJob<BackfillStatus>> }
             <strong>Types</strong> then says what kind of work each untyped entry is, from its BibTeX entry or Crossref record, or for a
             stored PDF that is not a paper from its first page (up to 300 a run), so reports, standards and books are cited as such.
           </p>
-          <p>Stages run in this order because DBLP and the title search supply the DOI the citation stages need. Each owner’s integration opt-outs are honoured.</p>
+          <p>Stages run in this order because DBLP and the title search supply the DOI the citation stages need. Each owner’s integration opt-outs are honored.</p>
         </>
       }
     >

@@ -87,7 +87,7 @@ export function useJob<S extends RunState>(url: string) {
 
 const ENDED: Record<string, string> = {
   finished: "finished",
-  cancelled: "was cancelled",
+  cancelled: "was canceled",
   interrupted: "was interrupted",
 };
 

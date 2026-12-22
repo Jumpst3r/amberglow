@@ -53,7 +53,7 @@ export function RunningBadge({ s }: { s: RunState | null }) {
   if (s.running) return <Badge tone="info">{s.cancel_requested ? "Stopping" : "Running"}</Badge>;
   switch (s.status) {
     case "cancelled":
-      return <Badge tone="warn">Cancelled</Badge>;
+      return <Badge tone="warn">Canceled</Badge>;
     case "interrupted":
       return <Badge tone="bad">Interrupted</Badge>;
     default:

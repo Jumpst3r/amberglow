@@ -48,6 +48,7 @@ export default function ProfileTab({ profile, fallbackDisplayName = "", onProfil
             saving={saving}
             error={error}
             onDirtyChange={onDirtyChange}
+            unsaved={!profile.onboarding_completed || !profile.display_name}
             onSave={async (p) => {
               setSaving(true);
               setError(null);

@@ -966,6 +966,8 @@
   background: var(--danger-muted);
   border: 1px solid color-mix(in srgb, var(--danger) 30%, transparent);
   border-radius: var(--radius-md);
+  /* Room under it when it is scrolled into view (useReveal). */
+  scroll-margin-block: 1rem;
   animation: settings-arrive var(--dur-2) var(--ease-out);
 }
 
@@ -1019,6 +1021,16 @@
 }
 
 .settings-disclosure__body p { margin: 0; }
+
+/* The MCP tools, on the disclosure's own ground rather than boxed again. */
+.settings-disclosure__body .setup-tools {
+  gap: 0.5rem;
+  background: none;
+  border: 0;
+  border-radius: 0;
+}
+.settings-disclosure__body .setup-tool { padding: 0; background: none; }
+.settings-disclosure__body .setup-tool__summary { font-size: var(--fs-xs); }
 
 /* A secondary action inside running text: reads as a link, is a button. */
 .settings-text-btn {
@@ -1225,12 +1237,46 @@
   color: var(--text-secondary);
 }
 
+/* ── Profile ────────────────────────────────────────────────────
+   ProfileForm lays itself out; its labels and fields take the sizes every
+   other tab's rows and inputs have. */
+
+.settings-card .profile-form .form-row label {
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  line-height: var(--lh-snug);
+  color: var(--text);
+}
+
+.settings-card .profile-form .form-row .settings-input,
+.settings-card .profile-combobox-trigger {
+  height: var(--ctl-md);
+  padding: 0 0.625rem;
+  background: var(--surface);
+}
+
+.settings-card .profile-combobox-trigger { font-size: var(--fs-sm); }
+
+/* A finger gets 16px fields (12-mobile.css), or iOS zooms in on them. */
+@media (pointer: fine) {
+  .settings-card .profile-form .form-row .settings-input { font-size: var(--fs-sm); }
+}
+
+@media (pointer: coarse) {
+  .settings-card .profile-form .form-row .settings-input,
+  .settings-card .profile-combobox-trigger { font-size: 16px; }
+}
+
+.settings-card .profile-form-optional { font-size: var(--fs-xs); }
+.settings-card .profile-combobox-item { font-size: var(--fs-sm); }
+
 /* ── Delete account ─────────────────────────────────────────── */
 
 .settings-delete {
   display: flex;
   flex-direction: column;
   gap: 0.625rem;
+  scroll-margin-block: 1rem;
   animation: settings-arrive var(--dur-2) var(--ease-out);
 }
 
@@ -1279,9 +1325,10 @@
 
 .settings-unsaved {
   position: absolute;
-  right: 2rem;
+  /* The panel's own centred column, so it sits under the card it is about. */
+  right: max(2rem, calc((100% - 40rem) / 2));
   bottom: 1rem;
-  left: 2rem;
+  left: max(2rem, calc((100% - 40rem) / 2));
   z-index: 2;
   display: flex;
   flex-wrap: wrap;
@@ -1314,8 +1361,7 @@
    Settings their value tables sit on the canvas, so they take the card's
    surface and radius to read as the same kind of object. */
 
-.settings-panel .setup-fields,
-.settings-panel .setup-tools {
+.settings-panel .setup-fields {
   border-radius: var(--radius-lg);
 }
 
@@ -1508,8 +1554,24 @@
   .settings-input { height: var(--ctl-xl); }
 
   .settings-btn--quiet { height: var(--ctl-lg); }
+  .settings-btn.settings-btn--icon { width: var(--ctl-xl); }
 
-  .settings-segmented__option { height: var(--ctl-lg); }
+  .settings-segmented__option { height: var(--ctl-xl); }
+
+  .settings-card .profile-form .form-row .settings-input,
+  .settings-card .profile-combobox-trigger { height: var(--ctl-xl); }
+
+  .mcp-client-tab,
+  .mcp-copy-btn { min-height: var(--tap-min); }
+  .mcp-copy-btn { padding: 0 0.75rem; }
+
+  .settings-disclosure__body .setup-tool { grid-template-columns: 1fr; gap: 0.125rem; }
+
+  /* Clear of the tab bar, which floats over the page's end. */
+  .settings-confirm,
+  .settings-delete {
+    scroll-margin-block: 4rem calc(var(--tabbar-h) + var(--safe-bottom, 0px) + 1rem);
+  }
 
   .settings-switch {
     width: 44px;
@@ -1602,31 +1664,6 @@
   padding: 0;
 }
 
-.settings-panel .settings-card .setup-tools-disclosure > summary {
-  font-size: var(--fs-sm);
-}
-
-/* MCP tool list: collapsed until asked for. */
-.setup-tools-disclosure > summary {
-  cursor: pointer;
-  list-style: none;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-.setup-tools-disclosure > summary::-webkit-details-marker { display: none; }
-.setup-tools-disclosure > summary::before {
-  content: "";
-  width: 0.4rem;
-  height: 0.4rem;
-  border-right: 2px solid currentColor;
-  border-bottom: 2px solid currentColor;
-  transform: rotate(-45deg);
-  transition: transform var(--dur-1) ease;
-}
-.setup-tools-disclosure[open] > summary::before { transform: rotate(45deg); }
-.setup-tools-disclosure .setup-tools { margin-top: 0.625rem; }
-
 /* A quiet link beside a row's label: a service's privacy policy. */
 .settings-row__link {
   font-size: var(--fs-2xs);
@@ -1670,9 +1707,3 @@
   text-underline-offset: 3px;
 }
 .settings-legal a:hover { color: var(--text); }
-
-/* A switch for the whole block lines up with the switches of its rows. */
-.settings-section__head > .settings-switch {
-  flex: none;
-  margin-right: calc(1rem + 1px);
-}

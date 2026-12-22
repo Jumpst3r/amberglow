@@ -6,16 +6,10 @@ import { useSignInMode } from "../../hooks/useSignInProviders";
 import { Card, Confirm, FlashFor, Row, Section } from "./ui";
 import { useFlash } from "./useFlash";
 import { avatarSrc } from "../../lib/avatar";
+import { accountLabel } from "./accountLabel";
 
 interface Props {
   user: SettingsUser;
-}
-
-/** The line under the account's name: its email, else its key when that is a
- *  readable login rather than an opaque u_… key. */
-function accountLabel(user: SettingsUser): string {
-  if (user.account_email) return user.account_email;
-  return user.email.startsWith("u_") ? "" : user.email;
 }
 
 /** Up to two initials, for an account whose provider supplied no picture. */
@@ -104,7 +98,7 @@ export default function AccountTab({ user }: Props) {
             control={
               !confirmRevoke && (
                 <button type="button" className="settings-btn" onClick={() => setConfirmRevoke(true)}>
-                  Sign out of all devices
+                  Sign out everywhere
                 </button>
               )
             }
