@@ -19,7 +19,7 @@ interface StreamState {
   tldr: string | null;
   markdownChunks: string | string[];
   sources: unknown;
-  partReferences: Array<Array<{ source_index: number; quote: string }>>;
+  partReferences: Array<Array<{ source_index: number; quote: string; page?: number }>>;
 }
 
 interface ConversationData {
@@ -69,7 +69,7 @@ export function useAnswerParsing(
           const key = citationKey(ref.source_index, ref.quote);
           if (!dm.has(key)) {
             dm.set(key, counter);
-            ci.push({ sourceIndex: ref.source_index, verbatimQuote: ref.quote, displayNum: counter });
+            ci.push({ sourceIndex: ref.source_index, verbatimQuote: ref.quote, displayNum: counter, page: ref.page });
             counter++;
           }
         }

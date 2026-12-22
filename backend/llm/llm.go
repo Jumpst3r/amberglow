@@ -187,7 +187,7 @@ type chatRequest struct {
 // Option configures a chat completion request.
 type Option func(*chatRequest)
 
-// WithReasoningEffort sets the reasoning_effort parameter (e.g. "minimal", "low", "medium", "high").
+// WithReasoningEffort sets the reasoning_effort parameter (e.g. "none", "minimal", "low", "medium", "high").
 func WithReasoningEffort(effort string) Option {
 	return func(r *chatRequest) {
 		r.ReasoningEffort = effort
@@ -724,7 +724,7 @@ func markReasoningEffortUnsupported(deployment, effort string) {
 	if _, seen := reasoningEffortUnsupported.LoadOrStore(reasoningEffortKey(deployment, effort), struct{}{}); seen {
 		return
 	}
-	logging.Warnf("LLM: deployment %s rejected reasoning_effort=%q (api %s); sending requests without it from now on",
+	logging.Warnf("LLM: deployment %s rejected reasoning_effort=%q (api %s); from now on requests for it send the next setting in its fallback chain this deployment has not refused, and omit the field only when it has refused them all",
 		deployment, effort, chat.Name)
 }
 

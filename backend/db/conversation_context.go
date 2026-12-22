@@ -1,12 +1,37 @@
 package db
 
 import (
+	"database/sql"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
 
+	"github.com/google/uuid"
 	"github.com/lib/pq"
 )
+
+// ConversationThreadRoot returns the id of the first turn of the thread that
+// id belongs to: id itself for a first turn, its parent for a follow-up. Only
+// rows of email are read, so an id that is not a conversation of email's, or
+// not an id at all, yields "" and no error.
+func ConversationThreadRoot(id, email string) (string, error) {
+	if _, err := uuid.Parse(id); err != nil {
+		return "", nil
+	}
+	var root string
+	err := DB.QueryRow(`
+		SELECT COALESCE(parent_conversation_id, id)::text
+		FROM conversations WHERE id = $1 AND user_email = $2
+	`, id, email).Scan(&root)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return root, nil
+}
 
 // ListConversationThread returns the most recent turns of the conversation
 // thread that id belongs to, oldest first, at most limit of them. A thread is

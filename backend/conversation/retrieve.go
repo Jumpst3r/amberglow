@@ -82,49 +82,145 @@ func (l evidenceLevel) String() string {
 // evaluation data when the reranker model changes.
 const minimumPartialEvidenceScore float32 = 0.2
 
-// assessEvidence is the evidence gate, the server-side second half of the
-// request guard: a router can be fooled or mistaken, but it cannot authorize
-// an answer without a relevant, successfully reranked corpus passage. A weak
-// passage authorizes only a thin-evidence answer, which must say what the
-// library lacks; either way grounding is enforced again on the answer side,
-// where every part shown must carry a quote verified against the sources.
+// The evidence lines on the retrieval scale, read when the rerank failed:
+// the best text-vector cosine between a passage and any of the question's
+// search variants (Source.retrievalScore). The fused retrieval score the
+// passages are ordered by is a rank fusion (RRF), the same for the top
+// passage of any search however poor, so it cannot grade evidence; the
+// cosine can, if less sharply than the reranker.
 //
-// A degraded rerank has no scores to grade and is refused. An install
-// without a reranker has no score on this scale: there any retrieved text
-// counts, and grounding rests on the answer side alone.
-func assessEvidence(sources []Source, rerankDegraded bool) evidenceLevel {
-	if rerankDegraded {
-		return evidenceNone
+// They hold for the default embedding model (text-embedding-3-large, cosine
+// over 3072 dimensions), where a passage that answers a research question
+// typically scores 0.5 to 0.7 against it, one on a neighbouring subject in
+// the same field 0.3 to 0.45, and one on an unrelated subject below 0.25.
+// The partial line sits low on purpose: a wrong "weak" costs a thin-evidence
+// answer whose every part must still carry a verified quote, a wrong "none"
+// refuses a question the library answers. The strong line sits where a
+// passage plainly addresses the question, as minimumAnswerEvidenceScore does
+// on the reranker's scale. No trace recorded both scales for the same
+// passages before rag.retrieval.best_text_score (the search span) and
+// rag.evidence.retrieval.best_score (the pipeline span) were added beside
+// the rerank scores: recalibrate from those, or from rag_query_metrics
+// (text_dense_scores against rerank_scores), and whenever the embedding
+// model changes.
+const (
+	retrievalStrongEvidenceScore  float32 = 0.55
+	retrievalPartialEvidenceScore float32 = 0.35
+)
+
+// evidenceScale is the score the evidence gate grades, and its two lines.
+type evidenceScale struct {
+	name            string
+	strong, partial float32
+	score           func(Source) float32
+}
+
+var (
+	rerankEvidence = evidenceScale{
+		name: "rerank", strong: minimumAnswerEvidenceScore, partial: minimumPartialEvidenceScore,
+		score: func(s Source) float32 { return s.Score },
 	}
-	scored := rerank.Configured()
-	best := float32(-1)
+	retrievalEvidence = evidenceScale{
+		name: "retrieval", strong: retrievalStrongEvidenceScore, partial: retrievalPartialEvidenceScore,
+		score: func(s Source) float32 { return s.retrievalScore },
+	}
+)
+
+// evidenceScaleFor is the scale the sources' scores are on: the reranker's,
+// or the retrieval scale after a failed rerank. ok is false when there is no
+// scale: no reranker on the install.
+func evidenceScaleFor(rerankDegraded bool) (evidenceScale, bool) {
+	switch {
+	case rerankDegraded:
+		return retrievalEvidence, true
+	case rerank.Configured():
+		return rerankEvidence, true
+	}
+	return evidenceScale{}, false
+}
+
+// bestOn is the best score on scale among sources with text. ok is false
+// when none has one; on the retrieval scale a passage the search did not
+// score (0) has none.
+func bestOn(sources []Source, scale evidenceScale) (best float32, ok bool) {
 	for _, s := range sources {
 		if strings.TrimSpace(s.Text) == "" {
 			continue
 		}
-		if !scored {
-			return evidenceStrong
+		v := scale.score(s)
+		if scale.name == retrievalEvidence.name && v <= 0 {
+			continue
 		}
-		if s.Score > best {
-			best = s.Score
+		if !ok || v > best {
+			best, ok = v, true
 		}
 	}
+	return best, ok
+}
+
+// assessEvidence is the evidence gate, the server-side second half of the
+// request guard: a router can be fooled or mistaken, but it cannot authorize
+// an answer without a relevant corpus passage. A weak passage authorizes only
+// a thin-evidence answer, which must say what the library lacks; either way
+// grounding is enforced again on the answer side, where every part shown
+// must carry a quote verified against the sources.
+//
+// The passages are graded on the reranker's scores. When the rerank failed
+// they are graded on their retrieval scores instead, against lines set for
+// that scale (retrievalStrongEvidenceScore): a reranker outage alone does not
+// turn a question the library answers into "not enough support". Passages
+// the search did not score are refused, as before. An install without a
+// reranker has no score on either scale: there any retrieved text counts,
+// and grounding rests on the answer side alone.
+func assessEvidence(sources []Source, rerankDegraded bool) evidenceLevel {
+	scale, scored := evidenceScaleFor(rerankDegraded)
+	if !scored {
+		for _, s := range sources {
+			if strings.TrimSpace(s.Text) != "" {
+				return evidenceStrong
+			}
+		}
+		return evidenceNone
+	}
+	best, ok := bestOn(sources, scale)
 	switch {
-	case best >= minimumAnswerEvidenceScore:
+	case !ok:
+		return evidenceNone
+	case best >= scale.strong:
 		return evidenceStrong
-	case best >= minimumPartialEvidenceScore:
+	case best >= scale.partial:
 		return evidenceWeak
 	default:
 		return evidenceNone
 	}
 }
 
-// evidenceScoreAttrs records the rerank scores assessEvidence decides on, so
-// its thresholds can be calibrated from traces: the best score, the mean of
-// the top three, and how many passages clear the strong threshold. Nothing is
-// recorded for unscored sources (no reranker, or a degraded rerank).
+// firstSearchOf is what the first library search's sources say about how
+// directly the library covers the question: the best score assessEvidence
+// grades, on its scale. The zero value (scored false) when there is none to
+// read: no sources, no reranker, or a failed rerank whose passages carry no
+// retrieval score.
+func firstSearchOf(sources []Source, rerankDegraded bool) firstSearch {
+	scale, ok := evidenceScaleFor(rerankDegraded)
+	if !ok {
+		return firstSearch{}
+	}
+	best, ok := bestOn(sources, scale)
+	if !ok {
+		return firstSearch{}
+	}
+	return firstSearch{best: best, scored: true, retrievalScale: rerankDegraded}
+}
+
+// evidenceScoreAttrs records the scores assessEvidence decides on, so its
+// thresholds can be calibrated from traces: the scale, the best score, the
+// mean of the top three, and how many passages clear the strong line; and
+// the best retrieval score beside the rerank scores, so the retrieval scale
+// can be calibrated against the reranker's. Nothing is recorded for
+// unscored sources (no reranker).
 func evidenceScoreAttrs(sources []Source, rerankDegraded bool) []attribute.KeyValue {
-	if rerankDegraded || !rerank.Configured() {
+	scale, ok := evidenceScaleFor(rerankDegraded)
+	if !ok {
 		return nil
 	}
 	scores := make([]float64, 0, len(sources))
@@ -133,8 +229,12 @@ func evidenceScoreAttrs(sources []Source, rerankDegraded bool) []attribute.KeyVa
 		if strings.TrimSpace(s.Text) == "" {
 			continue
 		}
-		scores = append(scores, float64(s.Score))
-		if s.Score >= minimumAnswerEvidenceScore {
+		v := scale.score(s)
+		if scale.name == retrievalEvidence.name && v <= 0 {
+			continue
+		}
+		scores = append(scores, float64(v))
+		if v >= scale.strong {
 			strong++
 		}
 	}
@@ -147,12 +247,29 @@ func evidenceScoreAttrs(sources []Source, rerankDegraded bool) []attribute.KeyVa
 	for _, v := range top {
 		sum += v
 	}
-	return []attribute.KeyValue{
-		attribute.Float64("rag.evidence.best_score", scores[0]),
-		attribute.Float64("rag.evidence.top3_mean", sum/float64(len(top))),
-		attribute.Int("rag.evidence.strong_passages", strong),
+	// The rerank scale keeps the keys it always had; the retrieval scale's
+	// are apart, so the two are never read as one.
+	prefix := "rag.evidence."
+	if scale.name == retrievalEvidence.name {
+		prefix = retrievalEvidenceAttrPrefix
 	}
+	attrs := []attribute.KeyValue{
+		attribute.String("rag.evidence.scale", scale.name),
+		attribute.Float64(prefix+"best_score", scores[0]),
+		attribute.Float64(prefix+"top3_mean", sum/float64(len(top))),
+		attribute.Int(prefix+"strong_passages", strong),
+	}
+	if scale.name != retrievalEvidence.name {
+		if best, ok := bestOn(sources, retrievalEvidence); ok {
+			attrs = append(attrs, attribute.Float64(retrievalEvidenceAttrPrefix+"best_score", float64(best)))
+		}
+	}
+	return attrs
 }
+
+// retrievalEvidenceAttrPrefix names the retrieval scale's evidence scores
+// on the pipeline span.
+const retrievalEvidenceAttrPrefix = "rag.evidence.retrieval."
 
 // reusedSources returns the previous turn's passages for another answer,
 // keeping only those the current question could have retrieved itself:
@@ -427,13 +544,21 @@ func searchAndRerank(ctx context.Context, queries []string, rerankQuery, userID 
 	if searched != nil {
 		searched()
 	}
-	sources, degraded, err := rerankSources(ctx, rerankQuery, candidates, shape.topK, shape.topK, metrics)
+	headroom := shape.topK
+	if shape.rerankHeadroom > 0 {
+		headroom = shape.rerankHeadroom
+	}
+	sources, degraded, err := rerankSources(ctx, rerankQuery, candidates, shape.topK, headroom, metrics)
 	if err != nil {
 		return retrieval{}, fmt.Errorf("rerank: %w", err)
 	}
-	sources = demoteNoiseSections(sources)
+	sources = demoteNoiseSections(sources, rerankQuery)
 	if diversify {
-		sources = diversifyTopK(sources, shape.topK, shape.perDoc)
+		if shape.docsFirst {
+			sources = diversifyDocsFirst(sources, shape.topK, shape.perDoc)
+		} else {
+			sources = diversifyTopK(sources, shape.topK, shape.perDoc)
+		}
 	}
 	return retrieval{sources: sources, degraded: degraded, metrics: metrics}, nil
 }

@@ -28,9 +28,12 @@
     padding: 0.25rem 0.25rem 0.25rem 1rem;
     border-radius: var(--radius-xl);
   }
-  .followup-bar input {
+  .followup-bar :is(input, textarea) {
     /* Its 16px comes from the form-field rule in 12-mobile.css. */
     min-height: 2.5rem;
+  }
+  .followup-bar textarea {
+    padding: 0.625rem 0;
   }
   .followup-bar button {
     width: 2.5rem;

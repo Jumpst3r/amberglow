@@ -1898,6 +1898,9 @@
     max-width: none;
     max-height: none;
     padding: 0;
+    width: 100%;
+    /* The page scrolls, so the bar and the composer stick to the window. */
+    overflow: visible;
   }
 
   /* Stacked under the answer there is no side rail standing open, so the
@@ -2006,14 +2009,244 @@
   color: var(--text-tertiary);
 }
 
+/* A follow-up reads on from the answer above it: space, not a rule, parts
+   the two, as sections of one page. */
 .followup-section {
-  margin-top: 2.5rem;
-  padding-top: 1.75rem;
-  border-top: 1px solid var(--border);
+  --turn-top: 4.25rem;
+  margin-top: 1rem;
   /* A new follow-up is scrolled to the top of the column; clear the bar. */
-  scroll-margin-top: 3.5rem;
+  scroll-margin-top: var(--turn-top);
   font-size: var(--answer-size, 16px);
   max-width: var(--answer-measure, 68ch);
+}
+
+/* The turn just asked holds about a screen below its question (less the bar
+   above and the composer below), so the question can sit near the top of the
+   column from the moment it is sent and the answer is written into room
+   already there: the page is scrolled once, and nothing jumps while the text
+   streams or when the saved answer takes over. A short answer leaves space
+   under it, as the first answer does above the composer. */
+.followup-section--latest {
+  min-height: calc(100vh - var(--turn-top) - 5.5rem);
+  min-height: calc(100dvh - var(--turn-top) - 5.5rem);
+}
+
+/* With a keyboard and a tall window, the last line of the answer before it
+   stays in view above the question: the conversation goes on, rather than
+   starting on an empty page. */
+@media (min-width: 901px) and (min-height: 700px) {
+  .followup-section { --turn-top: 8.5rem; }
+}
+
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+  .followup-section--latest {
+    min-height: calc(100vh - var(--turn-top) - 6.5rem - var(--tabbar-h, 0px) - var(--safe-bottom, 0px));
+    min-height: calc(100dvh - var(--turn-top) - 6.5rem - var(--tabbar-h, 0px) - var(--safe-bottom, 0px));
+  }
+}
+
+/* The question arrives from the composer, and what follows the answer once
+   it is saved (references, how it was researched, its footer) settles in
+   under it. Both play once: the turn's elements stay when it is saved. */
+.followup-section--latest > .conversation-query,
+.followup-section--latest :is(.reference-list, .research-trail, .answer-footer) {
+  animation: sectionSlideIn var(--dur-3) var(--ease-out) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .followup-section--latest > .conversation-query,
+  .followup-section--latest :is(.reference-list, .research-trail, .answer-footer) { animation: none; }
+}
+
+/* ── A follow-up being worked on: a few words ───────────────── */
+.fu-status {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
+/* Set as the answer's first line will be: its size, its leading, its place. */
+.answer-text .fu-status__caption {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.fu-status__caption-text {
+  animation: convStreamPhaseIn var(--dur-3) var(--ease-out);
+}
+
+/* The slow highlight that crosses the first answer's caption, too. */
+@supports ((-webkit-background-clip: text) or (background-clip: text)) {
+  .fu-status__caption-text {
+    background-image: linear-gradient(100deg, var(--text-secondary) 0%, var(--text-secondary) 40%, color-mix(in srgb, var(--text-secondary) 40%, transparent) 50%, var(--text-secondary) 60%, var(--text-secondary) 100%);
+    background-size: 250% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: convStreamPhaseIn var(--dur-3) var(--ease-out), convStreamShimmer 2.4s linear infinite;
+  }
+}
+
+.fu-status__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.75rem;
+}
+
+.fu-status__btn {
+  flex: 0 0 auto;
+  height: 1.75rem;
+  padding: 0 0.625rem;
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text-secondary);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: border-color var(--dur-1), background var(--dur-1), color var(--dur-1);
+}
+
+.fu-status__btn:hover:not(:disabled) {
+  color: var(--text);
+  border-color: var(--text-tertiary);
+  background: var(--surface-hover);
+}
+
+.fu-status__btn:disabled {
+  color: var(--text-tertiary);
+  cursor: default;
+}
+
+.fu-status__btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Research's steps, newest last: a dot each, filled once done. As specific
+   as the answer's own list rules, which would otherwise indent and space it
+   like prose. */
+.answer-text .fu-status__trail,
+.fu-status__trail {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0 0 0 0.25rem;
+  list-style: none;
+}
+
+.answer-text .fu-status__step,
+.fu-status__step {
+  position: relative;
+  margin: 0;
+  padding-left: 1.125rem;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-snug);
+  color: var(--text-secondary);
+}
+
+.fu-status__step::before {
+  content: "";
+  position: absolute;
+  left: 0.125rem;
+  top: 0.4em;
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 50%;
+  border: 1.5px solid var(--text-tertiary);
+}
+
+.fu-status__step--done::before {
+  background: var(--text-tertiary);
+}
+
+.fu-status__step--running::before {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.fu-status__step--failed,
+.fu-status__step--skipped {
+  color: var(--text-tertiary);
+}
+
+.fu-status__step-result {
+  margin-left: 0.375rem;
+  color: var(--text-tertiary);
+}
+
+/* On a desktop the rail beside the answer lists the same steps, with their
+   papers, so this copy is left out there (as in .conv-stream). */
+@media (min-width: 901px) {
+  .answer-text .fu-status--trail-in-rail .fu-status__trail { display: none; }
+}
+
+.answer-text .fu-status__note {
+  margin: 0;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-snug);
+  color: var(--text-tertiary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fu-status__caption-text {
+    animation: none;
+    background-image: none;
+    color: inherit;
+  }
+}
+
+/* ── A follow-up that failed: one line in its turn ──────────── */
+.fu-error {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  margin-top: 0.25rem;
+  padding: 0.625rem 0.75rem;
+  max-width: var(--answer-measure, 68ch);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-snug);
+  color: var(--text);
+  background: var(--danger-muted);
+  border-radius: var(--radius-md);
+}
+
+.fu-error__icon {
+  flex: 0 0 auto;
+  color: var(--danger);
+}
+
+.fu-error__msg {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.fu-error__retry {
+  flex: 0 0 auto;
+  height: 1.75rem;
+  padding: 0 0.75rem;
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: border-color var(--dur-1), background var(--dur-1);
+}
+
+.fu-error__retry:hover {
+  border-color: var(--text-tertiary);
+  background: var(--surface-hover);
+}
+
+.fu-error__retry:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 
 .conversation-query .conversation-label {
@@ -2660,12 +2893,6 @@
   animation: cursorBlink 0.8s steps(1) infinite;
 }
 
-/* ── Streaming paragraph skeleton ────────────────────────── */
-.streaming-skeleton {
-  padding-top: 0.5rem;
-  animation: sectionSlideIn 0.4s var(--ease-out) both;
-}
-
 /* TL;DR box: the answer in one breath, ruled in the brand amber (the one
    amber line on the page) on a neutral ground. */
 .tldr-box {
@@ -2892,6 +3119,25 @@
   max-width: 100%;
   height: auto;
   display: block;
+}
+
+/* Where Mermaid draws a diagram before it is shown (MermaidDiagram.tsx).
+   Mermaid moves the nodes into place and measures them in the same task, so
+   a transition here, even the 0.01ms one the reduced-motion rule gives every
+   element, makes it measure the nodes where they started and set a viewBox
+   that clips the diagram. Nothing drawn here ever transitions or animates;
+   `:root` outranks the theme cross-fade's `html.theme-transitioning *`. */
+.mermaid-render-host {
+  position: absolute;
+  top: 0;
+  left: -100000px;
+  pointer-events: none;
+}
+
+:root .mermaid-render-host,
+:root .mermaid-render-host * {
+  transition: none !important;
+  animation: none !important;
 }
 
 /* Pending state shown while diagram code is still streaming */
@@ -3231,45 +3477,17 @@
   opacity: 1;
 }
 
-/* ── Disabled follow-up bar during streaming ─────────────── */
-
-/* Plainly unavailable: dimmed, no shadow, and the reason said beside the
-   field rather than as placeholder text that looks like an invitation. */
-.followup-bar--disabled {
-  cursor: not-allowed;
-  box-shadow: none;
-  background: var(--bg-subtle);
-  border-style: dashed;
-}
-
-.followup-bar--disabled input,
-.followup-bar--disabled button {
-  pointer-events: none;
-}
-
-.followup-bar--disabled input {
-  min-width: 0;
-  opacity: 0.6;
-}
-
-.followup-bar--disabled input::placeholder {
-  color: var(--text-tertiary);
-}
-
-.followup-bar--disabled button {
-  opacity: 0.35;
-}
-
-.followup-bar__wait {
-  flex-shrink: 0;
-  margin: 0 0.75rem;
+/* ── A draft held back while an answer is written ─────────── */
+/* Over the composer's edge, so the draft keeps the whole line. */
+.followup-bar__held {
+  position: absolute;
+  right: 0.25rem;
+  /* Clear of the focus ring. */
+  bottom: calc(100% + 0.25rem);
   font-size: var(--fs-xs);
-  color: var(--text-tertiary);
-  white-space: nowrap;
-}
-
-@media (max-width: 480px) {
-  .followup-bar__wait { display: none; }
+  line-height: 1.125rem;
+  color: var(--text-secondary);
+  background: var(--bg);
 }
 
 /* ── Sources ──────────────────────────────────────────────── */
@@ -3334,6 +3552,7 @@
 
 /* ── Follow-up search bar ────────────────────────────────── */
 .followup-bar {
+  position: relative;
   display: flex;
   align-items: center;
   width: 100%;
@@ -3356,7 +3575,7 @@
   box-shadow: 0 0 0 3px var(--field-ring), var(--shadow-sm);
 }
 
-.followup-bar input {
+.followup-bar :is(input, textarea) {
   flex: 1;
   border: none;
   outline: none;
@@ -3366,7 +3585,24 @@
   color: var(--text);
 }
 
-.followup-bar input::placeholder {
+/* The composer grows with a long question (FollowUpBar sizes it); a single
+   line is as tall as the send button, so the two sit level. */
+.followup-bar textarea {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 2rem;
+  margin: 0;
+  padding: 0.375rem 0;
+  line-height: 1.25rem;
+  resize: none;
+  overflow-y: auto;
+}
+
+.followup-bar:has(textarea) {
+  align-items: flex-end;
+}
+
+.followup-bar :is(input, textarea)::placeholder {
   color: var(--text-tertiary);
 }
 
@@ -3402,6 +3638,22 @@
   color: var(--text-tertiary);
   cursor: not-allowed;
   transform: none;
+}
+
+/* Send, while an answer is written: neutral, as stopping is not the way
+   forward. */
+.followup-bar button.followup-bar__stop {
+  background: var(--selected-bg);
+  color: var(--text);
+}
+
+.followup-bar button.followup-bar__stop:hover {
+  background: color-mix(in srgb, var(--text) 14%, transparent);
+}
+
+.followup-bar button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 
 /* ── Follow-up dock ──────────────────────────────────────── */
@@ -3440,6 +3692,8 @@
   .conversation-page--with-viewer .conversation-content {
     display: flex;
     flex-direction: column;
+    /* Text keeps its width when the column starts to scroll mid-answer. */
+    scrollbar-gutter: stable;
     height: 100vh;
     height: 100dvh;
   }
@@ -3456,6 +3710,18 @@
     bottom: 0;
     z-index: 5;
     padding: 1.5rem 0 1.5rem;
+    background: linear-gradient(to bottom, transparent, var(--bg) 1.5rem);
+  }
+}
+
+/* Stacked but not a phone (20-phone-polish.css has its own): the composer,
+   and with it Stop, stays in reach at the bottom of the window. */
+@media (min-width: 768px) and (max-width: 900px) {
+  .followup-dock {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    padding: 1.5rem 0;
     background: linear-gradient(to bottom, transparent, var(--bg) 1.5rem);
   }
 }
@@ -3568,8 +3834,17 @@
   color: var(--accent-text);
 }
 
-.answer-text .stopped-panel__text {
-  margin: 0;
+/* Under what had arrived of an answer, and on its own in a follow-up, where
+   it is one more line of the conversation rather than a card. */
+.answer-text:not(:empty) + .stopped-panel {
+  margin-top: 1rem;
+}
+
+.followup-section .stopped-panel:not(.stopped-panel--editing) {
+  justify-content: flex-start;
+  padding: 0;
+  border: none;
+  background: none;
 }
 
 /* ── Stats for nerds ─────────────────────────────────────── */
@@ -4495,5 +4770,30 @@
   /* A signed-out reader has no tab bar for the dock to sit on. */
   .followup-dock.followup-dock--public {
     bottom: calc(var(--safe-bottom) + var(--kb-inset, 0px));
+  }
+}
+
+/* ── Suggested questions under a reply ───────────────────── */
+/* A reply that asked for a clearer question, or found too little, offers
+   questions to ask next, in the look of the Ask page's candidate questions
+   (QuestionChips). */
+.question-candidates--reply {
+  max-width: var(--answer-measure, 68ch);
+  margin: 1rem 0 0;
+  z-index: auto;
+}
+
+.question-candidates--reply .question-candidates__item {
+  min-height: 3.25rem;
+}
+
+.question-candidates--reply .question-candidates__item:focus-visible {
+  border-color: var(--border-strong);
+  background: var(--hover-bg);
+}
+
+@media (max-width: 600px) {
+  .question-candidates--reply {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

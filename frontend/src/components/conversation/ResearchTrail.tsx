@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 import type { AnswerStats } from "../../types/conversation";
 import { StepPapers, type OpenTarget } from "./ActivityTimeline";
+import RichText from "../RichText";
 
 /**
  * How a researched answer was put together, kept with it: each search and
@@ -68,7 +69,7 @@ export default function ResearchTrail({ stats, onOpen }: { stats?: AnswerStats; 
           <ol className="research-trail__steps">
             {steps.map((s) => (
               <li key={s.step} className={`research-trail__step research-trail__step--${s.status}`}>
-                <p className="research-trail__label">{s.label}</p>
+                <p className="research-trail__label"><RichText text={s.label} mode="math" /></p>
                 {s.result && <p className="research-trail__result">{s.result}</p>}
                 {s.papers && s.papers.length > 0 && <StepPapers papers={s.papers} onOpen={onOpen} />}
               </li>

@@ -170,7 +170,7 @@ func streamVerifiedAnswer(ctx context.Context, messages []llm.Message, model str
 	}
 	repaired, repairedJSON := repairGrounding(ctx, span, messages, model, fullJSON, v.counts, v.grounding, sources, neighbors)
 	if repaired == nil {
-		return nil, fullJSON, errAnswerNotGrounded
+		return nil, fullJSON, notGroundedError(fullJSON)
 	}
 	// Ok overrides the Error the failed first attempt recorded.
 	span.SetStatus(codes.Ok, "")
@@ -220,7 +220,10 @@ func streamVerifiedAnswerOnce(ctx context.Context, messages []llm.Message, model
 
 	// The answer of record is what the reader saw: the verified parts, in
 	// order, under the model's TL;DR.
-	answer := &CitedAnswer{TLDR: parsed.TLDR, Parts: v.parts}
+	answer := &CitedAnswer{
+		TLDR: parsed.TLDR, Parts: v.parts, NotStated: parsed.NotStated,
+		uncitedDropped: v.grounding.partsDropped > 0 || v.grounding.sectionsDropped > 0,
+	}
 	verifyNumericClaims(answer, sources, neighbors, span)
 	if !hasVerifiedEvidence(answer) {
 		v.takeBack()

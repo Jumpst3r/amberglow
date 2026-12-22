@@ -2,6 +2,7 @@ package conversation
 
 import (
 	"context"
+	"math"
 	"sync"
 
 	"github.com/Jumpst3r/amberglow/backend/aiusage"
@@ -37,6 +38,10 @@ type AnswerStats struct {
 	// Evidence is how the answer gate graded retrieval: "strong", "weak"
 	// (answered in thin-evidence mode) or "none" (refused).
 	Evidence string `json:"evidence,omitempty"`
+	// FirstBestScore is the best reranker score of the first library
+	// search, before any research; unset when it had none (no reranker, a
+	// degraded rerank, reused passages).
+	FirstBestScore *float64 `json:"first_best_score,omitempty"`
 
 	// The retrieval funnel: unique chunks after cross-query fusion, how many
 	// of those the reranker scored, how many cleared its relevance threshold,
@@ -86,6 +91,12 @@ type AnswerStats struct {
 	// GroundingRepair is "ok" or "failed" when no part of the first answer
 	// survived grounding and the model was asked once to fix its citations.
 	GroundingRepair string `json:"grounding_repair,omitempty"`
+	// Ungrounded is set when the answer was withheld because no part of it
+	// survived citation verification and grounding.
+	Ungrounded bool `json:"ungrounded,omitempty"`
+	// Abstained is set when the reply is that the sources do not state what
+	// was asked.
+	Abstained bool `json:"abstained,omitempty"`
 
 	// Usage sums every model call (embedding, rerank, LLM) for the answer.
 	Usage *aiusage.TallySnapshot `json:"usage,omitempty"`
@@ -285,4 +296,37 @@ func (s *AnswerStats) recordResearch(trigger string, actions int, stop string, s
 			s.ExternalPapers++
 		}
 	}
+}
+
+// recordFirstSearch stores the first library search's best reranker score.
+//
+// A retrieval score (after a failed rerank) is on another scale and is not
+// stored there.
+func (s *AnswerStats) recordFirstSearch(f firstSearch) {
+	if s == nil || !f.scored || f.retrievalScale {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	best := math.Round(float64(f.best)*1e4) / 1e4
+	s.FirstBestScore = &best
+}
+
+func (s *AnswerStats) recordAbstained() {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.Abstained = true
+}
+
+// recordUngrounded marks the answer as withheld.
+func (s *AnswerStats) recordUngrounded() {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.Ungrounded = true
 }

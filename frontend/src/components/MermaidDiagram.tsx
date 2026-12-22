@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, useId } from "react";
+/* eslint-disable react-refresh/only-export-components */
+import { useEffect, useRef, useState } from "react";
 import type { Mermaid } from "mermaid";
 import { sanitizeMermaidCode } from "../lib/mermaidUtils";
 import { sanitizeMermaidSvg } from "../lib/mermaidSvg";
@@ -264,17 +265,111 @@ function initMermaid(mermaid: Mermaid, isDark: boolean) {
   });
 }
 
+/**
+ * Where Mermaid draws a diagram before it is serialized: an off-screen
+ * element of our own rather than the bottom of <body>.
+ *
+ * Mermaid lays a diagram out by moving its nodes (the SVG `transform`
+ * attribute) and then measures the result with getBBox() to set the
+ * viewBox, all in one task. A CSS transition on those elements makes the
+ * measurement read the nodes where they started: the viewBox is then offset
+ * and too small, and the diagram shows clipped, half of it missing. The
+ * reduced-motion rule in index.css gives every element a 0.01ms transition,
+ * so for readers who ask for less motion every diagram broke. The host's
+ * stylesheet rule (`.mermaid-render-host`, 03-conversation.css) turns
+ * transitions and animations off for everything drawn in it, whatever
+ * other rule applies.
+ *
+ * It is as wide as the diagram's place in the answer, since some diagram
+ * types (gantt) size themselves to their container.
+ */
+function makeRenderHost(width: number): HTMLDivElement {
+  const host = document.createElement("div");
+  host.className = "mermaid-render-host";
+  host.setAttribute("aria-hidden", "true");
+  host.style.width = `${Math.max(width, 320)}px`;
+  document.body.appendChild(host);
+  return host;
+}
+
+/** Makes the SVG responsive without upscaling beyond its natural size. */
+function fitSvg(svg: string): string {
+  const holder = document.createElement("div");
+  holder.innerHTML = svg;
+  const svgEl = holder.querySelector("svg");
+  if (!svgEl) return svg;
+  const naturalWidth = svgEl.viewBox?.baseVal?.width ?? 0;
+  svgEl.removeAttribute("height");
+  svgEl.style.height = "auto";
+  if (naturalWidth > 0) {
+    // Cap at natural width so simple diagrams don't stretch to fill the container
+    svgEl.style.width = `${naturalWidth}px`;
+    svgEl.style.maxWidth = "100%";
+  } else {
+    svgEl.removeAttribute("width");
+    svgEl.style.maxWidth = "100%";
+  }
+  return holder.innerHTML;
+}
+
+let renderCount = 0;
+
+/**
+ * Draws `source` and returns the SVG, ready to insert. Each attempt has an
+ * id of its own: Mermaid finds its working SVG by id across the whole
+ * document, so reusing the id of a diagram already on the page would draw
+ * into that one.
+ */
+async function drawDiagram(mermaid: Mermaid, source: string, width: number): Promise<string> {
+  const renderId = `mermaid-${++renderCount}`;
+  const host = makeRenderHost(width);
+  try {
+    const { svg } = await mermaid.render(renderId, source, host);
+    // The repair pass (sanitizeMermaidCode) fixes syntax only. This is the
+    // security boundary: nothing is inserted that is not on the SVG allowlist.
+    const safeSvg = sanitizeMermaidSvg(svg);
+    if (!safeSvg) throw new Error("diagram output was not a renderable SVG");
+    return fitSvg(safeSvg);
+  } finally {
+    // Mermaid leaves its working element behind when a diagram fails to
+    // parse; the host goes with everything in it.
+    host.remove();
+  }
+}
+
+// Diagrams already drawn, by theme and source: a diagram that mounts again
+// (an answer replaced when it finishes, a conversation opened again) shows
+// at once instead of drawing from scratch.
+const drawnCache = new Map<string, string>();
+const DRAWN_CACHE_SIZE = 40;
+const cacheKey = (code: string, isDark: boolean) => `${isDark ? "dark" : "light"}\n${code}`;
+
+/** Empties the cache of drawn diagrams (for tests). */
+export function forgetDrawnDiagrams() {
+  drawnCache.clear();
+}
+
+function remember(key: string, svg: string) {
+  drawnCache.delete(key);
+  drawnCache.set(key, svg);
+  if (drawnCache.size > DRAWN_CACHE_SIZE) drawnCache.delete(drawnCache.keys().next().value!);
+}
+
 interface Props {
   code: string;
 }
 
+type Drawn = { svg: string } | { error: string };
+
 export default function MermaidDiagram({ code }: Props) {
-  const id = useId().replace(/:/g, "-");
-  const containerRef = useRef<HTMLDivElement>(null);
-  const [error, setError] = useState<string | null>(null);
+  const wrapperRef = useRef<HTMLDivElement>(null);
   const [isDark, setIsDark] = useState(
     () => document.documentElement.classList.contains("theme-dark")
   );
+  const [drawn, setDrawn] = useState<Drawn | null>(() => {
+    const svg = drawnCache.get(cacheKey(code, isDark));
+    return svg ? { svg } : null;
+  });
 
   // Observe theme changes on <html>
   useEffect(() => {
@@ -290,60 +385,47 @@ export default function MermaidDiagram({ code }: Props) {
 
   useEffect(() => {
     let cancelled = false;
+    const width = wrapperRef.current?.clientWidth ?? 0;
 
     async function render() {
-      // Declared outside try so the finally block can reference it for cleanup
-      const renderId = `mermaid-${id}`;
-
+      const key = cacheKey(code, isDark);
+      const cached = drawnCache.get(key);
+      if (cached) {
+        setDrawn({ svg: cached });
+        return;
+      }
+      const source = code.trim();
+      const repaired = sanitizeMermaidCode(source);
       try {
         const mermaid = await loadMermaid();
         if (cancelled) return;
         // Re-init mermaid whenever the theme changes, or on first run
         initMermaid(mermaid, isDark);
-        const { svg } = await mermaid.render(renderId, sanitizeMermaidCode(code.trim()));
-        // sanitizeMermaidCode above repairs syntax only. This is the security
-        // boundary: nothing reaches innerHTML that is not on the SVG allowlist.
-        const safeSvg = sanitizeMermaidSvg(svg);
-        if (!safeSvg) throw new Error("diagram output was not a renderable SVG");
-        if (!cancelled && containerRef.current) {
-          containerRef.current.innerHTML = safeSvg;
-          // Make the SVG responsive without upscaling beyond its natural size
-          const svgEl = containerRef.current.querySelector("svg");
-          if (svgEl) {
-            const naturalWidth = svgEl.viewBox?.baseVal?.width ?? 0;
-            svgEl.removeAttribute("height");
-            svgEl.style.height = "auto";
-            if (naturalWidth > 0) {
-              // Cap at natural width so simple diagrams don't stretch to fill the container
-              svgEl.style.width = `${naturalWidth}px`;
-              svgEl.style.maxWidth = "100%";
-            } else {
-              svgEl.removeAttribute("width");
-              svgEl.style.maxWidth = "100%";
-            }
-          }
-          setError(null);
+        let svg: string;
+        try {
+          svg = await drawDiagram(mermaid, repaired, width);
+        } catch (err) {
+          // The repair pass must never be the reason a diagram is lost: if
+          // the repaired source fails, the model's own may still draw.
+          if (repaired === source) throw err;
+          svg = await drawDiagram(mermaid, source, width);
         }
+        remember(key, svg);
+        if (!cancelled) setDrawn({ svg });
       } catch (err: unknown) {
-        if (!cancelled) {
-          const msg = err instanceof Error ? err.message : String(err);
-          setError(msg);
-        }
-      } finally {
-        // Mermaid creates a hidden container in document.body (id = "d" + renderId)
-        // for rendering.  On failure it is not always removed, leaving raw error
-        // text (e.g. "Syntax error in text") visible at the bottom of the page.
-        document.getElementById(`d${renderId}`)?.remove();
+        if (!cancelled) setDrawn({ error: err instanceof Error ? err.message : String(err) });
       }
     }
 
     render();
     return () => { cancelled = true; };
-  }, [code, isDark, id]);
+  }, [code, isDark]);
 
-  if (error) {
+  // A diagram that failed shows its source, so nothing the answer says is
+  // lost. While a new version draws, the last one stays in place.
+  if (drawn && "error" in drawn) {
     return (
-      <div className="mermaid-error">
+      <div className="mermaid-error" ref={wrapperRef}>
         <span className="mermaid-error__label">Couldn't draw this diagram</span>
         <pre className="mermaid-error__code">{code}</pre>
       </div>
@@ -351,8 +433,10 @@ export default function MermaidDiagram({ code }: Props) {
   }
 
   return (
-    <div className="mermaid-wrapper">
-      <div className="mermaid-diagram" ref={containerRef} />
+    <div className="mermaid-wrapper" ref={wrapperRef}>
+      {drawn
+        ? <div className="mermaid-diagram" dangerouslySetInnerHTML={{ __html: drawn.svg }} />
+        : <div className="mermaid-diagram" />}
     </div>
   );
 }

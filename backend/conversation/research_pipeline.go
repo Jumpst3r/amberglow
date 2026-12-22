@@ -74,7 +74,9 @@ const (
 // researchDecision returns why this question should be researched ("" when
 // it should not) and whether research may look outside the library.
 func researchDecision(plan queryPlan, ret retrieval, evidence evidenceLevel, scope CollectionScope, rs researchSettings) (trigger string, external bool) {
-	// A degraded rerank has no scores for research to rank against.
+	// Research ranks what it gathers with the reranker, which has just
+	// failed: the answer goes ahead from the first search, its evidence
+	// graded on the retrieval scale (assessEvidence).
 	if !rs.enabled || ret.degraded {
 		return "", false
 	}
@@ -257,6 +259,34 @@ func (r *researchRun) skipSeed() {
 	r.seed = nil
 }
 
+// noteExternalUnused tells the reader, on each step that found papers
+// outside the library, that none of them was relevant enough to answer from.
+func (r *researchRun) noteExternalUnused() {
+	r.mu.Lock()
+	var steps []agentStep
+	for _, s := range r.log {
+		if s.Action != actSearchExternal || s.Status != "done" {
+			continue
+		}
+		for _, p := range s.Papers {
+			if p.External {
+				steps = append(steps, s)
+				break
+			}
+		}
+	}
+	r.mu.Unlock()
+	sort.Slice(steps, func(i, j int) bool { return steps[i].Step < steps[j].Step })
+	for _, s := range steps {
+		s.Result += "; " + externalUnusedNote
+		r.onStep(s)
+	}
+}
+
+// externalUnusedNote ends the result of a step whose outside papers the
+// answer could not use.
+const externalUnusedNote = "none relevant enough to use in the answer"
+
 // seedEarly reports whether an OpenAlex search can start with the first
 // library search: the planner says the question reaches beyond the library,
 // and the reader allows it. researchDecision then always researches, with
@@ -336,10 +366,18 @@ func researchFurther(ctx context.Context, id string, scope CollectionScope, hist
 	// One ranking of everything gathered against the question, so passages
 	// found by different searches, and abstracts, compete on one scale.
 	emitStage(emit, "rerank", "running")
-	sources, degraded = selectResearchSources(ctx, run.question, st.sources, st.scored)
+	var ext externalSelection
+	sources, degraded, ext = selectResearchContext(ctx, run.question, st.sources, st.scored)
 	emitStage(emit, "rerank", "done")
 	if degraded {
 		logging.Ctx(ctx).Warnf("[conversation %s] research: final ranking degraded", id)
+	}
+	span.SetAttributes(ext.attrs()...)
+	// Outside papers were found but none is relevant enough to answer from:
+	// the steps that found them say so, rather than the papers vanishing
+	// between the timeline and the answer.
+	if ext.found > 0 && ext.inContext == 0 {
+		run.noteExternalUnused()
 	}
 	stats := statsFrom(ctx)
 	stats.recordResearch(trigger, actions, stop, sources)
@@ -394,8 +432,15 @@ func emitPlan(emit func(SSEEvent), plan queryPlan) {
 // to judge: degraded then only means the reader is warned, not that the
 // answer is refused.
 func selectResearchSources(ctx context.Context, question string, pool []Source, scored map[string]bool) ([]Source, bool) {
+	sources, degraded, _ := selectResearchContext(ctx, question, pool, scored)
+	return sources, degraded
+}
+
+// selectResearchContext is selectResearchSources, also reporting what
+// became of the papers from outside the library in the pool.
+func selectResearchContext(ctx context.Context, question string, pool []Source, scored map[string]bool) ([]Source, bool, externalSelection) {
 	if len(pool) == 0 {
-		return nil, false
+		return nil, false, externalSelection{}
 	}
 	var kept, fresh []Source
 	for _, s := range pool {
@@ -423,11 +468,135 @@ func selectResearchSources(ctx context.Context, question string, pool []Source, 
 	if len(kept) > 0 || degraded {
 		sort.SliceStable(ranked, func(i, j int) bool { return ranked[i].Score > ranked[j].Score })
 	}
-	ranked = demoteNoiseSections(ranked)
+	ranked = demoteNoiseSections(ranked, question)
+	all := ranked
 	if !degraded {
 		ranked = relevantFloor(ranked)
 	}
-	return diversifyTopK(ranked, researchTopK, researchPerDoc), degraded
+	selected, ext := reserveExternalSlots(all, diversifyTopK(ranked, researchTopK, researchPerDoc), researchTopK)
+	return selected, degraded, ext
+}
+
+// maxReservedExternal is how many of a researched answer's context slots
+// are held for papers from outside the library, one passage (its abstract)
+// per paper. A library with many relevant passages otherwise fills every
+// slot: an abstract states a paper's point once, while the library's papers
+// bring three to five passages each, so outside papers that clear the
+// evidence gate lost their places to a library paper's fourth passage.
+const maxReservedExternal = 4
+
+// externalSelection is what became of the outside papers research found,
+// counted per paper: found in the pool, in the answer's context, and left
+// out because their best score is under the evidence gate (belowGate) or the
+// reserved slots were taken by better-scored outside papers (reserveFull).
+type externalSelection struct {
+	found, inContext, belowGate, reserveFull int
+}
+
+func (e externalSelection) attrs() []attribute.KeyValue {
+	return []attribute.KeyValue{
+		attribute.Int("rag.research.external_found", e.found),
+		attribute.Int("rag.research.external_in_context", e.inContext),
+		attribute.Int("rag.research.external_dropped", e.belowGate+e.reserveFull),
+		attribute.Int("rag.research.external_dropped.below_gate", e.belowGate),
+		attribute.Int("rag.research.external_dropped.reserve_full", e.reserveFull),
+	}
+}
+
+// reserveExternalSlots makes room in selected (the context picked from
+// ranked, in score order) for the outside papers whose best passage clears
+// minimumAnswerEvidenceScore, up to maxReservedExternal of them counting
+// those already selected, best first.
+//
+// The library's best evidence stays: a reserved paper takes a free slot
+// (selected shorter than topK), else the place of the lowest-scored library
+// passage of a paper that keeps another passage in the context, else it is
+// added past topK. No library paper loses its last passage to one. The
+// result stays in score order.
+func reserveExternalSlots(ranked, selected []Source, topK int) ([]Source, externalSelection) {
+	best := map[string]Source{}
+	var order []string
+	for _, s := range ranked {
+		if !s.External {
+			continue
+		}
+		b, ok := best[s.DocID]
+		if !ok {
+			order = append(order, s.DocID)
+		}
+		if !ok || s.Score > b.Score {
+			best[s.DocID] = s
+		}
+	}
+	var ext externalSelection
+	ext.found = len(order)
+	if ext.found == 0 {
+		return selected, ext
+	}
+	in := map[string]bool{}
+	for _, s := range selected {
+		if s.External {
+			in[s.DocID] = true
+		}
+	}
+	var candidates []Source
+	for _, id := range order {
+		if !in[id] && best[id].Score >= minimumAnswerEvidenceScore {
+			candidates = append(candidates, best[id])
+		}
+	}
+	sort.SliceStable(candidates, func(i, j int) bool { return candidates[i].Score > candidates[j].Score })
+
+	out := append([]Source(nil), selected...)
+	for _, c := range candidates {
+		if len(in) >= maxReservedExternal {
+			break
+		}
+		if len(out) >= topK {
+			if v := displaceableLibraryPassage(out); v >= 0 {
+				out = append(out[:v], out[v+1:]...)
+			}
+		}
+		out = insertByScore(out, c)
+		in[c.DocID] = true
+	}
+
+	for _, id := range order {
+		switch {
+		case in[id]:
+			ext.inContext++
+		case best[id].Score < minimumAnswerEvidenceScore:
+			ext.belowGate++
+		default:
+			ext.reserveFull++
+		}
+	}
+	return out, ext
+}
+
+// displaceableLibraryPassage is the index of the lowest-scored library
+// passage in sources whose paper has another passage there, or -1.
+func displaceableLibraryPassage(sources []Source) int {
+	perDoc := map[string]int{}
+	for _, s := range sources {
+		perDoc[s.DocID]++
+	}
+	for i := len(sources) - 1; i >= 0; i-- {
+		if s := sources[i]; !s.External && perDoc[s.DocID] > 1 {
+			return i
+		}
+	}
+	return -1
+}
+
+// insertByScore inserts s into sources, kept in descending score order,
+// after every passage scored at least as high.
+func insertByScore(sources []Source, s Source) []Source {
+	i := sort.Search(len(sources), func(i int) bool { return sources[i].Score < s.Score })
+	sources = append(sources, Source{})
+	copy(sources[i+1:], sources[i:])
+	sources[i] = s
+	return sources
 }
 
 // researchFloor is the reranker score a passage needs to reach a researched

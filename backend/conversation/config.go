@@ -39,10 +39,12 @@ const rewriteDeadline = 2500 * time.Millisecond
 
 // planDeadline bounds the query-plan call, which replaced the plain rewrite
 // as the step retrieval waits on. Its JSON carries the follow-up reading,
-// intent and filters on top of the search variants, so it is given a little
-// more than rewriteDeadline. Tune it from the rag.plan.timed_out span
-// attribute: past the deadline the question is searched as asked.
-const planDeadline = 3 * time.Second
+// intent and filters on top of the search variants, so it is given more than
+// rewriteDeadline. Tune it from the rag.plan.timed_out span attribute: past
+// the deadline the question is searched as asked, which loses the plan's
+// intent and filters, so a planner that sometimes runs past 3 s is worth
+// the extra second of headroom.
+const planDeadline = 4 * time.Second
 
 // RelevanceThreshold exports relevanceThreshold so analytics can judge each
 // query's best source against the same bar the pipeline applies.
@@ -59,9 +61,10 @@ const (
 	// tokens are generated before the first visible token, so every one is
 	// time the reader stares at an empty answer; the answer is a synthesis of
 	// passages already retrieved and reranked, not a problem to solve.
-	// "minimal" falls back to "none" (GPT-5.1+) and then "low" on a deployment
-	// that refuses it (see llm.effortFallbacks).
-	answerReasoningEffort = "minimal"
+	// "none" is the GPT-5.1-and-later name for it (GPT-5.1 and GPT-6 refuse
+	// "minimal"); a deployment that refuses "none" (GPT-5) falls back to
+	// "minimal" and then "low" (see llm.effortFallbacks).
+	answerReasoningEffort = "none"
 	// querySetupReasoningEffort applies to the light-model calls that run
 	// before retrieval can start (the query plan, and the plain rewrite it
 	// falls back to). They are mechanical rephrasings and labels, and every
@@ -142,7 +145,7 @@ Paraphrase and synthesize in your own words; never copy source prose outside a c
 
 Wrap literal code in backticks: identifiers, function and API names, keywords, register and instruction names, opcodes and hex literals, command-line flags, config keys, file paths, and shell commands — text a reader could type into a program, terminal, or configuration file. Backticks mean literal code and nothing else. Do NOT backtick plain English, section titles, general concepts, or the names of methods, models, algorithms, systems, protocols, compounds, instruments, or datasets: a named thing is plain text unless the name is itself literal code.
 
-Mathematics goes in LaTeX, never in backticks: variables and symbols, sets and dimensions, subscripted or indexed quantities, Greek-letter parameters, asymptotic bounds, and any expression or formula (e.g. $x_i$, $n-1$, $A \in \mathbb{R}^{m \times n}$, $\Delta G$, $O(n \log n)$). A number reported in running prose, with or without its unit, is plain text.
+Mathematics goes in LaTeX, never in backticks: variables and symbols, sets and dimensions, subscripted or indexed quantities, Greek-letter parameters, asymptotic bounds, and any expression or formula (e.g. $x_i$, $n-1$, $A \in \mathbb{R}^{m \times n}$, $\Delta G$, $O(n \log n)$). A number reported in running prose, with or without its unit, is plain text. Write a currency amount with its currency code or an escaped dollar sign (e.g. "USD 500" or "\$500"), never with a bare $, since $ delimits math.
 
 ## Rules
 
@@ -161,7 +164,7 @@ Paraphrase and synthesize in your own words; never copy the paper's prose outsid
 
 Wrap literal code in backticks: identifiers, function and API names, keywords, register and instruction names, opcodes and hex literals, command-line flags, config keys, file paths, and shell commands — text a reader could type into a program, terminal, or configuration file. Backticks mean literal code and nothing else. Do NOT backtick plain English, section titles, general concepts, or the names of methods, models, algorithms, systems, protocols, compounds, instruments, or datasets: a named thing is plain text unless the name is itself literal code.
 
-Mathematics goes in LaTeX, never in backticks: variables and symbols, sets and dimensions, subscripted or indexed quantities, Greek-letter parameters, asymptotic bounds, and any expression or formula (e.g. $x_i$, $n-1$, $A \in \mathbb{R}^{m \times n}$, $\Delta G$, $O(n \log n)$). A number reported in running prose, with or without its unit, is plain text.
+Mathematics goes in LaTeX, never in backticks: variables and symbols, sets and dimensions, subscripted or indexed quantities, Greek-letter parameters, asymptotic bounds, and any expression or formula (e.g. $x_i$, $n-1$, $A \in \mathbb{R}^{m \times n}$, $\Delta G$, $O(n \log n)$). A number reported in running prose, with or without its unit, is plain text. Write a currency amount with its currency code or an escaped dollar sign (e.g. "USD 500" or "\$500"), never with a bare $, since $ delimits math.
 
 ## Rules
 

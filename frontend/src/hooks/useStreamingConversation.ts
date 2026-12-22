@@ -77,6 +77,7 @@ interface StreamFinalData {
   query: string;
   rewritten_query?: string;
   structured_answer?: string;
+  status?: string;
   sources?: StreamSource[];
   trace_id?: string;
   error?: string;
@@ -87,6 +88,7 @@ interface StreamFinalData {
 interface StreamAnswerReference {
   source_index: number;
   quote: string;
+  page?: number;
 }
 
 interface StreamState {
@@ -187,6 +189,15 @@ export function useStreamingConversation(
   research?: boolean,
 ): StreamState & { answerFade: AnswerFade | null; abort: () => void; cancel: () => void; retry: () => void; answerNow: () => void; answerNowSent: boolean } {
   const [state, setState] = useState<StreamState>(initialState);
+  // A new question never shows, or finishes with, the answer to the one
+  // before it: the state is cleared as the question changes, not in the
+  // effect below, which runs after the page has already seen it. When the
+  // question is taken away its answer stays, as the page may still show it.
+  const [stateQuery, setStateQuery] = useState(query);
+  if (stateQuery !== query) {
+    setStateQuery(query);
+    if (query) setState(initialState());
+  }
   const [attempt, setAttempt] = useState(0);
   const [answerNowSent, setAnswerNowSent] = useState(false);
   const controllerRef = useRef<AbortController | null>(null);

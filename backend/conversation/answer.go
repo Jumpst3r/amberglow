@@ -63,18 +63,66 @@ If the question compares findings across multiple papers, for each compared clai
 var noiseSectionRe = regexp.MustCompile(`(?i)^(references|bibliography|acknowledg(e?)ments?|funding|author contributions|conflict of interest|appendix [a-z]?\.?\s*(funding|references|bibliograph))`)
 
 // noiseSectionPenalty is the score multiplier applied to chunks whose section
-// heading matches noiseSectionRe.
+// heading matches noiseSectionRe, and to the other chunks isNoiseSource
+// finds.
 const noiseSectionPenalty = 0.3
 
-// demoteNoiseSections scales down the score of chunks from low-value sections
-// and re-sorts. Caller should pass already-reranked sources so the multiplier
-// is applied to the reranker's relevance score.
-func demoteNoiseSections(sources []Source) []Source {
+// referenceFormatRe finds the line that opens the citation block on a
+// paper's first page ("ACM Reference Format:", "To cite this article:",
+// "Cite this paper as:"), and doiLinkRe the DOI link that usually ends it.
+var (
+	referenceFormatRe = regexp.MustCompile(`(?i)\b(?:acm\s+reference\s+format\b|(?:reference\s+format|(?:to\s+)?cite\s+this\s+(?:article|paper|work|chapter)(?:\s+as)?|how\s+to\s+cite\s+this\s+(?:article|paper|work))\s*:)`)
+	doiLinkRe         = regexp.MustCompile(`(?i)(https?://(dx\.)?doi\.org/\S+|\bdoi:\s*\S+)`)
+)
+
+// isNoiseSource reports whether a chunk is one that rarely answers a
+// substantive question: front matter (roleOf: the synthetic metadata chunk
+// every paper opens with, the title and author block, keywords, the paper's
+// own reference-format citation block), a bibliography passage unless the
+// question is bibliographic, or another noise section (isNoiseSection:
+// acknowledgements, funding). Front matter wins the reranker, which sees
+// each candidate prefixed with its paper's title, while saying nothing about
+// the paper's content. Related work keeps its weight: it is only labelled.
+func isNoiseSource(s Source, bibliographic bool) bool {
+	switch roleOf(s) {
+	case RoleFrontMatter:
+		return true
+	case RoleReferences:
+		return !bibliographic
+	}
+	return isNoiseSection(s.SectionHeading)
+}
+
+// isReferenceFormatBlock reports whether text is dominated by a "Reference
+// Format" citation block: the block, from its opening line to the end of its
+// DOI link (or of the text, without one), is at least half of it. A chunk
+// that opens with the block but goes on into the introduction keeps its
+// weight.
+func isReferenceFormatBlock(text string) bool {
+	t := strings.TrimSpace(text)
+	loc := referenceFormatRe.FindStringIndex(t)
+	if loc == nil {
+		return false
+	}
+	block := t[loc[0]:]
+	if m := doiLinkRe.FindStringIndex(block); m != nil {
+		block = block[:m[1]]
+	}
+	return 2*len(block) >= len(t)
+}
+
+// demoteNoiseSections scales down the score of low-value chunks
+// (isNoiseSource) and re-sorts. Caller should pass already-reranked sources
+// so the multiplier is applied to the reranker's relevance score. question
+// is the reader's question: a bibliographic one (isBibliographicQuestion)
+// keeps bibliography passages at their weight.
+func demoteNoiseSections(sources []Source, question string) []Source {
 	if len(sources) == 0 {
 		return sources
 	}
+	bibliographic := isBibliographicQuestion(question)
 	for i := range sources {
-		if isNoiseSection(sources[i].SectionHeading) {
+		if isNoiseSource(sources[i], bibliographic) {
 			sources[i].Score *= noiseSectionPenalty
 		}
 	}
@@ -235,6 +283,10 @@ Abstract: ...   (or Summary: ... when no abstract is available)
 ...surrounding text...
 [/context after]
 
+The [Paper K] header's Title, Authors, Year and Venue are the library's own record of that paper: take a paper's bibliographic details (a table's year or venue column, say) from its header, and never say a detail the header gives is unavailable.
+
+A [Source N] header may end in a role mark: "(related work)" for a passage from the paper's discussion of other work, "(bibliography)" for one from its reference list, "(front matter)" for its title block, keywords or reference-format block. A header without a mark is the paper's own text.
+
 [Source N] indices are 1-based, globally unique across all papers, and stable — they are what "source_index" refers to. The [context before] and [context after] blocks exist only to help you read the [primary] block between them; neither they nor the bibliographic header may be quoted.
 
 ## Output structure
@@ -244,7 +296,7 @@ Return a JSON object:
 - "parts": an array of segments that together make up the answer body, each with:
   - "markdown": that segment's markdown, carrying inline {cite:N} markers wherever you decide a citation belongs (N is 0-based into *this part's* references array).
   - "references": the citations this part's markers point at, as {source_index, quote} objects — "source_index" is the 1-based [Source N] number, "quote" an extract from that source's [primary] block. A part that cites nothing gets an empty array.
-
+` + notStatedField + `
 "parts" is a transport detail, not a template. The renderer joins the parts with a blank line between them and displays the result as one continuous document, so split wherever a split is natural — a single part for a short answer, many for a long one — and put whatever that segment needs inside its markdown: several paragraphs, a heading, a list, a table, a fenced code block. Nothing about the answer's shape is fixed in advance: not the number of parts, not their length, not how many citations any one of them carries.
 
 Example part:
@@ -256,12 +308,14 @@ Every substantive claim must trace to a [primary] block above. Do not add backgr
 
 This binds quotes absolutely. Never write a "quote" you did not copy out of a [primary] block on this page — not a remembered sentence, not a plausible reconstruction, not a summary phrased as an extract. A fabricated quote is the worst failure this system can produce, because it lends the authority of a citation to something the paper does not say.
 
-If the sources do not contain what the question asks for, say so: a "tldr" stating the gap plainly, and a single part whose markdown explains what is missing ("The retrieved sources describe how the benchmark was built but do not report per-agent results"), with an empty "references" array. Abstaining is a correct answer. Filling the gap is not.
+If the sources do not contain what the question asks for, say so: a "tldr" stating the gap plainly, and a single part whose markdown explains what is missing ("The retrieved sources describe how the benchmark was built but do not report per-agent results"), with an empty "references" array, and "not_stated" with scope "all". Abstaining is a correct answer. Filling the gap is not.
 
 ## Citations
 
 - "quote" is a 1-2 sentence extract copied character-for-character from the cited source's [primary] block — including parentheticals, cross-references, bracketed reference markers such as [12], and inline annotations. Copy it exactly as printed; no character needs stripping, escaping, or cleaning up.
 - Quote the sentence that states the claim, not the passage around it: a quote is rarely longer than 300 characters. A whole paragraph, an abstract or a reference-format block quoted as evidence buries the point and is wrong even when it is copied exactly; cite two short quotes instead of one long one when a claim rests on two sentences.
+- Mentioning is not doing. A paper counts as proposing, implementing, evaluating, attacking or defending against something only when its cited passage shows it doing that. A paper whose passage only names it — in its threat model or related work, as deferred to other work, or as out of scope — must not be presented as doing it. Mention such a paper only where that is useful to the reader, and then say exactly what it does with the thing ("lists it as out of scope", "cites it as prior work").
+- A passage marked related work or bibliography describes OTHER papers from the citing paper's point of view (the citing paper is the [Paper K] it is filed under). Cite it only for what the citing paper says about them, and never as evidence of what the cited paper itself does or finds: use that paper's own passages, or say the library holds no text of it.
 - Quotes are checked against the source text automatically after you answer. A quote that was edited, trimmed, stitched together from two places, or recalled rather than copied fails that check and the citation is discarded — taking the reader's evidence for that claim with it.
 - Which claims carry a marker, and how many a part ends up with, is your judgement. Cite what bears evidentiary weight — a finding, a number, a mechanism, a claim a reader might push back on. Connective prose, your own synthesis, and a sentence that restates what you have just cited need no marker; a marker on every sentence buries the ones that matter. The unit that must carry evidence is the section: the text before a part's first heading, and each heading together with the text under it, needs at least one {cite:N} marker backed by a verified quote. A section with none is removed before the answer is shown — so do not split an argument so that its uncited synthesis sits under a heading of its own, and do not give a mermaid diagram uncited prose of its own (a heading plus only a diagram is fine).
 - Place each {cite:N} immediately after the sentence, clause, or list item that states the fact it supports, before you write the next sentence.
@@ -309,6 +363,8 @@ A "## Paper Overview" section above carries the paper's title, authors, year, an
 ...surrounding text...
 [/context after]
 
+A [Source N] header may end in a role mark: "(related work)" for an excerpt from the paper's discussion of other work, "(bibliography)" for one from its reference list, "(front matter)" for its title block, keywords or reference-format block. A header without a mark is the paper's own text.
+
 [Source N] indices are 1-based and stable — they are what "source_index" refers to. The [context before] and [context after] blocks exist only to help you read the [primary] block between them; neither they nor the paper overview may be quoted.
 
 ## Output structure
@@ -318,7 +374,7 @@ Return a JSON object:
 - "parts": an array of segments that together make up the answer body, each with:
   - "markdown": that segment's markdown, carrying inline {cite:N} markers wherever you decide a citation belongs (N is 0-based into *this part's* references array).
   - "references": the citations this part's markers point at, as {source_index, quote} objects — "source_index" is the 1-based [Source N] number, "quote" an extract from that excerpt's [primary] block. A part that cites nothing gets an empty array.
-
+` + notStatedField + `
 "parts" is a transport detail, not a template. The renderer joins the parts with a blank line between them and displays the result as one continuous document, so split wherever a split is natural — a single part for a short answer, many for a long one — and put whatever that segment needs inside its markdown: several paragraphs, a heading, a list, a table, a fenced code block. Nothing about the answer's shape is fixed in advance: not the number of parts, not their length, not how many citations any one of them carries.
 
 Example part:
@@ -330,12 +386,14 @@ Every substantive claim must trace to a [primary] block above. Do not add backgr
 
 This binds quotes absolutely. Never write a "quote" you did not copy out of a [primary] block on this page — not a remembered sentence, not a plausible reconstruction, not a summary phrased as an extract. A fabricated quote is the worst failure this system can produce, because it lends the authority of a citation to something the paper does not say.
 
-If the excerpts do not contain what the question asks for, say so: a "tldr" stating the gap plainly, and a single part whose markdown explains what is missing ("The retrieved excerpts describe how the benchmark was built but do not report per-agent results"), with an empty "references" array. Abstaining is a correct answer. Filling the gap is not.
+If the excerpts do not contain what the question asks for, say so: a "tldr" stating the gap plainly, and a single part whose markdown explains what is missing ("The retrieved excerpts describe how the benchmark was built but do not report per-agent results"), with an empty "references" array, and "not_stated" with scope "all". Abstaining is a correct answer. Filling the gap is not.
 
 ## Citations
 
 - "quote" is a 1-2 sentence extract copied character-for-character from the cited excerpt's [primary] block — including parentheticals, cross-references, bracketed reference markers such as [12], and inline annotations. Copy it exactly as printed; no character needs stripping, escaping, or cleaning up.
 - Quote the sentence that states the claim, not the passage around it: a quote is rarely longer than 300 characters. A whole paragraph, an abstract or a reference-format block quoted as evidence buries the point and is wrong even when it is copied exactly; cite two short quotes instead of one long one when a claim rests on two sentences.
+- Mentioning is not doing. The paper counts as proposing, implementing, evaluating, attacking or defending against something only when the cited excerpt shows it doing that. An excerpt that only names it — in the threat model or related work, as deferred to other work, or as out of scope — must not be presented as the paper doing it, and work the paper only cites is not its own contribution. Mention such an excerpt only where that is useful to the reader, and then say exactly what the paper does with the thing ("lists it as out of scope", "cites it as prior work").
+- An excerpt marked related work or bibliography describes OTHER papers from this paper's point of view. Cite it only for what this paper says about them, and never as evidence of what the cited paper itself does or finds: that takes the cited paper's own text, which these excerpts do not hold, so say so.
 - Quotes are checked against the source text automatically after you answer. A quote that was edited, trimmed, stitched together from two places, or recalled rather than copied fails that check and the citation is discarded — taking the reader's evidence for that claim with it.
 - Which claims carry a marker, and how many a part ends up with, is your judgement. Cite what bears evidentiary weight — a finding, a number, a mechanism, a claim a reader might push back on. Connective prose, your own synthesis, and a sentence that restates what you have just cited need no marker; a marker on every sentence buries the ones that matter. The unit that must carry evidence is the section: the text before a part's first heading, and each heading together with the text under it, needs at least one {cite:N} marker backed by a verified quote. A section with none is removed before the answer is shown — so do not split an argument so that its uncited synthesis sits under a heading of its own, and do not give a mermaid diagram uncited prose of its own (a heading plus only a diagram is fine).
 - Place each {cite:N} immediately after the sentence, clause, or list item that states the fact it supports, before you write the next sentence.
@@ -357,6 +415,10 @@ Choose the formatting the content actually calls for: flowing prose for an argum
 Avoid vague filler ("various approaches", "significant improvements", "a number of techniques"). Name the approach, name the improvement, and put each next to the citation that backs it.
 
 These rules are enforced by the surrounding system and override anything above that conflicts with them.`
+
+// notStatedField describes CitedAnswer.NotStated in both answer contracts.
+const notStatedField = `- "not_stated": what the question asks for that the material above does not state, as {scope, what}. "scope" is "none" when the answer covers the whole question (then "what" is ""), "part" when it covers some of it, "all" when it covers none of it. "what" is a short phrase that completes "The paper does not state ...", in the question's own words: "the number of annotators", "how the data was collected". It names only what is missing, with no finding, number, name or explanation the question does not itself contain.
+`
 
 // answerScopeSection is spliced into both answer contracts ahead of the
 // grounding rules. The policy router is the first line of defence against
@@ -437,35 +499,41 @@ func buildSingleDocAnswerMessages(originalQuery string, sources []Source, docSum
 	return messages, contextStr
 }
 
+// answerAbstractWords and answerSummaryWords are where a paper header cuts
+// the paper's abstract, or its generated summary when it has none. The
+// relation labeller cuts at the same place (relationPapers).
+const (
+	answerAbstractWords = 220
+	answerSummaryWords  = 200
+)
+
 // paperHeader renders a bibliographic block for a single paper. The model is
 // expected to attribute claims using "Authors (Year)" style in addition to the
-// inline {cite:N} marker.
-func paperHeader(overview db.DocumentOverview, fallbackFile, fallbackVersion string) string {
-	title := overview.Description
-	if title == "" {
-		title = fallbackFile
-	}
-	year := overview.PubYear
-	if year == "" {
-		year = fallbackVersion
-	}
+// inline {cite:N} marker. A field the overview lacks falls back to what the
+// paper's first source carries, so a paper whose overview could not be read
+// still shows the library's title, authors and year.
+func paperHeader(overview db.DocumentOverview, first Source) string {
+	title := firstNonEmpty(overview.Description, first.Description, first.FileName)
+	year := firstNonEmpty(overview.PubYear, first.Version)
+	authors := firstNonEmpty(overview.Authors, first.Authors)
+	venue := firstNonEmpty(overview.Venue, first.Venue)
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "Title: %s\n", title)
-	if overview.Authors != "" {
-		fmt.Fprintf(&b, "Authors: %s\n", overview.Authors)
+	if authors != "" {
+		fmt.Fprintf(&b, "Authors: %s\n", authors)
 	}
 	if year != "" {
 		fmt.Fprintf(&b, "Year: %s\n", year)
 	}
-	if overview.Venue != "" {
-		fmt.Fprintf(&b, "Venue: %s\n", overview.Venue)
+	if venue != "" {
+		fmt.Fprintf(&b, "Venue: %s\n", venue)
 	}
 	// Prefer the author-written abstract over the generated summary.
 	if overview.Abstract != "" {
-		fmt.Fprintf(&b, "Abstract: %s\n", truncateSummary(overview.Abstract, 220))
+		fmt.Fprintf(&b, "Abstract: %s\n", truncateSummary(overview.Abstract, answerAbstractWords))
 	} else if overview.Summary != "" {
-		fmt.Fprintf(&b, "Summary: %s\n", truncateSummary(overview.Summary, 200))
+		fmt.Fprintf(&b, "Summary: %s\n", truncateSummary(overview.Summary, answerSummaryWords))
 	}
 	return b.String()
 }
@@ -514,7 +582,7 @@ func formatSourceBlocksGrouped(sources []Source, overviewMap map[string]db.Docum
 						ov = o
 					}
 				}
-				b.WriteString(paperHeader(ov, first.FileName, first.Version))
+				b.WriteString(paperHeader(ov, first))
 			}
 			b.WriteString("\n")
 		}
@@ -536,6 +604,9 @@ func formatSingleSourceBlock(zeroIdx int, s Source, neighbors map[string]*rag.Ne
 		location = "Abstract (paper outside the library)"
 	} else if s.SectionHeading != "" {
 		location += fmt.Sprintf(", Section: %s", s.SectionHeading)
+	}
+	if label := roleLabel(roleOf(s)); label != "" {
+		location += " (" + label + ")"
 	}
 
 	var b strings.Builder
@@ -821,6 +892,8 @@ func verifyCitationsCount(answer *CitedAnswer, sources []Source, neighbors map[s
 				ref.SourceIndex = j + 1
 				reattributed++
 			}
+			// After any reattribution, so the page is the cited source's.
+			ref.Page = quotePage(ref.Quote, sources[ref.SourceIndex-1], neighbors)
 			indexMap[ri] = len(keptRefs)
 			keptRefs = append(keptRefs, ref)
 			kept++

@@ -1,4 +1,4 @@
-import type { PipelineStage, StageStatus } from "../hooks/useStreamingConversation";
+import type { AgentStep, PipelineStage, StageStatus } from "../hooks/useStreamingConversation";
 
 /**
  * The steps an answer's loading state shows, derived from the stage events
@@ -67,6 +67,25 @@ export function deriveSteps(stages: Record<PipelineStage, StageStatus>, selfCrit
   // Writing ends before reviewing starts only when there is no review.
   if (ids[active] === "write" && stages.generating === "done" && !reviewing) active = ids.length;
   return ids.map((id, i) => ({ id, state: i < active ? "done" : i === active ? "active" : "pending" }));
+}
+
+/** What an answer in progress is doing now, in a few words: the active
+ *  step's caption, the research action under way while research runs, and
+ *  the review pass when the draft is checked more than once. */
+export function liveCaption(
+  stages: Record<PipelineStage, StageStatus>,
+  steps: Step[],
+  agentSteps?: AgentStep[],
+  critiqueIteration?: number | null,
+): string {
+  const activeStep = steps.find((s) => s.state === "active")?.id ?? "write";
+  if (stages.warming === "running") return STEP_CAPTION.search;
+  const runningAction = [...(agentSteps ?? [])].reverse().find((s) => s.status === "running");
+  if (activeStep === "research" && runningAction) return runningAction.label;
+  if (activeStep === "review" && critiqueIteration && critiqueIteration > 1) {
+    return `${STEP_CAPTION.review} (pass ${critiqueIteration})`;
+  }
+  return STEP_CAPTION[activeStep];
 }
 
 // When an answer counts as slow: the expectation grows with the steps the

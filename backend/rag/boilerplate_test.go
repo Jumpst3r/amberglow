@@ -92,7 +92,7 @@ func TestStripBoilerplate_RemovesRotatedRunningHeader(t *testing.T) {
 	}
 }
 
-func TestCaptionParagraph(t *testing.T) {
+func TestOpensWithCaption(t *testing.T) {
 	cases := []struct {
 		in   string
 		want bool
@@ -100,14 +100,39 @@ func TestCaptionParagraph(t *testing.T) {
 		{"Figure 1. Framework for single-stepping SGX enclaves.", true},
 		{"TABLE 3. Machine learning methods used in AML domain.", true},
 		{"Algorithm 2: Hashing to bins", true},
-		{"Fig. 4 shows the results", true},
+		{"Figure 3 Overview of the system", true},
+		{"Table 2-1 Register layout of the device", true},
+		{"Table 4 | Accuracy on the held-out split.", true},
+		{"Figure 7", true},
+		{"Figure 2 (continued)", true},
+		{"Fig. 5 (b) Latency of the second run", true},
+		{"Fig.2: Message flow", true},
+		{"Listing 2: Polling loop", true},
+		{"Algorithm 2 order oblivious loss", true}, // lowercase title
+		{"Table 3: Cost of each step in milliseconds, averaged over\nten runs. The last column includes the network.", true},
+		{"Figure 4\nMemory layout after the second allocation", true},
+
+		{"Fig. 4 shows the results.", false},
+		{"Figure 2-6 gives an example.", false},
+		{"Table 3 lists the error rate of every configuration we tried on the small", false}, // cut at a column end
+		{"Table 3\nlists the error rate of every configuration. Smaller caches do worse.", false},
+		{"Table 5 and Table 6 vary the block size.", false},
+		{"Figure 3a depicts the write path.", false},
+		{"Figure 5(a) depicts the read path.", false},
+		{"Fig. 3(d), Fig. 3(e) and Fig. 3(f) use the larger input.", false},
+		{"Table 2 (left numbers) gives the medians.", false},
+		{"Table 3, which we discuss below, has the full numbers.", false},
+		{"Fig. 2) and the queue drains in under a second.", false}, // rest of a split sentence
+		{"Table 2's first row is the baseline.", false},
+		{"Equation 5 bounds the number of retries.", false},
+		{"Algorithm 1 runs in linear time.", false},
 		{"As shown in Figure 1, we observe", false}, // Figure mid-sentence
 		{"This is a normal paragraph.", false},
 		{"figure of merit is a useful metric", false}, // "figure" not followed by digit
 	}
 	for _, tc := range cases {
-		if got := captionParagraph(tc.in); got != tc.want {
-			t.Errorf("captionParagraph(%q) = %v, want %v", tc.in, got, tc.want)
+		if got := opensWithCaption(tc.in); got != tc.want {
+			t.Errorf("opensWithCaption(%q) = %v, want %v", tc.in, got, tc.want)
 		}
 	}
 }

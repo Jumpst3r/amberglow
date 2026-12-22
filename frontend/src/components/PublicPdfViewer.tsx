@@ -16,6 +16,7 @@ import type { PdfDocument, TextItem } from "./pdf/types";
 import { usePdfDocumentText, type ExtractedPageText } from "../hooks/usePdfDocumentText";
 import { getPublicPdfObjectUrl } from "../lib/pdfCache";
 import { pdfDocumentOptions, PDF_EXTERNAL_LINKS } from "../lib/pdfWorker";
+import { bandInView, citationNavKey, citationScrollBehavior, pageInView } from "./pdf/citationNav";
 
 
 const MIN_ZOOM = 1;
@@ -50,6 +51,12 @@ interface PendingJump {
   pageWidth: number;
   /** CSS width the page is drawn at once the jump's zoom lands. */
   expectedWidth: number;
+  /**
+   * A move within the document already on screen: it starts from where the
+   * reader is, leaves a passage that is already in view where it is, and
+   * flashes the outline where it lands.
+   */
+  inPlace: boolean;
 }
 
 /** A deliberately small PDF surface for public conversation links. It can
@@ -57,12 +64,17 @@ interface PendingJump {
  * column on a phone, where a fitted page is unreadable) and outlines it, but has no
  * annotations (neither the reader's highlights nor the PDF's own annotation
  * layer), imports, metadata actions, downloads, or authenticated document calls. */
-export default function PublicPdfViewer({ token, docId, page, highlightText }: {
+export default function PublicPdfViewer({ token, docId, page, highlightText, request }: {
   token: string;
   docId: string;
   page?: number;
   /** The quote the citation points at; outlined on the page it is found on. */
   highlightText?: string;
+  /**
+   * Changes with every citation click. The viewer is kept per paper, and a new
+   * quote, page or request moves it there from where the reader is.
+   */
+  request?: number;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -80,11 +92,32 @@ export default function PublicPdfViewer({ token, docId, page, highlightText }: {
   const pageWidth = Math.round(width * zoom);
   // A citation opens on its passage: until the jump has landed the pages stay
   // placeholders, so the cited page is the first thing drawn, once, at the
-  // jump's zoom. The viewer is re-keyed per citation, so this is per citation.
+  // jump's zoom. The viewer is kept per paper, so this is the first citation's.
   const [hold, setHold] = useState(() => !!highlightText?.trim());
   const pendingJumpRef = useRef<PendingJump | null>(null);
   const jumpedRef = useRef(false);
   const [jumpRequest, setJumpRequest] = useState(0);
+  // Set once the viewer is sent to a second citation: from then on a citation
+  // moves the open document from where the reader is.
+  const inPlaceRef = useRef(false);
+  const navKeyRef = useRef<string | null>(null);
+  // Bumped with every citation request, so a repeated click is sent again.
+  const [nav, setNav] = useState(0);
+  // Bumped when a move in place lands, to replay the outline's flash.
+  const [flash, setFlash] = useState(0);
+  // The page the text pass starts from: the one the viewer opened on. A later
+  // citation doesn't restart the pass.
+  const [textFirstPage] = useState(() => (highlightText?.trim() ? page : undefined));
+
+  // Declared before the effects that place the page, so they see the move.
+  useEffect(() => {
+    const key = citationNavKey(highlightText, page, request);
+    if (navKeyRef.current === key) return;
+    if (navKeyRef.current !== null) inPlaceRef.current = true;
+    navKeyRef.current = key;
+    jumpedRef.current = false;
+    setNav((n) => n + 1);
+  }, [highlightText, page, request]);
 
   useEffect(() => {
     let cancelled = false;
@@ -118,7 +151,7 @@ export default function PublicPdfViewer({ token, docId, page, highlightText }: {
       }
       return next;
     });
-  }, []), highlightText?.trim() ? page : undefined);
+  }, []), textFirstPage);
 
   const pageAspect = useCallback((pageIndex: number) => {
     // Pages of a paper share a size almost without exception, so one the text
@@ -155,7 +188,8 @@ export default function PublicPdfViewer({ token, docId, page, highlightText }: {
   }, [page]);
 
   // Open at the cited page, then move to the passage once it has been found.
-  useEffect(() => { if (numPages) openOnCitedPage(); }, [numPages, openOnCitedPage]);
+  // Only on opening: a later citation moves from where the reader is.
+  useEffect(() => { if (numPages && !inPlaceRef.current) openOnCitedPage(); }, [numPages, openOnCitedPage]);
 
   // The passage has been found: zoom to its column on a phone, and queue the
   // scroll that centres it. Once per citation, so later text batches and
@@ -180,10 +214,12 @@ export default function PublicPdfViewer({ token, docId, page, highlightText }: {
       height: passage.bottom - passage.top,
       pageWidth: p.width,
       expectedWidth: Math.round(width * nextZoom),
+      inPlace: inPlaceRef.current,
     };
     setZoom(nextZoom);
     setJumpRequest((n) => n + 1);
-  }, [outline, pages, isPhone, width, zoom]);
+    // `nav` re-sends a repeated click on the same passage.
+  }, [outline, pages, isPhone, width, zoom, nav]);
 
   // Run the queued scroll once the pages have been laid out at the jump's zoom.
   useEffect(() => {
@@ -205,8 +241,11 @@ export default function PublicPdfViewer({ token, docId, page, highlightText }: {
         const above = height <= root.clientHeight * CENTERED_PASSAGE_MAX_RATIO
           ? (root.clientHeight - height) / 2
           : root.clientHeight * TALL_PASSAGE_ANCHOR_RATIO;
-        const top = Math.max(0, root.scrollTop + rect.top + jump.top * scale - rootRect.top - above);
-        if (jump.width === undefined) root.scrollTo({ top, behavior: "instant" });
+        const passageTop = rect.top + jump.top * scale - rootRect.top;
+        const top = Math.max(0, root.scrollTop + passageTop - above);
+        if (jump.inPlace && bandInView(passageTop, passageTop + height, root.clientHeight)) {
+          // The passage is on screen already: leave the page where it is.
+        } else if (jump.width === undefined) root.scrollTo({ top, behavior: jump.inPlace ? citationScrollBehavior() : "instant" });
         else {
           // Centred across the screen when the band fits it at this zoom.
           const bandWidth = jump.width * scale;
@@ -219,6 +258,7 @@ export default function PublicPdfViewer({ token, docId, page, highlightText }: {
         }
         pendingJumpRef.current = null;
         setHold(false);
+        if (jump.inPlace) setFlash((n) => n + 1);
         return;
       }
       if (!timedOut) frame = requestAnimationFrame(apply);
@@ -241,6 +281,22 @@ export default function PublicPdfViewer({ token, docId, page, highlightText }: {
     const timer = window.setTimeout(giveUp, JUMP_HOLD_TIMEOUT_MS);
     return () => window.clearTimeout(timer);
   }, [hold, pdf, allPagesRead, outline, openOnCitedPage]);
+
+  // A move in place whose quote is on no page (or that has none) goes to the
+  // page the source names, unless that page is the one being read.
+  useEffect(() => {
+    if (!inPlaceRef.current || jumpedRef.current || !page || !numPages) return;
+    if (highlightText?.trim() && (outline || !allPagesRead)) return;
+    const root = rootRef.current;
+    const el = pageRefs.current.get(page - 1);
+    if (!root || !el) return;
+    jumpedRef.current = true;
+    const rootTop = root.getBoundingClientRect().top;
+    const rect = el.getBoundingClientRect();
+    if (!pageInView(rect.top - rootTop, rect.bottom - rootTop, root.clientHeight)) {
+      root.scrollTo({ top: Math.max(0, root.scrollTop + rect.top - rootTop), behavior: citationScrollBehavior() });
+    }
+  }, [nav, page, numPages, highlightText, outline, allPagesRead]);
 
   usePdfZoomGestures({
     enabled: isPhone,
@@ -265,8 +321,9 @@ export default function PublicPdfViewer({ token, docId, page, highlightText }: {
   };
 
   const renderOverlay = useCallback((pageIndex: number, rotate: number) => (
-    outline && outline.pageIndex === pageIndex ? <CitedPassageSvg outline={outline.outline} rotate={rotate} /> : null
-  ), [outline]);
+    // Re-keyed per flash, so the outline's animation plays again.
+    outline && outline.pageIndex === pageIndex ? <CitedPassageSvg key={flash} outline={outline.outline} rotate={rotate} flash={flash > 0} /> : null
+  ), [outline, flash]);
 
   return (
     <div className="public-pdf-viewer-wrap">

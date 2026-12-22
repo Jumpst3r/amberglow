@@ -571,16 +571,18 @@ func scopeConditions(userID string, collections CollectionFilter) []*pb.Conditio
 	return mustConditions
 }
 
-// FetchLeadChunks returns the first n chunks (chunk_index < n) of each of
-// docIDs, with their full payload, as far as collections allows: a paper
-// outside the search scope yields nothing. Trashed papers are excluded. The
-// opening chunks of a paper are usually its abstract and introduction, which
-// state what the paper does.
+// FetchLeadChunks returns the first n prose chunks of each of docIDs, with
+// their full payload, as far as collections allows: a paper outside the
+// search scope yields nothing. Trashed papers are excluded. The opening
+// chunks of a paper are usually its abstract and introduction, which state
+// what the paper does. The synthetic front-matter chunk most papers open with
+// (MetaHeading) says nothing of the kind and is skipped, so one more index
+// is read to make up for it.
 func FetchLeadChunks(ctx context.Context, userID string, collections CollectionFilter, docIDs []string, n int) ([]*SearchResult, error) {
 	if client == nil || len(docIDs) == 0 || n <= 0 {
 		return nil, nil
 	}
-	indices := make([]int64, n)
+	indices := make([]int64, n+1)
 	for i := range indices {
 		indices[i] = int64(i)
 	}
@@ -588,7 +590,7 @@ func FetchLeadChunks(ctx context.Context, userID string, collections CollectionF
 		pb.NewMatchKeywords("doc_id", docIDs...),
 		pb.NewMatchInts("chunk_index", indices...),
 	)
-	limit := uint32(len(docIDs) * n)
+	limit := uint32(len(docIDs) * (n + 1))
 	points, _, err := client.ScrollAndOffset(ctx, &pb.ScrollPoints{
 		CollectionName: collectionName,
 		Filter:         &pb.Filter{Must: must, MustNot: notTrashed},
@@ -631,7 +633,34 @@ func FetchLeadChunks(ctx context.Context, userID string, collections CollectionF
 		}
 		out = append(out, r)
 	}
-	return out, nil
+	return leadChunks(out, n), nil
+}
+
+// leadChunks keeps each paper's first n chunks by chunk index, leaving out
+// the front-matter chunk (MetaHeading). Papers keep their order of first
+// appearance.
+func leadChunks(results []*SearchResult, n int) []*SearchResult {
+	byDoc := make(map[string][]*SearchResult)
+	var order []string
+	for _, r := range results {
+		if strings.TrimSpace(r.SectionHeading) == MetaHeading {
+			continue
+		}
+		if _, seen := byDoc[r.DocID]; !seen {
+			order = append(order, r.DocID)
+		}
+		byDoc[r.DocID] = append(byDoc[r.DocID], r)
+	}
+	out := make([]*SearchResult, 0, len(results))
+	for _, doc := range order {
+		chunks := byDoc[doc]
+		sort.SliceStable(chunks, func(i, j int) bool { return chunks[i].ChunkIndex < chunks[j].ChunkIndex })
+		if len(chunks) > n {
+			chunks = chunks[:n]
+		}
+		out = append(out, chunks...)
+	}
+	return out
 }
 
 func SearchChunks(ctx context.Context, embedding []float32, queryText string, limit int, userID string, collections CollectionFilter) ([]*SearchResult, error) {

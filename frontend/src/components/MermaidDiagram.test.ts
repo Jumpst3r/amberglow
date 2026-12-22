@@ -193,3 +193,94 @@ describe("sanitizeMermaidCode", () => {
     expect(sanitizeMermaidCode(input)).toBe(input);
   });
 });
+
+// ── Flowchart labels read by shape ──────────────────────────────────────
+// Parentheses, brackets and quotes are syntax in a flowchart label, and
+// models write them all the time ("Retry (after timeout)"). Each case
+// below failed to parse in Mermaid 12 before it was quoted.
+
+describe("sanitizeMermaidCode: flowchart labels", () => {
+  it("leaves a flowchart with nothing reserved exactly as written", () => {
+    const input = `flowchart TD
+    A[Thread interrupted at resume point] --> B[First-stage handler]
+    B --> C[Stage 2 handler: notifications disabled]
+    D --> E[Find a RET byte on the instruction's code page]
+    E --> F[Pass code, data and stack addresses to the stub]`;
+    expect(sanitizeMermaidCode(input)).toBe(input);
+  });
+
+  it("quotes a label with parentheses in every node shape", () => {
+    const input = [
+      "flowchart TD",
+      "  A[Retry (after timeout)] --> B(f(x) = y)",
+      "  B --> C{is (x) set?}",
+      "  C --> D([stadium (x)])",
+      "  D --> E((circle (x)))",
+      "  E --> F[(db (x))]",
+      "  F --> G[[sub (x)]]",
+      "  G --> H{{hex (x)}}",
+      "  H --> I>flag (x)]",
+    ].join("\n");
+    const result = sanitizeMermaidCode(input);
+    for (const node of [
+      'A["Retry (after timeout)"]',
+      'B("f(x) = y")',
+      'C{"is (x) set?"}',
+      'D(["stadium (x)"])',
+      'E(("circle (x)"))',
+      'F[("db (x)")]',
+      'G[["sub (x)"]]',
+      'H{{"hex (x)"}}',
+      'I>"flag (x)"]',
+    ]) expect(result).toContain(node);
+  });
+
+  it("keeps a shape's own brackets out of the label", () => {
+    const input = "flowchart LR\n  A([Start]) --> B[(Store)] --> C((End)) --> D[[Call]]";
+    expect(sanitizeMermaidCode(input)).toBe(input);
+  });
+
+  it("reads brackets inside a label as text", () => {
+    expect(sanitizeMermaidCode("flowchart TD\n  A[CALL[EXIT]] --> B[x]")).toBe('flowchart TD\n  A["CALL[EXIT]"] --> B[x]');
+  });
+
+  it("quotes a label holding a double quote, with typographic quotes inside", () => {
+    expect(sanitizeMermaidCode('flowchart TD\n  A[say "hi" now] --> B')).toBe('flowchart TD\n  A["say ”hi” now"] --> B');
+  });
+
+  it("quotes an edge label with parentheses", () => {
+    expect(sanitizeMermaidCode("flowchart TD\n  A -->|on retry (timeout)| B")).toBe('flowchart TD\n  A -->|"on retry (timeout)"| B');
+    expect(sanitizeMermaidCode("flowchart TD\n  A -.->|f(x)| B")).toBe('flowchart TD\n  A -.->|"f(x)"| B');
+  });
+
+  it("quotes a subgraph title", () => {
+    expect(sanitizeMermaidCode("flowchart TD\n  subgraph S1 [Enclave (trusted)]\n    A\n  end"))
+      .toBe('flowchart TD\n  subgraph S1 ["Enclave (trusted)"]\n    A\n  end');
+  });
+
+  it("ends a label at the bracket an edge follows", () => {
+    expect(sanitizeMermaidCode("flowchart TD\n  A[a (b)] --> B[c (d)] & C[e]:::hot; D[f (g)]"))
+      .toBe('flowchart TD\n  A["a (b)"] --> B["c (d)"] & C[e]:::hot; D["f (g)"]');
+  });
+
+  it("leaves styles, comments, quoted labels and the @{} shape syntax alone", () => {
+    const input = [
+      "%% a comment (with parentheses)",
+      "flowchart TD",
+      '  A["already (quoted)"] --> B@{ shape: rect, label: "x (y)" }',
+      "  style A fill:rgb(255,0,0)",
+      "  classDef hot fill:#f96",
+      "  %% A[not (a node)]",
+    ].join("\n");
+    expect(sanitizeMermaidCode(input)).toBe(input);
+  });
+
+  it("reads `graph` the same as `flowchart`", () => {
+    expect(sanitizeMermaidCode("graph LR\n  A[x (y)] --> B")).toBe('graph LR\n  A["x (y)"] --> B');
+  });
+
+  it("leaves parentheses alone outside flowcharts", () => {
+    const input = "sequenceDiagram\n  A->>B: call f(x) [optional]\n  B-->>A: ok (200)";
+    expect(sanitizeMermaidCode(input)).toBe(input);
+  });
+});

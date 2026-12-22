@@ -62,9 +62,11 @@ func GetConversation(id string) (*Conversation, error) {
 	var c Conversation
 	var stats []byte
 	err := DB.QueryRow(`
-		SELECT id, user_email, query, rewritten_query, answer, structured_answer, sources, error, message, trace_id, duration_ms, created_at, stats
+		SELECT id, user_email, query, rewritten_query, answer, structured_answer, sources, error, message, trace_id, duration_ms, created_at, stats,
+		       COALESCE(parent_conversation_id::text, '')
 		FROM conversations WHERE id = $1
-	`, id).Scan(&c.ID, &c.UserEmail, &c.Query, &c.RewrittenQuery, &c.Answer, &c.StructuredAnswer, &c.Sources, &c.Error, &c.Message, &c.TraceID, &c.DurationMs, &c.CreatedAt, &stats)
+	`, id).Scan(&c.ID, &c.UserEmail, &c.Query, &c.RewrittenQuery, &c.Answer, &c.StructuredAnswer, &c.Sources, &c.Error, &c.Message, &c.TraceID, &c.DurationMs, &c.CreatedAt, &stats,
+		&c.ParentConversationID)
 	if err != nil {
 		return nil, err
 	}

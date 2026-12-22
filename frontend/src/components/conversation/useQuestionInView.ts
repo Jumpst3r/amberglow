@@ -1,5 +1,9 @@
 import { useEffect, useState, type RefObject } from "react";
 
+/** A question this near the top (as a share of the window) starts the answer
+ *  being read, though the end of the one before it still shows above. */
+const READING_ZONE = 0.25;
+
 /**
  * For the conversation's sticky bar: whether the column has scrolled at all
  * (the bar then gets its rule), and the question of the answer being read
@@ -21,7 +25,7 @@ export function useQuestionInView(rootRef: RefObject<HTMLElement | null>, barRef
       let question: string | null = null;
       for (const q of root.querySelectorAll<HTMLElement>(".conversation-query")) {
         const box = q.getBoundingClientRect();
-        if (box.top >= line) break;
+        if (box.top >= line + window.innerHeight * READING_ZONE) break;
         // This answer is the one being read; name it once its question is gone.
         question = box.bottom <= line ? q.dataset.question ?? null : null;
       }

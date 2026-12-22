@@ -185,9 +185,34 @@ services:
       RERANK_URL: ${RERANK_URL:-}
       RERANK_MODEL: ${RERANK_MODEL:-}
       RERANK_API_KEY: ${RERANK_API_KEY:-}
+      RERANK_HEDGE_MS: ${RERANK_HEDGE_MS:-}
       # "off" never researches a question before answering (more searches,
       # and OpenAlex for papers outside the library); unset decides per question.
       RESEARCH_MODE: ${RESEARCH_MODE:-}
+      # "off" turns off an answer check (one light-model call each): quotes
+      # supporting their sentences, and how each listed paper relates.
+      ATTRIBUTION_CHECK: ${ATTRIBUTION_CHECK:-}
+      PAPER_RELATIONS: ${PAPER_RELATIONS:-}
+      # light (default) | heavy | off: the model that re-judges the quote
+      # check's edits before they are applied.
+      ATTRIBUTION_SECOND_JUDGE: ${ATTRIBUTION_SECOND_JUDGE:-}
+      # "off" stops flagging sentences about one paper that cite another's
+      # text, or the summary check of what the summary names and counts.
+      PROVENANCE_CHECK: ${PROVENANCE_CHECK:-}
+      SUMMARY_CHECK: ${SUMMARY_CHECK:-}
+      # "off" stops judging whether each cited sentence helps answer the
+      # question (part of the quote check's call).
+      RELEVANCE_CHECK: ${RELEVANCE_CHECK:-}
+      # "off" leaves citation markers where the model put them (otherwise
+      # code moves each onto the sentence its quote supports; no model call).
+      CITE_PLACEMENT: ${CITE_PLACEMENT:-}
+      # "off" adds no quotes in code for uncited claim sentences (otherwise
+      # the cited passages' sentence that clearly matches one is quoted for
+      # it; no model call).
+      CLAIM_QUOTES: ${CLAIM_QUOTES:-}
+      # "off" leaves quotes too narrow for their claims as they are (otherwise
+      # light-model calls find the sentences that state the rest).
+      QUOTE_REPAIR: ${QUOTE_REPAIR:-}
       # OpenAlex (author-discovery enrichment: abstracts, citations, topics)
       OPENALEX_API_KEY: ${OPENALEX_API_KEY:-}
       # LangSmith
@@ -312,6 +337,7 @@ services:
       RERANK_URL: ${RERANK_URL:+http://egress-gateway:8080/rerank}
       RERANK_MODEL: ${RERANK_MODEL:-}
       RERANK_API_KEY: ${RERANK_API_KEY:-}
+      RERANK_HEDGE_MS: ${RERANK_HEDGE_MS:-}
       # LangSmith
       LANGSMITH_TRACING: ${LANGSMITH_TRACING:-false}
       LANGSMITH_ENDPOINT: ${LANGSMITH_ENDPOINT:-}

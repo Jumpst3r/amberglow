@@ -12,6 +12,7 @@ import (
 	"github.com/Jumpst3r/amberglow/backend/llm"
 	"github.com/Jumpst3r/amberglow/backend/logging"
 	"github.com/Jumpst3r/amberglow/backend/rag"
+	"github.com/Jumpst3r/amberglow/backend/tracing"
 )
 
 // groundAnswerCtx runs groundAnswerCounts and records what it removed on the span
@@ -29,7 +30,50 @@ func recordGroundingCounts(ctx context.Context, span oteltrace.Span, c grounding
 			attribute.Int("rag.grounding.parts_dropped", c.partsDropped),
 			attribute.Int("rag.grounding.sections_dropped", c.sectionsDropped),
 		)
+		if text := droppedTextAttr(c.droppedText); text != "" {
+			span.SetAttributes(tracing.SensitiveAttr(ctx, "rag.grounding.dropped_text", text))
+		}
 	}
+}
+
+// droppedTextMaxRunes bounds rag.grounding.dropped_text.
+const droppedTextMaxRunes = 4000
+
+// droppedTextAttr joins what grounding removed for the trace, cut at
+// droppedTextMaxRunes.
+func droppedTextAttr(texts []string) string {
+	var kept []string
+	for _, t := range texts {
+		if t = strings.TrimSpace(t); t != "" {
+			kept = append(kept, t)
+		}
+	}
+	joined := strings.Join(kept, "\n\n---\n\n")
+	if cut := truncateRunes(joined, droppedTextMaxRunes); cut != joined {
+		return cut + "…"
+	}
+	return joined
+}
+
+// groundCritiquedAnswer verifies and grounds the answer a self-critique loop
+// settled on. When grounding leaves nothing of it but at least one quote
+// verified, repair is asked once to fix its citations, as a first-pass
+// answer would be (see repairGrounding). It returns nil when no grounded
+// answer remains. rawJSON is the answer as the model wrote it, before
+// verification edited it.
+func groundCritiquedAnswer(ctx context.Context, span oteltrace.Span, answer *CitedAnswer, rawJSON string, sources []Source, neighbors map[string]*rag.NeighborChunk, repair func(rawJSON string, c citationCounts, g groundingCounts) *CitedAnswer) *CitedAnswer {
+	counts := verifyCitations(answer, sources, neighbors, span)
+	statsFrom(ctx).recordCitations(counts)
+	verifyNumericClaims(answer, sources, neighbors, span)
+	ok, grounding := groundAnswerCounts(answer)
+	recordGroundingCounts(ctx, span, grounding)
+	if ok {
+		return answer
+	}
+	if repair == nil || !shouldRepairGrounding(counts) {
+		return nil
+	}
+	return repair(rawJSON, counts, grounding)
 }
 
 // shouldRepairGrounding decides whether an answer that lost every part during

@@ -13,6 +13,7 @@ import type {
 import { useMobileSheet } from "../../hooks/useMobileSheet";
 import OrganizerDestinationMenu, { type DestinationPick } from "./OrganizerDestinationMenu";
 import { IconCheck, IconFolder, IconPlus, IconSearch, IconSliders, IconX } from "./icons";
+import RichText from "../RichText";
 
 interface Props {
   /** The collection being organized. Empty means the unfiled papers, unless
@@ -592,7 +593,7 @@ export default function LibraryAssistantModal({
         </header>
         {groupError
           ? <p className="organizer-group__error" role="alert">{groupError}</p>
-          : group.rationale && group.name === group.proposedName && <p className="organizer-group__why">{group.rationale}</p>}
+          : group.rationale && group.name === group.proposedName && <p className="organizer-group__why"><RichText text={group.rationale} inline /></p>}
         {open && (
           <ul className="organizer-papers" id={`organizer-papers-${group.id}`}>
             {documents.length > 0
@@ -791,7 +792,7 @@ export default function LibraryAssistantModal({
               {nothingProposed && (
                 <div className="organizer-callout" role="status">
                   <strong>{isScoped ? "No split suggested" : "Nothing to file"}</strong>
-                  <p>{plan.summary}</p>
+                  <p><RichText text={plan.summary} inline /></p>
                   {board.unplaced.length > 0 && (
                     <p>Use “Move” to file papers yourself, or Refine to steer the plan.</p>
                   )}

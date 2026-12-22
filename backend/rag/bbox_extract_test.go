@@ -103,3 +103,24 @@ func TestPageColumnsIgnoresSingleLineStrays(t *testing.T) {
 		t.Fatalf("centers = %v, want a single column", centers)
 	}
 }
+
+// A body paragraph that opens with a figure reference stays, joined to its
+// neighbours; the figure's own caption is dropped.
+func TestRenderBboxPageKeepsProseOpeningWithFigureReference(t *testing.T) {
+	p := bbPage{Width: 612, Height: 792, Blocks: []bbBlock{
+		mkBlock(108, 72, 504, 12, bodyLines("first body paragraph of the page", 4)...),
+		mkBlock(108, 150, 504, 12, bodyLines("Figure 3 shows how the queue drains under load", 3)...),
+		mkBlock(108, 220, 504, 12, "Figure 3: Queue length over time for the three", "configurations. Lower is better."),
+		mkBlock(108, 270, 504, 12, bodyLines("second body paragraph of the page", 4)...),
+	}}
+	page, _ := renderBboxPage(p)
+	if !strings.Contains(page, "Figure 3 shows how the queue drains") {
+		t.Errorf("prose opening with a figure reference was dropped:\n%s", page)
+	}
+	if strings.Contains(page, "Queue length over time") {
+		t.Errorf("caption was kept:\n%s", page)
+	}
+	if n := strings.Count(page, StreamBarrier); n != 1 {
+		t.Errorf("got %d stream barriers, want 1, where the caption was:\n%s", n, page)
+	}
+}

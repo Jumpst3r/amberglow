@@ -151,18 +151,10 @@ func loadFullContextSources(ctx context.Context, userID string, docs []*db.Docum
 				}
 				return nil, fmt.Errorf("papers exceed the full-text budget (%d chars)", fullContextMaxChars)
 			}
-			sources = append(sources, Source{
-				DocID:          doc.ID,
-				FileName:       c.FileName,
-				Page:           c.Page,
-				SectionHeading: c.SectionHeading,
-				Text:           c.Text,
-				Score:          1,
-				Authors:        c.Authors,
-				Description:    c.Description,
-				Version:        c.Version,
-				ChunkIndex:     c.ChunkIndex,
-			})
+			src := sourceFromResult(c)
+			src.DocID = doc.ID
+			src.Score = 1
+			sources = append(sources, src)
 		}
 	}
 	return sources, nil
@@ -227,10 +219,9 @@ func RunPipelineFullContextStream(ctx context.Context, id, query, userID string,
 		docIDs[i] = d.ID
 		pages += d.PageCount
 	}
+	rootSpan.SetAttributes(conversationAttrs(ctx, id)...)
 	rootSpan.SetAttributes(
 		attribute.String("gen_ai.operation.name", "chat"),
-		attribute.String("conversation.id", id),
-		threadAttr(ctx, id),
 		tracing.LLMContentAttr(ctx, "gen_ai.prompt", query),
 		attribute.Int("rag.full_context.docs", len(docs)),
 		attribute.Int("rag.full_context.pages", pages),
@@ -240,7 +231,7 @@ func RunPipelineFullContextStream(ctx context.Context, id, query, userID string,
 
 	// The guard reads the question while the papers load: a first question
 	// has no plan, so the answer waits on nothing else.
-	decisionCh := routeRequestAsync(ctx, query, routeScope{SingleDoc: len(docs) == 1, FollowUp: hist.isFollowUp()})
+	decisionCh := routeRequestAsync(ctx, query, routeScope{SingleDoc: len(docs) == 1, Collection: len(docs) > 1, Papers: true, FollowUp: hist.isFollowUp()})
 
 	// Load the papers before anything is shown: if that fails, the caller
 	// can run retrieval instead without the reader seeing a restart.
@@ -285,10 +276,10 @@ func RunPipelineFullContextStream(ctx context.Context, id, query, userID string,
 	}
 	emitStage(emit, "read", "done")
 
-	decision := <-decisionCh
-	rootSpan.SetAttributes(attribute.String("rag.policy.decision", string(decision)))
-	if decision != RequestAllow {
-		return guardedResponse(id, query, traceUUID, decision), nil
+	// Nothing was searched, so there is no first search to override a
+	// "clarify" with.
+	if reply := policyReply(ctx, rootSpan, id, query, traceUUID, <-decisionCh, firstSearch{}, sources); reply != nil {
+		return reply, nil
 	}
 
 	emitStage(emit, "generating", "running")
@@ -299,7 +290,11 @@ func RunPipelineFullContextStream(ctx context.Context, id, query, userID string,
 	)
 
 	var answer *CitedAnswer
-	var emitterJSON string // the raw first-pass answer, for a grounding repair
+	var rawJSON string // the answer as the model wrote it
+	basis := basisFullPaper
+	if len(docs) > 1 {
+		basis = basisFullTexts
+	}
 	var pending *pendingText
 	if selfCritique {
 		draftJSON, derr := generateDraftAnswer(ctx, messages, answerModel)
@@ -321,13 +316,13 @@ func RunPipelineFullContextStream(ctx context.Context, id, query, userID string,
 			includeBiblio: true,
 			onIteration:   func(iter int) { emitCritiqueProgress(emit, iter) },
 		})
-		answer = &draft
+		answer, rawJSON = &draft, draftJSON
 		var final CitedAnswer
 		if err := json.Unmarshal([]byte(finalJSON), &final); err != nil {
 			logging.Ctx(ctx).Warnf("[conversation %s] self-critique final answer unparsable, falling back to draft: %v", id, err)
 			rootSpan.SetAttributes(attribute.Bool("rag.self_critique.degraded", true))
 		} else {
-			answer = &final
+			answer, rawJSON = &final, finalJSON
 		}
 	} else {
 		deltaCh, _ := llm.ChatCompletionStreamWithModel(ctx, messages, answerModel,
@@ -358,7 +353,7 @@ func RunPipelineFullContextStream(ctx context.Context, id, query, userID string,
 			rootSpan.SetStatus(codes.Error, streamErr.Error())
 			return nil, streamErr
 		}
-		emitterJSON = emitter.FullJSON()
+		rawJSON = emitter.FullJSON()
 		var perr error
 		answer, perr = emitter.ParsedAnswer()
 		if perr != nil {
@@ -380,16 +375,16 @@ func RunPipelineFullContextStream(ctx context.Context, id, query, userID string,
 		recordGroundingCounts(ctx, rootSpan, grounding)
 		var repaired *CitedAnswer
 		if !selfCritique {
-			repaired, _ = repairGrounding(ctx, rootSpan, messages, answerModel, emitterJSON, counts, grounding, sources, nil)
+			repaired, _ = repairGrounding(ctx, rootSpan, messages, answerModel, rawJSON, counts, grounding, sources, nil)
 		}
 		if repaired == nil {
-			rootSpan.SetStatus(codes.Error, errAnswerNotGrounded.Error())
-			return ungroundedResponse(id, query, traceUUID), nil
+			return unansweredReply(ctx, rootSpan, id, query, traceUUID, hist.resolvedQuery(query), basis, firstSearch{}, notGroundedError(rawJSON)), nil
 		}
 		answer = repaired
 	} else {
 		recordGroundingCounts(ctx, rootSpan, grounding)
 	}
+	answer = settleNotStated(answer, basis, query, hist.resolvedQuery(query))
 	cited := pruneToCitedSources(answer, sources)
 	stats.recordContext(len(sources))
 	rootSpan.SetAttributes(attribute.Int("rag.full_context.cited_sources", len(cited)))

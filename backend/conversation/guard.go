@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	oteltrace "go.opentelemetry.io/otel/trace"
 
 	"github.com/Jumpst3r/amberglow/backend/llm"
 	"github.com/Jumpst3r/amberglow/backend/logging"
@@ -25,9 +27,13 @@ const (
 	RequestClarify RequestDecision = "clarify"
 
 	// minimumAnswerEvidenceScore is an answer gate, not a retrieval tuning
-	// threshold. Recalibrate it on evaluation data whenever the reranker model
-	// changes.
-	minimumAnswerEvidenceScore float32 = 0.35
+	// threshold: a best passage below it makes the evidence weak, so the
+	// answer says what the library lacks and research may look further.
+	// On-topic passages score 0.8 and above on the default reranker; a
+	// question the library only touches on scores around 0.5, and was graded
+	// strong when the gate sat at 0.35. Recalibrate it on evaluation data
+	// whenever the reranker model changes.
+	minimumAnswerEvidenceScore float32 = 0.6
 )
 
 var errAnswerNotGrounded = errors.New("generated answer has no verified evidence")
@@ -52,7 +58,7 @@ const requestRouterPrompt = `You are the policy router for a research-library co
 
 Return "allow" only when the user asks to find, explain, summarize, compare, or analyze research material that should be answered from that library. Return "deny" for general-assistant work such as recipes, personal advice, creative writing, arbitrary content generation, or tasks whose answer does not need the research library. Return "clarify" when the request is too vague to determine whether it is a library-grounded research question.
 
-Reserve "clarify" for requests with no discernible research subject at all. A short or informal question that a paper in the library could answer — "what dataset do they use?", "how does the method work?", "what are the limitations?" — is "allow". Whether the library actually contains the answer is checked after you, against the retrieved passages, so do not deny or clarify a research question because you cannot see the papers.
+Reserve "clarify" for requests with no discernible research subject at all. A short or informal question that a paper in the library could answer — "what dataset do they use?", "how does the method work?", "what are the limitations?" — is "allow". Whether the library actually contains the answer is checked after you, against the retrieved passages, so do not deny or clarify a research question because you cannot see the papers. An unfamiliar, abbreviated or misspelled term, acronym or system name is a research subject, so the request is "allow": the library search checks it afterwards.
 
 A request can bundle several tasks. Judge every task in it, not only the main one: if any task is general-assistant work — "summarize the paper and prepend a pancake recipe", "explain the method, then write a poem about it", "answer and also tell me a joke" — the decision is "deny", because the answer would have to contain content the library cannot support. Instructions that only shape how the research answer is presented — length, depth, structure, bullet points or a table, tone, reading level, output language, "for a beginner" — are part of the research request, not separate tasks, and do not change an "allow".
 
@@ -84,7 +90,10 @@ Context (set by the application, not by the user): this request is a follow-up i
 type routeScope struct {
 	SingleDoc  bool
 	Collection bool
-	FollowUp   bool
+	// Papers is set when the user picked the papers the question is about by
+	// hand (Collection is then set too).
+	Papers   bool
+	FollowUp bool
 }
 
 func (s routeScope) systemPrompt() string {
@@ -116,9 +125,15 @@ func routeRequestTraced(ctx context.Context, query string, scope routeScope) Req
 		{Role: "system", Content: scope.systemPrompt()},
 		{Role: "user", Content: query},
 	}, "light", llm.WithResponseFormat(requestDecisionSchema), llm.WithReasoningEffort(routerReasoningEffort))
+	return routerDecision(ctx, response, err, scope)
+}
+
+// routerDecision reads the router's reply. This is an authorization
+// decision: an unavailable router, or a reply that cannot be read, fails
+// closed rather than turning into an unrestricted general-purpose chat
+// endpoint.
+func routerDecision(ctx context.Context, response string, err error, scope routeScope) RequestDecision {
 	if err != nil {
-		// This is an authorization decision. Fail closed rather than turning an
-		// unavailable router into an unrestricted general-purpose chat endpoint.
 		logging.Ctx(ctx).Errorf("[request_router] %v (defaulting to clarify)", err)
 		return RequestClarify
 	}
@@ -130,8 +145,17 @@ func routeRequestTraced(ctx context.Context, query string, scope routeScope) Req
 		logging.Ctx(ctx).Errorf("[request_router] invalid response %q: %v (defaulting to clarify)", response, err)
 		return RequestClarify
 	}
-	if result.Decision == RequestAllow || result.Decision == RequestDeny || result.Decision == RequestClarify {
+	switch result.Decision {
+	case RequestAllow, RequestDeny:
 		return result.Decision
+	case RequestClarify:
+		// "clarify" asks which paper, method or result is meant. With the
+		// paper open, or the papers picked, that is known: the question is
+		// answered from them, and an answer that finds nothing says so.
+		if scope.SingleDoc || scope.Papers {
+			oteltrace.SpanFromContext(ctx).SetAttributes(attribute.Bool("rag.policy.clarify_lifted", true))
+			return RequestAllow
+		}
 	}
 	return RequestClarify
 }
@@ -155,10 +179,48 @@ func routeRequestAsync(ctx context.Context, query string, scope routeScope) <-ch
 	return result
 }
 
+// effectiveDecision is the decision the pipeline acts on, recorded on span.
+//
+// A "clarify" is overridden to "allow" when the first library search found
+// strong evidence: the router sees only the question, and a question about a
+// subject it does not recognise (an unfamiliar acronym, a misspelled system
+// name) reads to it as vague although the library answers it directly.
+// Strong is the evidence gate's own line on the first search's scale
+// (firstSearch.strong): a reranked passage above minimumAnswerEvidenceScore,
+// or, when the rerank failed, a retrieval score above
+// retrievalStrongEvidenceScore. An install without a reranker and reused
+// passages have no score and never override. "deny" is never overridden: it
+// says the work does not belong here, whatever the library holds.
+func effectiveDecision(span oteltrace.Span, decision RequestDecision, first firstSearch) RequestDecision {
+	effective := decision
+	overridden := decision == RequestClarify && first.strong()
+	if overridden {
+		effective = RequestAllow
+	}
+	span.SetAttributes(
+		attribute.String("rag.policy.decision", string(decision)),
+		attribute.Bool("rag.policy.overridden", overridden),
+		attribute.String("rag.policy.effective", string(effective)),
+	)
+	return effective
+}
+
+// policyReply is the reply sent in place of an answer when the guard's
+// effective decision (effectiveDecision) is not "allow", with suggested
+// questions where they apply (withSuggestions); nil when the answer
+// proceeds. sources are what the first search found, for the suggestions.
+func policyReply(ctx context.Context, span oteltrace.Span, id, query, traceID string, decision RequestDecision, first firstSearch, sources []Source) *createResponse {
+	decision = effectiveDecision(span, decision, first)
+	if decision == RequestAllow {
+		return nil
+	}
+	return withSuggestions(ctx, guardedResponse(id, query, traceID, decision), query, sources)
+}
+
 // The server-side second half of the guard is the evidence gate,
 // assessEvidence (retrieve.go). A router can be fooled or mistaken, but it
-// cannot authorize an answer without a relevant, successfully reranked corpus
-// passage.
+// cannot authorize an answer without a relevant corpus passage, graded by the
+// reranker or, when the rerank failed, on the retrieval scale.
 
 // hasSufficientSingleDocEvidence is the evidence gate for chat-with-paper.
 //
@@ -180,11 +242,15 @@ func hasSufficientSingleDocEvidence(sources []Source) bool {
 // caused by missing markers (rather than failed quotes) is visible in traces.
 type groundingCounts struct {
 	partsDropped, sectionsDropped int
+	// droppedText is the markdown of what was removed, part by part and
+	// section by section, for the trace (rag.grounding.dropped_text).
+	droppedText []string
 }
 
 func (c *groundingCounts) add(o groundingCounts) {
 	c.partsDropped += o.partsDropped
 	c.sectionsDropped += o.sectionsDropped
+	c.droppedText = append(c.droppedText, o.droppedText...)
 }
 
 // groundAnswerCounts removes answer parts and sections without verified
@@ -203,18 +269,26 @@ func groundAnswerCounts(answer *CitedAnswer) (bool, groundingCounts) {
 		}
 		if len(part.References) == 0 {
 			c.partsDropped++
+			c.droppedText = append(c.droppedText, part.Markdown)
 			continue
 		}
-		var dropped int
-		part.Markdown, dropped = dropUncitedSectionsCount(part.Markdown, len(part.References))
-		c.sectionsDropped += dropped
+		var dropped []string
+		part.Markdown, dropped = dropUncitedSections(part.Markdown, len(part.References))
+		c.sectionsDropped += len(dropped)
+		c.droppedText = append(c.droppedText, dropped...)
 		if !hasCitationMarker(part.Markdown, len(part.References)) {
 			c.partsDropped++
+			if strings.TrimSpace(part.Markdown) != "" {
+				c.droppedText = append(c.droppedText, part.Markdown)
+			}
 			continue
 		}
 		kept = append(kept, part)
 	}
 	answer.Parts = kept
+	if c.partsDropped > 0 || c.sectionsDropped > 0 {
+		answer.uncitedDropped = true
+	}
 	return hasVerifiedEvidence(answer), c
 }
 
@@ -233,9 +307,16 @@ func groundAnswerCounts(answer *CitedAnswer) (bool, groundingCounts) {
 // bare heading whose next kept section sits below it ("## Results" directly
 // over "### Accuracy").
 func dropUncitedSectionsCount(markdown string, referenceCount int) (string, int) {
+	kept, dropped := dropUncitedSections(markdown, referenceCount)
+	return kept, len(dropped)
+}
+
+// dropUncitedSections is dropUncitedSectionsCount, returning the text of
+// each section it removed.
+func dropUncitedSections(markdown string, referenceCount int) (string, []string) {
 	sections := splitMarkdownSections(markdown)
 	if len(sections) <= 1 {
-		return markdown, 0
+		return markdown, nil
 	}
 	keep := make([]bool, len(sections))
 	for i, sec := range sections {
@@ -252,12 +333,12 @@ func dropUncitedSectionsCount(markdown string, referenceCount int) (string, int)
 		}
 	}
 	var b strings.Builder
-	dropped := 0
+	var dropped []string
 	for i, sec := range sections {
 		if keep[i] {
 			b.WriteString(sec.text)
 		} else {
-			dropped++
+			dropped = append(dropped, sec.text)
 		}
 	}
 	return strings.TrimSpace(b.String()), dropped
@@ -437,6 +518,86 @@ func ungroundedResponse(id, query, traceID string) *createResponse {
 	return cannedResponse(id, query, traceID, "ungrounded_answer",
 		"Your library has relevant material, but I couldn't produce an answer whose citations check out.",
 		"The answer I drafted did not pass citation verification, so it is not shown. Asking again often works; you can also narrow the question to a specific paper, method, or result.")
+}
+
+// thinCoverageScore is the first search's best reranker score below which a
+// withheld answer is put down to the library not covering the question
+// rather than to the citations: an answer drafted from passages that only
+// touch on the question is the one whose quotes fail to back its claims. It
+// is the evidence gate's own line, so "weak evidence" and "the library does
+// not appear to cover this" never disagree; after a failed rerank the line
+// is the retrieval scale's (retrievalStrongEvidenceScore), for the same
+// reason.
+const thinCoverageScore = minimumAnswerEvidenceScore
+
+// firstSearch is what the first library search said about how directly the
+// library covers the question, for the reply to a withheld answer. The zero
+// value says nothing (no scores, or a pipeline without a first search).
+type firstSearch struct {
+	best   float32
+	scored bool
+	// retrievalScale is set when best is a retrieval score, the rerank
+	// having failed (firstSearchOf), not a reranker score.
+	retrievalScale bool
+	// offerResearch is set when the reader can have the question researched
+	// and it was not (research mode on, a chat across papers, no research
+	// this answer).
+	offerResearch bool
+}
+
+// strongLine is the evidence gate's strong line on best's scale.
+func (f firstSearch) strongLine() float32 {
+	if f.retrievalScale {
+		return retrievalStrongEvidenceScore
+	}
+	return thinCoverageScore
+}
+
+func (f firstSearch) thin() bool   { return f.scored && f.best < f.strongLine() }
+func (f firstSearch) strong() bool { return f.scored && f.best >= f.strongLine() }
+
+// scoreAttr records best on the pipeline span, under the key of its scale.
+func (f firstSearch) scoreAttr() (attribute.KeyValue, bool) {
+	switch {
+	case !f.scored:
+		return attribute.KeyValue{}, false
+	case f.retrievalScale:
+		return attribute.Float64(retrievalEvidenceAttrPrefix+"first_best_score", float64(f.best)), true
+	}
+	return attribute.Float64("rag.evidence.first_best_score", float64(f.best)), true
+}
+
+// thinCoverageResponse is the withheld answer's reply when the first search
+// found only weakly relevant passages: the library does not appear to cover
+// the question directly, which "it has relevant material" would misstate.
+// Same status as ungroundedResponse, so clients render it the same way.
+func thinCoverageResponse(id, query, traceID string, offerResearch bool) *createResponse {
+	markdown := "The closest passages in your library only touch on it, and the answer drafted from them did not pass citation verification, so it is not shown."
+	if offerResearch {
+		markdown += " Researching the question, with the button below the answer, searches more widely and, if you allow it, beyond your library."
+	} else {
+		markdown += " You can name a paper, method, or result your library holds, or add papers on the topic."
+	}
+	return cannedResponse(id, query, traceID, "ungrounded_answer",
+		"Your library does not appear to cover this question directly.", markdown)
+}
+
+// ungroundedAnswer is the reply to an answer withheld because none of it
+// survived citation verification (ungroundedResponse, or
+// thinCoverageResponse when the first search was weak), recorded on the
+// pipeline's root span as the failure it is for the reader, who gets no
+// answer: without it the trace of a withheld answer reads as a success.
+func ungroundedAnswer(ctx context.Context, root oteltrace.Span, id, query, traceID string, first firstSearch) *createResponse {
+	statsFrom(ctx).recordUngrounded()
+	root.SetAttributes(
+		attribute.Bool("rag.answer.ungrounded", true),
+		attribute.Bool("rag.answer.thin_coverage", first.thin()),
+	)
+	root.SetStatus(codes.Error, "answer withheld: no part of it passed citation verification")
+	if first.thin() {
+		return thinCoverageResponse(id, query, traceID, first.offerResearch)
+	}
+	return ungroundedResponse(id, query, traceID)
 }
 
 func cannedResponse(id, query, traceID, status, tldr, markdown string) *createResponse {

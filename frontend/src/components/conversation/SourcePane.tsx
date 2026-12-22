@@ -8,6 +8,7 @@ import DocAiSummary from "../library/DocAiSummary";
 import DocPaneHighlights from "../DocPaneHighlights";
 import LazyPaneFallback from "../LazyPaneFallback";
 import type { ActivePdf } from "../../types/conversation";
+import RichText from "../RichText";
 
 const PdfViewer = lazy(() => import("../PdfViewer"));
 const DocPaneNotes = lazy(() => import("../library/DocPaneNotes"));
@@ -232,11 +233,15 @@ export default function SourcePane({
       {tab === "pdf" ? (
         <div className="doc-summary-pane-body doc-summary-pane-body--pdf">
           <Suspense fallback={<LazyPaneFallback />}>
+            {/* One viewer per paper: a citation of another passage moves it
+                from where the reader is (see pdf/citationNav.ts) rather than
+                re-keying it, which reloaded the paper from page one. */}
             <PdfViewer
-              key={`${activePdf.docId}-${activePdf.page}-${activePdf.highlightText}`}
+              key={docId}
               docId={docId}
               highlightText={activePdf.highlightText}
               highlightPage={activePdf.page}
+              highlightRequest={activePdf.request}
               externalHighlights={highlights}
               onHighlightsChange={setHighlights}
               scrollToPage={scrollToPage}
@@ -262,7 +267,7 @@ export default function SourcePane({
             {abstract && (
               <aside className="doc-pane-abstract doc-summary-layout__aside">
                 <h3 className="doc-pane-abstract__label">Abstract</h3>
-                <p className="doc-pane-abstract__text">{abstract}</p>
+                <p className="doc-pane-abstract__text"><RichText text={abstract} mode="math" /></p>
               </aside>
             )}
             <div className="doc-summary-layout__main">

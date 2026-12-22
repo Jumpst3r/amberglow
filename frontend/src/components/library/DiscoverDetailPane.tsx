@@ -7,6 +7,7 @@ import { UnpaywallImportButton } from "./discoveryPrimitives";
 import { collectionLabel, type DiscoverySeed } from "../../lib/discovery";
 import { NO_PDF_HINT } from "../../lib/discoveredImport";
 import DocPaneNavbar, { type PaneNav } from "./DocPaneNavbar";
+import RichText from "../RichText";
 
 /** A discovered (not-yet-imported) paper, as returned by the author-discovery
  *  endpoint and enriched with OpenAlex metadata. */
@@ -375,7 +376,7 @@ export default function DiscoverDetailPane({ work, overlap, overlapHeading = "Bu
                 )}
               </p>
             ) : work.abstract ? (
-              <p className="discover-detail-prose">{work.abstract}</p>
+              <p className="discover-detail-prose"><RichText text={work.abstract} mode="math" /></p>
             ) : (
               <p className="discover-detail-prose discover-detail-noabstract">OpenAlex has no abstract for this paper.</p>
             )}

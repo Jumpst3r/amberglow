@@ -19,6 +19,7 @@ import {
   sortCollections,
   type DiscoveryCollection,
 } from "../../lib/discovery";
+import RichText from "../RichText";
 
 /**
  * Outside citers each library paper brings onto the map. The map has the
@@ -449,7 +450,7 @@ function MapCardDetails({ work, loading, error, onRetry }: {
           <span className="skeleton-line skeleton-line--60" />
         </div>
       ) : work.abstract ? (
-        <p className="dsc-mapcard__abstract">{work.abstract}</p>
+        <p className="dsc-mapcard__abstract"><RichText text={work.abstract} mode="math" /></p>
       ) : error ? (
         <p className="dsc-mapcard__meta">
           Couldn't load the abstract.{" "}

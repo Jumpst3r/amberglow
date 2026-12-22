@@ -48,4 +48,13 @@ func TestListFollowUps(t *testing.T) {
 	if none, _ := ListFollowUps(ids[1]); len(none) != 0 {
 		t.Errorf("a follow-up has no follow-ups of its own, got %d", len(none))
 	}
+
+	// GetConversation says which rows are follow-ups, so the handler lists
+	// follow-ups only under a thread's first turn.
+	if root, err := GetConversation(ids[0]); err != nil || root.ParentConversationID != "" {
+		t.Errorf("root parent = %q, %v; want none", root.ParentConversationID, err)
+	}
+	if fu, err := GetConversation(ids[1]); err != nil || fu.ParentConversationID != ids[0] {
+		t.Errorf("follow-up parent = %q, %v; want %s", fu.ParentConversationID, err, ids[0])
+	}
 }
