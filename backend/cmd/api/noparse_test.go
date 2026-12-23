@@ -40,6 +40,8 @@ var forbiddenParserCalls = map[string]bool{
 	"rag.ExtractBboxPagesDebug":     true,
 	"rag.ExtractArtifactCandidates": true,
 	"rag.GenerateAndStoreThumbnail": true,
+	"rag.ExtractFigures":            true,
+	"rag.WriteFiguresDebug":         true,
 }
 
 func TestAPIPackagesDoNotRunPDFParsers(t *testing.T) {

@@ -14,8 +14,8 @@ import (
 const SignupOverdueAfter = 30 * time.Minute
 
 // StartBackground runs the console's periodic work until stop closes: alerting
-// on overdue signups, taking the daily size snapshot and starting maintenance
-// jobs whose schedule is due. All are safe to run in several processes: the
+// on overdue signups, taking the daily size snapshot, starting maintenance
+// jobs whose schedule is due and carrying on an interrupted figure backfill. All are safe to run in several processes: the
 // overdue claim and the snapshot insert are each once-only in the database,
 // and at most one run of a job is live at a time.
 func StartBackground(stop <-chan struct{}) {
@@ -42,6 +42,7 @@ func runBackgroundOnce() {
 		}
 	}
 	runDueSchedules()
+	resumeBackfillFigures()
 }
 
 // reviewsSignups reports whether new accounts wait for an admin to review

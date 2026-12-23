@@ -62,6 +62,9 @@ func processCleanupItem(it db.DocumentCleanupItem) {
 	if err := blob.DeletePrefix(context.Background(), blob.PageRangePrefix(it.DocID)); err != nil {
 		logging.Errorf("[cleanup] page-range cache delete %s: %v", it.DocID, err)
 	}
+	if err := blob.DeletePrefix(context.Background(), blob.FigurePrefix(it.DocID)); err != nil {
+		logging.Errorf("[cleanup] figures delete %s: %v", it.DocID, err)
+	}
 	if err := blob.DeletePDF(blob.ThumbnailBlobName(it.DocID)); err != nil {
 		logging.Errorf("[cleanup] thumbnail delete %s: %v", it.DocID, err)
 	}

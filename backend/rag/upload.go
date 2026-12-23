@@ -601,6 +601,7 @@ func processIndexing(job *jobs.Job, docItems []DocItem, artifactCandidates []Art
 			if err := GenerateAndStoreThumbnail(meta.DocID, pdfPath); err != nil {
 				logging.Ctx(summaryCtx).Errorf("[job %s] reembed: thumbnail for %s skipped: %v", job.ID(), meta.DocID, err)
 			}
+			queueFigures(meta.DocID, meta.BlobName)
 		}
 		logging.Ctx(usageCtx).Infof("[job %s] reembed: rewrote %d chunks for doc %s", job.ID(), len(chunks), meta.DocID)
 		return nil
@@ -719,6 +720,7 @@ func processIndexing(job *jobs.Job, docItems []DocItem, artifactCandidates []Art
 		if err := GenerateAndStoreThumbnail(meta.DocID, pdfPath); err != nil {
 			logging.Ctx(usageCtx).Errorf("[job %s] thumbnail for %s skipped: %v", job.ID(), meta.DocID, err)
 		}
+		queueFigures(meta.DocID, meta.BlobName)
 
 		if meta.ReadLater {
 			if err := db.SetReadLater(meta.DocID, meta.UserID, true); err != nil {

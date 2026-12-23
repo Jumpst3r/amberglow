@@ -106,6 +106,13 @@ func (j *managedJob) running() bool {
 	return j.runID != ""
 }
 
+// currentRun is the id of this replica's live run, "" when it has none.
+func (j *managedJob) currentRun() string {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.runID
+}
+
 // status is the job's status payload: the live progress when this replica is
 // running it, otherwise the newest run as recorded, with "running", "status",
 // "trigger", "started_by", "started_at", "finished_at" and "cancel_requested"

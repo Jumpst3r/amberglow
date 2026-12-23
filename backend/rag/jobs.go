@@ -136,6 +136,7 @@ func StartWorker() {
 		logging.GoForever("rag.extractWorker", func() { extractWorker(i) })
 	}
 	logging.GoForever("rag.enrichmentWorker", func() { enrichmentWorker() })
+	logging.GoForever("rag.figureWorker", func() { figureWorker() })
 	logging.GoForever("rag.maintenanceWorker", func() { maintenanceWorker() })
 }
 
@@ -254,6 +255,9 @@ func (t *inflightTracker) drain(timeout time.Duration) int {
 func StopWorker(timeout time.Duration) {
 	if open := inflight.drain(timeout); open > 0 {
 		logging.Warnf("[worker] %d pipeline(s) still running after %s; releasing their claims", open, timeout)
+	}
+	if err := db.ReleaseFigureClaims(workerID + "-"); err != nil {
+		logging.Errorf("[worker] release figure claims on shutdown: %v", err)
 	}
 	n, err := db.ReleasePDFWorkClaims(workerID + "-")
 	if err != nil {
@@ -391,6 +395,12 @@ func maintenanceWorker() {
 			logging.Errorf("[maintenance] reclaim stale enrichment: %v", err)
 		} else if n > 0 {
 			logging.Infof("[maintenance] reclaimed %d stale enrichment item(s)", n)
+		}
+
+		if n, err := db.ReclaimStaleFigureJobs(staleClaimTimeout); err != nil {
+			logging.Errorf("[maintenance] reclaim stale figures: %v", err)
+		} else if n > 0 {
+			logging.Infof("[maintenance] reclaimed %d stale figure item(s)", n)
 		}
 
 		jobs.R.Prune(JobType, maxJobHistory)

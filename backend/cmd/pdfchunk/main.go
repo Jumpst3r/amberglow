@@ -12,6 +12,7 @@
 //	items    — []DocItem after paragraph extraction and heading detection
 //	abstract — the abstract ExtractAbstract recovers from those items
 //	chunks   — []Chunk after RecursiveChunk (default)
+//	figures  — the figures and tables found, their images written to --out
 package main
 
 import (
@@ -28,9 +29,10 @@ import (
 )
 
 func main() {
-	stage := flag.String("stage", "chunks", "pipeline stage to print: raw | items | abstract | chunks")
+	stage := flag.String("stage", "chunks", "pipeline stage to print: raw | items | abstract | chunks | figures")
+	outDir := flag.String("out", ".", "directory for the images of --stage figures")
 	flag.Usage = func() {
-		fmt.Fprintf(os.Stderr, "Usage: pdfchunk [--stage raw|items|abstract|chunks] <pdf-path>\n")
+		fmt.Fprintf(os.Stderr, "Usage: pdfchunk [--stage raw|items|abstract|chunks|figures] <pdf-path>\n")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -52,8 +54,12 @@ func main() {
 		printAbstract(path)
 	case "chunks":
 		printChunks(path)
+	case "figures":
+		figs, err := rag.WriteFiguresDebug(path, *outDir)
+		fatal(err)
+		printJSON(figs)
 	default:
-		fmt.Fprintf(os.Stderr, "unknown stage %q — want raw, items, abstract, or chunks\n", *stage)
+		fmt.Fprintf(os.Stderr, "unknown stage %q — want raw, items, abstract, chunks, or figures\n", *stage)
 		os.Exit(1)
 	}
 }
