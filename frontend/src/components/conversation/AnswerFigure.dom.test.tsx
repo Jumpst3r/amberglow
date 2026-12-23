@@ -95,7 +95,30 @@ describe("figures in an answer", () => {
     const table: Source = { ...sources[1], figure: { ...sources[1].figure!, key: "table-1", kind: "table", label: "Table 1" } };
     const el = mount(renderMarkdownAnswer("First.\n\n{fig:2,3}\n\nSecond", "", [...sources, table], new Map(), () => {}));
     const row = el.querySelector(".structured-answer > .answer-figures")!;
-    expect([...row.children].map((c) => c.className)).toEqual(["answer-figure answer-figure--figure", "answer-figure answer-figure--table"]);
+    expect([...row.children].map((c) => c.querySelector("strong")!.textContent)).toEqual(["Figure 2", "Table 1"]);
+  });
+
+  it("shows every copy of a figure an answer has twice", () => {
+    const src: Source[] = [sources[0], { ...sources[1], figure: { ...sources[1].figure!, key: "figure-9" } }];
+    const el = mount(renderMarkdownAnswer("First.\n\n{fig:2}\n\nSecond.\n\n{fig:2}", "", src, new Map(), () => {}));
+    for (const img of el.querySelectorAll("img")) act(() => void img.dispatchEvent(new Event("load")));
+    expect(el.querySelectorAll(".answer-figure--paper")).toHaveLength(2);
+  });
+
+  it("lets the reader switch a figure between light and dark, and keeps it", () => {
+    const el = mount(render(answer));
+    const figure = () => el.querySelector(".answer-figure")!;
+    expect(figure().className).toContain("--unread");
+    expect(el.querySelector(".answer-figure__ground")).toBeNull();
+    // No pixels to read here, so it keeps its paper.
+    act(() => void el.querySelector("img")!.dispatchEvent(new Event("load")));
+    expect(figure().className).toContain("--paper");
+    act(() => el.querySelector<HTMLButtonElement>(".answer-figure__ground")!.click());
+    expect(figure().className).toContain("--dark");
+    // The same figure drawn anew, as when a stream ends.
+    act(() => root!.render(<div key="new">{render(answer)}</div>));
+    expect(figure().className).toContain("--dark");
+    expect(el.querySelector(".answer-figure__ground")!.textContent).toBe("Light version");
   });
 
   it("exports a figure as its label, paper, page and caption", () => {

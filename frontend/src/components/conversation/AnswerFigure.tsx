@@ -1,6 +1,7 @@
 import { useContext, useId, useState, type CSSProperties } from "react";
 import RichText from "../RichText";
 import { FigureImageContext, captionRoom, captionText, figureSize } from "../../lib/figures";
+import { knownGround, readGround, rememberChoice, rememberRead, type Ground } from "../../lib/figureGround";
 import type { Source, SourceFigure } from "../../types/conversation";
 
 /** Captions longer than this start cut to a few lines. */
@@ -31,11 +32,15 @@ export default function AnswerFigures({ items }: { items: FigureItem[] }) {
  * A figure or table of a paper, as printed: the image, its caption, and the
  * paper and page it is from. A click on the image opens the PDF there, like a
  * citation. How large it is follows from its shape (figureSize); where the
- * caption goes, from the width of the column (.answer-figure).
+ * caption goes, from the width of the column (.answer-figure). In dark mode
+ * line art is shown light on dark and the rest on white paper (figureGround);
+ * the reader can switch either.
  */
 function AnswerFigure({ source, onOpen }: FigureItem) {
   const { figure } = source;
   const imageUrl = useContext(FigureImageContext);
+  const src = imageUrl(source.doc_id, figure.key);
+  const [ground, setGround] = useState<Ground | null>(() => knownGround(src));
   const [failed, setFailed] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const captionId = useId();
@@ -54,8 +59,19 @@ function AnswerFigure({ source, onOpen }: FigureItem) {
       } as CSSProperties
     : undefined;
 
+  const onLoad = (img: HTMLImageElement) => {
+    // Another copy of the figure may have been read, or switched, before.
+    if (!knownGround(src)) rememberRead(src, readGround(img));
+    setGround(knownGround(src));
+  };
+  const switchGround = () => {
+    const next = ground === "dark" ? "paper" : "dark";
+    rememberChoice(src, next);
+    setGround(next);
+  };
+
   return (
-    <figure className={`answer-figure answer-figure--${figure.kind === "table" ? "table" : "figure"}`} style={style}>
+    <figure className={`answer-figure answer-figure--${ground ?? "unread"}`} style={style}>
       {failed ? (
         <p className="answer-figure__missing">This image could not be loaded.</p>
       ) : (
@@ -68,12 +84,13 @@ function AnswerFigure({ source, onOpen }: FigureItem) {
             title="Open in the PDF"
           >
             <img
-              src={imageUrl(source.doc_id, figure.key)}
+              src={src}
               alt={figure.label}
               aria-describedby={captionId}
               width={size ? figure.width : undefined}
               height={size ? figure.height : undefined}
               decoding="async"
+              onLoad={(e) => onLoad(e.currentTarget)}
               onError={() => setFailed(true)}
             />
           </button>
@@ -92,6 +109,11 @@ function AnswerFigure({ source, onOpen }: FigureItem) {
           {long && (
             <button type="button" className="answer-figure__more" onClick={() => setExpanded((v) => !v)} aria-expanded={expanded}>
               {expanded ? "Shorter caption" : "Full caption"}
+            </button>
+          )}
+          {ground && !failed && (
+            <button type="button" className="answer-figure__more answer-figure__ground" onClick={switchGround} aria-label={`${ground === "dark" ? "Light" : "Dark"} version of ${figure.label}`}>
+              {ground === "dark" ? "Light version" : "Dark version"}
             </button>
           )}
         </p>

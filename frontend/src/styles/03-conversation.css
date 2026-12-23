@@ -3315,21 +3315,30 @@
   mix-blend-mode: multiply;
 }
 
-/* In the dark a table, being text and rules, is shown light on dark with its
-   colours kept. A figure may hold photographs, so it keeps its paper. */
-:root.theme-dark .answer-figure--table .answer-figure__image img {
+/* In the dark, line art is shown light on dark with its colours kept, and
+   what holds photographs or colour scales keeps its paper (figureGround.ts). */
+:root.theme-dark .answer-figure--dark .answer-figure__image img {
   filter: invert(1) hue-rotate(180deg);
   mix-blend-mode: screen;
 }
 
-:root.theme-dark .answer-figure--figure .answer-figure__image {
+:root.theme-dark .answer-figure--paper .answer-figure__image {
   padding: 0.75rem;
   border-radius: var(--radius-md);
   background: #fff;
 }
 
-:root.theme-dark .answer-figure--figure .answer-figure__image img {
+:root.theme-dark .answer-figure--paper .answer-figure__image img {
   mix-blend-mode: normal;
+}
+
+/* No flash of white before the image has been read. */
+:root.theme-dark .answer-figure--unread .answer-figure__image img {
+  opacity: 0;
+}
+
+:root:not(.theme-dark) .answer-figure__ground {
+  display: none;
 }
 
 .answer-figure figcaption {
