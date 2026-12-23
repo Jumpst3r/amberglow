@@ -24,7 +24,7 @@ x-gateway-build: &gateway-build
 
 services:
   setup:
-    image: ${AMBERGLOW_REGISTRY:-ghcr.io/jumpst3r}/amberglow-gateway:${AMBERGLOW_VERSION:-0.2.0} # x-release-please-version
+    image: ${AMBERGLOW_REGISTRY:-ghcr.io/jumpst3r}/amberglow-gateway:${AMBERGLOW_VERSION:-0.3.0} # x-release-please-version
     build: *gateway-build
     entrypoint: ["sh", "/usr/local/lib/amberglow/secrets.sh", "init"]
     environment:
@@ -50,7 +50,7 @@ services:
     restart: "no"
 
   frontend:
-    image: ${AMBERGLOW_REGISTRY:-ghcr.io/jumpst3r}/amberglow-frontend:${AMBERGLOW_VERSION:-0.2.0} # x-release-please-version
+    image: ${AMBERGLOW_REGISTRY:-ghcr.io/jumpst3r}/amberglow-frontend:${AMBERGLOW_VERSION:-0.3.0} # x-release-please-version
     build:
       context: ./frontend
       dockerfile: Dockerfile
@@ -75,7 +75,7 @@ services:
       start_period: 10s
 
   backend:
-    image: ${AMBERGLOW_REGISTRY:-ghcr.io/jumpst3r}/amberglow-api:${AMBERGLOW_VERSION:-0.2.0} # x-release-please-version
+    image: ${AMBERGLOW_REGISTRY:-ghcr.io/jumpst3r}/amberglow-api:${AMBERGLOW_VERSION:-0.3.0} # x-release-please-version
     build:
       context: ./backend
       dockerfile: Dockerfile
@@ -271,7 +271,7 @@ services:
       start_period: 15s
 
   ingestion-worker:
-    image: ${AMBERGLOW_REGISTRY:-ghcr.io/jumpst3r}/amberglow-worker:${AMBERGLOW_VERSION:-0.2.0} # x-release-please-version
+    image: ${AMBERGLOW_REGISTRY:-ghcr.io/jumpst3r}/amberglow-worker:${AMBERGLOW_VERSION:-0.3.0} # x-release-please-version
     build:
       context: ./backend
       dockerfile: Dockerfile
@@ -390,7 +390,7 @@ services:
   # egress allowlist's hosts only, refusing private addresses. It holds no
   # credentials: the worker's requests carry them.
   egress-gateway:
-    image: ${AMBERGLOW_REGISTRY:-ghcr.io/jumpst3r}/amberglow-gateway:${AMBERGLOW_VERSION:-0.2.0} # x-release-please-version
+    image: ${AMBERGLOW_REGISTRY:-ghcr.io/jumpst3r}/amberglow-gateway:${AMBERGLOW_VERSION:-0.3.0} # x-release-please-version
     build: *gateway-build
     networks:
       - backend-net
@@ -425,7 +425,7 @@ services:
   # Desktop, or a server already listening on the bridge) it does nothing.
   # See backend/hostrelay.
   host-relay:
-    image: ${AMBERGLOW_REGISTRY:-ghcr.io/jumpst3r}/amberglow-gateway:${AMBERGLOW_VERSION:-0.2.0} # x-release-please-version
+    image: ${AMBERGLOW_REGISTRY:-ghcr.io/jumpst3r}/amberglow-gateway:${AMBERGLOW_VERSION:-0.3.0} # x-release-please-version
     build: *gateway-build
     command: ["host-relay"]
     network_mode: host
@@ -452,7 +452,7 @@ services:
   # index is built from the current dump. A build takes a while and a few GB.
   dblp-index:
     profiles: ["dblp"]
-    image: ${AMBERGLOW_REGISTRY:-ghcr.io/jumpst3r}/amberglow-dblp-index:${AMBERGLOW_VERSION:-0.2.0} # x-release-please-version
+    image: ${AMBERGLOW_REGISTRY:-ghcr.io/jumpst3r}/amberglow-dblp-index:${AMBERGLOW_VERSION:-0.3.0} # x-release-please-version
     build:
       context: ./backend
       dockerfile: Dockerfile
