@@ -241,7 +241,7 @@ func RunPipelineFullContextStream(ctx context.Context, id, query, userID string,
 
 	// The guard reads the question while the papers load: a first question
 	// has no plan, so the answer waits on nothing else.
-	decisionCh := routeRequestAsync(ctx, query, routeScope{SingleDoc: len(docs) == 1, Collection: len(docs) > 1, Papers: true, FollowUp: hist.isFollowUp()})
+	decisionCh := routeRequestAsync(ctx, query, routeScope{SingleDoc: len(docs) == 1, Collection: len(docs) > 1, Papers: true, FollowUp: hist.isFollowUp(), About: hist.About != nil})
 
 	// Load the papers before anything is shown: if that fails, the caller
 	// can run retrieval instead without the reader seeing a restart.
@@ -276,6 +276,7 @@ func RunPipelineFullContextStream(ctx context.Context, id, query, userID string,
 		statsFrom(ctx).recordPlan(plan, "full_text")
 		emitStage(emit, "contextualize", "done")
 	}
+	settleAbout(ctx, &hist, userID, CollectionScope{DocIDs: docIDs})
 
 	emitStage(emit, "read", "running")
 	ov := <-overviewCh
@@ -292,10 +293,15 @@ func RunPipelineFullContextStream(ctx context.Context, id, query, userID string,
 		return reply, nil
 	}
 
+	// A passage's sources are here already, as part of the papers' text.
+	if hist.About != nil && hist.About.Figure != "" {
+		sources = withAboutSources(hist, sources)
+	}
 	sources = attachFigures(ctx, figureQuestion(query, hist), sources, true)
 
 	emitStage(emit, "generating", "running")
 	messages, contextStr := buildFullContextAnswerMessages(query, sources, overviewMap, hist)
+	messages = withAboutImage(ctx, messages, answerModel, hist, sources)
 	rootSpan.SetAttributes(
 		attribute.Int("rag.context_sources", len(sources)),
 		attribute.Int("rag.context_length", len(contextStr)),
@@ -402,8 +408,10 @@ func RunPipelineFullContextStream(ctx context.Context, id, query, userID string,
 	stats.recordContext(len(sources))
 	rootSpan.SetAttributes(attribute.Int("rag.full_context.cited_sources", len(cited)))
 
+	next := startNextQuestions(ctx, query, hist, answer, cited)
 	emitSources(emit, cited)
 	emitParsedAnswer(answer, emit)
+	answer = next.addTo(ctx, answer)
 	if selfCritique {
 		emitStage(emit, "critique", "done")
 	}

@@ -47,7 +47,7 @@ func ListConversationThread(id, email string, limit int) ([]Conversation, error)
 			SELECT COALESCE(parent_conversation_id, id) AS id
 			FROM conversations WHERE id = $1 AND user_email = $2
 		)
-		SELECT c.id, c.query, COALESCE(c.answer, ''), COALESCE(c.structured_answer, ''), c.sources, COALESCE(c.error, ''), c.created_at
+		SELECT c.id, c.query, COALESCE(c.answer, ''), COALESCE(c.structured_answer, ''), c.sources, COALESCE(c.error, ''), c.created_at, c.about
 		FROM conversations c, root
 		WHERE c.user_email = $2 AND (c.id = root.id OR c.parent_conversation_id = root.id)
 		  AND COALESCE(c.error, '') = ''
@@ -62,8 +62,12 @@ func ListConversationThread(id, email string, limit int) ([]Conversation, error)
 	var out []Conversation
 	for rows.Next() {
 		var c Conversation
-		if err := rows.Scan(&c.ID, &c.Query, &c.Answer, &c.StructuredAnswer, &c.Sources, &c.Error, &c.CreatedAt); err != nil {
+		var about []byte
+		if err := rows.Scan(&c.ID, &c.Query, &c.Answer, &c.StructuredAnswer, &c.Sources, &c.Error, &c.CreatedAt, &about); err != nil {
 			return nil, err
+		}
+		if len(about) > 0 {
+			c.About = about
 		}
 		c.UserEmail = email
 		out = append(out, c)

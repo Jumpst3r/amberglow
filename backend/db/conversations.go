@@ -23,6 +23,9 @@ type Conversation struct {
 	// Stats is the answer's "stats for nerds" (conversation.AnswerStats), or
 	// nil for conversations saved before it was recorded.
 	Stats json.RawMessage `json:"stats,omitempty"`
+	// About is what the question was asked about when the reader pointed at
+	// it (conversation.About), or nil.
+	About json.RawMessage `json:"about,omitempty"`
 }
 
 type ConversationSummary struct {
@@ -41,10 +44,10 @@ func InsertConversation(c *Conversation) error {
 		parentID = &c.ParentConversationID
 	}
 	err := DB.QueryRow(`
-		INSERT INTO conversations (id, user_email, query, rewritten_query, answer, structured_answer, sources, error, message, trace_id, duration_ms, parent_conversation_id, stats)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+		INSERT INTO conversations (id, user_email, query, rewritten_query, answer, structured_answer, sources, error, message, trace_id, duration_ms, parent_conversation_id, stats, about)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
 		RETURNING created_at
-	`, c.ID, c.UserEmail, c.Query, c.RewrittenQuery, c.Answer, c.StructuredAnswer, c.Sources, c.Error, c.Message, c.TraceID, c.DurationMs, parentID, nullableStatsJSON(c.Stats),
+	`, c.ID, c.UserEmail, c.Query, c.RewrittenQuery, c.Answer, c.StructuredAnswer, c.Sources, c.Error, c.Message, c.TraceID, c.DurationMs, parentID, nullableStatsJSON(c.Stats), nullableStatsJSON(c.About),
 	).Scan(&c.CreatedAt)
 	if err == nil && OnConversationSaved != nil && c.UserEmail != "" {
 		OnConversationSaved(c.UserEmail)
@@ -60,18 +63,21 @@ var OnConversationSaved func(userID string)
 
 func GetConversation(id string) (*Conversation, error) {
 	var c Conversation
-	var stats []byte
+	var stats, about []byte
 	err := DB.QueryRow(`
-		SELECT id, user_email, query, rewritten_query, answer, structured_answer, sources, error, message, trace_id, duration_ms, created_at, stats,
+		SELECT id, user_email, query, rewritten_query, answer, structured_answer, sources, error, message, trace_id, duration_ms, created_at, stats, about,
 		       COALESCE(parent_conversation_id::text, '')
 		FROM conversations WHERE id = $1
-	`, id).Scan(&c.ID, &c.UserEmail, &c.Query, &c.RewrittenQuery, &c.Answer, &c.StructuredAnswer, &c.Sources, &c.Error, &c.Message, &c.TraceID, &c.DurationMs, &c.CreatedAt, &stats,
+	`, id).Scan(&c.ID, &c.UserEmail, &c.Query, &c.RewrittenQuery, &c.Answer, &c.StructuredAnswer, &c.Sources, &c.Error, &c.Message, &c.TraceID, &c.DurationMs, &c.CreatedAt, &stats, &about,
 		&c.ParentConversationID)
 	if err != nil {
 		return nil, err
 	}
 	if len(stats) > 0 {
 		c.Stats = stats
+	}
+	if len(about) > 0 {
+		c.About = about
 	}
 	return &c, nil
 }
@@ -81,7 +87,7 @@ func GetConversation(id string) (*Conversation, error) {
 // belongs to the reader; only follow-ups of the root's own account are read.
 func ListFollowUps(rootID string) ([]Conversation, error) {
 	rows, err := DB.Query(`
-		SELECT c.id, c.user_email, c.query, c.rewritten_query, c.answer, c.structured_answer, c.sources, c.error, c.message, c.trace_id, c.duration_ms, c.created_at, c.stats
+		SELECT c.id, c.user_email, c.query, c.rewritten_query, c.answer, c.structured_answer, c.sources, c.error, c.message, c.trace_id, c.duration_ms, c.created_at, c.stats, c.about
 		FROM conversations c
 		JOIN conversations root ON root.id = c.parent_conversation_id
 		WHERE c.parent_conversation_id = $1 AND c.user_email = root.user_email
@@ -95,12 +101,15 @@ func ListFollowUps(rootID string) ([]Conversation, error) {
 	var out []Conversation
 	for rows.Next() {
 		var c Conversation
-		var stats []byte
-		if err := rows.Scan(&c.ID, &c.UserEmail, &c.Query, &c.RewrittenQuery, &c.Answer, &c.StructuredAnswer, &c.Sources, &c.Error, &c.Message, &c.TraceID, &c.DurationMs, &c.CreatedAt, &stats); err != nil {
+		var stats, about []byte
+		if err := rows.Scan(&c.ID, &c.UserEmail, &c.Query, &c.RewrittenQuery, &c.Answer, &c.StructuredAnswer, &c.Sources, &c.Error, &c.Message, &c.TraceID, &c.DurationMs, &c.CreatedAt, &stats, &about); err != nil {
 			return nil, err
 		}
 		if len(stats) > 0 {
 			c.Stats = stats
+		}
+		if len(about) > 0 {
+			c.About = about
 		}
 		c.ParentConversationID = rootID
 		out = append(out, c)

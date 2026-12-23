@@ -2,7 +2,10 @@ import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { warmSearch } from "../../lib/warmSearch";
 import { useAICredits } from "../../hooks/useAICredits";
 import { creditsBlockAnswers } from "../../lib/aiCredits";
+import { aboutName } from "../../lib/askAbout";
+import type { AskAbout } from "../../types/conversation";
 import AICreditsBlockedNote from "../AICreditsBlockedNote";
+import AboutCard from "./AboutCard";
 
 /**
  * Placeholder while a saved conversation loads. It has the loaded page's
@@ -58,7 +61,14 @@ const COMPOSER_MAX_LINES = 6;
  *
  * Enter sends and Shift+Enter starts a new line, as on the Ask screen.
  */
-export function FollowUpBar({ onSubmit, busy = false, onStop }: { onSubmit: (query: string) => void; busy?: boolean; onStop?: () => void }) {
+export function FollowUpBar({ onSubmit, busy = false, onStop, about = null, onClearAbout }: {
+  onSubmit: (query: string) => void;
+  busy?: boolean;
+  onStop?: () => void;
+  /** What the next question is about, shown above it. */
+  about?: AskAbout | null;
+  onClearAbout?: () => void;
+}) {
   const [query, setQuery] = useState("");
   // Enter was pressed on a draft while an answer was being written.
   const [held, setHeld] = useState(false);
@@ -77,6 +87,17 @@ export function FollowUpBar({ onSubmit, busy = false, onStop }: { onSubmit: (que
     const pad = parseFloat(getComputedStyle(el).paddingTop) + parseFloat(getComputedStyle(el).paddingBottom) || 0;
     el.style.height = `${Math.min(el.scrollHeight, line * COMPOSER_MAX_LINES + pad)}px`;
   }, [query]);
+
+  // Pointing at something is the start of a question. In the click's own
+  // turn, so that a phone opens its keyboard.
+  useLayoutEffect(() => {
+    if (about) inputRef.current?.focus({ preventScroll: true });
+  }, [about]);
+
+  const removeAbout = () => {
+    onClearAbout?.();
+    inputRef.current?.focus({ preventScroll: true });
+  };
 
   const sentAt = useRef(0);
   const hasKeyboard = () => !window.matchMedia || window.matchMedia("(pointer: fine)").matches;
@@ -114,7 +135,8 @@ export function FollowUpBar({ onSubmit, busy = false, onStop }: { onSubmit: (que
   const showHeld = held && busy && !!query.trim();
 
   return (
-    <form className="followup-bar" onSubmit={handleSubmit}>
+    <form className={`followup-bar${about ? " followup-bar--about" : ""}`} onSubmit={handleSubmit}>
+      {about && <AboutCard about={about} onRemove={removeAbout} />}
       <textarea
         ref={inputRef}
         rows={1}
@@ -124,9 +146,12 @@ export function FollowUpBar({ onSubmit, busy = false, onStop }: { onSubmit: (que
           if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
             e.preventDefault();
             send();
+          } else if (e.key === "Escape" && about) {
+            e.preventDefault();
+            removeAbout();
           }
         }}
-        placeholder="Ask a follow-up question…"
+        placeholder={about ? `Ask about ${aboutName(about)}…` : "Ask a follow-up question…"}
         aria-label="Ask a follow-up question"
         enterKeyHint="send"
       />

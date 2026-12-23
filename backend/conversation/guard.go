@@ -86,6 +86,13 @@ const routeScopeFollowUp = `
 
 Context (set by the application, not by the user): this request is a follow-up in an ongoing research conversation. Short continuations such as "why?", "can you elaborate?", "what about the second one?", or "give an example" refer to the research discussed so far and are "allow", unless they ask for general-assistant work.`
 
+// routeScopeAbout is appended when the reader pointed at something on the page
+// with the request. What they pointed at stays out of the router, like the
+// earlier turns.
+const routeScopeAbout = `
+
+Context (set by the application, not by the user): the user selected a passage of a research answer, or a figure or table of a paper, and asks this request about it. Requests such as "explain this", "why?", "what does it mean?", "in simpler words", "translate this" or "what is the blue line?" are about that selection and are "allow", unless they ask for general-assistant work.`
+
 // routeScope is the server-known context the policy router may use.
 type routeScope struct {
 	SingleDoc  bool
@@ -94,6 +101,9 @@ type routeScope struct {
 	// hand (Collection is then set too).
 	Papers   bool
 	FollowUp bool
+	// About is set when the reader pointed at a passage or figure in the
+	// conversation (about.go).
+	About bool
 }
 
 func (s routeScope) systemPrompt() string {
@@ -105,6 +115,9 @@ func (s routeScope) systemPrompt() string {
 	}
 	if s.FollowUp {
 		prompt += routeScopeFollowUp
+	}
+	if s.About {
+		prompt += routeScopeAbout
 	}
 	return prompt
 }
@@ -150,9 +163,9 @@ func routerDecision(ctx context.Context, response string, err error, scope route
 		return result.Decision
 	case RequestClarify:
 		// "clarify" asks which paper, method or result is meant. With the
-		// paper open, or the papers picked, that is known: the question is
+		// paper open, the papers picked or a passage selected, that is known: the question is
 		// answered from them, and an answer that finds nothing says so.
-		if scope.SingleDoc || scope.Papers {
+		if scope.SingleDoc || scope.Papers || scope.About {
 			oteltrace.SpanFromContext(ctx).SetAttributes(attribute.Bool("rag.policy.clarify_lifted", true))
 			return RequestAllow
 		}

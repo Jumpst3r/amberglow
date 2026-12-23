@@ -128,6 +128,9 @@ type answerHistory struct {
 	// Carried is set when the context holds the passages the previous
 	// answer cited (withCarriedSources).
 	Carried bool
+	// About is what the reader pointed at with the question, nil for none
+	// (about.go).
+	About *aboutContext
 }
 
 // isFollowUp reports whether the question continues an earlier exchange.
@@ -209,6 +212,7 @@ func (h answerHistory) questionSection(originalQuery string) string {
 			}
 		}
 	}
+	b.WriteString(h.About.questionSection())
 	fmt.Fprintf(&b, "## Question\n\n%s", originalQuery)
 	if h.Standalone != "" && h.Standalone != originalQuery {
 		fmt.Fprintf(&b, "\n\nResolved to: %s", h.Standalone)
@@ -237,6 +241,7 @@ func (h answerHistory) plannerContext() string {
 	if titles := last.focusTitles(); len(titles) > 0 {
 		fmt.Fprintf(&b, "Papers whose passages the last answer cited (one may be cited only for what it says about another): %s\n", strings.Join(titles, "; "))
 	}
+	b.WriteString(h.About.plannerContext())
 	return b.String()
 }
 
@@ -288,7 +293,7 @@ func clientHistory(previousQuery, previousTLDR string) answerHistory {
 
 // turnFromConversation rebuilds an earlier turn from its stored row.
 func turnFromConversation(c db.Conversation) priorTurn {
-	t := priorTurn{Query: c.Query, Sources: decodeStoredSources(c.Sources)}
+	t := priorTurn{Query: questionAbout(c.Query, c.About), Sources: decodeStoredSources(c.Sources)}
 	t.TLDR, t.Body, t.Cited = answerBodyAndCitations(c.StructuredAnswer, c.Answer, len(t.Sources))
 	return t
 }

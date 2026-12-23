@@ -13,19 +13,14 @@ interface Props {
   /** Names the group for assistive technology. */
   ariaLabel: string;
   heading: string;
-  /** The heading's element: a section heading on the Ask page, a plain
-   *  label inside a conversation, where headings make the answer outline. */
-  headingAs?: "h2" | "p";
-  className?: string;
 }
 
-/** One-click questions, as buttons: the Ask page's candidate questions and a
- *  conversation's suggested questions share this look. */
-export default function QuestionChips({ chips, onSelect, prefix, ariaLabel, heading, headingAs: Heading = "h2", className }: Props) {
+/** One-click questions, as buttons: the Ask page's candidate questions. */
+export default function QuestionChips({ chips, onSelect, prefix, ariaLabel, heading }: Props) {
   if (chips.length === 0) return null;
   return (
-    <section className={className ? `${prefix} ${className}` : prefix} aria-label={ariaLabel}>
-      <Heading className={`${prefix}__label`}>{heading}</Heading>
+    <section className={prefix} aria-label={ariaLabel}>
+      <h2 className={`${prefix}__label`}>{heading}</h2>
       {chips.map((chip) => (
         <button
           key={chip.question}

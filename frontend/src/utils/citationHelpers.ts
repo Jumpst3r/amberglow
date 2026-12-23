@@ -1,5 +1,5 @@
 import type {
-  CitationItem, CitedAnswer, MarkdownAnswer,
+  AskAbout, CitationItem, CitedAnswer, MarkdownAnswer,
   ConversationData, Source, AnswerFormat, AnswerReference,
 } from "../types/conversation";
 import { captionText, figureSource } from "../lib/figures";
@@ -219,13 +219,19 @@ function appendFigures(lines: string[], figures: number[] | undefined, sources: 
   }
 }
 
+/** What a question was asked about, as a quote above it. */
+function appendAbout(lines: string[], about: AskAbout | undefined): void {
+  const text = about?.figure ? [about.label, about.paper].filter(Boolean).join(", ") : about?.text;
+  if (text) lines.push(`> ${text.replace(/\n+/g, "\n> ")}\n`);
+}
+
 export function buildMarkdownExport(
   data: ConversationData, format: AnswerFormat, mdAnswer: MarkdownAnswer | null,
   citedItems: CitationItem[],
   followUps: ConversationData[] = [], citedAnswer?: CitedAnswer | null,
 ): string {
   const lines: string[] = [];
-  lines.push("## Query\n"); lines.push(data.query); lines.push("");
+  lines.push("## Query\n"); appendAbout(lines, data.about); lines.push(data.query); lines.push("");
 
   if (format === "cited" && citedAnswer) {
     if (citedAnswer.tldr) { lines.push(`> **TL;DR** ${citedAnswer.tldr}`); lines.push(""); }
@@ -257,7 +263,7 @@ export function buildMarkdownExport(
   appendFootnotes(lines, citedItems, data.sources ?? []);
 
   for (const fu of followUps) {
-    lines.push("---\n"); lines.push("## Follow-up\n"); lines.push(fu.query); lines.push("");
+    lines.push("---\n"); lines.push("## Follow-up\n"); appendAbout(lines, fu.about); lines.push(fu.query); lines.push("");
     const fuFmt = fu.structured_answer ? detectAnswerFormat(fu.structured_answer) : null;
     const fuCitedAns = fu.structured_answer ? parseCitedAnswer(fu.structured_answer) : null;
     const fuMd = fu.structured_answer ? parseMarkdownAnswer(fu.structured_answer) : null;

@@ -3,6 +3,7 @@ package conversation
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"math"
 	"regexp"
 	"sort"
@@ -45,6 +46,9 @@ type SourceFigure struct {
 	// out the end of the table. For the prompt only.
 	context string
 	cut     bool
+	// seen is set when the answer model was shown the image itself
+	// (withAboutImage).
+	seen bool
 }
 
 const (
@@ -430,7 +434,18 @@ func figureReviewNote(sources []Source) string {
 	if !hasFigures(sources) {
 		return ""
 	}
-	return "\n\nSources marked (figure) or (table) are figures and tables of the papers: the [primary] block is the caption, with a table's own text below it. A part's \"figures\" array holds the [Source N] numbers of those the reader is shown as an image directly below that part. Keep each on the part that discusses it, which must cite the same paper; show each once and three at most, and none that does not help."
+	return "\n\nSources marked (figure) or (table) are figures and tables of the papers: the [primary] block is the caption, with a table's own text below it. A part's \"figures\" array holds the [Source N] numbers of those the reader is shown as an image directly below that part. Keep each on the part that discusses it, which must cite the same paper; show each once and three at most, and none that does not help." + seenFigureNote(sources)
+}
+
+// seenFigureNote tells a reviewer, who only has the caption, that the
+// answer's writer had the image (withAboutImage).
+func seenFigureNote(sources []Source) string {
+	for i, s := range sources {
+		if s.Figure != nil && s.Figure.seen {
+			return fmt.Sprintf(" The draft was written with the image of [Source %d] in view, which you do not have: what it describes of that image is not unsupported because the caption leaves it out. Keep those descriptions as they are.", i+1)
+		}
+	}
+	return ""
 }
 
 // figurePlacer settles which figures the parts of one answer show, part by

@@ -24,6 +24,7 @@ import ReferenceList from "./conversation/ReferenceList";
 import CopyAnswerButton from "./conversation/CopyAnswerButton";
 import { PublicFollowUpBar, PublicShareBar, PublicShareCta, PublicShareUnavailable, SharedPapers } from "./conversation/PublicShareChrome";
 import CitationHoverCard from "./conversation/CitationHoverCard";
+import AskSelection from "./conversation/AskSelection";
 import AnswerOutline from "./conversation/AnswerOutline";
 import { useQuestionInView } from "./conversation/useQuestionInView";
 import SharePopover from "./conversation/SharePopover";
@@ -32,7 +33,9 @@ import SourcePane from "./conversation/SourcePane";
 import { FigureImageContext, libraryFigureUrl, sharedFigureUrl } from "../lib/figures";
 import CitedPapersRail from "./conversation/CitedPapersRail";
 import AnswerError from "./conversation/AnswerError";
-import { AI_CREDITS_EXHAUSTED } from "../lib/aiCredits";
+import { AskAboutContext } from "../lib/askAbout";
+import { AI_CREDITS_EXHAUSTED, creditsBlockAnswers } from "../lib/aiCredits";
+import { useAICredits } from "../hooks/useAICredits";
 import { FollowUpTurn } from "./conversation/FollowUpSection";
 import { scrollToTopOfColumn } from "./conversation/scrollColumn";
 import SuggestionPills from "./conversation/SuggestionPills";
@@ -78,6 +81,7 @@ import {
 } from "../utils/citationHelpers";
 
 import type {
+  AskAbout,
   PendingQuery,
   Source,
   ConversationData,
@@ -150,6 +154,10 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
   // The follow-up asks for research whatever its first search finds (Research
   // deeper); a typed follow-up does not.
   const [followUpResearch, setFollowUpResearch] = useState(false);
+  // What the reader pointed at for the question being written, and what the
+  // follow-up being answered is about.
+  const [composerAbout, setComposerAbout] = useState<AskAbout | null>(null);
+  const [followUpAbout, setFollowUpAbout] = useState<AskAbout | null>(null);
   // Stop on a follow-up keeps its question on the page, as it does for the
   // first question.
   const [fuStopped, setFuStopped] = useState(false);
@@ -190,6 +198,9 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
   );
 
   const readOnly = !!shareToken;
+  const { credits } = useAICredits();
+  const canAskAbout = !readOnly && !creditsBlockAnswers(credits);
+  const clearComposerAbout = useCallback(() => setComposerAbout(null), []);
   const figureUrl = useMemo(() => (shareToken ? sharedFigureUrl(shareToken) : libraryFigureUrl), [shareToken]);
 
   const onNewConversationRef = useRef(onNewConversation);
@@ -240,6 +251,7 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
     conversationSelfCritique,
     conversationDocIds,
     followUpResearch,
+    followUpAbout,
   );
 
   // A follow-up shows no summary box, so its answer starts with the body: the
@@ -273,10 +285,11 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
   // as they ask. On a phone the paper covers the answer, so it closes there
   // to show the new question.
   const { retry: retryFollowUp, cancel: cancelFollowUp } = followUpStream;
-  const askFollowUp = useCallback((q: string, research = false) => {
+  const askFollowUp = useCallback((q: string, research = false, about: AskAbout | null = null) => {
     if (isPhoneViewport) setActivePdf(null);
     setFuStopped(false);
     setFollowUpResearch(research);
+    setFollowUpAbout(about);
     // The same question again (after Stop) is a retry; state alone would not
     // restart the stream.
     if (q === followUpQuery) retryFollowUp();
@@ -295,6 +308,11 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
   }, [retryFollowUp]);
   // A typed follow-up never carries Research deeper's flag over.
   const askTypedFollowUp = useCallback((q: string) => askFollowUp(q), [askFollowUp]);
+  const askFromComposer = useCallback((q: string) => {
+    askFollowUp(q, false, composerAbout);
+    setComposerAbout(null);
+  }, [askFollowUp, composerAbout]);
+  const askEditedFollowUp = useCallback((q: string) => askFollowUp(q, false, followUpAbout), [askFollowUp, followUpAbout]);
   const researchDeeper = useCallback(() => askFollowUp(RESEARCH_DEEPER_QUERY, true), [askFollowUp]);
 
   // A new follow-up is brought to the top of the column once, when it is
@@ -747,6 +765,7 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
 
   return (
     <FigureImageContext.Provider value={figureUrl}>
+    <AskAboutContext.Provider value={canAskAbout ? setComposerAbout : null}>
     <div
       ref={sourcePane.containerRef}
       className={`conversation-page${cameFromStream ? "" : " page-enter"}${showTwoColumn ? " conversation-page--with-viewer" : ""}${showTwoColumn && sourcePane.width !== null ? " conversation-page--sized" : ""}${showTwoColumn && activePdf ? " conversation-page--reading" : ""}${readOnly ? " conversation-page--read-only" : ""}`}
@@ -933,7 +952,7 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
                 </button>
               </div>
             )}
-            <div className="answer-text">
+            <div className="answer-text" data-conversation={(!readOnly && data?.id) || undefined}>
               {showOverlay ? (
                 <LivePipelineStatus
                   stages={stream.stages}
@@ -997,13 +1016,6 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
 
             {readOnly && !signedIn && <PublicShareCta paperCount={sharedPaperCount} />}
 
-            {/* A reply that asked for a clearer question, or found too
-                little, offers questions to ask next: on the latest turn
-                only, and not while a follow-up is being answered. */}
-            {!readOnly && isFinalized && completedFollowUps.length === 0 && !fuActive && (
-              <SuggestionPills suggestions={replySuggestions(data)} onSelect={askTypedFollowUp} />
-            )}
-
             {!readOnly && isFinalized && (
               <ResearchTrail stats={data?.stats} onOpen={openTimelineTarget} />
             )}
@@ -1022,6 +1034,12 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
                   traceId={data?.trace_id}
                 />
               </div>
+            )}
+
+            {/* Questions to ask next: on the latest turn only, and not
+                while a follow-up is being answered. */}
+            {!readOnly && isFinalized && completedFollowUps.length === 0 && !fuActive && (
+              <SuggestionPills suggestions={replySuggestions(data)} onSelect={askTypedFollowUp} />
             )}
           </div>
         )}
@@ -1052,6 +1070,7 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
               key={liveTurnKey}
               ref={activeFollowUpRef}
               query={followUpQuery!}
+              about={followUpAbout}
               warning={followUpStream.warning}
               activePdf={activePdf}
               onCiteClick={handleOpenPdf}
@@ -1076,7 +1095,7 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
                 answerNowSent: followUpStream.answerNowSent,
                 onRetry: followUpStream.error?.error !== AI_CREDITS_EXHAUSTED ? retryFollowUp : undefined,
                 onAskAgain: askFollowUpAgain,
-                onSubmitEdit: askTypedFollowUp,
+                onSubmitEdit: askEditedFollowUp,
               }}
             />
           ) : null,
@@ -1088,7 +1107,9 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
         {!readOnly && !hasError && (isFinalized || completedFollowUps.length > 0 || streamingAnswer || showOverlay) && (
           <div className="followup-dock">
             <FollowUpBar
-              onSubmit={askTypedFollowUp}
+              onSubmit={askFromComposer}
+              about={composerAbout}
+              onClearAbout={clearComposerAbout}
               busy={fuBusy || !(isFinalized || completedFollowUps.length > 0)}
               onStop={fuBusy ? stopFollowUp : handleStopGenerating}
             />
@@ -1102,6 +1123,7 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
           </div>
         )}
         <CitationHoverCard rootRef={contentRef} />
+        <AskSelection rootRef={contentRef} />
       </div>
 
       {/* PDF viewer pane */}
@@ -1188,6 +1210,7 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
         </div>
       )}
     </div>
+    </AskAboutContext.Provider>
     </FigureImageContext.Provider>
   );
 }

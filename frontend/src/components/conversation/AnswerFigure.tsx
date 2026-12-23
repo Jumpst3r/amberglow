@@ -2,6 +2,7 @@ import { useContext, useId, useState, type CSSProperties } from "react";
 import RichText from "../RichText";
 import { FigureImageContext, captionRoom, captionText, figureSize } from "../../lib/figures";
 import { knownGround, readGround, rememberChoice, rememberRead, type Ground } from "../../lib/figureGround";
+import { AskAboutContext, aboutFigure } from "../../lib/askAbout";
 import type { Source, SourceFigure } from "../../types/conversation";
 
 /** Captions longer than this start cut to a few lines. */
@@ -39,6 +40,7 @@ export default function AnswerFigures({ items }: { items: FigureItem[] }) {
 function AnswerFigure({ source, onOpen }: FigureItem) {
   const { figure } = source;
   const imageUrl = useContext(FigureImageContext);
+  const askAbout = useContext(AskAboutContext);
   const src = imageUrl(source.doc_id, figure.key);
   const [ground, setGround] = useState<Ground | null>(() => knownGround(src));
   const [failed, setFailed] = useState(false);
@@ -106,6 +108,11 @@ function AnswerFigure({ source, onOpen }: FigureItem) {
             <span>{paper}</span>
             <span className="answer-figure__page">p. {source.page}</span>
           </button>
+          {askAbout && (
+            <button type="button" className="answer-figure__more" onClick={() => askAbout(aboutFigure(source))} aria-label={`Ask about ${figure.label}`}>
+              Ask about this
+            </button>
+          )}
           {long && (
             <button type="button" className="answer-figure__more" onClick={() => setExpanded((v) => !v)} aria-expanded={expanded}>
               {expanded ? "Shorter caption" : "Full caption"}

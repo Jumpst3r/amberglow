@@ -25,6 +25,7 @@ const fake = vi.hoisted(() => {
       for (const l of listeners) l();
     },
     asked: [] as (string | null)[],
+    about: new Map<string, unknown>(),
   };
 });
 
@@ -32,7 +33,9 @@ vi.mock("../hooks/useStreamingConversation", async (importOriginal) => {
   const real = await importOriginal<typeof import("../hooks/useStreamingConversation")>();
   return {
     ...real,
-    useStreamingConversation: (query: string | null) => {
+    useStreamingConversation: (...args: Parameters<typeof real.useStreamingConversation>) => {
+      const query = args[0];
+      if (query) fake.about.set(query, args[11] ?? null);
       useSyncExternalStore(fake.subscribe, fake.version);
       fake.asked.push(query);
       const own = query ? fake.states.get(query) : undefined;
@@ -122,6 +125,7 @@ beforeEach(() => {
   fake.retry.mockReset();
   fake.cancel.mockReset();
   fake.asked.length = 0;
+  fake.about.clear();
   scrollToTopOfColumn.mockReset();
   getConversation.mockReset();
   vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 404 })));
@@ -325,5 +329,65 @@ describe("ConversationPage follow-ups", () => {
     expect(host!.querySelector('[aria-label="Suggested questions"]')).toBeNull();
     expect(turns()[1].querySelector(".conversation-query p")!.textContent).toBe("How are leaders elected?");
     expect(scrollToTopOfColumn).toHaveBeenCalledTimes(1);
+  });
+
+  const withFigure = (): ConversationData => ({
+    ...conversation(),
+    structured_answer: JSON.stringify({ tldr: "", parts: [{ markdown: "Throughput rises with batching.", references: [], figures: [1] }] }),
+    sources: [{
+      doc_id: "d1", file_name: "logs.pdf", description: "A replicated log", page: 4, score: 1, text: "Figure 2: Throughput.",
+      figure: { key: "figure-2", kind: "figure", label: "Figure 2", caption: "Figure 2: Throughput.", width: 800, height: 400 },
+    }],
+  });
+  const card = (within: Element) => within.querySelector(".about-card");
+
+  it("asks about a figure: from its link into the composer and onto the turn", async () => {
+    await open(withFigure());
+    const link = host!.querySelector<HTMLButtonElement>('[aria-label="Ask about Figure 2"]')!;
+    await act(async () => link.click());
+    expect(document.activeElement).toBe(composer());
+    expect(composer().placeholder).toBe("Ask about Figure 2…");
+    expect(card(host!.querySelector(".followup-dock")!)!.textContent).toContain("A replicated log");
+
+    await ask("why does it flatten?");
+    expect(fake.about.get("why does it flatten?")).toMatchObject({ doc_id: "d1", figure: "figure-2" });
+    expect(card(turns()[0])!.textContent).toContain("Figure 2");
+    // The next question is about nothing in particular.
+    expect(card(host!.querySelector(".followup-dock")!)).toBeNull();
+
+    // The saved turn says so itself, as it does after a reload.
+    await act(async () => fake.set("why does it flatten?", { finalData: { id: "fu1", query: "why does it flatten?", structured_answer: answer("The disk."), about: { doc_id: "d1", figure: "figure-2", kind: "figure", label: "Figure 2", paper: "A replicated log" } } }));
+    expect(card(turns()[0])!.textContent).toContain("Figure 2");
+    await ask("and then?");
+    expect(fake.about.get("and then?")).toBeNull();
+    expect(card(turns()[1])).toBeNull();
+  });
+
+  it("lets go of what it would ask about, with the draft kept", async () => {
+    await open(withFigure());
+    await act(async () => host!.querySelector<HTMLButtonElement>('[aria-label="Ask about Figure 2"]')!.click());
+    await act(async () => { composer().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+    expect(card(host!)).toBeNull();
+    expect(composer().placeholder).toBe("Ask a follow-up question…");
+  });
+
+  it("asks about text selected in a saved answer", async () => {
+    await open(conversation([{ id: "fu0", query: "and reads?", structured_answer: answer("Reads go to any **replica** that is current."), sources: [] }]));
+    const text = turns()[0].querySelector(".answer-text p")!;
+    Range.prototype.getClientRects = () => [{ top: 300, bottom: 320, left: 100, width: 200, height: 20 }] as unknown as DOMRectList;
+    await act(async () => {
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      window.getSelection()!.removeAllRanges();
+      window.getSelection()!.addRange(range);
+      document.dispatchEvent(new Event("pointerup"));
+      await new Promise((r) => setTimeout(r, 250));
+    });
+    const button = host!.querySelector<HTMLButtonElement>(".ask-selection")!;
+    await act(async () => button.click());
+    expect(host!.querySelector(".ask-selection")).toBeNull();
+    expect(card(host!.querySelector(".followup-dock")!)!.textContent).toContain("Reads go to any replica that is current.");
+    await ask("how is that known?");
+    expect(fake.about.get("how is that known?")).toEqual({ text: "Reads go to any replica that is current.", conversation_id: "fu0" });
   });
 });

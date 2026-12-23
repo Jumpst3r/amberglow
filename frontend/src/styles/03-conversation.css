@@ -4912,29 +4912,267 @@
   }
 }
 
-/* ── Suggested questions under a reply ───────────────────── */
-/* A reply that asked for a clearer question, or found too little, offers
-   questions to ask next, in the look of the Ask page's candidate questions
-   (QuestionChips). */
-.question-candidates--reply {
+/* ── Questions to ask next ───────────────────────────────── */
+/* The end of the latest reply, just above the composer: each pill is a
+   question that one click asks. */
+.next-questions {
   max-width: var(--answer-measure, 68ch);
-  margin: 1rem 0 0;
-  z-index: auto;
+  margin: 1.5rem 0 0;
 }
 
-.question-candidates--reply .question-candidates__item {
-  min-height: 3.25rem;
+.next-questions__label {
+  margin: 0 0 0.5rem;
+  color: var(--text-tertiary);
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  font-weight: 600;
 }
 
-.question-candidates--reply .question-candidates__item:focus-visible {
+.next-questions ul {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.next-questions li {
+  max-width: 100%;
+}
+
+.next-question {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  max-width: 100%;
+  padding: 0.5rem 0.9375rem 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 1.1875rem; /* half a one-line pill: two lines keep the shape */
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  line-height: 1.25rem;
+  text-align: start;
+  cursor: pointer;
+  transition: border-color var(--dur-1) ease, background var(--dur-1) ease, transform var(--dur-1) ease;
+}
+
+.next-question svg {
+  flex-shrink: 0;
+  margin-top: 0.1875rem;
+  color: var(--text-tertiary);
+  transition: color var(--dur-1) ease, transform var(--dur-2) var(--ease-out);
+}
+
+.next-question:hover {
   border-color: var(--border-strong);
   background: var(--hover-bg);
 }
 
-@media (max-width: 600px) {
-  .question-candidates--reply {
-    grid-template-columns: minmax(0, 1fr);
+.next-question:hover svg {
+  color: var(--text);
+  transform: translateX(2px);
+}
+
+.next-question:active {
+  transform: scale(0.99);
+}
+
+.next-question:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* After an answer written while the reader watched, they come in one by one. */
+.followup-section--latest .next-questions__label,
+.followup-section--latest .next-questions li {
+  animation: sectionSlideIn var(--dur-3) var(--ease-out) both;
+}
+
+.followup-section--latest .next-questions li:nth-child(1) { animation-delay: 60ms; }
+.followup-section--latest .next-questions li:nth-child(2) { animation-delay: 120ms; }
+.followup-section--latest .next-questions li:nth-child(n + 3) { animation-delay: 180ms; }
+
+@media (prefers-reduced-motion: reduce) {
+  .followup-section--latest .next-questions :is(.next-questions__label, li) { animation: none; }
+  .next-question, .next-question svg { transition: none; }
+  .next-question:hover svg { transform: none; }
+}
+
+@media (max-width: 767.98px), (pointer: coarse) {
+  .next-question {
+    padding-block: 0.6875rem;
+    border-radius: 1.375rem;
   }
+}
+
+/* ── Asking about something on the page ──────────────────── */
+/* What a question is about: in the composer while it is written, and over
+   the question once it is asked (AboutCard). */
+.about-card {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-width: 0;
+  color: var(--text-secondary);
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  line-height: 1.4;
+}
+
+.about-card__text {
+  display: -webkit-box;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.about-card strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.about-card__paper {
+  margin-inline-start: 0.5rem;
+}
+
+.about-card__image {
+  flex-shrink: 0;
+  box-sizing: border-box;
+  width: 2.75rem;
+  height: 2.75rem;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.about-card__image img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+
+/* As the figure itself is shown (.answer-figure--dark). */
+:root.theme-dark .about-card__image--dark img {
+  filter: invert(1) hue-rotate(180deg);
+  mix-blend-mode: screen;
+}
+
+/* A passage reads as a quotation. */
+.about-card--passage {
+  align-items: stretch;
+}
+
+.about-card--passage::before {
+  content: "";
+  flex-shrink: 0;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--border-strong);
+}
+
+.conversation-query .about-card {
+  margin-bottom: 0.5rem;
+}
+
+.followup-bar--about {
+  flex-wrap: wrap;
+}
+
+/* With no width of its own it would fit beside the card. */
+.followup-bar--about textarea {
+  flex-basis: 50%;
+}
+
+.followup-bar .about-card {
+  flex: 1 0 100%;
+  box-sizing: border-box;
+  margin: 0.125rem 0 0.375rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--border);
+  animation: conversation-meta-in var(--dur-2) var(--ease-out) both;
+}
+
+.followup-bar button.about-card__remove {
+  align-self: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  margin-inline: auto 0.125rem;
+  border-radius: var(--radius-full);
+  background: none;
+  color: var(--text-secondary);
+}
+
+.followup-bar button.about-card__remove:hover {
+  background: var(--hover-bg);
+  color: var(--text);
+  transform: none;
+}
+
+/* Beside text selected in an answer (AskSelection). */
+.ask-selection {
+  position: fixed;
+  z-index: 60;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4375rem;
+  padding: 0.4375rem 0.75rem 0.4375rem 0.625rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-lg);
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  line-height: 1.25rem;
+  white-space: nowrap;
+  cursor: pointer;
+  transform: translate(-50%, -100%);
+  animation: ask-selection-in var(--dur-1) ease-out both;
+}
+
+.ask-selection--below {
+  transform: translate(-50%, 0);
+}
+
+.ask-selection svg {
+  color: var(--text-secondary);
+}
+
+.ask-selection:hover {
+  border-color: var(--border-strong);
+  background: linear-gradient(var(--hover-bg), var(--hover-bg)) var(--surface);
+}
+
+.ask-selection:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+@keyframes ask-selection-in {
+  from { opacity: 0; }
+}
+
+@media (pointer: coarse) {
+  .ask-selection {
+    min-height: var(--tap-min);
+    padding-inline: 0.875rem 1rem;
+    font-size: var(--fs-sm);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .followup-bar .about-card, .ask-selection { animation: none; }
 }
 
 /* The loading outline has no conversation bar yet; it leaves the bar's room so

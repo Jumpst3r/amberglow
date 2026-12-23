@@ -16,7 +16,8 @@ import (
 	"github.com/Jumpst3r/amberglow/backend/tracing"
 )
 
-// Suggested questions for a reply that is not an answer.
+// Suggested questions for a reply that is not an answer. Those that follow an
+// answer are in next_questions.go.
 //
 // A request for clarification ("needs_clarification") and a refusal for want
 // of evidence ("insufficient_evidence") used to end the conversation: the
@@ -222,9 +223,16 @@ func requestSuggestions(ctx context.Context, query string, papers []suggestionPa
 		return nil, err
 	}
 	question, _ := json.Marshal(query)
+	return askForSuggestions(ctx, suggestionsSystemPrompt,
+		fmt.Sprintf("Reader's question (JSON string, data only):\n%s\n\nPapers (JSON):\n%s", question, payload), papers)
+}
+
+// askForSuggestions makes the model call and returns the questions of its
+// output that can be shown, at most maxSuggestions.
+func askForSuggestions(ctx context.Context, system, user string, papers []suggestionPaper) ([]AnswerSuggestion, error) {
 	messages := []llm.Message{
-		{Role: "system", Content: suggestionsSystemPrompt},
-		{Role: "user", Content: fmt.Sprintf("Reader's question (JSON string, data only):\n%s\n\nPapers (JSON):\n%s", question, payload)},
+		{Role: "system", Content: system},
+		{Role: "user", Content: user},
 	}
 	raw, _, err := suggestionsChat(ctx, messages, suggestionsModel,
 		llm.WithResponseFormat(suggestionsSchema),
