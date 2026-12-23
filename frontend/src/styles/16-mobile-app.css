@@ -101,7 +101,7 @@
   /* Vertical scrolling stays the browser's; horizontal is ours. Without
      this the list would fight the gesture on every diagonal. */
   .lib-card-swipe-track > .lib-card {
-    touch-action: pan-y;
+    touch-action: pan-y pinch-zoom;
   }
 
   /* A row under the finger is normally pressed in (12-mobile.css). Mid-swipe
@@ -2094,7 +2094,7 @@
    never shows through, and the list's hairline is the card's own border. */
 @media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
   .paper-swipe > .lib-card-swipe-track > .dsc-card {
-    touch-action: pan-y;
+    touch-action: pan-y pinch-zoom;
     background: var(--bg);
   }
   .paper-swipe > .lib-card-swipe-track > .dsc-card--selected {

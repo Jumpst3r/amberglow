@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { useMobileSheet } from "../../hooks/useMobileSheet";
 import { IconX } from "./icons";
 import type { FacetOption } from "./FilterMenu";
+import { lockPageScroll } from "../../lib/scrollLock";
 
 export interface SheetFacetGroup {
   key: string;
@@ -116,10 +117,10 @@ export default function MobileFilterSheet({
       onClose();
     };
     document.addEventListener("keydown", onKey);
-    document.documentElement.classList.add("scroll-locked");
+    const release = lockPageScroll();
     return () => {
       document.removeEventListener("keydown", onKey);
-      document.documentElement.classList.remove("scroll-locked");
+      release();
     };
   }, [open, onClose]);
 

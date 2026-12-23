@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
+import { isPageZoomed } from "../lib/pageZoom";
+import { lockPageScroll } from "../lib/scrollLock";
 import { useBackDismiss } from "./useBackDismiss";
 
 /**
@@ -24,6 +26,8 @@ import { useBackDismiss } from "./useBackDismiss";
  *  - Past `threshold` pixels, or on a flick, the sheet animates the rest of
  *    the way down and `onDismiss` fires when it lands. Short of that it
  *    springs back.
+ *
+ * While a sheet is up the page behind it holds still.
  *
  * The element keeps the dismissal animation to itself: `onDismiss` is the raw
  * close, not a close-with-animation, or the two would play in sequence.
@@ -121,6 +125,8 @@ export function useSwipeDismiss<T extends HTMLElement = HTMLElement>({
     }
   }, [backdropRef]);
 
+  useEffect(() => (enabled ? lockPageScroll() : undefined), [enabled]);
+
   useEffect(() => {
     const el = sheetRef.current;
     if (!el || !enabled) return;
@@ -145,7 +151,9 @@ export function useSwipeDismiss<T extends HTMLElement = HTMLElement>({
     };
 
     const onTouchStart = (e: TouchEvent) => {
-      if (drag.current.dismissed || e.touches.length !== 1) return;
+      // A second finger makes it a pinch: the sheet goes back to its place.
+      if (e.touches.length > 1) { onTouchCancel(); return; }
+      if (drag.current.dismissed || isPageZoomed()) return;
       if (dismissTimerRef.current) {
         clearTimeout(dismissTimerRef.current);
         dismissTimerRef.current = null;

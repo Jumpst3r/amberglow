@@ -15,6 +15,7 @@ import { useWatchMenus } from "../watches/useWatchMenus";
 import WatchMenu, { type WatchMenuItem, type WatchMenuState } from "../watches/WatchMenu";
 import { AuthorListRow, TopicListRow } from "../watches/WatchPhoneParts";
 import { IconX } from "./icons";
+import { lockPageScroll } from "../../lib/scrollLock";
 
 type Tab = "collections" | "topics" | "authors";
 
@@ -48,10 +49,10 @@ export default function DiscoverSourcesSheet({ open, onClose, collections, onOpe
       onClose();
     };
     document.addEventListener("keydown", onKey);
-    document.documentElement.classList.add("scroll-locked");
+    const release = lockPageScroll();
     return () => {
       document.removeEventListener("keydown", onKey);
-      document.documentElement.classList.remove("scroll-locked");
+      release();
     };
   }, [open, loaded, menu, onClose]);
 

@@ -47,11 +47,7 @@ export default function MobileScreen({
       (onBack ?? onClose)();
     };
     document.addEventListener("keydown", onKey);
-    document.documentElement.classList.add("scroll-locked");
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.documentElement.classList.remove("scroll-locked");
-    };
+    return () => document.removeEventListener("keydown", onKey);
   }, [open, onBack, onClose]);
 
   if (!open) return null;

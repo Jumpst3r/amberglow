@@ -1,9 +1,10 @@
 import { useEffect } from "react";
+import { isPageZoomed } from "../lib/pageZoom";
 
 /**
  * Tracks the on-screen keyboard for the phone layout.
  *
- * Two things are published on <html>:
+ * Three things are published on <html>:
  *
  *  - `--kb-inset`: how much of the layout viewport the keyboard covers.
  *    `interactive-widget=resizes-content` in the viewport meta handles this
@@ -22,6 +23,9 @@ import { useEffect } from "react";
  *    keeps its height in reserve: an empty band between composer and keys.
  *    The phone stylesheet zeroes `--tabbar-h` and `--safe-bottom` under this
  *    class, so every offset built from them collapses with it.
+ *
+ *  - `.page-zoomed`: the page is pinched larger, and one finger moves around
+ *    it, over rows that otherwise keep a sideways drag for their actions.
  *
  * Mounted once, by the app shell.
  */
@@ -48,7 +52,10 @@ export function useKeyboardInset() {
         // `offsetTop` is included because iOS scrolls the visual viewport up
         // rather than resizing it when a field near the bottom takes focus.
         // It goes negative in the bounce at the top of the page.
-        const covered = window.innerHeight - vv.height - Math.max(0, vv.offsetTop);
+        // Pinched larger, the page shows less of itself and moves about.
+        const zoomed = isPageZoomed();
+        const covered = window.innerHeight - vv.height * (vv.scale || 1) - (zoomed ? 0 : Math.max(0, vv.offsetTop));
+        root.classList.toggle("page-zoomed", zoomed);
         inset = typing ? Math.max(0, Math.round(covered)) : 0;
         root.style.setProperty("--kb-inset", `${inset}px`);
       }
@@ -75,7 +82,7 @@ export function useKeyboardInset() {
       document.removeEventListener("focusin", onFocusChange);
       document.removeEventListener("focusout", onFocusChange);
       root.style.removeProperty("--kb-inset");
-      root.classList.remove("kb-open");
+      root.classList.remove("kb-open", "page-zoomed");
     };
   }, []);
 }

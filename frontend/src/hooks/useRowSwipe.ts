@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { isPageZoomed } from "../lib/pageZoom";
 
 /**
  * Swipe-to-reveal for a list of rows, the way a mail inbox does it.
@@ -163,7 +164,7 @@ export function useRowSwipe({ enabled, onLeadingCommit }: Options): RowSwipe {
         return;
       }
       const target = event.target as Element | null;
-      if (!target) return;
+      if (!target || isPageZoomed()) return;
       // The tray's own buttons, and anything else that handles a tap itself,
       // are not draggable surfaces.
       if (target.closest(`.${SWIPE_TRAY_CLASS}, button, a, input, select, textarea, [data-swipe-ignore]`)) return;

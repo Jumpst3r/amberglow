@@ -167,8 +167,11 @@
    the documented threshold, not a preference. */
 @media (pointer: coarse) {
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
-  select,
-  textarea {
+  /* Doubled to outrank the size a field's own class gives it. The two
+     question composers are larger already. */
+  :root:root select,
+  :root:root textarea:not(.composer__input, .ask-composer__input),
+  :root:root .notes-editor-content .tiptap {
     font-size: 16px;
   }
 }
@@ -1125,7 +1128,7 @@
   /* Pinch on a page is the expected gesture here, but the browser's own pinch
      zooms the viewport, which drags the toolbar along, blows the canvas up past
      its resolution and leaves the reader zoomed away from every control. The
-     viewer handles the gesture itself instead (usePdfZoomGestures), re-drawing
+     viewer handles the gesture itself instead (useSmoothPdfZoom), re-drawing
      the page at the new width, so the surface opts out of the browser's.
      `pan-x pan-y` keeps one-finger scrolling native in both directions, since the
      page is wider than the screen once a column has been zoomed to fit. */
@@ -1183,7 +1186,7 @@
     display: none;
   }
 
-  /* Pinch zooms the page here (usePdfZoomGestures), so the −/100%/+ group is
+  /* Pinch zooms the page here (useSmoothPdfZoom), so the −/100%/+ group is
      a second way to do the same thing, and it would push notes, chat and
      download off the end of the row. Without it every control fits at 375px
      and up.
