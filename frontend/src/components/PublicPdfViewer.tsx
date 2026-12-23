@@ -10,7 +10,7 @@ import { findMatchingItemIndices } from "./pdf/textMatching";
 import { boundsOfItems, passageZoomTarget, spanBoxes } from "./pdf/columnZoom";
 import MobileZoomBar from "./pdf/MobileZoomBar";
 import { useIsPhone } from "../hooks/useMediaQuery";
-import { usePdfZoomGestures } from "../hooks/usePdfZoomGestures";
+import { measureWidth } from "./pdf/keepPlace";
 import { useSmoothPdfZoom } from "../hooks/useSmoothPdfZoom";
 import type { PdfDocument, TextItem } from "./pdf/types";
 import { usePdfDocumentText, type ExtractedPageText } from "../hooks/usePdfDocumentText";
@@ -64,6 +64,8 @@ interface PendingJump {
  * column on a phone, where a fitted page is unreadable) and outlines it, but has no
  * annotations (neither the reader's highlights nor the PDF's own annotation
  * layer), imports, metadata actions, downloads, or authenticated document calls. */
+const noTextRenderer = () => undefined;
+
 export default function PublicPdfViewer({ token, docId, page, highlightText, request }: {
   token: string;
   docId: string;
@@ -135,12 +137,8 @@ export default function PublicPdfViewer({ token, docId, page, highlightText, req
   useEffect(() => {
     const root = rootRef.current;
     if (!root) return;
-    const measure = () => setWidth(Math.max(280, Math.min(900, root.clientWidth - 32)));
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(root);
-    return () => observer.disconnect();
-  }, []);
+    return measureWidth(root, () => setWidth(Math.max(280, Math.min(900, root.clientWidth - 32))), isPhone);
+  }, [isPhone]);
 
   usePdfDocumentText(pdf, useCallback((batch: ExtractedPageText[]) => {
     setPages((prev) => {
@@ -298,17 +296,10 @@ export default function PublicPdfViewer({ token, docId, page, highlightText, req
     }
   }, [nav, page, numPages, highlightText, outline, allPagesRead]);
 
-  usePdfZoomGestures({
-    enabled: isPhone,
-    scrollRef: rootRef,
-    getZoom: useCallback(() => zoom, [zoom]),
-    setZoom,
-    minZoom: MIN_ZOOM,
-    maxZoom: MAX_ZOOM,
-  });
-  // Desktop trackpad pinch / Ctrl+wheel: previewed as a transform, laid out once it settles.
+  // Pinch and Ctrl+wheel: previewed as a transform, laid out once it settles.
   useSmoothPdfZoom({
-    enabled: !isPhone,
+    enabled: true,
+    touch: isPhone,
     scrollRef: rootRef,
     contentRef,
     getZoom: useCallback(() => zoom, [zoom]),
@@ -343,9 +334,10 @@ export default function PublicPdfViewer({ token, docId, page, highlightText, req
           <VirtualPageList
             numPages={numPages}
             width={pageWidth}
+            drawWidth={isPhone ? Math.round(width) : undefined}
             scrollRootRef={rootRef}
             pageRefs={pageRefs}
-            makePageRenderer={() => undefined}
+            makePageRenderer={noTextRenderer}
             renderPageOverlay={renderOverlay}
             annotations={false}
             pageAspect={pageAspect}

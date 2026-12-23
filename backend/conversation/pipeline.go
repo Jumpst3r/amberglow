@@ -205,9 +205,11 @@ type MarkdownAnswer struct {
 type CitedAnswer struct {
 	TLDR  string       `json:"tldr"`
 	Parts []AnswerPart `json:"parts"`
-	// Suggestions are questions the reader can ask next with a click, on a
-	// reply that asks for clarification or finds too little evidence
-	// (suggestions.go). The model never writes them (citedAnswerSchema).
+	// Suggestions are questions the reader can ask next with a click: what
+	// they may have meant, on a reply that asks for clarification or finds
+	// too little evidence (suggestions.go), and what follows from an answer
+	// (next_questions.go). The answer model never writes them
+	// (citedAnswerSchema).
 	Suggestions []AnswerSuggestion `json:"suggestions,omitempty"`
 	// NotStated is what the question asks for that the sources do not state,
 	// as the model reported it. It never leaves the server: settleNotStated
@@ -221,6 +223,9 @@ type CitedAnswer struct {
 type AnswerPart struct {
 	Markdown   string            `json:"markdown"`
 	References []AnswerReference `json:"references"`
+	// Figures are the figures and tables shown below the part, as 1-based
+	// source numbers (figures.go).
+	Figures []int `json:"figures,omitempty"`
 }
 
 // AnswerReference is a citation within a part's references array.
@@ -315,11 +320,12 @@ func RunPipeline(ctx context.Context, id, query, userID string, scope Collection
 	// Route the user's original request, overlapping rewrite and search.
 	// User-controlled history or a contextualizer rewrite must not authorize a
 	// general-purpose answer.
-	decisionCh := routeRequestAsync(ctx, query, routeScope{Collection: !scope.Empty(), Papers: len(scope.DocIDs) > 0, FollowUp: hist.isFollowUp()})
+	decisionCh := routeRequestAsync(ctx, query, routeScope{Collection: !scope.Empty(), Papers: len(scope.DocIDs) > 0, FollowUp: hist.isFollowUp(), About: hist.About != nil})
 
 	// 0-1. Plan the query (follow-up reading, intent, filters, variants).
 	plan := planQueries(ctx, id, query, hist, scope.PromptContext())
 	hist.Standalone, hist.FollowUp = plan.standalone, plan.followUp
+	settleAbout(ctx, &hist, userID, scope)
 	ctx = withAnswerEffort(ctx, effortFor(plan.intent))
 	rewrittenQueries := plan.queries
 	primaryRewritten := rewrittenQueries[0]
@@ -339,7 +345,7 @@ func RunPipeline(ctx context.Context, id, query, userID string, scope Collection
 	evidence := evidenceStrong
 	var first firstSearch
 	if !ret.reused {
-		evidence = assessEvidence(sources, ret.degraded)
+		evidence = hist.evidence(assessEvidence(sources, ret.degraded))
 		first = firstSearchOf(sources, ret.degraded)
 	}
 	if reply := policyReply(ctx, rootSpan, id, query, traceUUID, <-decisionCh, first, sources); reply != nil {
@@ -360,7 +366,9 @@ func RunPipeline(ctx context.Context, id, query, userID string, scope Collection
 	}
 	// A follow-up about the previous answer keeps the passages it cited,
 	// whatever the new search chose (history.go, Carried passages).
+	sources = withAboutSources(hist, sources)
 	sources = withCarriedSources(ctx, &hist, userID, scope, sources)
+	sources = attachFigures(ctx, figureQuestion(query, hist), sources, false)
 	guidance := answerGuidance(plan.intent, evidence == evidenceWeak)
 	if hasExternal(sources) {
 		// Carried over from a research-mode turn.
@@ -403,8 +411,10 @@ func RunPipeline(ctx context.Context, id, query, userID string, scope Collection
 	}
 	// The final pass: provenance, the claim–quote support check and the
 	// summary check (integrity.go).
+	next := startNextQuestions(ctx, query, hist, citedAnswer, sources)
 	citedAnswer = finalizeAnswer(ctx, hist.resolvedQuery(query), citedAnswer, sources, overviewMap, relations.forIntegrity())
 	citedAnswer = settleNotStated(citedAnswer, basisLibrary, query, hist.resolvedQuery(query))
+	citedAnswer = next.addTo(ctx, citedAnswer)
 
 	answerJSON, err := json.Marshal(citedAnswer)
 	if err != nil {
@@ -1208,6 +1218,7 @@ func generateAnswer(ctx context.Context, originalQuery string, hist answerHistor
 
 	neighbors := fetchNeighborChunks(ctx, userID, sources)
 	messages, contextStr := buildAnswerMessages(originalQuery, sources, overviewMap, neighbors, hist, guidance...)
+	messages = withAboutImage(ctx, messages, answerModel, hist, sources)
 
 	span.SetAttributes(
 		tracing.LLMContentAttr(ctx, "gen_ai.prompt", formatMessages(messages)),
@@ -1216,7 +1227,7 @@ func generateAnswer(ctx context.Context, originalQuery string, hist answerHistor
 	)
 
 	opts := []llm.Option{
-		llm.WithResponseFormat(citedAnswerSchema),
+		llm.WithResponseFormat(answerSchemaFor(sources)),
 		llm.WithReasoningEffort(answerEffort(ctx)),
 	}
 
@@ -1259,6 +1270,7 @@ func generateAnswer(ctx context.Context, originalQuery string, hist answerHistor
 		span.SetStatus(codes.Error, errAnswerNotGrounded.Error())
 		return nil, sources, notGroundedError(rawText)
 	}
+	settleFigures(&answer, sources)
 	return &answer, sources, nil
 }
 
@@ -1478,7 +1490,7 @@ func RunPipelineSingleDoc(ctx context.Context, id, query, userID, docID string, 
 
 	traceUUID := langsmithRunID(ctx, rootSpan)
 
-	decisionCh := routeRequestAsync(ctx, query, routeScope{SingleDoc: true, FollowUp: hist.isFollowUp()})
+	decisionCh := routeRequestAsync(ctx, query, routeScope{SingleDoc: true, FollowUp: hist.isFollowUp(), About: hist.About != nil})
 
 	// Fetch document metadata early to provide context for query rewriting.
 	docCtx := ""
@@ -1501,6 +1513,7 @@ func RunPipelineSingleDoc(ctx context.Context, id, query, userID, docID string, 
 	// 1. Plan the query: resolve a follow-up and write the search variants.
 	plan := planQueries(ctx, id, query, hist, docCtx)
 	hist.Standalone, hist.FollowUp = plan.standalone, plan.followUp
+	settleAbout(ctx, &hist, userID, CollectionScope{DocIDs: []string{docID}})
 	ctx = withAnswerEffort(ctx, effortFor(plan.intent))
 	searchQuery, rewrittenQueries := plan.searchQuery, singleDocQueries(plan)
 	primaryRewritten := rewrittenQueries[0]
@@ -1535,6 +1548,7 @@ func RunPipelineSingleDoc(ctx context.Context, id, query, userID, docID string, 
 	if reply := policyReply(ctx, rootSpan, id, query, traceUUID, <-decisionCh, first, sources); reply != nil {
 		return reply, nil
 	}
+	sources = withAboutSources(hist, sources)
 	if !hasSufficientSingleDocEvidence(sources) {
 		rootSpan.SetAttributes(attribute.Bool("rag.evidence_sufficient", false))
 		return guardedResponse(id, query, traceUUID, RequestAllow), nil
@@ -1554,9 +1568,12 @@ func RunPipelineSingleDoc(ctx context.Context, id, query, userID, docID string, 
 		}
 	}
 
+	sources = attachFigures(ctx, figureQuestion(query, hist), sources, false)
+
 	// 4. Answer generation with single-doc optimised prompt.
 	neighbors := fetchNeighborChunks(ctx, userID, sources)
 	messages, contextStr := buildSingleDocAnswerMessages(query, sources, docSummary, neighbors, hist)
+	messages = withAboutImage(ctx, messages, singleDocAnswerModel, hist, sources)
 	span4Ctx, span4 := tracer.Start(ctx, "rag.answer_generation", traceAttrs("chat", "answer_generation"))
 	span4.SetAttributes(
 		tracing.LLMContentAttr(ctx, "gen_ai.prompt", formatMessages(messages)),
@@ -1565,7 +1582,7 @@ func RunPipelineSingleDoc(ctx context.Context, id, query, userID, docID string, 
 	)
 
 	opts := []llm.Option{
-		llm.WithResponseFormat(citedAnswerSchema),
+		llm.WithResponseFormat(answerSchemaFor(sources)),
 		llm.WithReasoningEffort(answerEffort(ctx)),
 	}
 	rawText, _, genErr := llm.ChatCompletionWithModel(span4Ctx, messages, singleDocAnswerModel, opts...)
@@ -1610,13 +1627,16 @@ func RunPipelineSingleDoc(ctx context.Context, id, query, userID, docID string, 
 		citedAnswer = *repaired
 	} else {
 		recordGroundingCounts(ctx, rootSpan, grounding)
+		settleFigures(&citedAnswer, sources)
 	}
 	// The final pass: provenance, the claim–quote support check and the
 	// summary check (integrity.go).
-	citedAnswer = *finalizeAnswer(ctx, hist.resolvedQuery(query), &citedAnswer, sources, nil, nil)
-	citedAnswer = *settleNotStated(&citedAnswer, basisExcerpts, query, hist.resolvedQuery(query))
+	next := startNextQuestions(ctx, query, hist, &citedAnswer, sources)
+	final := finalizeAnswer(ctx, hist.resolvedQuery(query), &citedAnswer, sources, nil, nil)
+	final = settleNotStated(final, basisExcerpts, query, hist.resolvedQuery(query))
+	final = next.addTo(ctx, final)
 
-	answerJSON, err := json.Marshal(citedAnswer)
+	answerJSON, err := json.Marshal(final)
 	if err != nil {
 		rootSpan.SetStatus(codes.Error, err.Error())
 		return nil, fmt.Errorf("marshal cited answer: %w", err)

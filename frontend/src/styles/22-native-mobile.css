@@ -101,7 +101,10 @@
 
 /* Messages that can be swiped away say so to the browser, so a sideways
    drag is the toast's and a vertical one still scrolls. */
-[data-swipe-dismiss] { touch-action: pan-y; }
+[data-swipe-dismiss] { touch-action: pan-y pinch-zoom; }
+
+/* Pinched larger, the page is moved around with one finger, sideways too. */
+:root.page-zoomed :is(.lib-card, .dsc-card, [data-swipe-dismiss], .doc-summary-pane-header, .doc-summary-pane__paper) { touch-action: auto !important; }
 
 @media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
   /* An import in flight marks the Library tab with a spinning arc, the way a
@@ -361,6 +364,7 @@
     transition: top 0.32s cubic-bezier(0.22, 1, 0.36, 1);
   }
   .doc-summary-pane--drop.doc-summary-pane--expanded,
+  .doc-summary-pane--drop[data-sheet-raised],
   .doc-summary-pane--drop.doc-summary-pane--reading,
   .doc-summary-pane--drop:has(.doc-summary-pane__paper--hidden) {
     top: max(var(--safe-top), 2.25rem);
@@ -369,11 +373,17 @@
     .doc-summary-pane--drop { transition: none; }
   }
 
+  /* At part height a pull up raises the sheet (useSwipeDismiss) rather than
+     scrolling what is in it. */
+  .doc-summary-pane--drop:not(.doc-summary-pane--expanded):not(.doc-summary-pane--reading) .doc-summary-pane__paper {
+    touch-action: pan-x pinch-zoom;
+  }
+
   /* Paging is a swipe; the position stays as a quiet label. */
   .doc-summary-pane--drop .doc-pane-navbtn { display: none; }
   .doc-summary-pane--drop .doc-pane-navbar__nav { padding-right: 0.25rem; }
   .doc-summary-pane--drop .doc-pane-navbar__pos { color: var(--text-tertiary); }
-  .doc-summary-pane--drop .doc-summary-pane-header { touch-action: pan-y; }
+  .doc-summary-pane--drop .doc-summary-pane-header { touch-action: pan-y pinch-zoom; }
 
   .doc-summary-pane-header--from-right { animation: doc-swap-from-right 0.26s cubic-bezier(0.22, 1, 0.36, 1); }
   .doc-summary-pane-header--from-left  { animation: doc-swap-from-left 0.26s cubic-bezier(0.22, 1, 0.36, 1); }
@@ -699,10 +709,12 @@
   .doc-summary-pane--drop .doc-pane-breadcrumb { display: none; }
   .doc-summary-pane--drop .doc-pane-author-chip { padding-block: 0; }
   .doc-summary-pane--drop:not(.doc-summary-pane--expanded):not(.doc-summary-pane--editing) .doc-pane-author-chips {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 1;
+    /* One line that never wraps: a clamped second line would show in the
+       padding. */
+    display: block;
+    white-space: nowrap;
     overflow: hidden;
+    text-overflow: ellipsis;
     /* Room inside the clip for the names' 44px hit areas
        (19-library-phone.css), without moving the line. */
     padding-block: 0.6rem;

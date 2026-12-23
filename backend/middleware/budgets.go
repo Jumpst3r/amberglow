@@ -141,6 +141,13 @@ func PublicSharePDFLimit() Limit {
 	return Limit{Name: "public.share-pdf", RPS: 0.1, Burst: 20, Cost: 1}
 }
 
+// PublicShareFigureLimit bounds the figures and tables a public conversation
+// share shows, per client IP. They are small images, a few to an answer, and
+// uncached: the burst covers opening a long conversation several times.
+func PublicShareFigureLimit() Limit {
+	return Limit{Name: "public.share-figure", RPS: 1, Burst: 60, Cost: 1}
+}
+
 // ── Write budgets ───────────────────────────────────────────
 
 // WriteLimit covers ordinary authenticated writes that touch storage rows:

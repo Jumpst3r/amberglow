@@ -285,7 +285,7 @@ const storageUsageSQL = `
 			FROM document_notes n WHERE n.document_id IN (SELECT id FROM documents WHERE user_id = $1)), 0),
 		COALESCE((SELECT SUM(octet_length(c.query) + COALESCE(octet_length(c.rewritten_query), 0)
 				+ COALESCE(octet_length(c.answer), 0) + COALESCE(octet_length(c.structured_answer), 0)
-				+ COALESCE(pg_column_size(c.sources), 0) + COALESCE(pg_column_size(c.stats), 0)
+				+ COALESCE(pg_column_size(c.sources), 0) + COALESCE(pg_column_size(c.stats), 0) + COALESCE(pg_column_size(c.about), 0)
 				+ COALESCE(octet_length(c.error), 0) + COALESCE(octet_length(c.message), 0) + $2)
 			FROM conversations c WHERE c.user_email = $1), 0),
 		COALESCE((SELECT SUM(octet_length(h.selected_text) + octet_length(h.note)

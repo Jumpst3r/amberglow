@@ -393,6 +393,10 @@ func collectRepairClaims(answer *CitedAnswer, sources []Source) []repairClaim {
 		lines := splitAnswerLines(part.Markdown)
 		blocks := layoutBlocks(lines)
 		add := func(c repairClaim) {
+			if citesSeenFigure(sources, citedSourceIndexes(part, c.refs)) {
+				// Its quote is a caption; the claim is read off the image.
+				return
+			}
 			for _, r := range c.refs {
 				c.in.Quotes = append(c.in.Quotes, part.References[r].Quote)
 				if p := repairPaper(sources, part.References[r].SourceIndex-1); p != "" && !slices.Contains(c.in.Papers, p) {

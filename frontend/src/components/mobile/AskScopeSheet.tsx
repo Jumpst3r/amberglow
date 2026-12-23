@@ -90,11 +90,7 @@ export default function AskScopeSheet({
       if (query) setQuery(""); else onClose();
     };
     document.addEventListener("keydown", onKey);
-    document.documentElement.classList.add("scroll-locked");
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.documentElement.classList.remove("scroll-locked");
-    };
+    return () => document.removeEventListener("keydown", onKey);
   }, [query, setQuery, onClose]);
 
   const setOpen = (path: string, open: boolean) => {

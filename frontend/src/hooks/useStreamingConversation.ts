@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState, useRef } from "react";
 import { AI_CREDITS_EXHAUSTED, creditsExhaustedMessage, emitAICreditsChanged, emitAICreditsRefused, isCreditsRefusal } from "../lib/aiCredits";
 import { authFetch } from "../lib/authFetch";
-import type { AnswerStats } from "../types/conversation";
+import { aboutRequest } from "../lib/askAbout";
+import { figureMarker } from "../lib/figures";
+import type { AnswerStats, AskAbout, SourceFigure } from "../types/conversation";
 import { useSmoothAnswer, type AnswerFade } from "./useSmoothAnswer";
 
 export type PipelineStage =
@@ -35,6 +37,7 @@ interface StreamSource {
   doi?: string;
   venue?: string;
   url?: string;
+  figure?: SourceFigure;
 }
 
 /** A paper one step found (new passages only), for the activity timeline. */
@@ -83,6 +86,7 @@ interface StreamFinalData {
   error?: string;
   message?: string;
   stats?: AnswerStats;
+  about?: AskAbout;
 }
 
 interface StreamAnswerReference {
@@ -187,6 +191,9 @@ export function useStreamingConversation(
   docIds?: string[],
   /** Research the question whatever the first search finds (Research deeper). */
   research?: boolean,
+  /** What the question is about, when the reader pointed at it. A change of
+   *  it alone does not ask again; retry does. */
+  about?: AskAbout | null,
 ): StreamState & { answerFade: AnswerFade | null; abort: () => void; cancel: () => void; retry: () => void; answerNow: () => void; answerNowSent: boolean } {
   const [state, setState] = useState<StreamState>(initialState);
   // A new question never shows, or finishes with, the answer to the one
@@ -255,6 +262,7 @@ export function useStreamingConversation(
             ...(!docId && docIds && docIds.length > 0 ? { doc_ids: docIds } : {}),
             ...(selfCritique ? { self_critique: true } : {}),
             ...(research ? { research: true } : {}),
+            ...(about ? { about: aboutRequest(about) } : {}),
           }),
           signal: combinedSignal,
         });
@@ -401,11 +409,15 @@ export function reduceStreamEvent(prev: StreamState, event: string, data: Record
     case "markdown_delta":
       // A verified part: it replaces its provisional copy.
       return { ...prev, markdownChunks: prev.markdownChunks + (data.chunk as string), pendingMarkdown: "" };
-    case "part_end":
+    case "part_end": {
+      // The figures and tables shown below the part.
+      const figures = (Array.isArray(data.figures) ? data.figures : []).filter((n): n is number => Number.isSafeInteger(n));
       return {
         ...prev,
+        markdownChunks: figures.length > 0 ? `${prev.markdownChunks}\n\n${figureMarker(figures)}` : prev.markdownChunks,
         partReferences: [...prev.partReferences, (data.references ?? []) as StreamAnswerReference[]],
       };
+    }
     case "agent_step":
       return { ...prev, agentSteps: upsertAgentStep(prev.agentSteps, data as unknown as AgentStep) };
     case "warning":

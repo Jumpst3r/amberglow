@@ -51,6 +51,22 @@ export interface Source {
   doi?: string;
   venue?: string;
   url?: string;
+  /** Set on a source that is a figure or table of its paper: `text` is its
+   *  caption, with a table's own text below it. */
+  figure?: SourceFigure;
+}
+
+/** A paper's figure or table, as an answer can show it. */
+export interface SourceFigure {
+  /** Names it inside its paper ("figure-2"). */
+  key: string;
+  kind: "figure" | "table";
+  /** As printed: "Figure 2". */
+  label: string;
+  caption: string;
+  /** The image's size in pixels. */
+  width: number;
+  height: number;
 }
 
 // --- Markdown answer types ---
@@ -75,10 +91,12 @@ export interface AnswerReference {
 interface AnswerPart {
   markdown: string;
   references: AnswerReference[];
+  /** The figures and tables shown below the part, as 1-based source numbers. */
+  figures?: number[];
 }
 
-/** A question offered under a reply that is not an answer (backend
- *  AnswerSuggestion): `label` is shown, `question` is asked. */
+/** A question to ask after a reply (backend AnswerSuggestion): `label` is
+ *  shown, `question` is asked. */
 export interface AnswerSuggestion {
   label: string;
   question: string;
@@ -88,8 +106,7 @@ export interface AnswerSuggestion {
 export interface CitedAnswer {
   tldr: string;
   parts: AnswerPart[];
-  /** Suggested next questions, on a request for clarification or a refusal
-   *  for want of evidence. */
+  /** Questions to ask next. */
   suggestions?: AnswerSuggestion[];
 }
 
@@ -126,9 +143,26 @@ export interface AnswerStats {
   timings?: Record<string, number>;
 }
 
+/** What a question was asked about, when the reader pointed at it (backend
+ *  About): a passage of an answer, or a paper's figure or table. */
+export interface AskAbout {
+  text?: string;
+  /** The turn the passage is from; known until the question is asked. */
+  conversation_id?: string;
+  doc_id?: string;
+  /** Names the figure or table inside its paper ("figure-2"). */
+  figure?: string;
+  kind?: "figure" | "table";
+  /** As printed: "Figure 2". */
+  label?: string;
+  /** The title of its paper. */
+  paper?: string;
+}
+
 export interface ConversationData {
   id: string;
   query: string;
+  about?: AskAbout;
   rewritten_query?: string;
   answer?: string;
   structured_answer?: string;

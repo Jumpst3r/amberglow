@@ -93,6 +93,13 @@ func BlobName(docID string) string { return docID + ".pdf" }
 // share page.
 func ThumbnailBlobName(docID string) string { return docID + ".thumb.png" }
 
+// FigurePrefix is the blob-name prefix of the images of a document's figures
+// and tables.
+func FigurePrefix(docID string) string { return "figures/" + docID + "/" }
+
+// FigureBlobName returns the blob name of one figure's or table's image.
+func FigureBlobName(docID, key string) string { return FigurePrefix(docID) + key }
+
 // UploadFromFile streams the file at path into a named blob, never reading
 // the whole file into memory.
 func UploadFromFile(blobName, path string) error {

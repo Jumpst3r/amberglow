@@ -169,3 +169,13 @@ export function fmtCost(micros: number | null | undefined): string {
     return `${costCurrency} ${d.toFixed(2)}`;
   }
 }
+
+/** "about 5 min left", from the pace so far; "" until there is one. */
+export function timeLeft(startedAt: string | undefined, processed: number, total: number, now = Date.now()): string {
+  const elapsed = startedAt ? now - new Date(startedAt).getTime() : 0;
+  if (processed < 3 || processed >= total || !(elapsed > 0)) return "";
+  const minutes = ((elapsed / processed) * (total - processed)) / 60_000;
+  if (minutes < 1) return "less than a minute left";
+  if (minutes < 90) return `about ${Math.round(minutes)} min left`;
+  return `about ${Math.round(minutes / 60)} h left`;
+}

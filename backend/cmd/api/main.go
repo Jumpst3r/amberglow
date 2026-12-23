@@ -337,21 +337,8 @@ func main() {
 		if !ok {
 			return
 		}
-		// Only the papers the shared answer shows, whose licences the link
-		// was checked against (user.ConversationRestrictedSources).
-		allowed := false
-		for _, id := range user.PublicConversationDocIDs(conv) {
-			if id == c.Param("docID") {
-				allowed = true
-				break
-			}
-		}
-		if !allowed {
-			c.JSON(http.StatusNotFound, gin.H{"error": "source not found"})
-			return
-		}
-		doc, err := db.GetDocument(c.Param("docID"))
-		if err != nil || doc == nil || doc.DeletedAt != nil {
+		doc := sharedDocument(conv, c.Param("docID"))
+		if doc == nil {
 			c.JSON(http.StatusNotFound, gin.H{"error": "source not found"})
 			return
 		}
@@ -362,6 +349,22 @@ func main() {
 		anon.FileName = user.PublicSourceFileName
 		c.Header("X-Content-Type-Options", "nosniff")
 		serveDocumentPDF(c, &anon, "inline", "no-store")
+	})
+
+	// Public figure endpoint: a figure or table of a paper the shared answer
+	// shows, on the same terms as the paper's PDF. It is an <img> on the share
+	// page, which cannot send the viewer's header.
+	api.GET("/share/conversation/:token/figure/:docID/:key", middleware.RateLimiter(middleware.PublicShareFigureLimit()), func(c *gin.Context) {
+		_, conv, ok := liveConversationShare(c)
+		if !ok {
+			return
+		}
+		doc := sharedDocument(conv, c.Param("docID"))
+		if doc == nil {
+			c.JSON(http.StatusNotFound, gin.H{"error": "source not found"})
+			return
+		}
+		serveDocumentFigure(c, doc.ID, c.Param("key"), "no-store")
 	})
 
 	// Public endpoint: first-page thumbnail for the share-preview card at index
@@ -504,6 +507,17 @@ func main() {
 			return
 		}
 		serveDocumentPDF(c, doc, "inline", "private, no-cache")
+	})
+
+	// A figure or table of the paper as an image, for the answers that show
+	// it. Read access is the PDF's, checked on every request.
+	docGroup.GET("/:id/figures/:key", func(c *gin.Context) {
+		doc := readablePDF(c, c.Param("id"))
+		if doc == nil {
+			c.JSON(http.StatusNotFound, gin.H{"error": "document not found"})
+			return
+		}
+		serveDocumentFigure(c, doc.ID, c.Param("key"), "private, no-cache")
 	})
 
 	// Return lightweight metadata for a single document (no PDF binary).
@@ -829,6 +843,48 @@ func liveConversationShare(c *gin.Context) (*db.ConversationShareLink, *db.Conve
 		return nil, nil, false
 	}
 	return link, conv, true
+}
+
+// sharedDocument returns the document docID when a public link to conv may
+// serve it: one of the papers the shared answer shows, whose licences the
+// link was checked against (user.ConversationRestrictedSources), and not in
+// the trash. It returns nil otherwise.
+func sharedDocument(conv *db.Conversation, docID string) *db.Document {
+	for _, id := range user.PublicConversationDocIDs(conv) {
+		if id != docID {
+			continue
+		}
+		doc, err := db.GetDocument(docID)
+		if err != nil || doc == nil || doc.DeletedAt != nil {
+			return nil
+		}
+		return doc
+	}
+	return nil
+}
+
+// serveDocumentFigure streams the image of one of a document's figures or
+// tables. The caller has checked that the document may be read. Responds 404
+// when the document has no such figure.
+func serveDocumentFigure(c *gin.Context, docID, key, cacheControl string) {
+	fig, err := db.GetDocumentFigure(docID, key)
+	if err != nil || fig == nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "figure not found"})
+		return
+	}
+	obj, err := blob.Open(c.Request.Context(), blob.FigureBlobName(docID, fig.Key))
+	if err != nil || obj.Size() == 0 {
+		c.JSON(http.StatusNotFound, gin.H{"error": "figure not found"})
+		return
+	}
+	defer obj.Close()
+	c.Header("Content-Type", fig.ContentType)
+	c.Header("X-Content-Type-Options", "nosniff")
+	c.Header("Cache-Control", cacheControl)
+	if etag := obj.ETag(); etag != "" {
+		c.Header("ETag", etag)
+	}
+	http.ServeContent(c.Writer, c.Request, "", obj.ModTime(), obj)
 }
 
 // serveDocumentPDF streams a document's PDF from blob storage. disposition is

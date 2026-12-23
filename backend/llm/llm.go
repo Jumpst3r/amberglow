@@ -132,6 +132,9 @@ func Ping(ctx context.Context, model string) error {
 type Message struct {
 	Role    string `json:"role"`
 	Content string `json:"content"`
+	// Images follow the text (images.go). They are left out for a model
+	// that does not take them.
+	Images []Image `json:"-"`
 }
 
 // Usage contains token usage information.
@@ -273,6 +276,9 @@ func chatCompletionWithDeployment(ctx context.Context, messages []Message, deplo
 	for _, opt := range opts {
 		opt(&chatReq)
 	}
+	if !takesImages(deployment) {
+		chatReq.Messages = withoutImages(chatReq.Messages)
+	}
 
 	requested := localEffort(chatReq.ReasoningEffort)
 	chatReq.ReasoningEffort = supportedReasoningEffort(deployment, requested)
@@ -338,7 +344,7 @@ func completeChat(callCtx, stop context.Context, url, deployment string, chatReq
 	}
 	// A refused effort is retried with the next one in its fallback chain
 	// (see effortFallbacks), and finally without the field; refused provider
-	// fields, without them.
+	// fields or images, without them.
 resend:
 	for {
 		switch {
@@ -348,6 +354,9 @@ resend:
 		case chatReq.extra != nil && extraBodyRejected(status, respBody, chatReq.extra):
 			markExtraBodyRefused(deployment, respBody)
 			chatReq.extra = nil
+		case hasImages(chatReq.Messages) && imagesRejected(status, respBody):
+			markImagesRefused(deployment, status, respBody)
+			chatReq.Messages = withoutImages(chatReq.Messages)
 		default:
 			break resend
 		}
@@ -455,10 +464,14 @@ func holdChat(ctx context.Context, deployment string, req *chatRequest) (func(),
 // allowing each message a few tokens of framing.
 func promptTokenEstimate(req *chatRequest) int64 {
 	n := len(req.ResponseFormat)
+	images := int64(0)
 	for _, m := range req.Messages {
 		n += len(m.Role) + len(m.Content) + 16
+		for _, img := range m.Images {
+			images += imageTokenEstimate(img)
+		}
 	}
-	return aiusage.EstimateTokens(n)
+	return aiusage.EstimateTokens(n) + images
 }
 
 // ErrTruncated is returned for a structured (response_format) answer the model
@@ -789,6 +802,9 @@ func chatCompletionStreamWithDeployment(ctx context.Context, messages []Message,
 		for _, opt := range opts {
 			opt(&baseReq)
 		}
+		if !takesImages(deployment) {
+			baseReq.Messages = withoutImages(baseReq.Messages)
+		}
 		requested := localEffort(baseReq.ReasoningEffort)
 		baseReq.MaxTokens = localMaxTokens(baseReq.MaxTokens)
 		release, err := holdChat(ctx, deployment, &baseReq)
@@ -830,7 +846,7 @@ func chatCompletionStreamWithDeployment(ctx context.Context, messages []Message,
 			deltaCh <- StreamDelta{Err: err}
 			return
 		}
-		for resp.StatusCode != http.StatusOK && (streamReq.ReasoningEffort != "" || streamReq.extra != nil) {
+		for resp.StatusCode != http.StatusOK && (streamReq.ReasoningEffort != "" || streamReq.extra != nil || hasImages(streamReq.Messages)) {
 			respBody, _ := io.ReadAll(resp.Body)
 			resp.Body.Close()
 			switch {
@@ -840,6 +856,10 @@ func chatCompletionStreamWithDeployment(ctx context.Context, messages []Message,
 			case streamReq.extra != nil && extraBodyRejected(resp.StatusCode, respBody, streamReq.extra):
 				markExtraBodyRefused(deployment, respBody)
 				streamReq.extra = nil
+			case hasImages(streamReq.Messages) && imagesRejected(resp.StatusCode, respBody):
+				markImagesRefused(deployment, resp.StatusCode, respBody)
+				baseReq.Messages = withoutImages(baseReq.Messages)
+				streamReq.Messages = baseReq.Messages
 			default:
 				deltaCh <- StreamDelta{Err: &aiprovider.StatusError{Kind: "chat", Status: resp.StatusCode, Body: string(respBody)}}
 				return

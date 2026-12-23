@@ -53,7 +53,10 @@ type ExportedConversation struct {
 	Sources              json.RawMessage `json:"sources"`
 	Error                string          `json:"error,omitempty"`
 	ParentConversationID string          `json:"parent_conversation_id,omitempty"`
-	CreatedAt            time.Time       `json:"created_at"`
+	// About is what the question was asked about, when the reader pointed
+	// at it (conversation.About).
+	About     json.RawMessage `json:"about,omitempty"`
+	CreatedAt time.Time       `json:"created_at"`
 }
 
 // ListHighlightsByUser returns every highlight the user made on a document that
@@ -131,7 +134,7 @@ func ListConversationsFullByUser(email string) ([]ExportedConversation, error) {
 	rows, err := DB.Query(`
 		SELECT id, query, COALESCE(rewritten_query, ''), COALESCE(answer, ''),
 		       COALESCE(structured_answer, ''), sources, COALESCE(error, ''),
-		       COALESCE(parent_conversation_id::text, ''), COALESCE(created_at, NOW())
+		       COALESCE(parent_conversation_id::text, ''), COALESCE(created_at, NOW()), about
 		FROM conversations
 		WHERE user_email = $1
 		ORDER BY created_at
@@ -144,10 +147,14 @@ func ListConversationsFullByUser(email string) ([]ExportedConversation, error) {
 	out := []ExportedConversation{}
 	for rows.Next() {
 		var c ExportedConversation
+		var about []byte
 		if err := rows.Scan(&c.ID, &c.Query, &c.RewrittenQuery, &c.Answer,
 			&c.StructuredAnswer, &c.Sources, &c.Error,
-			&c.ParentConversationID, &c.CreatedAt); err != nil {
+			&c.ParentConversationID, &c.CreatedAt, &about); err != nil {
 			return nil, err
+		}
+		if len(about) > 0 {
+			c.About = about
 		}
 		if c.Sources == nil {
 			c.Sources = json.RawMessage("[]")

@@ -61,6 +61,9 @@ type createRequest struct {
 	// several searches and, where the reader allows it, OpenAlex, whatever
 	// the first search finds.
 	Research bool `json:"research,omitempty"`
+	// About is what a follow-up is about when the reader pointed at it: a
+	// passage of an earlier answer, or a figure or table (about.go).
+	About *aboutRequest `json:"about,omitempty"`
 }
 
 type Source struct {
@@ -89,6 +92,9 @@ type Source struct {
 	// "related_work", "references" or "front_matter" ("" = unknown);
 	// set by retrieval (see source_role.go).
 	Role string `json:"role,omitempty"`
+	// Figure is set on a source that is a figure or table of its paper
+	// (figures.go): Text is its caption and, for a table, its cells.
+	Figure *SourceFigure `json:"figure,omitempty"`
 	// retrievalScore is the passage's best text-vector cosine similarity
 	// to any of the question's search variants, set by the library search
 	// (multiQuerySearchFiltered); 0 when unknown (a lead chunk, a passage
@@ -296,7 +302,10 @@ type createResponse struct {
 	// Status distinguishes a grounded answer from a server-generated policy or
 	// evidence response ("grounded", "out_of_scope", ...). Clients that ignore
 	// it still render StructuredAnswer.
-	Status           string   `json:"status,omitempty"`
+	Status string `json:"status,omitempty"`
+	// About is what the question was asked about, when the reader pointed
+	// at it.
+	About            *About   `json:"about,omitempty"`
 	RewrittenQuery   string   `json:"rewritten_query,omitempty"`
 	Answer           string   `json:"answer,omitempty"`
 	StructuredAnswer string   `json:"structured_answer,omitempty"`
@@ -331,6 +340,11 @@ func streamHandler(c *gin.Context) {
 	searchUserID, scope, resolveErr := resolveSearchUserID(user.Email, &req)
 	if resolveErr != nil {
 		c.JSON(http.StatusForbidden, gin.H{"error": resolveErr.Error()})
+		return
+	}
+	about, status, aboutErr := resolveAbout(c.Request.Context(), user.Email, &req)
+	if aboutErr != nil {
+		c.JSON(status, gin.H{"error": aboutErr.Error()})
 		return
 	}
 	if !conversationFits(c, user.Email) {
@@ -461,6 +475,7 @@ func streamHandler(c *gin.Context) {
 	// names the conversation it follows up. The client may name any turn of
 	// it; the thread is named by, and the follow-up saved under, its first.
 	hist := loadHistory(usageCtx, user.Email, req.ParentID, req.PreviousQuery, req.PreviousTLDR)
+	hist.About = about
 	root := threadRoot(usageCtx, user.Email, req.ParentID)
 	usageCtx = withThread(usageCtx, root)
 	var result *createResponse
@@ -512,6 +527,7 @@ func streamHandler(c *gin.Context) {
 	mu.Unlock()
 	stats.finish(result.Timings, offsets, tally, len(result.Sources))
 	result.Stats = stats
+	result.About = about.response()
 	doneData, _ := json.Marshal(result)
 	emit(SSEEvent{Event: "done", Data: string(doneData)})
 
@@ -530,6 +546,7 @@ func streamHandler(c *gin.Context) {
 		TraceID:              result.TraceID,
 		DurationMs:           durationMs,
 		ParentConversationID: root,
+		About:                about.json(),
 	}
 	if statsJSON, err := json.Marshal(stats); err == nil {
 		conv.Stats = statsJSON
@@ -582,6 +599,11 @@ func createHandler(c *gin.Context) {
 		c.JSON(http.StatusForbidden, gin.H{"error": resolveErr.Error()})
 		return
 	}
+	about, status, aboutErr := resolveAbout(c.Request.Context(), user.Email, &req)
+	if aboutErr != nil {
+		c.JSON(status, gin.H{"error": aboutErr.Error()})
+		return
+	}
 	if !conversationFits(c, user.Email) {
 		return
 	}
@@ -600,6 +622,7 @@ func createHandler(c *gin.Context) {
 	usageCtx = tracing.WithContentConsent(usageCtx, db.TraceContentConsent(user.Email, searchUserID), user.Email, searchUserID)
 	start := time.Now()
 	hist := loadHistory(usageCtx, user.Email, req.ParentID, req.PreviousQuery, req.PreviousTLDR)
+	hist.About = about
 	root := threadRoot(usageCtx, user.Email, req.ParentID)
 	usageCtx = withThread(usageCtx, root)
 	var result *createResponse
@@ -639,6 +662,7 @@ func createHandler(c *gin.Context) {
 	}
 
 	logging.Ctx(usageCtx).Infof("[conversation %s] trace_id=%s", id, result.TraceID)
+	result.About = about.response()
 
 	sourcesJSON, err := json.Marshal(result.Sources)
 	if err != nil {
@@ -656,6 +680,7 @@ func createHandler(c *gin.Context) {
 		TraceID:              result.TraceID,
 		DurationMs:           durationMs,
 		ParentConversationID: root,
+		About:                about.json(),
 	}
 	if err := db.InsertConversation(conv); err != nil {
 		logging.Ctx(usageCtx).Errorf("[conversation %s] failed to persist: %v", id, err)

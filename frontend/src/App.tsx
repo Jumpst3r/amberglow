@@ -639,10 +639,13 @@ function App() {
     setActiveDocIds(next.docIds);
   }, []);
 
-  // Scroll to top on route change + dynamic page title
-  useEffect(() => {
-    window.scrollTo(0, 0);
+  // A new page starts at its top. A paper opens over the library, on an
+  // address of its own: the list behind it stays where it was.
+  const pageKey = location.pathname.replace(/^\/library\/doc\/.*/, "/library");
+  useEffect(() => { window.scrollTo(0, 0); }, [pageKey, gated]);
 
+  // Dynamic page title
+  useEffect(() => {
     // A gate screen names its own tab.
     if (gated) return;
     const path = location.pathname;

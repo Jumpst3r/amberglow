@@ -1,24 +1,28 @@
-import type { QuestionChip } from "../components/QuestionChips";
 import { parseCitedAnswer } from "../utils/citationHelpers";
 import type { ConversationData } from "../types/conversation";
 
-/** The replies that come with suggested questions (backend suggestions.go). */
-const SUGGESTION_STATUSES = new Set(["needs_clarification", "insufficient_evidence"]);
+export interface SuggestedQuestion {
+  /** What the button shows. */
+  label: string;
+  /** What is asked when it is clicked. */
+  question: string;
+}
+
 const MAX_SUGGESTIONS = 4;
 
 /**
- * The questions offered under a reply that asked for a clearer question or
- * found too little evidence. They are stored in the structured answer, so a
- * reloaded conversation has them too; its status is only known on the live
- * reply, and when it is, other replies show none.
+ * The questions offered after a reply: what follows from an answer, or what
+ * the reader may have meant when it asked for a clearer question or found
+ * too little. The server writes them into the structured answer (backend
+ * next_questions.go, suggestions.go), so a reloaded conversation has them
+ * too, and one from before they were written has none.
  */
-export function replySuggestions(turn: Pick<ConversationData, "status" | "structured_answer"> | null | undefined): QuestionChip[] {
+export function replySuggestions(turn: Pick<ConversationData, "structured_answer"> | null | undefined): SuggestedQuestion[] {
   if (!turn?.structured_answer) return [];
-  if (turn.status && !SUGGESTION_STATUSES.has(turn.status)) return [];
   const raw = parseCitedAnswer(turn.structured_answer)?.suggestions;
   if (!Array.isArray(raw)) return [];
   const seen = new Set<string>();
-  const out: QuestionChip[] = [];
+  const out: SuggestedQuestion[] = [];
   for (const s of raw) {
     const question = typeof s?.question === "string" ? s.question.trim() : "";
     if (!question || seen.has(question)) continue;

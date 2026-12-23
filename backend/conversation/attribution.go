@@ -624,6 +624,11 @@ func collectClaims(answer *CitedAnswer, lines [][]answerLine, blocks [][]answerB
 				}
 				span := append(capSpan(lines[pi], pending), pos)
 				pending = nil
+				if seen := citedSourceIndexes(part, cites); citesSeenFigure(sources, seen) {
+					// Read off the image, of which the check has the
+					// caption alone.
+					continue
+				}
 				c := attributionClaim{part: pi, block: bi, span: span, cites: cites, table: b.table, text: spanText(lines[pi], span, 0)}
 				in := claimInput{ID: len(claims), Section: section, LeadIn: leadIn, Claim: spanText(lines[pi], span, maxAttributionClaimRunes)}
 				if !b.table {
@@ -648,9 +653,7 @@ func collectClaims(answer *CitedAnswer, lines [][]answerLine, blocks [][]answerB
 						c.nextText = in.Next
 					}
 				}
-				for _, n := range cites {
-					c.citeSources = append(c.citeSources, part.References[n].SourceIndex-1)
-				}
+				c.citeSources = citedSourceIndexes(part, cites)
 				for _, n := range cites {
 					if len(in.Evidence) == maxAttributionQuotesPerClaim {
 						break
@@ -679,6 +682,15 @@ func collectClaims(answer *CitedAnswer, lines [][]answerLine, blocks [][]answerB
 		}
 	}
 	return claims, inputs
+}
+
+// citedSourceIndexes are the sources (0-based) of a part's references cites.
+func citedSourceIndexes(part AnswerPart, cites []int) []int {
+	out := make([]int, len(cites))
+	for i, n := range cites {
+		out[i] = part.References[n].SourceIndex - 1
+	}
+	return out
 }
 
 // capSpan keeps the uncited sentences nearest the citation, within the span

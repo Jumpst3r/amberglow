@@ -38,6 +38,16 @@ describe("provisional answer text", () => {
     expect(visibleAnswer(s)).toEqual({ tldr: null, markdown: "" });
   });
 
+  it("puts a part's figures below it as a block of their own", () => {
+    const s = play([
+      ["markdown_delta", { chunk: "First." }],
+      ["part_end", { references: [], figures: [7, 9] }],
+      ["markdown_delta", { chunk: "\n\nSecond." }],
+      ["part_end", { references: [] }],
+    ]);
+    expect(visibleAnswer(s).markdown).toBe("First.\n\n{fig:7,9}\n\nSecond.");
+  });
+
   it("holds back a citation marker still being written", () => {
     for (const tail of ["{", "{c", "{cite", "{cite:", "{cite:12"]) {
       const s = play([["part_pending", { chunk: `Claim ${tail}` }]]);

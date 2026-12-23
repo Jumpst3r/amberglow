@@ -409,6 +409,14 @@ func retrieveMultiDoc(ctx context.Context, plan queryPlan, hist answerHistory, u
 	var focus []string
 	if last != nil && (plan.followUp == followUpDrillDown || plan.followUp == followUpElaborate) {
 		focus = last.focusDocIDs()
+		if ids := hist.About.docIDs(); len(ids) > 0 {
+			// The reader pointed at something of these papers.
+			if plan.followUp == followUpDrillDown {
+				focus = ids
+			} else {
+				focus = mergeIDs(ids, focus)
+			}
+		}
 	}
 	if plan.intent == intentListPapers {
 		if ids := listFocusDocs(ctx, userID, plan.searchQuery); len(ids) > 0 {

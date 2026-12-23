@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { isPageZoomed } from "../lib/pageZoom";
 
 /**
  * Sideways swipes on a paper sheet step to the next or previous paper in
@@ -35,7 +36,7 @@ export function useSheetPaging<T extends HTMLElement>(
 
     const onStart = (e: TouchEvent) => {
       start = null;
-      if (e.touches.length !== 1) return;
+      if (e.touches.length !== 1 || isPageZoomed()) return;
       const target = e.target as Element | null;
       if (target?.closest("input, textarea, select, [contenteditable], [data-sheet-nodrag], .doc-summary-pane-body--pdf")) return;
       const t = e.touches[0];

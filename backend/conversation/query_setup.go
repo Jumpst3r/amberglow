@@ -181,6 +181,10 @@ func planFollowUp(ctx context.Context, id, query string, hist answerHistory) que
 }
 
 func planQueriesFor(ctx context.Context, id, query string, hist answerHistory, docCtx string, searches bool) queryPlan {
+	return hist.About.aboutPlan(plannedQueries(ctx, id, query, hist, docCtx, searches))
+}
+
+func plannedQueries(ctx context.Context, id, query string, hist answerHistory, docCtx string, searches bool) queryPlan {
 	plan, err := requestQueryPlan(ctx, query, hist, docCtx)
 	if err == nil {
 		span := oteltrace.SpanFromContext(ctx)
@@ -213,6 +217,9 @@ func fallbackPlan(ctx context.Context, id, query string, hist answerHistory, doc
 		} else {
 			logging.Ctx(ctx).Warnf("[conversation %s] rewrite failed, using original: %v", id, err)
 		}
+	}
+	if text := hist.About.searchText(); text != "" {
+		plan.queries = append(plan.queries, text)
 	}
 	if last := hist.last(); last != nil && last.Query != "" && len(plan.queries) < numQueryVariants+1 {
 		plan.queries = append(plan.queries, last.Query)

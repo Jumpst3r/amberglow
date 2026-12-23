@@ -19,6 +19,7 @@ func finishAttach(job *jobs.Job, docItems []DocItem, meta Metadata, pdfPath stri
 	if err := GenerateAndStoreThumbnail(meta.DocID, pdfPath); err != nil {
 		logging.Errorf("[job %s] thumbnail for %s skipped: %v", job.ID(), meta.DocID, err)
 	}
+	queueFigures(meta.DocID, meta.BlobName)
 
 	// The points were written with the primary collection only; a paper
 	// filed in several collections needs every one of them on its chunks, or

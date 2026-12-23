@@ -54,6 +54,7 @@ func TestShownSourceIndexes(t *testing.T) {
 		want       []int // nil: every source
 	}{
 		{"a cited answer's references", `{"tldr":"t","parts":[{"markdown":"a {cite:0}","references":[{"source_index":2,"quote":"q"}]},{"markdown":"b","references":[{"source_index":5,"quote":"r"},{"source_index":2,"quote":"s"}]}]}`, []int{2, 5}},
+		{"the figures it shows", `{"tldr":"t","parts":[{"markdown":"a {cite:0}","references":[{"source_index":2,"quote":"q"}],"figures":[7]}]}`, []int{2, 7}},
 		{"a markdown answer's markers", `{"tldr":"t","markdown":"One [^3 | a quote] and [^1|another]."}`, []int{1, 3}},
 		{"no citations: every source shows", `{"tldr":"t","parts":[{"markdown":"a","references":[]}]}`, nil},
 		{"no structured answer", ``, nil},

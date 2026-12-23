@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
+import { isPageZoomed } from "../lib/pageZoom";
+import { lockPageScroll } from "../lib/scrollLock";
 import { useBackDismiss } from "./useBackDismiss";
 
 /**
@@ -19,11 +21,17 @@ import { useBackDismiss } from "./useBackDismiss";
  *    unambiguous.
  *  - Anything inside `data-sheet-nodrag` never starts one (a horizontally
  *    scrolling chip row, a text field, the PDF canvas).
- *  - Dragging up is resisted to a few pixels, so the sheet cannot be pulled
- *    off the top of the screen.
- *  - Past `threshold` pixels, or on a flick, the sheet animates the rest of
- *    the way down and `onDismiss` fires when it lands. Short of that it
- *    springs back.
+ *  - Past `threshold` pixels, or on a flick, the sheet carries on down at the
+ *    speed the finger left it with, and `onDismiss` fires when it lands. Short
+ *    of that it settles back. A finger can catch it on the way.
+ *  - A sheet that opens at part height passes `onExpand`: pulled up, it rises
+ *    with the finger to full height, and past that the finger scrolls what is
+ *    in it. Its height changes once, when the pull begins
+ *    (`data-sheet-raised`, which its CSS gives the full height); every frame
+ *    after that is a transform.
+ *  - Any other sheet resists an upward pull after a few pixels.
+ *
+ * While a sheet is up the page behind it holds still.
  *
  * The element keeps the dismissal animation to itself: `onDismiss` is the raw
  * close, not a close-with-animation, or the two would play in sequence.
@@ -36,6 +44,9 @@ interface Options {
   enabled?: boolean;
   /** How far the sheet must travel to count as a dismissal. */
   threshold?: number;
+  /** Set while the sheet stands at part height: called when a pull up takes it
+   *  to its full height. */
+  onExpand?: () => void;
   /** Optional backdrop, faded out in step with the drag. */
   backdropRef?: React.RefObject<HTMLElement | null>;
   /** Also close on the phone's back gesture while enabled (see
@@ -46,14 +57,24 @@ interface Options {
 
 /** Pixels of finger movement before the gesture commits to an axis. */
 const SLOP = 10;
-/** px/ms downward at release that dismisses regardless of distance. */
-const FLICK_VELOCITY = 0.55;
-const EXIT_MS = 190;
+/** px/ms at release that decides regardless of distance. */
+const FLICK_VELOCITY = 0.4;
+const RAISE_VELOCITY = 0.3;
+/** A finger that moved the sheet less than this did not mean to close it. */
+const MIN_PULL = 16;
+/** The finger's speed is read over its last moments, so one uneven event does
+ *  not decide, and a finger that rested before lifting has none. */
+const VELOCITY_WINDOW_MS = 90;
+/** Curve, its slope at the start, and how long it may take. The time is chosen
+ *  so that the sheet sets off at the speed the finger left it with. */
+const SETTLE = { curve: "cubic-bezier(0.2, 0.8, 0.2, 1)", slope: 4, min: 200, max: 380 };
+const EXIT = { curve: "cubic-bezier(0.3, 0.6, 0.6, 1)", slope: 2, min: 150, max: 260 };
 
 export function useSwipeDismiss<T extends HTMLElement = HTMLElement>({
   onDismiss,
   enabled = true,
   threshold = 110,
+  onExpand,
   backdropRef,
   backDismiss = true,
 }: Options) {
@@ -61,73 +82,95 @@ export function useSwipeDismiss<T extends HTMLElement = HTMLElement>({
   const dismissRef = useRef(onDismiss);
   dismissRef.current = onDismiss;
   useBackDismiss(enabled && backDismiss ? 1 : 0, onDismiss);
-  const dismissTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const dismissTokenRef = useRef(0);
+  const expandRef = useRef(onExpand);
+  expandRef.current = onExpand;
 
-  const drag = useRef({
-    tracking: false,
-    axis: null as null | "x" | "y",
-    startX: 0,
-    startY: 0,
-    lastY: 0,
-    lastT: 0,
-    velocity: 0,
-    offset: 0,
-    dismissed: false,
-  });
-
-  const paint = useCallback((offset: number) => {
-    const el = sheetRef.current;
-    if (!el) return;
-    el.style.transition = "none";
-    el.style.transform = offset === 0 ? "" : `translate3d(0, ${offset}px, 0)`;
-    const backdrop = backdropRef?.current;
-    if (backdrop) {
-      const fade = Math.max(0, 1 - offset / 320);
-      backdrop.style.transition = "none";
-      backdrop.style.opacity = String(fade);
-    }
-  }, [backdropRef]);
-
-  const release = useCallback((dismiss: boolean) => {
-    const el = sheetRef.current;
-    if (!el) return;
-    const backdrop = backdropRef?.current;
-    if (dismiss) {
-      drag.current.dismissed = true;
-      if (dismissTimerRef.current) clearTimeout(dismissTimerRef.current);
-      const token = ++dismissTokenRef.current;
-      const distance = el.getBoundingClientRect().height || window.innerHeight;
-      el.style.transition = `transform ${EXIT_MS}ms cubic-bezier(0.32, 0, 0.67, 0)`;
-      el.style.transform = `translate3d(0, ${distance}px, 0)`;
-      if (backdrop) {
-        backdrop.style.transition = `opacity ${EXIT_MS}ms linear`;
-        backdrop.style.opacity = "0";
-      }
-      dismissTimerRef.current = window.setTimeout(() => {
-        dismissTimerRef.current = null;
-        // If the gesture was cancelled by a remount/reopen, an old timer must
-        // never close the newly opened sheet.
-        if (token === dismissTokenRef.current) dismissRef.current();
-      }, EXIT_MS);
-      return;
-    }
-    drag.current.dismissed = false;
-    el.style.transition = "transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)";
-    el.style.transform = "";
-    if (backdrop) {
-      backdrop.style.transition = "opacity 0.22s linear";
-      backdrop.style.opacity = "";
-    }
-  }, [backdropRef]);
+  useEffect(() => (enabled ? lockPageScroll() : undefined), [enabled]);
 
   useEffect(() => {
     const el = sheetRef.current;
     if (!el || !enabled) return;
 
+    let tracking = false;
+    let axis: "y" | null = null;
+    let startX = 0;
+    let startY = 0;
+    let samples: { y: number; t: number }[] = [];
+    /** Where the sheet is, where this finger took it from, and where it rests:
+     *  px below its laid-out place. Only a raised sheet rests below it. */
+    let pos = 0;
+    let from = 0;
+    let rest = 0;
+    let settling: number | null = null;
+    let dismissed = false;
+    /** What scrolls under the finger. */
+    let scroller: HTMLElement | null = null;
+
+    const paint = () => {
+      el.style.transition = "none";
+      el.style.transform = pos === 0 ? "" : `translate3d(0, ${pos}px, 0)`;
+      const backdrop = backdropRef?.current;
+      if (backdrop) {
+        backdrop.style.transition = "none";
+        backdrop.style.opacity = String(Math.min(1, Math.max(0, 1 - (pos - rest) / Math.max(1, el.offsetHeight - rest))));
+      }
+    };
+
+    const stopSettling = () => {
+      if (settling !== null) window.clearTimeout(settling);
+      settling = null;
+    };
+
+    /** The sheet has arrived: its own CSS holds it from here. */
+    const land = () => {
+      el.style.transition = "none";
+      el.style.transform = "";
+      if (rest > 0) el.removeAttribute("data-sheet-raised");
+      rest = 0;
+      pos = 0;
+      void el.offsetHeight;
+      el.style.transition = "";
+      el.style.willChange = "";
+    };
+
+    const glide = (to: number, velocity: number, { curve, slope, min, max }: typeof SETTLE, then: () => void) => {
+      stopSettling();
+      const distance = to - pos;
+      const speed = velocity * Math.sign(distance);
+      const ms = Math.round(Math.min(max, Math.max(min, speed > 0 ? (slope * Math.abs(distance)) / speed : max)));
+      // The last painted place has to be the one the transition sets off from.
+      void el.offsetHeight;
+      el.style.transition = `transform ${ms}ms ${curve}`;
+      el.style.transform = `translate3d(0, ${to}px, 0)`;
+      const backdrop = backdropRef?.current;
+      if (backdrop) {
+        backdrop.style.transition = `opacity ${ms}ms ${curve}`;
+        backdrop.style.opacity = dismissed ? "0" : "";
+      }
+      pos = to;
+      settling = window.setTimeout(() => { settling = null; then(); }, ms);
+    };
+    const settle = (velocity = 0) => glide(rest, velocity, SETTLE, land);
+
+    /** Give a part-height sheet its full height, without moving it. */
+    const raise = (): boolean => {
+      if (rest > 0) return true;
+      if (!expandRef.current) return false;
+      el.style.transition = "none";
+      const top = el.getBoundingClientRect().top;
+      el.setAttribute("data-sheet-raised", "");
+      const gained = top - el.getBoundingClientRect().top;
+      if (gained <= 1) { el.removeAttribute("data-sheet-raised"); return false; }
+      rest = gained;
+      pos += gained;
+      from += gained;
+      return true;
+    };
+
     /** Does the gesture starting here belong to the sheet, or to a scroller
      *  inside it that still has room to move? */
     const gestureOwnedBySheet = (target: Element | null): boolean => {
+      scroller = null;
       let node: Element | null = target;
       while (node && node !== el.parentElement) {
         if (node instanceof HTMLElement) {
@@ -135,6 +178,7 @@ export function useSwipeDismiss<T extends HTMLElement = HTMLElement>({
           if (node.dataset.sheetHandle !== undefined) return true;
           const style = window.getComputedStyle(node);
           const scrolls = style.overflowY === "auto" || style.overflowY === "scroll";
+          if (scrolls) scroller ??= node;
           if (scrolls && node.scrollHeight > node.clientHeight + 1) {
             return node.scrollTop <= 0;
           }
@@ -145,82 +189,97 @@ export function useSwipeDismiss<T extends HTMLElement = HTMLElement>({
     };
 
     const onTouchStart = (e: TouchEvent) => {
-      if (drag.current.dismissed || e.touches.length !== 1) return;
-      if (dismissTimerRef.current) {
-        clearTimeout(dismissTimerRef.current);
-        dismissTimerRef.current = null;
-        dismissTokenRef.current += 1;
+      // A second finger makes it a pinch: the sheet goes back to its place.
+      if (e.touches.length > 1) { onTouchCancel(); return; }
+      if (dismissed || isPageZoomed()) return;
+      if (!gestureOwnedBySheet(e.target as Element | null)) return;
+      if (settling !== null) {
+        // Caught on its way: it stays under the finger where it is.
+        stopSettling();
+        const drawn = getComputedStyle(el).transform;
+        if (drawn && drawn !== "none" && typeof DOMMatrix !== "undefined") pos = new DOMMatrix(drawn).m42;
+        paint();
       }
       const touch = e.touches[0];
-      if (!gestureOwnedBySheet(e.target as Element | null)) return;
-      drag.current.tracking = true;
-      drag.current.axis = null;
-      drag.current.startX = touch.clientX;
-      drag.current.startY = touch.clientY;
-      drag.current.lastY = touch.clientY;
-      drag.current.lastT = e.timeStamp;
-      drag.current.velocity = 0;
-      drag.current.offset = 0;
-      // A previous cancelled/reopened gesture may have left a transition or
-      // transform inline. Reset both before this finger can take ownership.
-      el.style.transition = "none";
-      el.style.transform = "";
+      tracking = true;
+      axis = null;
+      from = pos;
+      startX = touch.clientX;
+      startY = touch.clientY;
+      samples = [];
     };
 
     const onTouchMove = (e: TouchEvent) => {
-      const d = drag.current;
-      if (!d.tracking || d.dismissed) return;
       const touch = e.touches[0];
-      if (!touch) return;
-      const dy = touch.clientY - d.startY;
-      const dx = touch.clientX - d.startX;
+      if (!tracking || dismissed || !touch) return;
 
-      if (d.axis === null) {
+      if (axis === null) {
+        const dy = touch.clientY - startY;
+        const dx = touch.clientX - startX;
         if (Math.abs(dy) < SLOP && Math.abs(dx) < SLOP) return;
-        // A horizontal swipe, or a pull upward, is somebody else's gesture.
-        d.axis = Math.abs(dy) > Math.abs(dx) && dy > 0 ? "y" : "x";
-        if (d.axis === "x") { d.tracking = false; return; }
+        const vertical = Math.abs(dy) > Math.abs(dx);
+        // A horizontal swipe, or a pull upward on a sheet with nowhere to go,
+        // is somebody else's gesture.
+        if (!vertical || (!raise() && dy < 0 && pos === 0)) {
+          tracking = false;
+          if (pos !== rest) settle();
+          return;
+        }
+        axis = "y";
         // Stop the entrance keyframe before the first drag frame. If it is
         // allowed to resume when `.sheet-dragging` is removed, it competes
         // with the release transition and makes the sheet jump or snap back.
         el.style.animation = "none";
+        el.style.willChange = "transform";
         el.classList.add("sheet-dragging");
-        d.lastY = touch.clientY;
-        d.lastT = e.timeStamp;
+        // From here on, so the sheet does not leap by the distance it took to
+        // tell the direction.
+        startY = touch.clientY;
       }
 
-      const dt = e.timeStamp - d.lastT;
-      if (dt > 0) d.velocity = (touch.clientY - d.lastY) / dt;
-      d.lastY = touch.clientY;
-      d.lastT = e.timeStamp;
+      samples.push({ y: touch.clientY, t: e.timeStamp });
+      while (samples.length > 2 && e.timeStamp - samples[0].t > VELOCITY_WINDOW_MS) samples.shift();
 
-      // Resist upward travel rather than forbidding it: the sheet stays
-      // attached to the finger, which is what makes the gesture feel real.
-      const offset = dy > 0 ? dy : Math.max(dy / 4, -24);
-      d.offset = offset;
+      const wanted = from + touch.clientY - startY;
+      if (wanted >= 0) pos = wanted;
+      else if (rest > 0) pos = 0;
+      // Resisted rather than forbidden: the sheet stays attached to the finger.
+      else pos = Math.max(wanted / 4, -24);
+      if (rest > 0 && scroller) scroller.scrollTop = Math.max(0, -wanted);
       if (e.cancelable) e.preventDefault();
-      paint(offset);
+      paint();
     };
 
-    const onTouchEnd = () => {
-      const d = drag.current;
-      if (!d.tracking) return;
-      d.tracking = false;
-      if (d.axis !== "y") return;
+    const onTouchEnd = (e: TouchEvent) => {
+      if (!tracking) return;
+      tracking = false;
+      if (axis !== "y") { if (pos !== rest) settle(); return; }
+      axis = null;
       el.classList.remove("sheet-dragging");
-      release(d.offset > threshold || (d.offset > 24 && d.velocity > FLICK_VELOCITY));
-      d.axis = null;
-      d.offset = 0;
+      const recent = samples.filter((s) => e.timeStamp - s.t <= VELOCITY_WINDOW_MS);
+      const first = recent[0];
+      const last = recent.at(-1);
+      const velocity = first && last && last.t > first.t ? (last.y - first.y) / (last.t - first.t) : 0;
+      const pulled = pos - from;
+      if (pulled > MIN_PULL && ((pos - rest > threshold && velocity > -RAISE_VELOCITY) || velocity > FLICK_VELOCITY)) {
+        dismissed = true;
+        glide(Math.max(el.offsetHeight, pos), velocity, EXIT, () => dismissRef.current());
+        return;
+      }
+      if (rest > 0 && (velocity < -RAISE_VELOCITY || (pos < rest * 0.6 && velocity < RAISE_VELOCITY))) {
+        // `data-sheet-raised` stays: it is the height the sheet now has.
+        rest = 0;
+        expandRef.current?.();
+      }
+      settle(velocity);
     };
 
     const onTouchCancel = () => {
-      const d = drag.current;
-      if (!d.tracking) return;
-      d.tracking = false;
+      if (!tracking) return;
+      tracking = false;
+      axis = null;
       el.classList.remove("sheet-dragging");
-      if (d.axis === "y") release(false);
-      d.axis = null;
-      d.offset = 0;
+      if (pos !== rest || rest > 0) settle();
     };
 
     el.addEventListener("touchstart", onTouchStart, { passive: true });
@@ -233,16 +292,14 @@ export function useSwipeDismiss<T extends HTMLElement = HTMLElement>({
       el.removeEventListener("touchend", onTouchEnd);
       el.removeEventListener("touchcancel", onTouchCancel);
       el.classList.remove("sheet-dragging");
-      if (dismissTimerRef.current) {
-        clearTimeout(dismissTimerRef.current);
-        dismissTimerRef.current = null;
-      }
-      dismissTokenRef.current += 1;
+      el.removeAttribute("data-sheet-raised");
+      stopSettling();
       el.style.transition = "";
       el.style.transform = "";
       el.style.animation = "";
+      el.style.willChange = "";
     };
-  }, [enabled, paint, release, threshold]);
+  }, [enabled, threshold, backdropRef]);
 
   return sheetRef;
 }

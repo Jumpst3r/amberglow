@@ -338,7 +338,7 @@ func cloneAnswer(a *CitedAnswer) *CitedAnswer {
 	}
 	out := &CitedAnswer{TLDR: a.TLDR, Parts: make([]AnswerPart, len(a.Parts)), NotStated: a.NotStated, uncitedDropped: a.uncitedDropped}
 	for i, p := range a.Parts {
-		out.Parts[i] = AnswerPart{Markdown: p.Markdown, References: append([]AnswerReference(nil), p.References...)}
+		out.Parts[i] = AnswerPart{Markdown: p.Markdown, References: append([]AnswerReference(nil), p.References...), Figures: append([]int(nil), p.Figures...)}
 	}
 	return out
 }

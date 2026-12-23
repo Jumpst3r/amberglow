@@ -582,6 +582,7 @@ export default function DocumentDetailPane({
   const sheetRef = useSwipeDismiss<HTMLElement>({
     onDismiss: onClose,
     enabled: isPhone && !docked && !reading,
+    onExpand: sheetExpanded ? undefined : () => setSheetExpanded(true),
     backdropRef,
     // The pane is a route (/library/doc/:id): back already closes it.
     backDismiss: false,
@@ -590,31 +591,17 @@ export default function DocumentDetailPane({
   const paperRef = useRef<HTMLDivElement | null>(null);
   const headerRef = useRef<HTMLDivElement | null>(null);
 
-  // Medium → full height on the first scroll into the sheet, or a drag up on
-  // its handle. It does not fall back to medium: the reader has committed.
+  // Medium → full height is a pull up on the sheet (above). A scroll that no
+  // finger made (a wheel, the keyboard, focus moving down) takes it there too.
+  // It does not fall back to medium: the reader has committed.
   const sheetActive = isPhone && !docked;
   useEffect(() => {
-    if (!sheetActive || sheetExpanded) return;
     const paper = paperRef.current;
-    const sheet = sheetRef.current;
-    if (!paper || !sheet) return;
+    if (!sheetActive || sheetExpanded || !paper) return;
     const onScroll = () => { if (paper.scrollTop > 4) setSheetExpanded(true); };
-    let y0: number | null = null;
-    const onStart = (e: TouchEvent) => {
-      y0 = (e.target as Element).closest("[data-sheet-handle]") ? e.touches[0].clientY : null;
-    };
-    const onMove = (e: TouchEvent) => {
-      if (y0 !== null && y0 - e.touches[0].clientY > 24) { setSheetExpanded(true); y0 = null; }
-    };
     paper.addEventListener("scroll", onScroll, { passive: true });
-    sheet.addEventListener("touchstart", onStart, { passive: true });
-    sheet.addEventListener("touchmove", onMove, { passive: true });
-    return () => {
-      paper.removeEventListener("scroll", onScroll);
-      sheet.removeEventListener("touchstart", onStart);
-      sheet.removeEventListener("touchmove", onMove);
-    };
-  }, [sheetActive, sheetExpanded, sheetRef]);
+    return () => paper.removeEventListener("scroll", onScroll);
+  }, [sheetActive, sheetExpanded]);
   // Any tab but the summary (notes, highlights, the PDF) wants the whole screen.
   useEffect(() => { if (summaryTab !== "summary") setSheetExpanded(true); }, [summaryTab]);
 

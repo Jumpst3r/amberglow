@@ -246,11 +246,29 @@ func extractPrompt(body []byte) string {
 		}
 		role, _ := m["role"].(string)
 		content, _ := m["content"].(string)
+		if list, ok := m["content"].([]any); ok {
+			content = textOfParts(list)
+		}
 		if content != "" {
 			parts = append(parts, fmt.Sprintf("[%s] %s", role, content))
 		}
 	}
 	return strings.Join(parts, "\n")
+}
+
+// textOfParts is the text of a message sent in parts, with a mark where an
+// image was: its data is not for a trace.
+func textOfParts(parts []any) string {
+	var out []string
+	for _, p := range parts {
+		m, _ := p.(map[string]any)
+		if text, ok := m["text"].(string); ok {
+			out = append(out, text)
+		} else if m["type"] == "image_url" {
+			out = append(out, "[image]")
+		}
+	}
+	return strings.Join(out, "\n")
 }
 
 // extractFieldBool extracts a top-level boolean field from JSON.

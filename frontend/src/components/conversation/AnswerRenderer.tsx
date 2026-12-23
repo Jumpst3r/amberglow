@@ -1,10 +1,12 @@
 /* eslint-disable react-refresh/only-export-components */
-import type { ReactNode, ComponentPropsWithoutRef } from "react";
+import { Fragment, type ReactNode, type ComponentPropsWithoutRef } from "react";
 import RichText, { normalizeModelMarkdown, type RichTextProps } from "../RichText";
 import rehypeRaw from "rehype-raw";
 import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
 import { answerPre } from "./AnswerPre";
+import AnswerFigures from "./AnswerFigure";
 import AnswerLink from "./AnswerLink";
+import { captionHighlight, figureSource, splitAtFigures } from "../../lib/figures";
 import { splitForFade, type AnswerFade } from "../../hooks/useSmoothAnswer";
 import { splitFencedCode } from "../../lib/mathDelimiters";
 import {
@@ -196,6 +198,7 @@ function makeCitationSup(
         data-num={num}
         data-tip-title={source ? title : undefined}
         data-tip-page={source && !source.external ? String(page) : undefined}
+        data-tip-figure={source?.figure?.label}
         data-tip-external={source?.external ? "1" : undefined}
         data-tip-quote={source ? quote : undefined}
         role="button"
@@ -204,7 +207,7 @@ function makeCitationSup(
         aria-label={source
           ? source.external
             ? `Reference ${num}: ${title}, abstract, not in your library`
-            : `Reference ${num}: ${title}, page ${page}`
+            : `Reference ${num}: ${title}, ${source.figure ? `${source.figure.label}, ` : ""}page ${page}`
           : `Reference ${num}`}
       >
         {num}
@@ -299,6 +302,20 @@ export function attachOrphanSups(markdown: string, sups: string): string {
   return markdown.replace(/\s+$/, "") + sups;
 }
 
+// ── Figures and tables ──────────────────────────────────────
+/** The figures and tables a part shows, given by their numbers in the
+ *  answer's sources. A number that is not one (its paper was read again
+ *  since) is left out. */
+function renderFigures(numbers: number[], sources: Source[], onCiteClick: CiteClick): ReactNode {
+  const items = numbers.flatMap((n) => {
+    const source = figureSource(sources, n);
+    return source
+      ? [{ source, onOpen: () => onCiteClick(n - 1, captionHighlight(source.figure.caption), source.page) }]
+      : [];
+  });
+  return items.length > 0 ? <AnswerFigures items={items} /> : null;
+}
+
 // ── renderCitedAnswer ───────────────────────────────────────
 export function renderCitedAnswer(
   answer: CitedAnswer,
@@ -310,7 +327,9 @@ export function renderCitedAnswer(
 ): ReactNode {
   const nonce = makeRenderNonce();
   const pages = citationPages(answer.parts.flatMap((p) => p.references));
-  const processedParts: string[] = [];
+  // The answer's text is one document, broken only where a part shows a
+  // figure or table.
+  const runs: Array<{ parts: string[]; figures: number[] }> = [{ parts: [], figures: [] }];
   for (const part of answer.parts) {
     // Math first, while the part is still markdown: the citation marks put in
     // below are HTML whose quotes must reach the page as written.
@@ -338,25 +357,31 @@ export function renderCitedAnswer(
     if (orphanSups.length > 0) {
       processed = attachOrphanSups(processed, orphanSups.join(" "));
     }
-    processedParts.push(processed);
+    const run = runs[runs.length - 1];
+    run.parts.push(processed);
+    run.figures = (part.figures ?? []).filter((n) => figureSource(sources, n));
+    if (run.figures.length > 0) runs.push({ parts: [], figures: [] });
   }
-  const fullMarkdown = processedParts.join("\n\n");
+  const components = {
+    pre: answerPre(isStreaming),
+    table: AnswerTable,
+    sup: makeCitationSup(sources, onCiteClick, activePdf, pages),
+    a: AnswerLink,
+  };
 
   return (
     <div className={`structured-answer${isStreaming ? " structured-answer--streaming" : ""}`}>
       {/* The summary leads: the model writes it first, so it is on screen
           before the body starts streaming and nothing below it moves. */}
       {answer.tldr && <TldrBox text={answer.tldr} />}
-      <RichText
-        text={fullMarkdown}
-        answer={answerPipeline(nonce)}
-        components={{
-          pre: answerPre(isStreaming),
-          table: AnswerTable,
-          sup: makeCitationSup(sources, onCiteClick, activePdf, pages),
-          a: AnswerLink,
-        }}
-      />
+      {runs.map((run, i) => (
+        <Fragment key={i}>
+          {(run.parts.length > 0 || i === 0) && (
+            <RichText text={run.parts.join("\n\n")} answer={answerPipeline(nonce)} components={components} />
+          )}
+          {renderFigures(run.figures, sources, onCiteClick)}
+        </Fragment>
+      ))}
     </div>
   );
 }
@@ -377,7 +402,7 @@ export function renderMarkdownAnswer(
 ): ReactNode {
   const nonce = makeRenderNonce();
   const split = fade ? splitForFade(md, fade) : null;
-  const markdown = (text: string, withCursor: boolean) => {
+  const prose = (text: string, withCursor: boolean) => {
     let processed = inProse(
       normalizeModelMarkdown(text),
       (prose) => replaceCitationsWithElements(prose, displayNumberMap, nonce),
@@ -398,6 +423,17 @@ export function renderMarkdownAnswer(
         }}
       />
     );
+  };
+
+  const markdown = (text: string, withCursor: boolean) => {
+    const runs = splitAtFigures(text);
+    return runs.map((run, i) => (
+      <Fragment key={i}>
+        {"figures" in run
+          ? renderFigures(run.figures, sources, onCiteClick)
+          : prose(run.text, withCursor && i === runs.length - 1)}
+      </Fragment>
+    ));
   };
 
   // The same element order with or without a fade, so the text that stays

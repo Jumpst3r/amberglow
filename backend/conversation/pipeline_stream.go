@@ -62,7 +62,7 @@ func RunPipelineStream(ctx context.Context, id, query, userID string, scope Coll
 
 	traceUUID := langsmithRunID(ctx, rootSpan)
 
-	decision := &guardDecision{ch: routeRequestAsync(ctx, query, routeScope{Collection: !scope.Empty(), Papers: len(scope.DocIDs) > 0, FollowUp: hist.isFollowUp()})}
+	decision := &guardDecision{ch: routeRequestAsync(ctx, query, routeScope{Collection: !scope.Empty(), Papers: len(scope.DocIDs) > 0, FollowUp: hist.isFollowUp(), About: hist.About != nil})}
 
 	// 0-1. Plan the query: resolve a follow-up, read how it relates to the
 	// conversation, classify the intent and write the search variants, in
@@ -71,6 +71,7 @@ func RunPipelineStream(ctx context.Context, id, query, userID string, scope Coll
 	plan := planQueries(ctx, id, query, hist, scope.PromptContext())
 	emitStage(emit, "rewrite", "done")
 	hist.Standalone, hist.FollowUp = plan.standalone, plan.followUp
+	settleAbout(ctx, &hist, userID, scope)
 	ctx = withAnswerEffort(ctx, effortFor(plan.intent))
 	rewrittenQueries := plan.queries
 	emitPlan(emit, plan)
@@ -117,7 +118,7 @@ func RunPipelineStream(ctx context.Context, id, query, userID string, scope Coll
 	evidence := evidenceStrong
 	var first firstSearch
 	if !ret.reused {
-		evidence = assessEvidence(sources, ret.degraded)
+		evidence = hist.evidence(assessEvidence(sources, ret.degraded))
 		first = firstSearchOf(sources, ret.degraded)
 	}
 	if a, ok := first.scoreAttr(); ok {
@@ -242,7 +243,7 @@ func answerMultiDocStream(ctx context.Context, a multiDocAnswer, sources []Sourc
 	}
 	evidence := evidenceStrong
 	if !a.reused {
-		evidence = assessEvidence(sources, a.degraded)
+		evidence = a.hist.evidence(assessEvidence(sources, a.degraded))
 	}
 	stats.recordEvidence(evidence)
 	rootSpan.SetAttributes(
@@ -256,12 +257,14 @@ func answerMultiDocStream(ctx context.Context, a multiDocAnswer, sources []Sourc
 	if evidence == evidenceWeak {
 		emitWarning(emit, weakEvidenceMessage)
 	}
+	sources = withAboutSources(a.hist, sources)
 	// A follow-up about the previous answer keeps the passages it cited,
 	// whatever the new search chose (history.go, Carried passages).
 	if carried := withCarriedSources(ctx, &a.hist, userID, a.scope, sources); len(carried) != len(sources) {
 		sources = carried
 		stats.recordContext(len(sources))
 	}
+	sources = attachFigures(ctx, figureQuestion(query, a.hist), sources, false)
 	guidance := answerGuidance(a.intent, evidence == evidenceWeak)
 	if hasExternal(sources) {
 		guidance = append(guidance, externalSourcesAppendix)
@@ -324,6 +327,7 @@ func answerMultiDocStream(ctx context.Context, a multiDocAnswer, sources []Sourc
 	// The final pass (integrity.go): provenance, the claim–quote support
 	// check and the summary check on the saved answer, which replaces the
 	// streamed one when it is done.
+	next := startNextQuestions(ctx, query, a.hist, answer, sources)
 	reviewed := finalizeAnswer(ctx, a.hist.resolvedQuery(query), answer, sources, overviewMap, relations.forIntegrity())
 	reviewed = settleNotStated(reviewed, basisLibrary, query, a.hist.resolvedQuery(query))
 	if reviewed != answer {
@@ -340,6 +344,9 @@ func answerMultiDocStream(ctx context.Context, a multiDocAnswer, sources []Sourc
 			reviewed = withOutsideNotice(reviewed, citesOnlyOutside(reviewed, sources))
 			answerJSON = mustJSON(reviewed)
 		}
+	}
+	if asked := next.addTo(ctx, reviewed); asked != reviewed {
+		answerJSON = mustJSON(asked)
 	}
 	emitStage(emit, "generating", "done")
 
@@ -379,6 +386,7 @@ func generateAnswerStream(ctx context.Context, originalQuery string, hist answer
 	defer span.End()
 
 	messages, contextStr := buildAnswerMessages(originalQuery, sources, overviewMap, neighbors, hist, guidance...)
+	messages = withAboutImage(ctx, messages, answerModel, hist, sources)
 
 	span.SetAttributes(
 		tracing.LLMContentAttr(ctx, "gen_ai.prompt", formatMessages(messages)),
@@ -392,7 +400,7 @@ func generateAnswerStream(ctx context.Context, originalQuery string, hist answer
 	// is the fallback if the loop output is unusable.
 	if selfCritique {
 		span.SetAttributes(attribute.Bool("rag.self_critique", true))
-		draftJSON, err := generateDraftAnswer(ctx, messages, answerModel)
+		draftJSON, err := generateDraftAnswer(ctx, messages, answerModel, sources)
 		if err != nil {
 			span.SetStatus(codes.Error, err.Error())
 			return nil, "", sources, fmt.Errorf("draft answer: %w", err)
@@ -426,6 +434,7 @@ func generateAnswerStream(ctx context.Context, originalQuery string, hist answer
 			// The loop may have added sources the first prompt did not show:
 			// the repair is shown the ones the answer's indices refer to.
 			msgs, _ := buildAnswerMessages(originalQuery, sources, overviewMap, neighbors, hist, guidance...)
+			msgs = withAboutImage(ctx, msgs, answerModel, hist, sources)
 			repaired, _ := repairGrounding(ctx, span, msgs, answerModel, raw, c, g, sources, neighbors)
 			return repaired
 		})
@@ -523,7 +532,7 @@ func RunPipelineSingleDocStream(ctx context.Context, id, query, userID, docID st
 
 	traceUUID := langsmithRunID(ctx, rootSpan)
 
-	decisionCh := routeRequestAsync(ctx, query, routeScope{SingleDoc: true, FollowUp: hist.isFollowUp()})
+	decisionCh := routeRequestAsync(ctx, query, routeScope{SingleDoc: true, FollowUp: hist.isFollowUp(), About: hist.About != nil})
 
 	// Fetch document metadata early to provide context for query rewriting.
 	// Loaded once: the rewrite uses it for context, the answer for its abstract.
@@ -550,6 +559,7 @@ func RunPipelineSingleDocStream(ctx context.Context, id, query, userID, docID st
 	plan := planQueries(ctx, id, query, hist, docCtx)
 	emitStage(emit, "rewrite", "done")
 	hist.Standalone, hist.FollowUp = plan.standalone, plan.followUp
+	settleAbout(ctx, &hist, userID, CollectionScope{DocIDs: []string{docID}})
 	ctx = withAnswerEffort(ctx, effortFor(plan.intent))
 	searchQuery, rewrittenQueries := plan.searchQuery, singleDocQueries(plan)
 	primaryRewritten := rewrittenQueries[0]
@@ -607,6 +617,7 @@ func RunPipelineSingleDocStream(ctx context.Context, id, query, userID, docID st
 	if reply := policyReply(ctx, rootSpan, id, query, traceUUID, <-decisionCh, first, sources); reply != nil {
 		return reply, nil
 	}
+	sources = withAboutSources(hist, sources)
 	if !hasSufficientSingleDocEvidence(sources) {
 		rootSpan.SetAttributes(attribute.Bool("rag.evidence_sufficient", false))
 		return guardedResponse(id, query, traceUUID, RequestAllow), nil
@@ -625,6 +636,8 @@ func RunPipelineSingleDocStream(ctx context.Context, id, query, userID, docID st
 		}
 	}
 
+	sources = attachFigures(ctx, figureQuestion(query, hist), sources, false)
+
 	// Emit sources so the frontend can display them while the answer generates.
 	emitSources(emit, sources)
 
@@ -632,6 +645,7 @@ func RunPipelineSingleDocStream(ctx context.Context, id, query, userID, docID st
 	emitStage(emit, "generating", "running")
 	neighbors := fetchNeighborChunks(ctx, userID, sources)
 	messages, contextStr := buildSingleDocAnswerMessages(query, sources, docSummary, neighbors, hist)
+	messages = withAboutImage(ctx, messages, singleDocAnswerModel, hist, sources)
 
 	var answer *CitedAnswer
 	var fullJSON string
@@ -641,7 +655,7 @@ func RunPipelineSingleDocStream(ctx context.Context, id, query, userID, docID st
 		// chunks from the paper), then replay the final answer through the
 		// standard SSE events. The parsed draft is the fallback if the loop
 		// output is unusable.
-		draftJSON, draftErr := generateDraftAnswer(ctx, messages, singleDocAnswerModel)
+		draftJSON, draftErr := generateDraftAnswer(ctx, messages, singleDocAnswerModel, sources)
 		if draftErr != nil {
 			rootSpan.SetStatus(codes.Error, draftErr.Error())
 			return nil, fmt.Errorf("draft answer: %w", draftErr)
@@ -677,6 +691,7 @@ func RunPipelineSingleDocStream(ctx context.Context, id, query, userID, docID st
 			// show: the repair is shown the ones the answer's indices
 			// refer to.
 			msgs, _ := buildSingleDocAnswerMessages(query, sources, docSummary, neighbors, hist)
+			msgs = withAboutImage(ctx, msgs, singleDocAnswerModel, hist, sources)
 			repaired, _ := repairGrounding(ctx, rootSpan, msgs, singleDocAnswerModel, raw, c, g, sources, neighbors)
 			return repaired
 		})
@@ -699,8 +714,10 @@ func RunPipelineSingleDocStream(ctx context.Context, id, query, userID, docID st
 		}
 	}
 	// The final pass (integrity.go) on the saved answer.
+	next := startNextQuestions(ctx, query, hist, answer, sources)
 	answer = finalizeAnswer(ctx, hist.resolvedQuery(query), answer, sources, nil, nil)
 	answer = settleNotStated(answer, basisExcerpts, query, hist.resolvedQuery(query))
+	answer = next.addTo(ctx, answer)
 	emitStage(emit, "generating", "done")
 
 	answerJSON, err := json.Marshal(answer)

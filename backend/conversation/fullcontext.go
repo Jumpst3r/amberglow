@@ -165,15 +165,16 @@ func loadFullContextSources(ctx context.Context, userID string, docs []*db.Docum
 // per-paper attribution are identical), plus fullContextAppendix.
 func buildFullContextAnswerMessages(originalQuery string, sources []Source, overviewMap map[string]db.DocumentOverview, hist answerHistory, guidance ...string) ([]llm.Message, string) {
 	contextStr := formatSourceBlocksGrouped(sources, overviewMap, nil, true)
-	systemContent := answerPersonaPrompt + answerContractFor(true) + "\n\n" + fullContextAppendix + promptAppendices() + guidanceSections(guidance)
+	systemContent := answerPersonaPrompt + answerContractFor(true) + "\n\n" + fullContextAppendix + promptAppendices() + figureGuidance(sources) + guidanceSections(guidance)
 	return []llm.Message{
 		{Role: "system", Content: systemContent},
 		{Role: "user", Content: fmt.Sprintf("## Full Text of the Papers\n\n%s\n\n%s", contextStr, hist.questionSection(originalQuery))},
 	}, contextStr
 }
 
-// pruneToCitedSources keeps only the sources the answer cites, ordered by
-// first citation, and rewrites every source_index to match. Called after
+// pruneToCitedSources keeps only the sources the answer cites or shows
+// (AnswerPart.Figures), ordered by first use, and rewrites every number of
+// them to match. Called after
 // verification, so every remaining reference points at a real source.
 func pruneToCitedSources(answer *CitedAnswer, sources []Source) []Source {
 	if answer == nil {
@@ -181,6 +182,15 @@ func pruneToCitedSources(answer *CitedAnswer, sources []Source) []Source {
 	}
 	newIndex := make(map[int]int) // old 1-based -> new 1-based
 	var kept []Source
+	keep := func(old int) int {
+		n, ok := newIndex[old]
+		if !ok {
+			kept = append(kept, sources[old-1])
+			n = len(kept)
+			newIndex[old] = n
+		}
+		return n
+	}
 	for pi := range answer.Parts {
 		refs := answer.Parts[pi].References
 		for ri := range refs {
@@ -188,13 +198,13 @@ func pruneToCitedSources(answer *CitedAnswer, sources []Source) []Source {
 			if old < 1 || old > len(sources) {
 				continue
 			}
-			n, ok := newIndex[old]
-			if !ok {
-				kept = append(kept, sources[old-1])
-				n = len(kept)
-				newIndex[old] = n
+			refs[ri].SourceIndex = keep(old)
+		}
+		figures := answer.Parts[pi].Figures
+		for fi, old := range figures {
+			if old >= 1 && old <= len(sources) {
+				figures[fi] = keep(old)
 			}
-			refs[ri].SourceIndex = n
 		}
 	}
 	return kept
@@ -231,7 +241,7 @@ func RunPipelineFullContextStream(ctx context.Context, id, query, userID string,
 
 	// The guard reads the question while the papers load: a first question
 	// has no plan, so the answer waits on nothing else.
-	decisionCh := routeRequestAsync(ctx, query, routeScope{SingleDoc: len(docs) == 1, Collection: len(docs) > 1, Papers: true, FollowUp: hist.isFollowUp()})
+	decisionCh := routeRequestAsync(ctx, query, routeScope{SingleDoc: len(docs) == 1, Collection: len(docs) > 1, Papers: true, FollowUp: hist.isFollowUp(), About: hist.About != nil})
 
 	// Load the papers before anything is shown: if that fails, the caller
 	// can run retrieval instead without the reader seeing a restart.
@@ -266,6 +276,7 @@ func RunPipelineFullContextStream(ctx context.Context, id, query, userID string,
 		statsFrom(ctx).recordPlan(plan, "full_text")
 		emitStage(emit, "contextualize", "done")
 	}
+	settleAbout(ctx, &hist, userID, CollectionScope{DocIDs: docIDs})
 
 	emitStage(emit, "read", "running")
 	ov := <-overviewCh
@@ -282,8 +293,15 @@ func RunPipelineFullContextStream(ctx context.Context, id, query, userID string,
 		return reply, nil
 	}
 
+	// A passage's sources are here already, as part of the papers' text.
+	if hist.About != nil && hist.About.Figure != "" {
+		sources = withAboutSources(hist, sources)
+	}
+	sources = attachFigures(ctx, figureQuestion(query, hist), sources, true)
+
 	emitStage(emit, "generating", "running")
 	messages, contextStr := buildFullContextAnswerMessages(query, sources, overviewMap, hist)
+	messages = withAboutImage(ctx, messages, answerModel, hist, sources)
 	rootSpan.SetAttributes(
 		attribute.Int("rag.context_sources", len(sources)),
 		attribute.Int("rag.context_length", len(contextStr)),
@@ -297,7 +315,7 @@ func RunPipelineFullContextStream(ctx context.Context, id, query, userID string,
 	}
 	var pending *pendingText
 	if selfCritique {
-		draftJSON, derr := generateDraftAnswer(ctx, messages, answerModel)
+		draftJSON, derr := generateDraftAnswer(ctx, messages, answerModel, sources)
 		if derr != nil {
 			rootSpan.SetStatus(codes.Error, derr.Error())
 			return nil, fmt.Errorf("draft answer: %w", derr)
@@ -326,7 +344,7 @@ func RunPipelineFullContextStream(ctx context.Context, id, query, userID string,
 		}
 	} else {
 		deltaCh, _ := llm.ChatCompletionStreamWithModel(ctx, messages, answerModel,
-			llm.WithResponseFormat(citedAnswerSchema),
+			llm.WithResponseFormat(answerSchemaFor(sources)),
 			llm.WithReasoningEffort(answerEffort(ctx)),
 		)
 		// Shown as it is written, provisionally (pendingText): the verified
@@ -384,13 +402,16 @@ func RunPipelineFullContextStream(ctx context.Context, id, query, userID string,
 	} else {
 		recordGroundingCounts(ctx, rootSpan, grounding)
 	}
+	settleFigures(answer, sources)
 	answer = settleNotStated(answer, basis, query, hist.resolvedQuery(query))
 	cited := pruneToCitedSources(answer, sources)
 	stats.recordContext(len(sources))
 	rootSpan.SetAttributes(attribute.Int("rag.full_context.cited_sources", len(cited)))
 
+	next := startNextQuestions(ctx, query, hist, answer, cited)
 	emitSources(emit, cited)
 	emitParsedAnswer(answer, emit)
+	answer = next.addTo(ctx, answer)
 	if selfCritique {
 		emitStage(emit, "critique", "done")
 	}

@@ -68,6 +68,7 @@ func groundCritiquedAnswer(ctx context.Context, span oteltrace.Span, answer *Cit
 	ok, grounding := groundAnswerCounts(answer)
 	recordGroundingCounts(ctx, span, grounding)
 	if ok {
+		settleFigures(answer, sources)
 		return answer
 	}
 	if repair == nil || !shouldRepairGrounding(counts) {
@@ -122,7 +123,7 @@ func repairGrounding(ctx context.Context, span oteltrace.Span, messages []llm.Me
 	}
 	repaired := repairMessages(messages, rawJSON, counts, grounding)
 	text, _, err := llm.ChatCompletionWithModel(ctx, repaired, model,
-		llm.WithResponseFormat(citedAnswerSchema),
+		llm.WithResponseFormat(answerSchemaFor(sources)),
 		llm.WithReasoningEffort(answerEffort(ctx)),
 	)
 	answer, ok := (*CitedAnswer)(nil), false
@@ -136,6 +137,7 @@ func repairGrounding(ctx context.Context, span oteltrace.Span, messages []llm.Me
 			statsFrom(ctx).recordCitations(verifyCitations(&parsed, sources, neighbors, span))
 			verifyNumericClaims(&parsed, sources, neighbors, span)
 			if groundAnswerCtx(ctx, span, &parsed) {
+				settleFigures(&parsed, sources)
 				answer, ok = &parsed, true
 			}
 		}

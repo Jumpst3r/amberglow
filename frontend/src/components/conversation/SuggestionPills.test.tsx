@@ -5,6 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import SuggestionPills from "./SuggestionPills";
 import { replySuggestions } from "../../lib/replySuggestions";
 import { CompletedFollowUp } from "./FollowUpSection";
+import { AICreditsContext } from "../../hooks/useAICredits";
 import type { ConversationData } from "../../types/conversation";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -55,10 +56,8 @@ describe("replySuggestions", () => {
     expect(replySuggestions(reply(undefined))).toHaveLength(2);
   });
 
-  it("offers none for any other reply", () => {
-    for (const status of ["grounded", "out_of_scope", "ungrounded_answer"]) {
-      expect(replySuggestions(reply(status))).toEqual([]);
-    }
+  it("offers those of an answer, and none where the server wrote none", () => {
+    expect(replySuggestions(reply("grounded"))).toHaveLength(2);
     expect(replySuggestions(null)).toEqual([]);
     expect(replySuggestions({ structured_answer: JSON.stringify({ tldr: "t", parts: [] }) })).toEqual([]);
   });
@@ -121,12 +120,23 @@ describe("CompletedFollowUp suggestions", () => {
     expect(onAsk).toHaveBeenCalledWith(suggestions[0].question);
   });
 
-  it("shows no pills on a grounded answer, or without a way to ask", () => {
-    let el = mount(<CompletedFollowUp {...props} followUp={reply("grounded")} onAskSuggestion={() => {}} />);
+  it("closes an answer with them, after its footer", () => {
+    const el = mount(<CompletedFollowUp {...props} followUp={reply("grounded")} onAskSuggestion={() => {}} />);
+    const pills = el.querySelector('[aria-label="Suggested questions"]')!;
+    expect(el.querySelector(".answer-footer")!.compareDocumentPosition(pills) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("shows no pills without a way to ask, or without AI credits to ask with", () => {
+    let el = mount(<CompletedFollowUp {...props} followUp={reply("grounded")} />);
     expect(el.querySelector('[aria-label="Suggested questions"]')).toBeNull();
     act(() => root?.unmount());
     host?.remove();
-    el = mount(<CompletedFollowUp {...props} followUp={reply("needs_clarification")} />);
+    const credits = { used_credits: 10, limit_credits: 10, fraction: 1, warn: true, exhausted: true, resets_at: "" };
+    el = mount(
+      <AICreditsContext.Provider value={{ credits, refresh: () => {} }}>
+        <CompletedFollowUp {...props} followUp={reply("grounded")} onAskSuggestion={() => {}} />
+      </AICreditsContext.Provider>,
+    );
     expect(el.querySelector('[aria-label="Suggested questions"]')).toBeNull();
   });
 });

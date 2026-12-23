@@ -213,6 +213,9 @@ services:
       # "off" leaves quotes too narrow for their claims as they are (otherwise
       # light-model calls find the sentences that state the rest).
       QUOTE_REPAIR: ${QUOTE_REPAIR:-}
+      # "off" ends answers without questions to ask next (one light-model
+      # call each).
+      NEXT_QUESTIONS: ${NEXT_QUESTIONS:-}
       # OpenAlex (author-discovery enrichment: abstracts, citations, topics)
       OPENALEX_API_KEY: ${OPENALEX_API_KEY:-}
       # LangSmith

@@ -14,7 +14,7 @@ import (
 //
 // Expected JSON schema:
 //
-//	{"tldr": "...", "parts": [{"markdown": "...", "references": [{"source_index": N, "quote": "..."}]}]}
+//	{"tldr": "...", "parts": [{"markdown": "...", "references": [{"source_index": N, "quote": "..."}], "figures": [N]}]}
 type StructuredStreamEmitter struct {
 	buf []byte // full accumulated JSON
 
@@ -42,6 +42,9 @@ type StructuredStreamEmitter struct {
 	// Number collection for source_index
 	inSrcIndex bool
 	numberBuf  []byte
+	// inFigures is set inside a part's "figures" array, whose numbers go to
+	// partFigures.
+	inFigures bool
 
 	// partsStreamed counts the "markdown" values streamed so far, so a blank
 	// line is emitted between consecutive parts (as emitParsedAnswer does);
@@ -63,13 +66,14 @@ type StructuredStreamEmitter struct {
 	// the object closes so OnPart sees the whole part whatever the key order.
 	partMarkdown string
 	partRefs     []AnswerReference
+	partFigures  []int
 
 	// Callbacks
 	OnTLDR          func(tldr string)
 	OnMarkdownDelta func(chunk string)
 	OnPartEnd       func(refs []AnswerReference)
 	// OnPart fires once per element of "parts", when its object closes, with
-	// the part's complete markdown and references.
+	// the part's complete markdown, references and figures.
 	OnPart func(part AnswerPart)
 }
 
@@ -191,10 +195,11 @@ func (e *StructuredStreamEmitter) Write(chunk string) {
 			} else if n := len(e.keyStack); n > 0 && e.keyStack[n-1] == "parts" && e.depth == e.depthStack[n-1] {
 				// A part object inside the parts array just closed.
 				if e.OnPart != nil {
-					e.OnPart(AnswerPart{Markdown: e.partMarkdown, References: e.partRefs})
+					e.OnPart(AnswerPart{Markdown: e.partMarkdown, References: e.partRefs, Figures: e.partFigures})
 				}
 				e.partMarkdown = ""
 				e.partRefs = nil
+				e.partFigures = nil
 			}
 
 		case '[':
@@ -207,12 +212,16 @@ func (e *StructuredStreamEmitter) Write(chunk string) {
 					e.keyStack = append(e.keyStack, "references")
 					e.depthStack = append(e.depthStack, e.depth)
 					e.currentRefs = nil
+				} else if e.currentKey == "figures" && e.isInParts() && !e.isInReferences() {
+					e.inFigures = true
+					e.numberBuf = e.numberBuf[:0]
 				}
 			}
 			e.afterColon = false
 
 		case ']':
 			e.finalizePendingNumber()
+			e.inFigures = false
 			e.depth--
 			e.afterColon = false
 			if len(e.keyStack) > 0 && e.depthStack[len(e.depthStack)-1] == e.depth+1 {
@@ -239,7 +248,7 @@ func (e *StructuredStreamEmitter) Write(chunk string) {
 			// whitespace — don't change afterColon
 
 		default:
-			if e.inSrcIndex && c >= '0' && c <= '9' {
+			if (e.inSrcIndex || e.inFigures) && c >= '0' && c <= '9' {
 				e.numberBuf = append(e.numberBuf, c)
 			}
 		}
@@ -301,6 +310,13 @@ func (e *StructuredStreamEmitter) readUnicodeEscape(c byte) (string, bool) {
 }
 
 func (e *StructuredStreamEmitter) finalizePendingNumber() {
+	if e.inFigures {
+		if n, err := strconv.Atoi(string(e.numberBuf)); err == nil {
+			e.partFigures = append(e.partFigures, n)
+		}
+		e.numberBuf = e.numberBuf[:0]
+		return
+	}
 	if e.inSrcIndex && len(e.numberBuf) > 0 {
 		n, _ := strconv.Atoi(string(e.numberBuf))
 		e.currentRefObj.SourceIndex = n

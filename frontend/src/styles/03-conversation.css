@@ -2055,7 +2055,9 @@
 @media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
   .followup-section--latest {
     min-height: calc(100vh - var(--turn-top) - 6.5rem - var(--tabbar-h, 0px) - var(--safe-bottom, 0px));
-    min-height: calc(100dvh - var(--turn-top) - 6.5rem - var(--tabbar-h, 0px) - var(--safe-bottom, 0px));
+    /* Not dvh: that changes while a swipe slides the browser's toolbar away,
+       and the page would change its length under the finger. */
+    min-height: calc(100lvh - var(--turn-top) - 6.5rem - var(--tabbar-h, 0px) - var(--safe-bottom, 0px));
   }
 }
 
@@ -3268,6 +3270,216 @@
   outline-offset: 2px;
 }
 
+/* A paper's figure or table, set into the answer without a card around it.
+   Its size comes from the item (figureSize), in em, so it follows the
+   reader's text size; the layout from the room there is. The caption stands
+   beside the image where the column holds both, and wraps below it where it
+   does not. */
+.answer-text .answer-figure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.625rem 1.25rem;
+  margin: 1.5em 0;
+  /* What the image is blended with, also while the block fades in. */
+  background: var(--bg);
+}
+
+.answer-figure__frame {
+  flex: 0 1 var(--figure-width, 100%);
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.answer-figure__image {
+  display: block;
+  width: 100%;
+  min-width: var(--figure-least, 0);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit; /* its widths are in em */
+  cursor: pointer;
+}
+
+.answer-figure__image:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+/* Black print on white paper becomes print on the answer's own ground. */
+.answer-figure__image img {
+  display: block;
+  width: 100%;
+  height: auto;
+  mix-blend-mode: multiply;
+}
+
+/* In the dark, line art is shown light on dark with its colours kept, and
+   what holds photographs or colour scales keeps its paper (figureGround.ts). */
+:root.theme-dark .answer-figure--dark .answer-figure__image img {
+  filter: invert(1) hue-rotate(180deg);
+  mix-blend-mode: screen;
+}
+
+:root.theme-dark .answer-figure--paper .answer-figure__image {
+  padding: 0.75rem;
+  border-radius: var(--radius-md);
+  background: #fff;
+}
+
+:root.theme-dark .answer-figure--paper .answer-figure__image img {
+  mix-blend-mode: normal;
+}
+
+/* No flash of white before the image has been read. */
+:root.theme-dark .answer-figure--unread .answer-figure__image img {
+  opacity: 0;
+}
+
+:root:not(.theme-dark) .answer-figure__ground {
+  display: none;
+}
+
+.answer-figure figcaption {
+  flex: 1 1 var(--caption-room, 11.5rem);
+  min-width: 0;
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+/* Several of one part, side by side at one scale, so that their print is of
+   one size. Those the column cannot hold wrap. */
+.answer-text .answer-figures {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 1.5em 1.5rem;
+  margin: 1.5em 0;
+}
+
+.answer-text .answer-figures > .answer-figure {
+  flex: var(--figure-share, 1) 1 max(11rem, var(--figure-paired, 100%));
+  flex-flow: column nowrap;
+  align-items: stretch;
+  min-width: 0;
+  max-width: min(100%, max(15rem, var(--figure-width, 100%)));
+  margin: 0;
+}
+
+.answer-figures > .answer-figure > .answer-figure__frame {
+  flex: none;
+  width: 100%;
+  max-width: var(--figure-width, 100%);
+}
+
+.answer-figures > .answer-figure > figcaption {
+  flex: none;
+}
+
+.structured-answer--streaming > :is(.answer-figure, .answer-figures) {
+  animation: sectionSlideIn 0.4s var(--ease-out) both;
+}
+
+.answer-text .answer-figure p {
+  margin: 0;
+  text-align: start;
+}
+
+.answer-figure__caption strong {
+  color: var(--text-primary);
+}
+
+.answer-figure__caption--cut {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  line-clamp: 5;
+  overflow: hidden;
+}
+
+.answer-text .answer-figure .answer-figure__source {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 1rem;
+  margin-top: 0.25rem;
+}
+
+.answer-figure__paper,
+.answer-figure__more {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.answer-figure__paper {
+  display: flex;
+  gap: 0.5rem;
+  min-width: 0;
+  max-width: 100%;
+  text-align: start;
+}
+
+.answer-figure__paper > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.answer-figure__page,
+.answer-figure__more {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.answer-figure__paper:hover,
+.answer-figure__more:hover {
+  color: var(--text-primary);
+  text-decoration: underline;
+}
+
+.answer-figure__paper:focus-visible,
+.answer-figure__more:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* A finger's height each, reaching past the words rather than spacing the
+   lines apart where the row wraps. */
+@media (pointer: coarse) {
+  .answer-text .answer-figure .answer-figure__source {
+    row-gap: 0.625rem;
+  }
+
+  .answer-figure__paper,
+  .answer-figure__more {
+    position: relative;
+  }
+
+  .answer-figure__paper::after,
+  .answer-figure__more::after {
+    content: "";
+    position: absolute;
+    inset: -0.75rem -0.375rem;
+  }
+}
+
+.answer-text .answer-figure .answer-figure__missing {
+  flex: 1 1 100%;
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+
 .answer-text table {
   width: 100%;
   border-collapse: collapse;
@@ -3460,6 +3672,11 @@
   to   { opacity: 1; transform: translateY(0); }
 }
 
+@keyframes pageFadeIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
 .page-enter {
   animation: pageIn var(--dur-3) ease-out;
 }
@@ -3633,7 +3850,7 @@
   margin-top: 0;
 }
 
-@media (min-width: 901px) {
+@media (min-width: 901px) and (not ((max-height: 500px) and (pointer: coarse))) {
   /* The column and the rail are each their own scroller inside a 100dvh
      workspace, so the document itself has nowhere to go. Without this, hitting
      the end of the answer chains the scroll (or a trackpad rubber-band) to the
@@ -4722,29 +4939,272 @@
   }
 }
 
-/* ── Suggested questions under a reply ───────────────────── */
-/* A reply that asked for a clearer question, or found too little, offers
-   questions to ask next, in the look of the Ask page's candidate questions
-   (QuestionChips). */
-.question-candidates--reply {
+/* ── Questions to ask next ───────────────────────────────── */
+/* The end of the latest reply, just above the composer: each pill is a
+   question that one click asks. */
+.next-questions {
   max-width: var(--answer-measure, 68ch);
-  margin: 1rem 0 0;
-  z-index: auto;
+  margin: 1.5rem 0 0;
 }
 
-.question-candidates--reply .question-candidates__item {
-  min-height: 3.25rem;
+.next-questions__label {
+  margin: 0 0 0.5rem;
+  color: var(--text-tertiary);
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  font-weight: 600;
 }
 
-.question-candidates--reply .question-candidates__item:focus-visible {
+.next-questions ul {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.next-questions li {
+  max-width: 100%;
+}
+
+.next-question {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  max-width: 100%;
+  padding: 0.5rem 0.9375rem 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 1.1875rem; /* half a one-line pill: two lines keep the shape */
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  line-height: 1.25rem;
+  text-align: start;
+  cursor: pointer;
+  transition: border-color var(--dur-1) ease, background var(--dur-1) ease, transform var(--dur-1) ease;
+}
+
+.next-question svg {
+  flex-shrink: 0;
+  margin-top: 0.1875rem;
+  color: var(--text-tertiary);
+  transition: color var(--dur-1) ease, transform var(--dur-2) var(--ease-out);
+}
+
+.next-question:hover {
   border-color: var(--border-strong);
   background: var(--hover-bg);
 }
 
-@media (max-width: 600px) {
-  .question-candidates--reply {
-    grid-template-columns: minmax(0, 1fr);
+.next-question:hover svg {
+  color: var(--text);
+  transform: translateX(2px);
+}
+
+.next-question:active {
+  transform: scale(0.99);
+}
+
+.next-question:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* After an answer written while the reader watched, they come in one by one. */
+.followup-section--latest .next-questions__label,
+.followup-section--latest .next-questions li {
+  animation: sectionSlideIn var(--dur-3) var(--ease-out) both;
+}
+
+.followup-section--latest .next-questions li:nth-child(1) { animation-delay: 60ms; }
+.followup-section--latest .next-questions li:nth-child(2) { animation-delay: 120ms; }
+.followup-section--latest .next-questions li:nth-child(n + 3) { animation-delay: 180ms; }
+
+@media (prefers-reduced-motion: reduce) {
+  .followup-section--latest .next-questions :is(.next-questions__label, li) { animation: none; }
+  .next-question, .next-question svg { transition: none; }
+  .next-question:hover svg { transform: none; }
+}
+
+@media (max-width: 767.98px), (pointer: coarse) {
+  .next-question {
+    padding-block: 0.6875rem;
+    border-radius: 1.375rem;
   }
+}
+
+/* ── Asking about something on the page ──────────────────── */
+/* What a question is about: in the composer while it is written, and over
+   the question once it is asked (AboutCard). */
+.about-card {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-width: 0;
+  color: var(--text-secondary);
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  line-height: 1.4;
+}
+
+.about-card__text {
+  display: -webkit-box;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.about-card strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.about-card__paper {
+  margin-inline-start: 0.5rem;
+}
+
+.about-card__image {
+  flex-shrink: 0;
+  box-sizing: border-box;
+  width: 2.75rem;
+  height: 2.75rem;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.about-card__image img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+
+/* As the figure itself is shown (.answer-figure--dark). */
+:root.theme-dark .about-card__image--dark img {
+  filter: invert(1) hue-rotate(180deg);
+  mix-blend-mode: screen;
+}
+
+/* A passage reads as a quotation. */
+.about-card--passage {
+  align-items: stretch;
+}
+
+/* As tall as its two lines, not as the card, which would show a third. */
+.about-card--passage .about-card__text {
+  align-self: center;
+}
+
+.about-card--passage::before {
+  content: "";
+  flex-shrink: 0;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--border-strong);
+}
+
+.conversation-query .about-card {
+  margin-bottom: 0.5rem;
+}
+
+.followup-bar--about {
+  flex-wrap: wrap;
+}
+
+/* With no width of its own it would fit beside the card. */
+.followup-bar--about textarea {
+  flex-basis: 50%;
+}
+
+.followup-bar .about-card {
+  flex: 1 0 100%;
+  box-sizing: border-box;
+  margin: 0.125rem 0 0.375rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--border);
+  animation: conversation-meta-in var(--dur-2) var(--ease-out) both;
+}
+
+.followup-bar button.about-card__remove {
+  align-self: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  margin-inline: auto 0.125rem;
+  border-radius: var(--radius-full);
+  background: none;
+  color: var(--text-secondary);
+}
+
+.followup-bar button.about-card__remove:hover {
+  background: var(--hover-bg);
+  color: var(--text);
+  transform: none;
+}
+
+/* Beside text selected in an answer (AskSelection). */
+.ask-selection {
+  position: fixed;
+  z-index: 60;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4375rem;
+  padding: 0.4375rem 0.75rem 0.4375rem 0.625rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-lg);
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  line-height: 1.25rem;
+  white-space: nowrap;
+  cursor: pointer;
+  transform: translate(-50%, -100%);
+  animation: ask-selection-in var(--dur-1) ease-out both;
+}
+
+.ask-selection--below {
+  transform: translate(-50%, 0);
+}
+
+.ask-selection svg {
+  color: var(--text-secondary);
+}
+
+.ask-selection:hover {
+  border-color: var(--border-strong);
+  background: linear-gradient(var(--hover-bg), var(--hover-bg)) var(--surface);
+}
+
+.ask-selection:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+@keyframes ask-selection-in {
+  from { opacity: 0; }
+}
+
+@media (pointer: coarse) {
+  .ask-selection {
+    min-height: var(--tap-min);
+    padding-inline: 0.875rem 1rem;
+    font-size: var(--fs-sm);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .followup-bar .about-card, .ask-selection { animation: none; }
 }
 
 /* The loading outline has no conversation bar yet; it leaves the bar's room so

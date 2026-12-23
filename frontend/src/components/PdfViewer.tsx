@@ -20,7 +20,8 @@ import { useEmbeddedAnnotations } from "../hooks/useEmbeddedAnnotations";
 import { downloadPdfWithAnnotations } from "../lib/pdfAnnotations/download";
 import { BackIcon, CloseIcon, ImportIcon } from "./pdf/annotationIcons";
 import { useIsPhone, PHONE_QUERY } from "../hooks/useMediaQuery";
-import { usePdfZoomGestures } from "../hooks/usePdfZoomGestures";
+import { measureWidth } from "./pdf/keepPlace";
+import { usePdfDoubleTap } from "../hooks/usePdfDoubleTap";
 import { useSmoothPdfZoom } from "../hooks/useSmoothPdfZoom";
 import { usePdfDocumentText, type ExtractedPageText } from "../hooks/usePdfDocumentText";
 import { getCachedUserEmail } from "../lib/currentUser";
@@ -402,32 +403,15 @@ function PdfViewerInner({
     citationResolutionIdRef.current += 1;
   }, [docId]);
 
-  // Measure container width.
+  // Measure the surfaces' widths. A phone turned on its side keeps its place.
   useEffect(() => {
     const el = containerRef.current;
-    if (!el) return;
-    if (el.offsetWidth) setContainerWidth(el.offsetWidth);
-    const ro = new ResizeObserver((entries) => {
-      const width = entries[0]?.contentRect.width;
-      if (width) setContainerWidth(width);
-    });
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-
-  // Measure reading body width.
+    if (el) return measureWidth(el, setContainerWidth, isPhone);
+  }, [isPhone]);
   useEffect(() => {
-    if (!readingMode) return;
     const el = readingBodyRef.current;
-    if (!el) return;
-    if (el.offsetWidth) setReadingBodyWidth(el.offsetWidth);
-    const ro = new ResizeObserver((entries) => {
-      const width = entries[0]?.contentRect.width;
-      if (width) setReadingBodyWidth(width);
-    });
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [readingMode]);
+    if (readingMode && el) return measureWidth(el, setReadingBodyWidth, isPhone);
+  }, [readingMode, isPhone]);
 
   // Open directly into reading mode when requested (e.g. double-clicking a library card).
   useEffect(() => {
@@ -457,21 +441,22 @@ function PdfViewerInner({
   // the page under it.
   useBackDismiss(isPhone && readingMode ? 1 : 0, closeReadingMode);
 
-  // Desktop pinch / Ctrl+wheel: previewed as a transform and laid out once it
-  // settles (see useSmoothPdfZoom). On a phone, usePdfZoomGestures below owns
-  // touch pinch instead, and the reading-mode buttons fall back to plain steps.
+  // Pinch and Ctrl+wheel: previewed as a transform and laid out once the
+  // gesture settles (see useSmoothPdfZoom).
   const zoomReading = useSmoothPdfZoom({
-    enabled: !isPhone && readingMode,
+    enabled: readingMode,
+    touch: isPhone,
     scrollRef: readingBodyRef,
     contentRef: readingContentRef,
     getZoom: useCallback(() => zoom, [zoom]),
     setZoom,
-    minZoom: MIN_READING_ZOOM,
-    maxZoom: MAX_READING_ZOOM,
+    minZoom: isPhone ? MIN_PHONE_ZOOM : MIN_READING_ZOOM,
+    maxZoom: isPhone ? MAX_PHONE_ZOOM : MAX_READING_ZOOM,
   });
 
   useSmoothPdfZoom({
-    enabled: !isPhone && !readingMode,
+    enabled: !readingMode,
+    touch: isPhone,
     scrollRef: containerRef,
     contentRef: inlineContentRef,
     getZoom: useCallback(() => inlineZoom, [inlineZoom]),
@@ -1111,23 +1096,15 @@ function PdfViewerInner({
     });
   }, [surfaceGeometry, focusColumn, zoomTo, zoom, inlineZoom]);
 
-  usePdfZoomGestures({
+  usePdfDoubleTap({
     enabled: isPhone && !readingMode,
     scrollRef: containerRef,
-    getZoom: useCallback(() => inlineZoom, [inlineZoom]),
-    setZoom: setInlineZoom,
-    minZoom: MIN_PHONE_ZOOM,
-    maxZoom: MAX_PHONE_ZOOM,
     onDoubleTap: useCallback((point: { clientX: number; clientY: number }) => handleDoubleTap("inline", point), [handleDoubleTap]),
   });
 
-  usePdfZoomGestures({
+  usePdfDoubleTap({
     enabled: isPhone && readingMode,
     scrollRef: readingBodyRef,
-    getZoom: useCallback(() => zoom, [zoom]),
-    setZoom,
-    minZoom: MIN_PHONE_ZOOM,
-    maxZoom: MAX_PHONE_ZOOM,
     onDoubleTap: useCallback((point: { clientX: number; clientY: number }) => handleDoubleTap("reading", point), [handleDoubleTap]),
   });
 
@@ -1545,6 +1522,7 @@ function PdfViewerInner({
                 <VirtualPageList
                   numPages={numPages}
                   width={inlinePageWidth}
+                  drawWidth={isPhone ? Math.max(100, Math.round(containerWidth)) : undefined}
                   scrollRootRef={containerRef}
                   pageRefs={pageRefs}
                   // Reading mode draws its own copy of the document on top; keeping this
@@ -1572,7 +1550,7 @@ function PdfViewerInner({
         />
       )}
 
-      <ReadingModeOverlay readingMode={readingMode} readingClosing={readingClosing} blobUrl={blobUrl} failure={failure} doi={doi} onRetry={retryLoad} numPages={numPages} readingPageWidth={readingPageWidth} metadata={metadata} zoom={zoom} docId={docId} searchVisible={searchVisible} searchQuery={searchQuery} hitIdx={hitIdx} totalHits={searchHits.length} searchInputRef={searchInputRef} onSearchQueryChange={setSearchQuery} onSearchKeyDown={handleSearchKeyDown} onSearchPrev={handleSearchPrev} onSearchNext={handleSearchNext} onSearchClose={handleSearchClose} onSearchToggle={() => { setSearchVisible((v) => !v); setTimeout(() => searchInputRef.current?.focus(), 50); }} onClose={closeReadingMode} onZoomIn={() => zoomReading((z) => z + 0.1)} onZoomOut={() => zoomReading((z) => z - 0.1)} onZoomReset={() => zoomReading(DEFAULT_ZOOM)} onFitWidth={() => zoomReading(1.0)} onSetNumPages={setNumPages} onDocumentLoad={registerEmbeddedDocument} renderEpoch={embedded.renderEpoch} annotationCount={hl.userHighlights.length} onDownloadAnnotated={handleDownloadAnnotated} onSetError={(failed) => setFailure(failed ? "failed" : null)} onInternalPdfLink={handleInternalPdfLink} onGetTextSuccess={handleGetTextSuccess} makePageRenderer={buildPageRenderer} renderPageOverlay={renderCitedPassage} pageAspect={statedPageAspect} readingBodyRef={readingBodyRef} readingContentRef={readingContentRef} readingPageRefs={readingPageRefs} />
+      <ReadingModeOverlay readingMode={readingMode} readingClosing={readingClosing} blobUrl={blobUrl} failure={failure} doi={doi} onRetry={retryLoad} numPages={numPages} readingPageWidth={readingPageWidth} readingDrawWidth={isPhone ? Math.max(100, Math.round(readingBodyWidth)) : undefined} metadata={metadata} zoom={zoom} docId={docId} searchVisible={searchVisible} searchQuery={searchQuery} hitIdx={hitIdx} totalHits={searchHits.length} searchInputRef={searchInputRef} onSearchQueryChange={setSearchQuery} onSearchKeyDown={handleSearchKeyDown} onSearchPrev={handleSearchPrev} onSearchNext={handleSearchNext} onSearchClose={handleSearchClose} onSearchToggle={() => { setSearchVisible((v) => !v); setTimeout(() => searchInputRef.current?.focus(), 50); }} onClose={closeReadingMode} onZoomIn={() => zoomReading((z) => z + 0.1)} onZoomOut={() => zoomReading((z) => z - 0.1)} onZoomReset={() => zoomReading(DEFAULT_ZOOM)} onFitWidth={() => zoomReading(1.0)} onSetNumPages={setNumPages} onDocumentLoad={registerEmbeddedDocument} renderEpoch={embedded.renderEpoch} annotationCount={hl.userHighlights.length} onDownloadAnnotated={handleDownloadAnnotated} onSetError={(failed) => setFailure(failed ? "failed" : null)} onInternalPdfLink={handleInternalPdfLink} onGetTextSuccess={handleGetTextSuccess} makePageRenderer={buildPageRenderer} renderPageOverlay={renderCitedPassage} pageAspect={statedPageAspect} readingBodyRef={readingBodyRef} readingContentRef={readingContentRef} readingPageRefs={readingPageRefs} />
 
       {referenceCard && (
         <ReferenceCard

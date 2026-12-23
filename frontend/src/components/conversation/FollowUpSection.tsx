@@ -10,6 +10,7 @@ import NerdStats from "./NerdStats";
 import StoppedPanel from "./StoppedPanel";
 import ResearchTrail, { ResearchDeeperButton } from "./ResearchTrail";
 import SuggestionPills from "./SuggestionPills";
+import AboutCard from "./AboutCard";
 import { replySuggestions } from "../../lib/replySuggestions";
 import type { OpenTarget } from "./ActivityTimeline";
 import { PipelineWarning } from "./ConversationHelpers";
@@ -23,7 +24,7 @@ import {
   parseCitationsFromCitedAnswer,
   buildMarkdownExport,
 } from "../../utils/citationHelpers";
-import type { ConversationData, Source, ActivePdf, CitationItem } from "../../types/conversation";
+import type { AskAbout, ConversationData, Source, ActivePdf, CitationItem } from "../../types/conversation";
 import type { AgentStep, PipelineStage, StageStatus } from "../../hooks/useStreamingConversation";
 import { usePreloadCitedPdfs } from "../../hooks/usePreloadCitedPdfs";
 import type { AnswerFade } from "../../hooks/useSmoothAnswer";
@@ -64,6 +65,9 @@ export interface LiveFollowUp {
 
 interface FollowUpTurnProps {
   query: string;
+  /** What the question is about, while it is answered; the saved answer
+   *  says so itself. */
+  about?: AskAbout | null;
   /** The saved answer, once it has landed. */
   followUp?: ConversationData | null;
   /** The stream, while the answer is written (ignored once followUp is set). */
@@ -99,6 +103,7 @@ interface FollowUpTurnProps {
  */
 export const FollowUpTurn = forwardRef<HTMLElement, FollowUpTurnProps>(function FollowUpTurn({
   query,
+  about,
   followUp,
   live,
   activePdf,
@@ -112,6 +117,7 @@ export const FollowUpTurn = forwardRef<HTMLElement, FollowUpTurnProps>(function 
   const [warningDismissed, setWarningDismissed] = useState(false);
   const [editing, setEditing] = useState(false);
   const saved = followUp ?? null;
+  const askedAbout = (saved ? saved.about : about) ?? null;
   const stream = saved ? null : live ?? null;
 
   const fmt = saved?.structured_answer ? detectAnswerFormat(saved.structured_answer) : null;
@@ -183,6 +189,7 @@ export const FollowUpTurn = forwardRef<HTMLElement, FollowUpTurnProps>(function 
     >
       <div className="conversation-query conversation-query--followup" data-question={polishQuery(query)}>
         <span className="sr-only">Follow-up</span>
+        {askedAbout && <AboutCard about={askedAbout} />}
         <p>{polishQuery(query)}</p>
       </div>
       <span className="sr-only" role="status" aria-live="polite">{progress}</span>
@@ -193,7 +200,7 @@ export const FollowUpTurn = forwardRef<HTMLElement, FollowUpTurnProps>(function 
           but the error; one partway leaves what arrived readable above it. */}
       {(!error || hasContent) && (
         <div className="conversation-answer">
-          <div className="answer-text">{body}</div>
+          <div className="answer-text" data-conversation={saved?.id || undefined}>{body}</div>
           {stream?.stopped && (
             <StoppedPanel
               query={query}
@@ -213,7 +220,6 @@ export const FollowUpTurn = forwardRef<HTMLElement, FollowUpTurnProps>(function 
                 activePdf={activePdf}
                 onOpenPdf={onCiteClick}
               />
-              {onAskSuggestion && <SuggestionPills suggestions={replySuggestions(saved)} onSelect={onAskSuggestion} />}
               <ResearchTrail stats={saved.stats} onOpen={onOpenStepPaper} />
               <div className="answer-footer">
                 {onResearchDeeper && (saved.stats?.pipeline === undefined || saved.stats.pipeline === "multi_doc") && (
@@ -229,6 +235,7 @@ export const FollowUpTurn = forwardRef<HTMLElement, FollowUpTurnProps>(function 
                   traceId={saved.trace_id}
                 />
               </div>
+              {onAskSuggestion && <SuggestionPills suggestions={replySuggestions(saved)} onSelect={onAskSuggestion} />}
             </>
           )}
         </div>

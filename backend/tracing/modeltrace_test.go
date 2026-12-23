@@ -230,3 +230,11 @@ func TestModelTransportPassesThroughWhenNotRecording(t *testing.T) {
 type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// An image sent with a prompt is not copied into the trace.
+func TestExtractPromptLeavesImagesOut(t *testing.T) {
+	got := extractPrompt([]byte(`{"messages":[{"role":"system","content":"rules"},{"role":"user","content":[{"type":"text","text":"What is it?"},{"type":"image_url","image_url":{"url":"data:image/png;base64,AAAA"}}]}]}`))
+	if want := "[system] rules\n[user] What is it?\n[image]"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
