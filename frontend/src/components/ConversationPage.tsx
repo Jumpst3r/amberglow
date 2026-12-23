@@ -25,6 +25,7 @@ import CopyAnswerButton from "./conversation/CopyAnswerButton";
 import { PublicFollowUpBar, PublicShareBar, PublicShareCta, PublicShareUnavailable, SharedPapers } from "./conversation/PublicShareChrome";
 import CitationHoverCard from "./conversation/CitationHoverCard";
 import AskSelection from "./conversation/AskSelection";
+import FollowUpDock from "./conversation/FollowUpDock";
 import AnswerOutline from "./conversation/AnswerOutline";
 import { useQuestionInView } from "./conversation/useQuestionInView";
 import SharePopover from "./conversation/SharePopover";
@@ -1105,7 +1106,7 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
             It is one element throughout: while an answer is written the next
             question can be drafted in it, and its button stops the answer. */}
         {!readOnly && !hasError && (isFinalized || completedFollowUps.length > 0 || streamingAnswer || showOverlay) && (
-          <div className="followup-dock">
+          <FollowUpDock>
             <FollowUpBar
               onSubmit={askFromComposer}
               about={composerAbout}
@@ -1113,14 +1114,14 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
               busy={fuBusy || !(isFinalized || completedFollowUps.length > 0)}
               onStop={fuBusy ? stopFollowUp : handleStopGenerating}
             />
-          </div>
+          </FollowUpDock>
         )}
         {/* A signed-out reader can start a follow-up; sending it asks them
             to sign up, as the answer is someone else's. */}
         {readOnly && !signedIn && !hasError && (
-          <div className="followup-dock followup-dock--public">
+          <FollowUpDock className="followup-dock--public">
             <PublicFollowUpBar />
-          </div>
+          </FollowUpDock>
         )}
         <CitationHoverCard rootRef={contentRef} />
         <AskSelection rootRef={contentRef} />

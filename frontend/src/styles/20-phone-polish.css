@@ -8,19 +8,39 @@
 
 @media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
   /* ── Conversation: follow-up composer ─────────────────────────
-     Rides above the tab bar wherever the reader is, so a follow-up does not
-     mean scrolling through the whole answer and its sources first, and
-     settles into place at the end of the column, the same reach the Ask
-     screen's dock has. */
+     Rests on the tab bar wherever the reader is, so a follow-up does not
+     mean scrolling through the whole answer and its sources first. Fixed, as
+     the tab bar is: a sticky bar belongs to the page, so it came off the tab
+     bar at the end of the page and as Safari's toolbar slid in and out. The
+     column keeps its height free at the end (FollowUpDock). A public page
+     has no tab bar but a footer, which its dock settles above. */
   .followup-dock {
-    position: sticky;
+    /* The column's own gutter, page and content together. */
+    --dock-gutter: 2rem;
+    position: fixed;
+    inset-inline: 0;
     bottom: calc(var(--tabbar-h) + var(--safe-bottom) + var(--kb-inset, 0px));
     z-index: 30;
     max-width: none;
-    margin-top: 1.5rem;
-    margin-inline: -1rem;
-    padding: 1.25rem 1rem 0.75rem;
+    margin: 0;
+    padding: 1.25rem max(var(--dock-gutter), var(--safe-right, 0px)) 0.75rem max(var(--dock-gutter), var(--safe-left, 0px));
     background: linear-gradient(to bottom, transparent, var(--bg) 1.25rem);
+  }
+  .followup-dock.followup-dock--public {
+    position: sticky;
+    margin: 1.5rem -1rem 0;
+    padding-inline: 1rem;
+  }
+  .conversation-page:has(.followup-dock:not(.followup-dock--public)) {
+    padding-bottom: 0;
+    /* A transform would hold the fixed dock to the page while it runs. */
+    animation-name: pageFadeIn;
+  }
+  .conversation-page .conversation-content:has(> .followup-dock:not(.followup-dock--public)) {
+    /* A large phone on its side takes the desktop's column, which as a
+       container could hold the fixed dock to itself. */
+    container-type: normal;
+    padding-bottom: calc(var(--dock-h, 5rem) + 1rem);
   }
   .followup-bar {
     max-width: none;
@@ -48,6 +68,10 @@
     height: 2.5rem;
     margin-inline-end: 0;
   }
+}
+
+@media (max-width: 480px) {
+  .followup-dock { --dock-gutter: 1.75rem; }
 }
 
 @media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {

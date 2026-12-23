@@ -10,7 +10,10 @@ import { useEffect } from "react";
  *    for us on Chrome: the layout viewport shrinks and anything docked to the
  *    bottom rises with it, so this stays 0 there. Safari ignores that hint and
  *    slides the keyboard over a viewport that does not move; the visual
- *    viewport knows by how much, and that difference is what CSS adds.
+ *    viewport knows by how much, and that difference is what CSS adds. Only
+ *    while a text field has focus: the visual viewport also moves with
+ *    Safari's toolbar, a pinch zoom and the bounce at the end of the page,
+ *    and nothing docked to the bottom should move with those.
  *
  *  - `.kb-open`: a text field has focus on a touch screen, so the keyboard is
  *    (about to be) up. The tab bar hides while it is: on Chrome it would ride
@@ -39,19 +42,17 @@ export function useKeyboardInset() {
     const vv = window.visualViewport;
 
     let inset = 0;
-    const syncClass = () => {
-      const open = isTextEntry(document.activeElement) && (inset > 0 || !!coarse?.matches);
-      root.classList.toggle("kb-open", open);
-    };
-
     const update = () => {
-      if (!vv) return;
-      // `offsetTop` is included because iOS scrolls the visual viewport up
-      // rather than resizing it when a field near the bottom takes focus.
-      const covered = window.innerHeight - vv.height - vv.offsetTop;
-      inset = Math.max(0, Math.round(covered));
-      root.style.setProperty("--kb-inset", `${inset}px`);
-      syncClass();
+      const typing = isTextEntry(document.activeElement);
+      if (vv) {
+        // `offsetTop` is included because iOS scrolls the visual viewport up
+        // rather than resizing it when a field near the bottom takes focus.
+        // It goes negative in the bounce at the top of the page.
+        const covered = window.innerHeight - vv.height - Math.max(0, vv.offsetTop);
+        inset = typing ? Math.max(0, Math.round(covered)) : 0;
+        root.style.setProperty("--kb-inset", `${inset}px`);
+      }
+      root.classList.toggle("kb-open", typing && (inset > 0 || !!coarse?.matches));
     };
 
     // Focus moves field to field through a blur, so the check waits a tick
@@ -59,7 +60,7 @@ export function useKeyboardInset() {
     let focusTimer: number | undefined;
     const onFocusChange = () => {
       window.clearTimeout(focusTimer);
-      focusTimer = window.setTimeout(syncClass, 0);
+      focusTimer = window.setTimeout(update, 0);
     };
 
     update();
