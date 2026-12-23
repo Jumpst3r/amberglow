@@ -33,7 +33,7 @@
     "citeproc": "^2.4.63",
     "dompurify": "^3.5.1",
     "katex": "^0.19.1",
-    "lib0": "^0.2.117",
+    "lib0": "^0.2.121",
     "mermaid": "^12.4.1",
     "pdfjs-dist": "^6.5.438",
     "qrcode.react": "^4.2.0",
