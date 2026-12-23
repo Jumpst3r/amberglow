@@ -348,6 +348,9 @@ func answerBodyAndCitations(structured, plain string, nSources int) (tldr, body 
 				for _, r := range p.References {
 					addCited(r.SourceIndex)
 				}
+				for _, n := range p.Figures {
+					addCited(n)
+				}
 			}
 			return strings.TrimSpace(ca.TLDR), strings.TrimSpace(strings.Join(parts, "\n\n")), cited
 		}

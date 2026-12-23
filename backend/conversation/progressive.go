@@ -114,6 +114,7 @@ type partVerifier struct {
 	neighbors map[string]*rag.NeighborChunk
 	emit      func(SSEEvent)
 	pending   *pendingText
+	figures   *figurePlacer // made on first use
 
 	tldr      string
 	tldrSent  bool
@@ -139,6 +140,10 @@ func (v *partVerifier) onPart(part AnswerPart) {
 	// The verified copy below replaces what was shown of this part.
 	v.pending.confirmed()
 	verified := one.Parts[0]
+	if v.figures == nil {
+		v.figures = newFigurePlacer(v.sources)
+	}
+	v.figures.settle(&verified)
 	if !v.tldrSent {
 		v.tldrSent = true
 		data, _ := json.Marshal(map[string]string{"tldr": v.tldr})
@@ -150,8 +155,7 @@ func (v *partVerifier) onPart(part AnswerPart) {
 	}
 	chunk, _ := json.Marshal(map[string]string{"chunk": md})
 	v.emit(SSEEvent{Event: "markdown_delta", Data: string(chunk)})
-	refs, _ := json.Marshal(map[string]interface{}{"references": verified.References})
-	v.emit(SSEEvent{Event: "part_end", Data: string(refs)})
+	emitPartEnd(v.emit, verified)
 	v.parts = append(v.parts, verified)
 }
 
@@ -180,7 +184,7 @@ func streamVerifiedAnswer(ctx context.Context, messages []llm.Message, model str
 
 func streamVerifiedAnswerOnce(ctx context.Context, messages []llm.Message, model string, sources []Source, neighbors map[string]*rag.NeighborChunk, emit func(SSEEvent), span oteltrace.Span) (*CitedAnswer, string, *partVerifier, error) {
 	deltaCh, _ := llm.ChatCompletionStreamWithModel(ctx, messages, model,
-		llm.WithResponseFormat(citedAnswerSchema),
+		llm.WithResponseFormat(answerSchemaFor(sources)),
 		llm.WithReasoningEffort(answerEffort(ctx)),
 	)
 

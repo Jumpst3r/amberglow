@@ -460,7 +460,7 @@ func answerContractFor(includeBiblio bool) string {
 func buildAnswerMessages(originalQuery string, sources []Source, overviewMap map[string]db.DocumentOverview, neighbors map[string]*rag.NeighborChunk, hist answerHistory, guidance ...string) ([]llm.Message, string) {
 	contextStr := formatSourceBlocksGrouped(sources, overviewMap, neighbors, true)
 
-	systemContent := answerPersonaPrompt + answerContractFor(true) + promptAppendices() + guidanceSections(guidance)
+	systemContent := answerPersonaPrompt + answerContractFor(true) + promptAppendices() + figureGuidance(sources) + guidanceSections(guidance)
 	messages := []llm.Message{
 		{Role: "system", Content: systemContent},
 		{Role: "user", Content: fmt.Sprintf("## Retrieved Sources\n\n%s\n\n%s", contextStr, hist.questionSection(originalQuery))},
@@ -491,7 +491,7 @@ func buildSingleDocAnswerMessages(originalQuery string, sources []Source, docSum
 		docContext = fmt.Sprintf("## Paper Overview\n\n%s\n\n", docSummary)
 	}
 
-	systemContent := singleDocAnswerPersonaPrompt + answerContractFor(false) + promptAppendices() + guidanceSections(guidance)
+	systemContent := singleDocAnswerPersonaPrompt + answerContractFor(false) + promptAppendices() + figureGuidance(sources) + guidanceSections(guidance)
 	messages := []llm.Message{
 		{Role: "system", Content: systemContent},
 		{Role: "user", Content: fmt.Sprintf("%s## Retrieved Excerpts\n\n%s\n\n%s", docContext, contextStr, hist.questionSection(originalQuery))},
@@ -602,6 +602,8 @@ func formatSingleSourceBlock(zeroIdx int, s Source, neighbors map[string]*rag.Ne
 	location := fmt.Sprintf("Page: %d", s.Page)
 	if s.External {
 		location = "Abstract (paper outside the library)"
+	} else if s.Figure != nil {
+		location = fmt.Sprintf("%s (%s), Page: %d", s.Figure.Label, s.Figure.Kind, s.Page)
 	} else if s.SectionHeading != "" {
 		location += fmt.Sprintf(", Section: %s", s.SectionHeading)
 	}
@@ -618,6 +620,9 @@ func formatSingleSourceBlock(zeroIdx int, s Source, neighbors map[string]*rag.Ne
 	fmt.Fprintf(&b, "[primary]\n%s\n[/primary]", s.Text)
 	if after := neighborTextForPrompt(s.DocID, s.ChunkIndex, +1, neighbors, primary); after != "" {
 		fmt.Fprintf(&b, "\n[context after]\n%s\n[/context after]", after)
+	}
+	if s.Figure != nil {
+		b.WriteString(s.Figure.promptContext())
 	}
 	return b.String()
 }

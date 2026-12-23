@@ -36,7 +36,9 @@ import (
 //     consecutive sentences (cite_placement.go; with placement);
 //  7. the summary checked against the final body (summary_check.go);
 //  8. quote repair: quotes too narrow for their claims widened or added to,
-//     never the prose (quote_repair.go; asked for beside steps 1 to 7).
+//     never the prose (quote_repair.go; asked for beside steps 1 to 7);
+//  9. figures and tables under parts that no longer cite their paper
+//     dropped (figures.go).
 //
 // overviews may be nil; they are then loaded for the sources' papers, for
 // titles, authors and abstracts. relations are the paper relation labels
@@ -84,7 +86,7 @@ func finalizeAnswer(ctx context.Context, question string, answer *CitedAnswer, s
 		}
 		out.TLDR = tldr
 	}
-	return repair.apply(ctx, out, sources)
+	return pruneFigures(ctx, repair.apply(ctx, out, sources), sources)
 }
 
 // integrityOverviews loads the overviews of the sources' papers (nil

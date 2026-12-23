@@ -106,12 +106,12 @@ var markdownCitationRE = regexp.MustCompile(`\[\^(\d+)\s*\|`)
 
 // shownSourceIndexes returns the positions (from 1) in a conversation's
 // source list that its shared answer shows: the sources its citations point
-// to, in either answer format the frontend renders (a "cited" answer's parts
-// and their references, or a "markdown" answer's [^N | quote] markers). It
-// returns nil, meaning every source, when it finds no citation: the shared
-// page then lists all of them, and an answer it cannot read must not count
-// as citing nothing. A citation whose source it cannot read counts the same
-// way.
+// to and the figures and tables it shows, in either answer format the
+// frontend renders (a "cited" answer's parts, their references and figures,
+// or a "markdown" answer's [^N | quote] markers). It returns nil, meaning
+// every source, when it finds no citation: the shared page then lists all of
+// them, and an answer it cannot read must not count as citing nothing. A
+// citation whose source it cannot read counts the same way.
 func shownSourceIndexes(structured string) map[int]bool {
 	var parsed struct {
 		TLDR     string `json:"tldr"`
@@ -121,6 +121,7 @@ func shownSourceIndexes(structured string) map[int]bool {
 			References []struct {
 				SourceIndex json.Number `json:"source_index"`
 			} `json:"references"`
+			Figures []int `json:"figures"`
 		} `json:"parts"`
 	}
 	if strings.TrimSpace(structured) == "" || json.Unmarshal([]byte(structured), &parsed) != nil {
@@ -144,6 +145,9 @@ func shownSourceIndexes(structured string) map[int]bool {
 	scan(parsed.Markdown)
 	for _, p := range parsed.Parts {
 		scan(p.Markdown)
+		for _, n := range p.Figures {
+			add(n)
+		}
 		for _, r := range p.References {
 			if n, err := strconv.Atoi(r.SourceIndex.String()); err == nil {
 				add(n)

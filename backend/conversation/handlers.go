@@ -89,6 +89,9 @@ type Source struct {
 	// "related_work", "references" or "front_matter" ("" = unknown);
 	// set by retrieval (see source_role.go).
 	Role string `json:"role,omitempty"`
+	// Figure is set on a source that is a figure or table of its paper
+	// (figures.go): Text is its caption and, for a table, its cells.
+	Figure *SourceFigure `json:"figure,omitempty"`
 	// retrievalScore is the passage's best text-vector cosine similarity
 	// to any of the question's search variants, set by the library search
 	// (multiQuerySearchFiltered); 0 when unknown (a lead chunk, a passage

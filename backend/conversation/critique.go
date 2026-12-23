@@ -180,7 +180,7 @@ func runCritiqueLoop(ctx context.Context, originalQuery, draftJSON string, sourc
 		existing[s.DocID+":"+strconv.Itoa(s.ChunkIndex)] = true
 	}
 
-	contextStr := formatSourceBlocksGrouped(sources, overviewMap, neighbors, deps.includeBiblio)
+	contextStr := formatSourceBlocksGrouped(sources, overviewMap, neighbors, deps.includeBiblio) + figureReviewNote(sources)
 	current := draftJSON
 	var attemptedQueries []string
 	var revisionInstructions []string
@@ -276,7 +276,7 @@ func runCritiqueLoop(ctx context.Context, originalQuery, draftJSON string, sourc
 			}
 		}
 
-		contextStr = formatSourceBlocksGrouped(sources, overviewMap, neighbors, deps.includeBiblio)
+		contextStr = formatSourceBlocksGrouped(sources, overviewMap, neighbors, deps.includeBiblio) + figureReviewNote(sources)
 		if deps.onSourcesGrown != nil {
 			deps.onSourcesGrown(sources)
 		}
@@ -286,7 +286,10 @@ func runCritiqueLoop(ctx context.Context, originalQuery, draftJSON string, sourc
 	if needsRevision {
 		revise := deps.revise
 		if revise == nil {
-			revise = reviseAnswer
+			schema := answerSchemaFor(sources)
+			revise = func(ctx context.Context, originalQuery, contextStr, answerJSON string, instructions []string, model string) (string, error) {
+				return reviseAnswer(ctx, originalQuery, contextStr, answerJSON, instructions, model, schema)
+			}
 		}
 		revised, err := revise(ctx, originalQuery, contextStr, current, revisionInstructions, deps.model)
 		switch {
@@ -378,7 +381,7 @@ func answerGrounds(answerJSON string, sources []Source, neighbors map[string]*ra
 
 // reviseAnswer is the only full-answer call made after inspection. It sees the
 // possibly expanded source context and the concise list of material fixes.
-func reviseAnswer(ctx context.Context, originalQuery, contextStr, answerJSON string, instructions []string, model string) (string, error) {
+func reviseAnswer(ctx context.Context, originalQuery, contextStr, answerJSON string, instructions []string, model string, schema json.RawMessage) (string, error) {
 	tracer := tracing.Tracer()
 	ctx, span := tracer.Start(ctx, "rag.answer_revision", traceAttrs("chat", "answer_revision"))
 	defer span.End()
@@ -400,7 +403,7 @@ func reviseAnswer(ctx context.Context, originalQuery, contextStr, answerJSON str
 		attribute.String("gen_ai.request.reasoning_effort", answerEffort(ctx)),
 	)
 	revised, _, err := llm.ChatCompletionWithModel(ctx, messages, model,
-		llm.WithResponseFormat(citedAnswerSchema),
+		llm.WithResponseFormat(schema),
 		llm.WithReasoningEffort(answerEffort(ctx)),
 	)
 	if err != nil {
@@ -414,7 +417,7 @@ func reviseAnswer(ctx context.Context, originalQuery, contextStr, answerJSON str
 // generateDraftAnswer runs the non-streaming draft pass used by the streaming
 // self-critique flow. The draft is never shown to the user directly — it is
 // fed to the critique loop, and kept as a fallback if that loop fails.
-func generateDraftAnswer(ctx context.Context, messages []llm.Message, model string) (string, error) {
+func generateDraftAnswer(ctx context.Context, messages []llm.Message, model string, sources []Source) (string, error) {
 	tracer := tracing.Tracer()
 	ctx, span := tracer.Start(ctx, "rag.answer_draft",
 		traceAttrs("chat", "answer_draft"))
@@ -422,7 +425,7 @@ func generateDraftAnswer(ctx context.Context, messages []llm.Message, model stri
 
 	span.SetAttributes(tracing.LLMContentAttr(ctx, "gen_ai.prompt", formatMessages(messages)))
 	draft, _, err := llm.ChatCompletionWithModel(ctx, messages, model,
-		llm.WithResponseFormat(citedAnswerSchema),
+		llm.WithResponseFormat(answerSchemaFor(sources)),
 		llm.WithReasoningEffort(answerEffort(ctx)),
 	)
 	if err != nil {
@@ -451,7 +454,17 @@ func emitParsedAnswer(answer *CitedAnswer, emit func(SSEEvent)) {
 		}
 		chunk, _ := json.Marshal(map[string]string{"chunk": md})
 		emit(SSEEvent{Event: "markdown_delta", Data: string(chunk)})
-		refs, _ := json.Marshal(map[string]interface{}{"references": part.References})
-		emit(SSEEvent{Event: "part_end", Data: string(refs)})
+		emitPartEnd(emit, part)
 	}
+}
+
+// emitPartEnd closes a part whose text was sent: its references, and the
+// figures and tables shown below it.
+func emitPartEnd(emit func(SSEEvent), part AnswerPart) {
+	end := map[string]interface{}{"references": part.References}
+	if len(part.Figures) > 0 {
+		end["figures"] = part.Figures
+	}
+	data, _ := json.Marshal(end)
+	emit(SSEEvent{Event: "part_end", Data: string(data)})
 }

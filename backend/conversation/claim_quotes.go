@@ -396,7 +396,11 @@ func passageSentences(s Source, sourceIndex int) []passageSentence {
 	if s.Role == roleReferences || strings.TrimSpace(s.Text) == "" {
 		return []passageSentence{}
 	}
-	flat := strings.Join(strings.Fields(s.Text), " ")
+	text := s.Text
+	if s.Figure != nil {
+		text = s.Figure.Caption // a table's cells are no sentences
+	}
+	flat := strings.Join(strings.Fields(text), " ")
 	out := []passageSentence{}
 	seen := map[string]bool{}
 	for _, seg := range splitSentences(flat) {

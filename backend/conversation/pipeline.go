@@ -221,6 +221,9 @@ type CitedAnswer struct {
 type AnswerPart struct {
 	Markdown   string            `json:"markdown"`
 	References []AnswerReference `json:"references"`
+	// Figures are the figures and tables shown below the part, as 1-based
+	// source numbers (figures.go).
+	Figures []int `json:"figures,omitempty"`
 }
 
 // AnswerReference is a citation within a part's references array.
@@ -361,6 +364,7 @@ func RunPipeline(ctx context.Context, id, query, userID string, scope Collection
 	// A follow-up about the previous answer keeps the passages it cited,
 	// whatever the new search chose (history.go, Carried passages).
 	sources = withCarriedSources(ctx, &hist, userID, scope, sources)
+	sources = attachFigures(ctx, figureQuestion(query, hist), sources, false)
 	guidance := answerGuidance(plan.intent, evidence == evidenceWeak)
 	if hasExternal(sources) {
 		// Carried over from a research-mode turn.
@@ -1216,7 +1220,7 @@ func generateAnswer(ctx context.Context, originalQuery string, hist answerHistor
 	)
 
 	opts := []llm.Option{
-		llm.WithResponseFormat(citedAnswerSchema),
+		llm.WithResponseFormat(answerSchemaFor(sources)),
 		llm.WithReasoningEffort(answerEffort(ctx)),
 	}
 
@@ -1259,6 +1263,7 @@ func generateAnswer(ctx context.Context, originalQuery string, hist answerHistor
 		span.SetStatus(codes.Error, errAnswerNotGrounded.Error())
 		return nil, sources, notGroundedError(rawText)
 	}
+	settleFigures(&answer, sources)
 	return &answer, sources, nil
 }
 
@@ -1554,6 +1559,8 @@ func RunPipelineSingleDoc(ctx context.Context, id, query, userID, docID string, 
 		}
 	}
 
+	sources = attachFigures(ctx, figureQuestion(query, hist), sources, false)
+
 	// 4. Answer generation with single-doc optimised prompt.
 	neighbors := fetchNeighborChunks(ctx, userID, sources)
 	messages, contextStr := buildSingleDocAnswerMessages(query, sources, docSummary, neighbors, hist)
@@ -1565,7 +1572,7 @@ func RunPipelineSingleDoc(ctx context.Context, id, query, userID, docID string, 
 	)
 
 	opts := []llm.Option{
-		llm.WithResponseFormat(citedAnswerSchema),
+		llm.WithResponseFormat(answerSchemaFor(sources)),
 		llm.WithReasoningEffort(answerEffort(ctx)),
 	}
 	rawText, _, genErr := llm.ChatCompletionWithModel(span4Ctx, messages, singleDocAnswerModel, opts...)
@@ -1610,6 +1617,7 @@ func RunPipelineSingleDoc(ctx context.Context, id, query, userID, docID string, 
 		citedAnswer = *repaired
 	} else {
 		recordGroundingCounts(ctx, rootSpan, grounding)
+		settleFigures(&citedAnswer, sources)
 	}
 	// The final pass: provenance, the claim–quote support check and the
 	// summary check (integrity.go).

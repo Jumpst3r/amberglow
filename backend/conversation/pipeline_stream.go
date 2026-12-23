@@ -262,6 +262,7 @@ func answerMultiDocStream(ctx context.Context, a multiDocAnswer, sources []Sourc
 		sources = carried
 		stats.recordContext(len(sources))
 	}
+	sources = attachFigures(ctx, figureQuestion(query, a.hist), sources, false)
 	guidance := answerGuidance(a.intent, evidence == evidenceWeak)
 	if hasExternal(sources) {
 		guidance = append(guidance, externalSourcesAppendix)
@@ -392,7 +393,7 @@ func generateAnswerStream(ctx context.Context, originalQuery string, hist answer
 	// is the fallback if the loop output is unusable.
 	if selfCritique {
 		span.SetAttributes(attribute.Bool("rag.self_critique", true))
-		draftJSON, err := generateDraftAnswer(ctx, messages, answerModel)
+		draftJSON, err := generateDraftAnswer(ctx, messages, answerModel, sources)
 		if err != nil {
 			span.SetStatus(codes.Error, err.Error())
 			return nil, "", sources, fmt.Errorf("draft answer: %w", err)
@@ -625,6 +626,8 @@ func RunPipelineSingleDocStream(ctx context.Context, id, query, userID, docID st
 		}
 	}
 
+	sources = attachFigures(ctx, figureQuestion(query, hist), sources, false)
+
 	// Emit sources so the frontend can display them while the answer generates.
 	emitSources(emit, sources)
 
@@ -641,7 +644,7 @@ func RunPipelineSingleDocStream(ctx context.Context, id, query, userID, docID st
 		// chunks from the paper), then replay the final answer through the
 		// standard SSE events. The parsed draft is the fallback if the loop
 		// output is unusable.
-		draftJSON, draftErr := generateDraftAnswer(ctx, messages, singleDocAnswerModel)
+		draftJSON, draftErr := generateDraftAnswer(ctx, messages, singleDocAnswerModel, sources)
 		if draftErr != nil {
 			rootSpan.SetStatus(codes.Error, draftErr.Error())
 			return nil, fmt.Errorf("draft answer: %w", draftErr)
