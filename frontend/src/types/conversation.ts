@@ -51,6 +51,22 @@ export interface Source {
   doi?: string;
   venue?: string;
   url?: string;
+  /** Set on a source that is a figure or table of its paper: `text` is its
+   *  caption, with a table's own text below it. */
+  figure?: SourceFigure;
+}
+
+/** A paper's figure or table, as an answer can show it. */
+export interface SourceFigure {
+  /** Names it inside its paper ("figure-2"). */
+  key: string;
+  kind: "figure" | "table";
+  /** As printed: "Figure 2". */
+  label: string;
+  caption: string;
+  /** The image's size in pixels. */
+  width: number;
+  height: number;
 }
 
 // --- Markdown answer types ---
@@ -75,6 +91,8 @@ export interface AnswerReference {
 interface AnswerPart {
   markdown: string;
   references: AnswerReference[];
+  /** The figures and tables shown below the part, as 1-based source numbers. */
+  figures?: number[];
 }
 
 /** A question offered under a reply that is not an answer (backend

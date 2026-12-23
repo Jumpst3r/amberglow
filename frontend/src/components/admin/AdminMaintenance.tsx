@@ -4,6 +4,7 @@ import { adminSend, useAdminData } from "./useAdminData";
 import { Badge, Chips, Details, Dialog, ErrorBanner, PageHeader, Progress, SectionTitle } from "./ui";
 import { fmtInt } from "./format";
 import { JobAction, JobCard, RunningBadge, ScheduleControl } from "./adminJobs";
+import BackfillFiguresJob from "./AdminBackfillFigures";
 import RefreshMetadataJob from "./AdminRefreshMetadata";
 import { type RunState, lastRun, useJob } from "./useJob";
 import { hasAdminAnalytics } from "../../ext";
@@ -403,6 +404,9 @@ export default function AdminMaintenance() {
       <SectionTitle>Metadata &amp; citations</SectionTitle>
       <MetadataBackfill />
       <RefreshMetadataJob />
+
+      <SectionTitle>Figures &amp; tables</SectionTitle>
+      <BackfillFiguresJob />
 
       {/* The tracing endpoints come with a deployment's analytics pages. */}
       {hasAdminAnalytics() && (

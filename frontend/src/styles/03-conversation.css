@@ -3268,6 +3268,126 @@
   outline-offset: 2px;
 }
 
+/* A paper's figure or table, as printed. The image keeps a white ground in
+   both themes: it is a piece of a printed page, black on white. */
+.answer-text .answer-figure {
+  margin: 1.5em 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+}
+
+.structured-answer--streaming > .answer-figure {
+  animation: sectionSlideIn 0.4s var(--ease-out) both;
+}
+
+.answer-figure__image {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0.875rem;
+  border: 0;
+  background: #fff;
+  cursor: pointer;
+}
+
+.answer-figure__image:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.answer-figure__image img {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
+
+.answer-figure figcaption {
+  padding: 0.625rem 0.875rem 0.75rem;
+  border-top: 1px solid var(--border);
+  background: var(--bg-subtle);
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.answer-text .answer-figure p {
+  margin: 0;
+  text-align: start;
+}
+
+.answer-figure__caption strong {
+  color: var(--text-primary);
+}
+
+.answer-figure__caption--cut {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+}
+
+.answer-text .answer-figure .answer-figure__source {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 0.25rem;
+}
+
+.answer-figure__paper,
+.answer-figure__more {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.answer-figure__paper {
+  display: flex;
+  gap: 0.5rem;
+  min-width: 0;
+  text-align: start;
+}
+
+.answer-figure__paper > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.answer-figure__page,
+.answer-figure__more {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.answer-figure__paper:hover,
+.answer-figure__more:hover {
+  color: var(--text-primary);
+  text-decoration: underline;
+}
+
+.answer-figure__paper:focus-visible,
+.answer-figure__more:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+.answer-text .answer-figure .answer-figure__missing {
+  padding: 0.875rem;
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+
 .answer-text table {
   width: 100%;
   border-collapse: collapse;

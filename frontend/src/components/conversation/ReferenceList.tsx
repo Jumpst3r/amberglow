@@ -162,7 +162,7 @@ export default function ReferenceList({
                   activePdf?.docId === source.doc_id &&
                   activePdf?.page === page &&
                   activePdf?.highlightText === item.verbatimQuote;
-                const meta = [source.version, source.external ? "abstract" : `p. ${page}`].filter(Boolean).join(" · ");
+                const meta = [source.version, source.figure?.label, source.external ? "abstract" : `p. ${page}`].filter(Boolean).join(" · ");
                 const openPdf = () => onOpenPdf(source.doc_id, page, item.verbatimQuote);
                 const toggle = (e: React.MouseEvent) => {
                   e.stopPropagation();

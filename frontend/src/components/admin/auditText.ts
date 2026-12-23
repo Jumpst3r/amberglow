@@ -16,6 +16,8 @@ const ACTION_TEXT: Record<string, string> = {
   "POST /backfill-metadata": "Started metadata backfill",
   "POST /backfill-metadata/cancel": "Stopped metadata backfill",
   "POST /refresh-metadata": "Started citation refresh",
+  "POST /backfill-figures": "Started reading figures and tables",
+  "POST /backfill-figures/cancel": "Stopped reading figures and tables",
   "POST /refresh-metadata/cancel": "Stopped citation refresh",
   "PUT /job-schedules/:kind": "Changed a job schedule",
   "POST /failed-jobs/:id/retry": "Retried a failed upload",

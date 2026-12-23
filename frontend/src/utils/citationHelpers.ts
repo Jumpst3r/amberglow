@@ -2,6 +2,7 @@ import type {
   CitationItem, CitedAnswer, MarkdownAnswer,
   ConversationData, Source, AnswerFormat, AnswerReference,
 } from "../types/conversation";
+import { captionText, figureSource } from "../lib/figures";
 
 // ── Citation key ──────────────────────────────────────────────
 
@@ -206,6 +207,18 @@ function appendFootnotes(lines: string[], citedItems: CitationItem[], sources: S
   }
 }
 
+/** The figures and tables a part shows, as quoted lines: an export is text,
+ *  and an image in it would need the reader's sign-in to load. */
+function appendFigures(lines: string[], figures: number[] | undefined, sources: Source[]): void {
+  for (const n of figures ?? []) {
+    const source = figureSource(sources, n);
+    if (!source) continue;
+    const caption = captionText(source.figure);
+    lines.push(`> **${source.figure.label}** (${source.description || source.file_name}, p. ${source.page})${caption ? `: ${caption}` : ""}`);
+    lines.push("");
+  }
+}
+
 export function buildMarkdownExport(
   data: ConversationData, format: AnswerFormat, mdAnswer: MarkdownAnswer | null,
   citedItems: CitationItem[],
@@ -228,6 +241,7 @@ export function buildMarkdownExport(
         return item ? `[^${item.displayNum}]` : "";
       });
       lines.push(body); lines.push("");
+      appendFigures(lines, part.figures, data.sources ?? []);
     }
   } else if (format === "markdown" && mdAnswer) {
     if (mdAnswer.tldr) { lines.push(`> **TL;DR** ${mdAnswer.tldr}`); lines.push(""); }
@@ -265,6 +279,7 @@ export function buildMarkdownExport(
           return item ? `[^${item.displayNum}]` : "";
         });
         lines.push(body); lines.push("");
+        appendFigures(lines, part.figures, fuSrcs);
       }
       appendFootnotes(lines, fuCI, fuSrcs);
     } else if (fuFmt === "markdown" && fuMd) {

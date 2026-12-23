@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState, useRef } from "react";
 import { AI_CREDITS_EXHAUSTED, creditsExhaustedMessage, emitAICreditsChanged, emitAICreditsRefused, isCreditsRefusal } from "../lib/aiCredits";
 import { authFetch } from "../lib/authFetch";
-import type { AnswerStats } from "../types/conversation";
+import { figureMarker } from "../lib/figures";
+import type { AnswerStats, SourceFigure } from "../types/conversation";
 import { useSmoothAnswer, type AnswerFade } from "./useSmoothAnswer";
 
 export type PipelineStage =
@@ -35,6 +36,7 @@ interface StreamSource {
   doi?: string;
   venue?: string;
   url?: string;
+  figure?: SourceFigure;
 }
 
 /** A paper one step found (new passages only), for the activity timeline. */
@@ -404,6 +406,10 @@ export function reduceStreamEvent(prev: StreamState, event: string, data: Record
     case "part_end":
       return {
         ...prev,
+        // The figures and tables shown below the part.
+        markdownChunks: (Array.isArray(data.figures) ? data.figures : [])
+          .filter((n): n is number => Number.isSafeInteger(n))
+          .reduce((md, n) => `${md}\n\n${figureMarker(n)}`, prev.markdownChunks),
         partReferences: [...prev.partReferences, (data.references ?? []) as StreamAnswerReference[]],
       };
     case "agent_step":

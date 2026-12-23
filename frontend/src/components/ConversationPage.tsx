@@ -29,6 +29,7 @@ import { useQuestionInView } from "./conversation/useQuestionInView";
 import SharePopover from "./conversation/SharePopover";
 import ReadingControls from "./conversation/ReadingControls";
 import SourcePane from "./conversation/SourcePane";
+import { FigureImageContext, libraryFigureUrl, sharedFigureUrl } from "../lib/figures";
 import CitedPapersRail from "./conversation/CitedPapersRail";
 import AnswerError from "./conversation/AnswerError";
 import { AI_CREDITS_EXHAUSTED } from "../lib/aiCredits";
@@ -189,6 +190,7 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
   );
 
   const readOnly = !!shareToken;
+  const figureUrl = useMemo(() => (shareToken ? sharedFigureUrl(shareToken) : libraryFigureUrl), [shareToken]);
 
   const onNewConversationRef = useRef(onNewConversation);
   useEffect(() => { onNewConversationRef.current = onNewConversation; }, [onNewConversation]);
@@ -744,6 +746,7 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
   const canGoBack = typeof window !== "undefined" && ((window.history.state as { idx?: number } | null)?.idx ?? 0) > 0;
 
   return (
+    <FigureImageContext.Provider value={figureUrl}>
     <div
       ref={sourcePane.containerRef}
       className={`conversation-page${cameFromStream ? "" : " page-enter"}${showTwoColumn ? " conversation-page--with-viewer" : ""}${showTwoColumn && sourcePane.width !== null ? " conversation-page--sized" : ""}${showTwoColumn && activePdf ? " conversation-page--reading" : ""}${readOnly ? " conversation-page--read-only" : ""}`}
@@ -1185,5 +1188,6 @@ export default function ConversationPage({ onNewConversation, shareToken, signed
         </div>
       )}
     </div>
+    </FigureImageContext.Provider>
   );
 }

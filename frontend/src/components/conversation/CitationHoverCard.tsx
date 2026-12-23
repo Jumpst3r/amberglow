@@ -5,6 +5,8 @@ interface CardState {
   num: string;
   title: string;
   page: string;
+  /** The figure or table quoted from ("Table 2"), if it is one. */
+  figure: string;
   quote: string;
   /** A paper from outside the library, quoted from its abstract. */
   external: boolean;
@@ -60,6 +62,7 @@ export default function CitationHoverCard({ rootRef }: { rootRef: RefObject<HTML
           num: el.dataset.num ?? "",
           title: el.dataset.tipTitle ?? "",
           page: el.dataset.tipPage ?? "",
+          figure: el.dataset.tipFigure ?? "",
           quote: el.dataset.tipQuote ?? "",
           external: el.dataset.tipExternal === "1",
           top: below ? r.bottom + 8 : r.top - 8,
@@ -129,7 +132,7 @@ export default function CitationHoverCard({ rootRef }: { rootRef: RefObject<HTML
         <span className="cite-card__title">{card.title}</span>
         {card.external
           ? <span className="cite-card__page">abstract</span>
-          : card.page && <span className="cite-card__page">p. {card.page}</span>}
+          : card.page && <span className="cite-card__page">{card.figure && `${card.figure}, `}p. {card.page}</span>}
       </div>
       {card.quote && <p className="cite-card__quote">“<RichText text={card.quote} mode="math" />”</p>}
       <div className="cite-card__hint">
