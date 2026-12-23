@@ -104,7 +104,7 @@
 [data-swipe-dismiss] { touch-action: pan-y pinch-zoom; }
 
 /* Pinched larger, the page is moved around with one finger, sideways too. */
-:root.page-zoomed :is(.lib-card, .dsc-card, [data-swipe-dismiss], .doc-summary-pane-header) { touch-action: auto !important; }
+:root.page-zoomed :is(.lib-card, .dsc-card, [data-swipe-dismiss], .doc-summary-pane-header, .doc-summary-pane__paper) { touch-action: auto !important; }
 
 @media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
   /* An import in flight marks the Library tab with a spinning arc, the way a
@@ -364,12 +364,19 @@
     transition: top 0.32s cubic-bezier(0.22, 1, 0.36, 1);
   }
   .doc-summary-pane--drop.doc-summary-pane--expanded,
+  .doc-summary-pane--drop[data-sheet-raised],
   .doc-summary-pane--drop.doc-summary-pane--reading,
   .doc-summary-pane--drop:has(.doc-summary-pane__paper--hidden) {
     top: max(var(--safe-top), 2.25rem);
   }
   @media (prefers-reduced-motion: reduce) {
     .doc-summary-pane--drop { transition: none; }
+  }
+
+  /* At part height a pull up raises the sheet (useSwipeDismiss) rather than
+     scrolling what is in it. */
+  .doc-summary-pane--drop:not(.doc-summary-pane--expanded):not(.doc-summary-pane--reading) .doc-summary-pane__paper {
+    touch-action: pan-x pinch-zoom;
   }
 
   /* Paging is a swipe; the position stays as a quiet label. */

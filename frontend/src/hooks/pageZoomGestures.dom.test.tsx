@@ -16,6 +16,8 @@ function touch(el: Element, type: string, fingers: Point[], lifted: Point[] = []
   const event = Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
     touches: list(fingers), changedTouches: list(lifted),
   });
+  // The test's clock, not the machine's: a swipe is judged by its speed.
+  Object.defineProperty(event, "timeStamp", { value: Date.now() });
   act(() => { el.dispatchEvent(event); });
 }
 
@@ -87,6 +89,62 @@ describe("useSwipeDismiss", () => {
     expect(locked()).toBe(true);
     render(null);
     expect(locked()).toBe(false);
+  });
+});
+
+describe("useSwipeDismiss on a sheet at part height", () => {
+  const FULL = 40, PART = 270;
+  function Sheet({ onDismiss, onExpand }: { onDismiss: () => void; onExpand?: () => void }) {
+    const ref = useSwipeDismiss<HTMLDivElement>({ onDismiss, onExpand, enabled: true, backDismiss: false });
+    return <div id="sheet" ref={ref} />;
+  }
+  const setup = () => {
+    const onDismiss = vi.fn(), onExpand = vi.fn();
+    render(<Sheet onDismiss={onDismiss} onExpand={onExpand} />);
+    const sheet = document.getElementById("sheet")!;
+    // What the stylesheet does for `data-sheet-raised`.
+    sheet.getBoundingClientRect = () => ({ top: sheet.hasAttribute("data-sheet-raised") ? FULL : PART }) as DOMRect;
+    const y = () => (sheet.hasAttribute("data-sheet-raised") ? FULL : PART)
+      + Number(/translate3d\(0(?:px)?, (-?[\d.]+)px/.exec(sheet.style.transform)?.[1] ?? 0);
+    const move = (from: number, to: number, ms = 16) => {
+      for (let i = 1; i <= 10; i++) { vi.advanceTimersByTime(ms); touch(sheet, "touchmove", [[100, from + ((to - from) * i) / 10]]); }
+    };
+    const lift = (rested = 0) => { vi.advanceTimersByTime(rested); touch(sheet, "touchend", [], [[100, 0]]); };
+    touch(sheet, "touchstart", [[100, 600]]);
+    return { sheet, y, move, lift, onDismiss, onExpand };
+  };
+  const wait = () => act(() => { vi.advanceTimersByTime(1000); });
+
+  it("rises with the finger and stays at full height", () => {
+    const { y, move, lift, onDismiss, onExpand } = setup();
+    move(600, 580);
+    const start = y();
+    move(580, 480);
+    expect(y()).toBe(start - 100);
+    lift();
+    expect(onExpand).toHaveBeenCalledTimes(1);
+    wait();
+    expect(y()).toBe(FULL);
+    expect(onDismiss).not.toHaveBeenCalled();
+  });
+
+  it("goes back to part height after a small, slow pull up", () => {
+    const { sheet, y, move, lift, onExpand } = setup();
+    move(600, 550);
+    lift(200);
+    wait();
+    expect(onExpand).not.toHaveBeenCalled();
+    expect(y()).toBe(PART);
+    expect(sheet.hasAttribute("data-sheet-raised")).toBe(false);
+  });
+
+  it("closes on a short flick down, once", () => {
+    const { move, lift, onDismiss, onExpand } = setup();
+    move(600, 650, 8);
+    lift();
+    wait();
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+    expect(onExpand).not.toHaveBeenCalled();
   });
 });
 
