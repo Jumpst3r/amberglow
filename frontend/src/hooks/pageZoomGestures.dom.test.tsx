@@ -3,7 +3,7 @@ import { act, useRef, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { usePdfDoubleTap } from "./usePdfDoubleTap";
-import { useSmoothPdfZoom } from "./useSmoothPdfZoom";
+import { isZooming, useSmoothPdfZoom } from "./useSmoothPdfZoom";
 import { useSwipeDismiss } from "./useSwipeDismiss";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -215,11 +215,16 @@ describe("useSmoothPdfZoom with two fingers", () => {
     const pdf = document.getElementById("pdf")!;
     const pages = document.getElementById("pages")!;
     pinch(pdf, 100, 200);
+    // Followed with the next frame, however often the fingers report.
+    expect(pages.style.transform).toBe("");
+    act(() => { vi.advanceTimersByTime(20); });
     expect(new Set(seen)).toEqual(new Set([1]));
+    expect(isZooming(pdf)).toBe(true);
     expect(pages.style.transform).toContain("scale(2)");
     touch(pdf, "touchend", [], [[100, 300], [300, 300]]);
     expect(seen.at(-1)).toBeCloseTo(2);
     expect(pages.style.transform).toBe("");
+    expect(isZooming(pdf)).toBe(false);
   });
 
   it("stops at the largest and smallest size", () => {

@@ -1,7 +1,10 @@
 import type React from "react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
+import type { PDFPageProxy } from "pdfjs-dist";
 import { Page } from "react-pdf";
+import { ZOOM_SETTLED_EVENT, isZooming } from "../../hooks/useSmoothPdfZoom";
 import { releasePagePicture } from "./pageBackdrop";
+import { SHARP_CLASS, createPageSharpener, type PageSharpener } from "./sharpPages";
 import type { TextContent } from "./types";
 
 /**
@@ -69,10 +72,68 @@ function sameSet(a: Set<number>, b: Set<number>): boolean {
   return true;
 }
 
+/** Two, so that a sharper picture can be drawn while the last one shows. Theirs
+ *  is the page canvas's class too, for the theme filters. */
+const SPARE_CANVASES = [0, 1].map((n) => (
+  <canvas key={n} className={`react-pdf__Page__canvas ${SHARP_CLASS}`} width={0} height={0} style={{ visibility: "hidden" }} aria-hidden="true" />
+));
+
+interface PageDrawingProps {
+  pageIndex: number;
+  width: number;
+  rotate?: number;
+  aspect: number;
+  annotations: boolean;
+  /** Zoomed by scaling, and sharpened at rest (see sharpPages). */
+  scaled: boolean;
+  customTextRenderer: ReturnType<VirtualPageListProps["makePageRenderer"]>;
+  renderPageOverlay: VirtualPageListProps["renderPageOverlay"];
+  onDrawn: (pageIndex: number, page: PDFPageProxy | null) => void;
+  onGetText: (pageIndex: number, textContent: TextContent) => void;
+}
+
+/** One drawn page. Memoized: it is redrawn for its own reasons, not for its neighbours'. */
+const PageDrawing = memo(function PageDrawing({
+  pageIndex, width, rotate, aspect, annotations, scaled, customTextRenderer, renderPageOverlay, onDrawn, onGetText,
+}: PageDrawingProps) {
+  const placeholder = <div className="pdf-page-placeholder" style={{ width, height: Math.round(width * aspect) }} aria-hidden="true" />;
+  return (
+    // Opt out of react-pdf's Suspense mode: a page mounting as it scrolls into
+    // the window would otherwise suspend to the nearest <Suspense> boundary —
+    // the lazy-load one wrapping the whole viewer — and blank it until
+    // getPage() resolves. The placeholder props below only apply without it.
+    <Page
+      suspense={false}
+      pageNumber={pageIndex + 1}
+      width={width}
+      rotate={rotate}
+      devicePixelRatio={canvasDevicePixelRatio(width, aspect)}
+      loading={placeholder}
+      noData={placeholder}
+      error={placeholder}
+      onRenderSuccess={(page) => onDrawn(pageIndex, page as unknown as PDFPageProxy)}
+      onRenderError={() => onDrawn(pageIndex, null)}
+      onGetTextSuccess={(tc) => onGetText(pageIndex, tc as TextContent)}
+      customTextRenderer={customTextRenderer}
+      renderAnnotationLayer={annotations}
+    >
+      {scaled && SPARE_CANVASES}
+      {renderPageOverlay?.(pageIndex, rotate ?? 0)}
+    </Page>
+  );
+});
+
 interface VirtualPageListProps {
   numPages: number;
-  /** CSS width each page is drawn at. */
+  /** CSS width each page is shown at. */
   width: number;
+  /**
+   * Draw every page at this width and scale it to `width`, so that a zoom
+   * redraws nothing: not the canvases, and not the hundreds of text spans a
+   * dense page lays over them. The pages in view are sharpened once the
+   * surface rests (see sharpPages). Without it, pages are drawn at `width`.
+   */
+  drawWidth?: number;
   rotate?: number;
   /** Scrollable ancestor the pages live in — used as the IntersectionObserver root. */
   scrollRootRef: React.RefObject<HTMLDivElement | null>;
@@ -86,6 +147,7 @@ interface VirtualPageListProps {
    */
   active?: boolean;
   onGetTextSuccess?: (pageIndex: number, textContent: TextContent) => void;
+  /** The same function for a page until what it draws changes: a new one rebuilds the text layer. */
   makePageRenderer: (pageIndex: number) => ((props: { str: string; itemIndex: number }) => string) | undefined;
   /** Drawn inside each rendered page, over its text layer (the cited-passage box). */
   renderPageOverlay?: (pageIndex: number, rotate: number) => React.ReactNode;
@@ -111,6 +173,7 @@ interface VirtualPageListProps {
 export default function VirtualPageList({
   numPages,
   width,
+  drawWidth,
   rotate,
   scrollRootRef,
   pageRefs,
@@ -141,8 +204,9 @@ export default function VirtualPageList({
   const aspectOf = (pageIndex: number) => statedAspect?.(pageIndex) ?? aspects.get(pageIndex) ?? fallbackAspect;
   // Live view of the sizing inputs, so the observer callback can budget GPU memory
   // without being re-created (and re-observing every page) as they change.
-  const sizingRef = useRef({ width, aspectOf });
-  sizingRef.current = { width, aspectOf };
+  const pageWidth = drawWidth ?? width;
+  const sizingRef = useRef({ width: pageWidth, aspectOf });
+  sizingRef.current = { width: pageWidth, aspectOf };
   // Pages stay placeholders until a hold is released (see `hold`).
   const [released, setReleased] = useState(!hold);
   const intersectingRef = useRef<Set<number>>(new Set());
@@ -208,14 +272,17 @@ export default function VirtualPageList({
           if (entry.isIntersecting) intersectingRef.current.add(idx);
           else intersectingRef.current.delete(idx);
         }
-        recomputeRendered();
+        // Fingers on the page: what comes into view is drawn once they lift.
+        if (!isZooming(root)) recomputeRendered();
       },
       { root, rootMargin: OVERSCAN_ROOT_MARGIN, threshold: 0 },
     );
     observerRef.current = observer;
     for (const el of pageRefs.current.values()) observer.observe(el);
     const intersecting = intersectingRef.current;
+    root?.addEventListener(ZOOM_SETTLED_EVENT, recomputeRendered);
     return () => {
+      root?.removeEventListener(ZOOM_SETTLED_EVENT, recomputeRendered);
       observer.disconnect();
       observerRef.current = null;
       intersecting.clear();
@@ -286,8 +353,9 @@ export default function VirtualPageList({
   const measurePage = useCallback(
     (pageIndex: number) => {
       const el = pageRefs.current.get(pageIndex);
-      if (!el || !el.offsetHeight || !width) return;
-      const aspect = el.offsetHeight / width;
+      const drawn = drawWidth === undefined ? el : el?.querySelector<HTMLElement>(".react-pdf__Page");
+      if (!drawn?.offsetHeight || !pageWidth) return;
+      const aspect = drawn.offsetHeight / pageWidth;
       setAspects((prev) => {
         const known = prev.get(pageIndex);
         if (known !== undefined && Math.abs(known - aspect) < 0.002) return prev;
@@ -296,8 +364,34 @@ export default function VirtualPageList({
         return next;
       });
     },
-    [pageRefs, width],
+    [pageRefs, drawWidth, pageWidth],
   );
+
+  const sharpenerRef = useRef<PageSharpener | null>(null);
+  const viewRef = useRef({ drawWidth: pageWidth, width, rotate, drawnRatio: 1 });
+  viewRef.current = { drawWidth: pageWidth, width, rotate, drawnRatio: canvasDevicePixelRatio(pageWidth, fallbackAspect) };
+  const scaled = drawWidth !== undefined;
+  useEffect(() => {
+    const root = scrollRootRef.current;
+    if (!scaled || !active || !root) return;
+    const sharpener = createPageSharpener(root, pageRefs.current, () => viewRef.current);
+    sharpenerRef.current = sharpener;
+    return () => { sharpenerRef.current = null; sharpener.destroy(); };
+  }, [scaled, active, scrollRootRef, pageRefs, numPages]);
+  useEffect(() => { sharpenerRef.current?.update(); }, [width]);
+  useEffect(() => { sharpenerRef.current?.reset(); }, [pageWidth, rotate, renderEpoch]);
+
+  const latestRef = useRef({ measurePage, onGetTextSuccess });
+  latestRef.current = { measurePage, onGetTextSuccess };
+  const onDrawn = useCallback((pageIndex: number, page: PDFPageProxy | null) => {
+    releasePagePicture(pageRefs.current.get(pageIndex));
+    if (!page) return;
+    latestRef.current.measurePage(pageIndex);
+    sharpenerRef.current?.pageDrawn(pageIndex, page);
+  }, [pageRefs]);
+  const onGetText = useCallback((pageIndex: number, textContent: TextContent) => {
+    latestRef.current.onGetTextSuccess?.(pageIndex, textContent);
+  }, []);
 
   if (numPages === 0) return null;
 
@@ -305,10 +399,24 @@ export default function VirtualPageList({
     <>
       {Array.from({ length: numPages }, (_, i) => {
         const aspect = aspectOf(i);
-        const placeholder = (
+        const content = released && rendered.has(i) ? (
+          <PageDrawing
+            key={renderEpoch}
+            pageIndex={i}
+            width={pageWidth}
+            rotate={rotate}
+            aspect={aspect}
+            annotations={annotations}
+            scaled={scaled}
+            customTextRenderer={makePageRenderer(i)}
+            renderPageOverlay={renderPageOverlay}
+            onDrawn={onDrawn}
+            onGetText={onGetText}
+          />
+        ) : (
           <div
             className="pdf-page-placeholder"
-            style={{ width, height: Math.round(width * aspect) }}
+            style={{ width: pageWidth, height: Math.round(pageWidth * aspect) }}
             aria-hidden="true"
           />
         );
@@ -317,33 +425,17 @@ export default function VirtualPageList({
           // left at the pane's width is scrolled out of view sideways once the
           // reader pans to a right-hand column — the observer then reports the
           // page as off-screen and its canvas is never mounted.
-          <div key={i} ref={registerPage(i)} className="pdf-page-slot" style={{ minWidth: width }}>
-            {released && rendered.has(i) ? (
-              // Opt out of react-pdf's Suspense mode: a page mounting as it scrolls into
-              // the window would otherwise suspend to the nearest <Suspense> boundary —
-              // the lazy-load one wrapping the whole viewer — and blank it until
-              // getPage() resolves. The placeholder props below only apply without it.
-              <Page
-                key={renderEpoch}
-                suspense={false}
-                pageNumber={i + 1}
-                width={width}
-                rotate={rotate}
-                devicePixelRatio={canvasDevicePixelRatio(width, aspect)}
-                loading={placeholder}
-                noData={placeholder}
-                error={placeholder}
-                onRenderSuccess={() => { releasePagePicture(pageRefs.current.get(i)); measurePage(i); }}
-                onRenderError={() => releasePagePicture(pageRefs.current.get(i))}
-                onGetTextSuccess={(tc) => onGetTextSuccess?.(i, tc as TextContent)}
-                customTextRenderer={makePageRenderer(i)}
-                renderAnnotationLayer={annotations}
-              >
-                {renderPageOverlay?.(i, rotate ?? 0)}
-              </Page>
-            ) : (
-              placeholder
-            )}
+          <div
+            key={i}
+            ref={registerPage(i)}
+            className={`pdf-page-slot${scaled ? " pdf-page-slot--scaled" : ""}`}
+            style={scaled ? { width, height: Math.round(width * aspect) } : { minWidth: width }}
+          >
+            {scaled ? (
+              <div className="pdf-page-scale" style={{ width: pageWidth, transform: width === pageWidth ? undefined : `scale(${width / pageWidth})` }}>
+                {content}
+              </div>
+            ) : content}
           </div>
         );
       })}

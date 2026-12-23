@@ -64,6 +64,8 @@ interface PendingJump {
  * column on a phone, where a fitted page is unreadable) and outlines it, but has no
  * annotations (neither the reader's highlights nor the PDF's own annotation
  * layer), imports, metadata actions, downloads, or authenticated document calls. */
+const noTextRenderer = () => undefined;
+
 export default function PublicPdfViewer({ token, docId, page, highlightText, request }: {
   token: string;
   docId: string;
@@ -332,9 +334,10 @@ export default function PublicPdfViewer({ token, docId, page, highlightText, req
           <VirtualPageList
             numPages={numPages}
             width={pageWidth}
+            drawWidth={isPhone ? Math.round(width) : undefined}
             scrollRootRef={rootRef}
             pageRefs={pageRefs}
-            makePageRenderer={() => undefined}
+            makePageRenderer={noTextRenderer}
             renderPageOverlay={renderOverlay}
             annotations={false}
             pageAspect={pageAspect}

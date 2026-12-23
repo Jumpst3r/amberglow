@@ -39,6 +39,8 @@ interface ReadingModeOverlayProps {
   onRetry: () => void;
   numPages: number;
   readingPageWidth: number;
+  /** Phone: the fit width, which pages are drawn at however far they are zoomed. */
+  readingDrawWidth?: number;
   metadata: DocMetadata | null;
   zoom: number;
   docId: string;
@@ -102,6 +104,7 @@ export default function ReadingModeOverlay({
   onRetry,
   numPages,
   readingPageWidth,
+  readingDrawWidth,
   metadata,
   zoom,
   docId,
@@ -774,6 +777,7 @@ export default function ReadingModeOverlay({
                   <VirtualPageList
                     numPages={numPages}
                     width={readingPageWidth}
+                    drawWidth={readingDrawWidth}
                     rotate={rotation}
                     scrollRootRef={readingBodyRef}
                     pageRefs={readingPageRefs}

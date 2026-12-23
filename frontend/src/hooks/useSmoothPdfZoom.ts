@@ -50,6 +50,14 @@ const ANIMATE_MS = 180;
 const PAGE_SLOT_SELECTOR = ".pdf-page-slot";
 const PAGE_BOX_SELECTOR = ".react-pdf__Page, .pdf-page-placeholder";
 
+/** Sent to the scrolling element once a zoom has been laid out. */
+export const ZOOM_SETTLED_EVENT = "pdf:zoom-settled";
+const ZOOMING_ATTRIBUTE = "data-pdf-zooming";
+/** True while a zoom of this surface is only previewed. */
+export function isZooming(root: Element | null): boolean {
+  return root?.hasAttribute(ZOOMING_ATTRIBUTE) ?? false;
+}
+
 /** Safari's trackpad pinch event, which lib.dom does not declare. */
 interface GestureEvent extends UIEvent {
   readonly scale: number;
@@ -57,10 +65,13 @@ interface GestureEvent extends UIEvent {
   readonly clientY: number;
 }
 
+interface Fingers { gap: number; x: number; y: number }
+
 interface SmoothPdfZoomOptions {
   /** Attach the listeners. Disabled, the returned zoom function sets the zoom directly. */
   enabled: boolean;
-  /** Also zoom with two fingers. */
+  /** A phone: also zoom with two fingers. Its pages are scaled rather than
+   *  redrawn (VirtualPageList's `drawWidth`). */
   touch?: boolean;
   /** The scrolling element the pages live in. */
   scrollRef: React.RefObject<HTMLElement | null>;
@@ -122,7 +133,10 @@ export function useSmoothPdfZoom({
     let gestureActive = false;
     let gestureLastScale = 1;
     /** Two fingers on the pages: how far apart, and the point between them. */
-    let fingers: { gap: number; x: number; y: number } | null = null;
+    let fingers: Fingers | null = null;
+    /** Where they are now. Followed once per frame, however often they report. */
+    let fingersNow: Fingers | null = null;
+    let fingersFrame: number | null = null;
 
     const clearSettle = () => {
       if (settleTimer !== null) { window.clearTimeout(settleTimer); settleTimer = null; }
@@ -160,6 +174,7 @@ export function useSmoothPdfZoom({
         if (!el) return;
         const base = optionsRef.current.getZoom();
         preview = { el, base, scale: 1, tx: 0, ty: 0, px: x, py: y };
+        scrollEl.setAttribute(ZOOMING_ATTRIBUTE, "");
       }
       preview.px = x;
       preview.py = y;
@@ -202,9 +217,15 @@ export function useSmoothPdfZoom({
       const p = preview;
       if (!p) return;
       preview = null;
+      layOut(p);
+      scrollEl.removeAttribute(ZOOMING_ATTRIBUTE);
+      scrollEl.dispatchEvent(new Event(ZOOM_SETTLED_EVENT));
+    };
+
+    const layOut = (p: NonNullable<typeof preview>) => {
       const next = p.base * p.scale;
       const anchor = findAnchor(p.px, p.py);
-      holdPagePictures(p.el);
+      if (!touch) holdPagePictures(p.el);
       // Synchronous, so the new layout, the dropped transform and the scroll
       // correction all land in the same frame.
       flushSync(() => optionsRef.current.setZoom(next));
@@ -253,7 +274,15 @@ export function useSmoothPdfZoom({
     const onTouchMove = (event: TouchEvent) => {
       if (!fingers || event.touches.length !== 2) return;
       if (event.cancelable) event.preventDefault();
-      const now = spread(event.touches);
+      fingersNow = spread(event.touches);
+      fingersFrame ??= requestAnimationFrame(followFingers);
+    };
+    const followFingers = () => {
+      if (fingersFrame !== null) cancelAnimationFrame(fingersFrame);
+      fingersFrame = null;
+      const now = fingersNow;
+      fingersNow = null;
+      if (!now || !fingers) return;
       if (preview) {
         // The page goes where both fingers go.
         preview.tx += now.x - fingers.x;
@@ -265,6 +294,7 @@ export function useSmoothPdfZoom({
     };
     const onTouchEnd = (event: TouchEvent) => {
       if (!fingers || event.touches.length >= 2) return;
+      followFingers();
       fingers = null;
       commit();
     };
@@ -344,6 +374,8 @@ export function useSmoothPdfZoom({
       scrollEl.removeEventListener("gestureend", onGestureEnd);
       clearSettle();
       cancelAnimation();
+      if (fingersFrame !== null) cancelAnimationFrame(fingersFrame);
+      scrollEl.removeAttribute(ZOOMING_ATTRIBUTE);
       engineRef.current = null;
       // Torn down mid-gesture (the surface closed): keep the zoom the reader
       // had reached, without the synchronous scroll fix-up.

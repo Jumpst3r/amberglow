@@ -2921,6 +2921,31 @@ button.doc-citation-badge--lib:hover {
 .pdf-page-slot {
   position: relative;
 }
+/* Phone: a page is drawn at fit width and scaled to its zoom. The slot keeps
+   the room it takes, and the gap to the next page. */
+.pdf-page-scale {
+  transform-origin: 0 0;
+}
+.pdf-reading-content .pdf-page-slot--scaled {
+  flex-shrink: 0;
+  margin-bottom: 1rem;
+}
+.pdf-reading-content .pdf-page-slot--scaled .react-pdf__Page {
+  margin-bottom: 0;
+}
+/* The sharp picture lies behind the ordinary one, which is hidden once this is
+   drawn, and so behind the text to select, the marks and the links. */
+.pdf-page-slot--scaled .react-pdf__Page {
+  isolation: isolate;
+}
+.pdf-page-sharp {
+  z-index: -1;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
 
 /* The embedded viewer's pages fill the pane's width, so on a page-white pane
    one page ran into the next with nothing to mark the turn. A tinted ground,
