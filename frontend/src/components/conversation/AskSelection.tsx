@@ -38,11 +38,14 @@ export default function AskSelection({ rootRef }: { rootRef: RefObject<HTMLEleme
     const below = touch || first.top < HEIGHT + 8;
     const at = below ? last : first;
     const edge = below ? last.bottom : first.top;
+    // The composer rests on the bottom edge: the button stays above it.
+    const dock = document.querySelector(".followup-dock")?.getBoundingClientRect();
+    const floor = dock && dock.height > 0 ? Math.min(dock.top, window.innerHeight) : window.innerHeight;
     // Scrolled out of sight, it would point at nothing.
-    if (edge < 0 || edge > window.innerHeight) return setSpot(null);
+    if (last.bottom < 0 || first.top > floor) return setSpot(null);
     const left = Math.min(Math.max(at.left + at.width / 2, HALF_WIDTH + 8), window.innerWidth - HALF_WIDTH - 8);
     // The phone's selection handles hang under the last line.
-    const top = below ? Math.min(edge + (touch ? 28 : 8), window.innerHeight - HEIGHT) : edge - 8;
+    const top = below ? Math.min(edge + (touch ? 28 : 8), floor - HEIGHT - 8) : edge - 8;
     setSpot({ about: found.about, top, left, below });
   }, [rootRef]);
 

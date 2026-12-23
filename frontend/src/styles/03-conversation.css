@@ -3452,6 +3452,20 @@
   border-radius: 2px;
 }
 
+/* A finger's height each, in room the line around them gives up. */
+@media (pointer: coarse) {
+  .answer-text .answer-figure .answer-figure__source {
+    align-items: center;
+    margin-block: -0.5rem -0.75rem;
+  }
+
+  .answer-figure__paper,
+  .answer-figure__more {
+    align-items: center;
+    min-height: var(--tap-min);
+  }
+}
+
 .answer-text .answer-figure .answer-figure__missing {
   flex: 1 1 100%;
   font-size: var(--fs-sm);
@@ -5070,6 +5084,11 @@
 /* A passage reads as a quotation. */
 .about-card--passage {
   align-items: stretch;
+}
+
+/* As tall as its two lines, not as the card, which would show a third. */
+.about-card--passage .about-card__text {
+  align-self: center;
 }
 
 .about-card--passage::before {
