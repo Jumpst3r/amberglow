@@ -4,7 +4,7 @@ import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { renderCitedAnswer, renderMarkdownAnswer } from "./AnswerRenderer";
 import { buildMarkdownExport, parseCitationsFromCitedAnswer } from "../../utils/citationHelpers";
-import { FigureImageContext, captionHighlight, captionText, sharedFigureUrl, splitAtFigures } from "../../lib/figures";
+import { FigureImageContext, captionHighlight, captionRoom, captionText, figureSize, sharedFigureUrl, splitAtFigures } from "../../lib/figures";
 import type { CitedAnswer, Source } from "../../types/conversation";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -91,6 +91,13 @@ describe("figures in an answer", () => {
     expect(el.textContent).not.toContain("{fig");
   });
 
+  it("puts the figures of one part in a row", () => {
+    const table: Source = { ...sources[1], figure: { ...sources[1].figure!, key: "table-1", kind: "table", label: "Table 1" } };
+    const el = mount(renderMarkdownAnswer("First.\n\n{fig:2,3}\n\nSecond", "", [...sources, table], new Map(), () => {}));
+    const row = el.querySelector(".structured-answer > .answer-figures")!;
+    expect([...row.children].map((c) => c.className)).toEqual(["answer-figure answer-figure--figure", "answer-figure answer-figure--table"]);
+  });
+
   it("exports a figure as its label, paper, page and caption", () => {
     const { citedItems } = parseCitationsFromCitedAnswer(answer);
     const md = buildMarkdownExport({ id: "c", query: "q", sources }, "cited", null, citedItems, [], answer);
@@ -101,7 +108,7 @@ describe("figures in an answer", () => {
 describe("splitAtFigures", () => {
   it("takes only blocks of their own", () => {
     expect(splitAtFigures("a {fig:1} b")).toEqual([{ text: "a {fig:1} b" }]);
-    expect(splitAtFigures("a\n\n{fig:1}\n\n{fig:2}\n\nb")).toEqual([{ text: "a" }, { figure: 1 }, { figure: 2 }, { text: "\n\nb" }]);
+    expect(splitAtFigures("a\n\n{fig:1,2}\n\nb\n\n{fig:3}")).toEqual([{ text: "a" }, { figures: [1, 2] }, { text: "\n\nb" }, { figures: [3] }]);
     expect(splitAtFigures("")).toEqual([{ text: "" }]);
   });
 });
@@ -115,5 +122,36 @@ describe("captions", () => {
     const cut = captionHighlight("word ".repeat(100));
     expect(cut.length).toBeLessThanOrEqual(200);
     expect(cut.endsWith("word")).toBe(true);
+  });
+});
+
+describe("figureSize", () => {
+  const size = (kind: "figure" | "table", width: number, height: number) => figureSize({ kind, width, height })!;
+  it("shows an item near its printed size", () => {
+    expect(size("figure", 1000, 500).width).toBe(580);
+    expect(size("figure", 400, 300).width).toBe(232);
+  });
+  it("keeps a tall one from filling the screen, but legible", () => {
+    const tall = size("figure", 700, 1000);
+    expect(tall.width).toBe(315); // the least it may shrink to
+    expect(size("figure", 900, 800).width).toBe(468); // 416 high
+  });
+  it("lets tables and strips scroll rather than shrink to nothing", () => {
+    expect(size("table", 1200, 400).least).toBe(396);
+    expect(size("figure", 1200, 150).least).toBe(396);
+    expect(size("figure", 1200, 800).least).toBe(0);
+  });
+  it("asks for more room beside a low image for a long caption", () => {
+    const tall = { width: 628, height: 912 }, low = { width: 1000, height: 500 };
+    expect(captionRoom(50, size("figure", 628, 912), tall)).toBe(184);
+    expect(captionRoom(400, size("figure", 1000, 500), low)).toBe(214);
+    expect(captionRoom(400, size("table", 1000, 100), { width: 1000, height: 100 })).toBeGreaterThan(1000);
+  });
+  it("is null for an unknown size", () => {
+    expect(figureSize({ kind: "figure", width: 0, height: 0 })).toBeNull();
+  });
+  it("shrinks items to one scale to stand side by side", () => {
+    expect(size("table", 500, 300).paired).toBe(210);
+    expect(size("figure", 1000, 500).paired).toBe(420);
   });
 });

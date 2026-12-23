@@ -3268,27 +3268,37 @@
   outline-offset: 2px;
 }
 
-/* A paper's figure or table, as printed. The image keeps a white ground in
-   both themes: it is a piece of a printed page, black on white. */
+/* A paper's figure or table, set into the answer without a card around it.
+   Its size comes from the item (figureSize), in em, so it follows the
+   reader's text size; the layout from the room there is. The caption stands
+   beside the image where the column holds both, and wraps below it where it
+   does not. */
 .answer-text .answer-figure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.625rem 1.25rem;
   margin: 1.5em 0;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  overflow: hidden;
-  box-shadow: var(--shadow-sm);
+  /* What the image is blended with, also while the block fades in. */
+  background: var(--bg);
 }
 
-.structured-answer--streaming > .answer-figure {
-  animation: sectionSlideIn 0.4s var(--ease-out) both;
+.answer-figure__frame {
+  flex: 0 1 var(--figure-width, 100%);
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
 }
 
 .answer-figure__image {
   display: block;
   width: 100%;
+  min-width: var(--figure-least, 0);
   margin: 0;
-  padding: 0.875rem;
+  padding: 0;
   border: 0;
-  background: #fff;
+  background: none;
+  font: inherit; /* its widths are in em */
   cursor: pointer;
 }
 
@@ -3297,21 +3307,71 @@
   outline-offset: -2px;
 }
 
+/* Black print on white paper becomes print on the answer's own ground. */
 .answer-figure__image img {
   display: block;
   width: 100%;
   height: auto;
-  margin: 0 auto;
+  mix-blend-mode: multiply;
+}
+
+/* In the dark a table, being text and rules, is shown light on dark with its
+   colours kept. A figure may hold photographs, so it keeps its paper. */
+:root.theme-dark .answer-figure--table .answer-figure__image img {
+  filter: invert(1) hue-rotate(180deg);
+  mix-blend-mode: screen;
+}
+
+:root.theme-dark .answer-figure--figure .answer-figure__image {
+  padding: 0.75rem;
+  border-radius: var(--radius-md);
+  background: #fff;
+}
+
+:root.theme-dark .answer-figure--figure .answer-figure__image img {
+  mix-blend-mode: normal;
 }
 
 .answer-figure figcaption {
-  padding: 0.625rem 0.875rem 0.75rem;
-  border-top: 1px solid var(--border);
-  background: var(--bg-subtle);
+  flex: 1 1 var(--caption-room, 11.5rem);
+  min-width: 0;
   font-family: var(--font-body);
   font-size: var(--fs-sm);
   line-height: 1.5;
   color: var(--text-secondary);
+}
+
+/* Several of one part, side by side at one scale, so that their print is of
+   one size. Those the column cannot hold wrap. */
+.answer-text .answer-figures {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 1.5em 1.5rem;
+  margin: 1.5em 0;
+}
+
+.answer-text .answer-figures > .answer-figure {
+  flex: var(--figure-share, 1) 1 max(11rem, var(--figure-paired, 100%));
+  flex-flow: column nowrap;
+  align-items: stretch;
+  min-width: 0;
+  max-width: min(100%, max(15rem, var(--figure-width, 100%)));
+  margin: 0;
+}
+
+.answer-figures > .answer-figure > .answer-figure__frame {
+  flex: none;
+  width: 100%;
+  max-width: var(--figure-width, 100%);
+}
+
+.answer-figures > .answer-figure > figcaption {
+  flex: none;
+}
+
+.structured-answer--streaming > :is(.answer-figure, .answer-figures) {
+  animation: sectionSlideIn 0.4s var(--ease-out) both;
 }
 
 .answer-text .answer-figure p {
@@ -3326,16 +3386,16 @@
 .answer-figure__caption--cut {
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
+  -webkit-line-clamp: 5;
+  line-clamp: 5;
   overflow: hidden;
 }
 
 .answer-text .answer-figure .answer-figure__source {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  justify-content: space-between;
-  gap: 1rem;
+  gap: 0 1rem;
   margin-top: 0.25rem;
 }
 
@@ -3354,6 +3414,7 @@
   display: flex;
   gap: 0.5rem;
   min-width: 0;
+  max-width: 100%;
   text-align: start;
 }
 
@@ -3383,7 +3444,7 @@
 }
 
 .answer-text .answer-figure .answer-figure__missing {
-  padding: 0.875rem;
+  flex: 1 1 100%;
   font-size: var(--fs-sm);
   color: var(--text-secondary);
 }

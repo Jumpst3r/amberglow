@@ -4,7 +4,7 @@ import RichText, { normalizeModelMarkdown, type RichTextProps } from "../RichTex
 import rehypeRaw from "rehype-raw";
 import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
 import { answerPre } from "./AnswerPre";
-import AnswerFigure from "./AnswerFigure";
+import AnswerFigures from "./AnswerFigure";
 import AnswerLink from "./AnswerLink";
 import { captionHighlight, figureSource, splitAtFigures } from "../../lib/figures";
 import { splitForFade, type AnswerFade } from "../../hooks/useSmoothAnswer";
@@ -303,18 +303,17 @@ export function attachOrphanSups(markdown: string, sups: string): string {
 }
 
 // ── Figures and tables ──────────────────────────────────────
-/** The figure or table numbered `n` in the answer's sources; nothing when
- *  that source is not one (its paper was read again since). */
-function renderFigure(n: number, sources: Source[], onCiteClick: CiteClick, key: string): ReactNode {
-  const source = figureSource(sources, n);
-  if (!source) return null;
-  return (
-    <AnswerFigure
-      key={key}
-      source={source}
-      onOpen={() => onCiteClick(n - 1, captionHighlight(source.figure.caption), source.page)}
-    />
-  );
+/** The figures and tables a part shows, given by their numbers in the
+ *  answer's sources. A number that is not one (its paper was read again
+ *  since) is left out. */
+function renderFigures(numbers: number[], sources: Source[], onCiteClick: CiteClick): ReactNode {
+  const items = numbers.flatMap((n) => {
+    const source = figureSource(sources, n);
+    return source
+      ? [{ source, onOpen: () => onCiteClick(n - 1, captionHighlight(source.figure.caption), source.page) }]
+      : [];
+  });
+  return items.length > 0 ? <AnswerFigures items={items} /> : null;
 }
 
 // ── renderCitedAnswer ───────────────────────────────────────
@@ -380,7 +379,7 @@ export function renderCitedAnswer(
           {(run.parts.length > 0 || i === 0) && (
             <RichText text={run.parts.join("\n\n")} answer={answerPipeline(nonce)} components={components} />
           )}
-          {run.figures.map((n) => renderFigure(n, sources, onCiteClick, `figure-${n}`))}
+          {renderFigures(run.figures, sources, onCiteClick)}
         </Fragment>
       ))}
     </div>
@@ -430,8 +429,8 @@ export function renderMarkdownAnswer(
     const runs = splitAtFigures(text);
     return runs.map((run, i) => (
       <Fragment key={i}>
-        {"figure" in run
-          ? renderFigure(run.figure, sources, onCiteClick, "figure")
+        {"figures" in run
+          ? renderFigures(run.figures, sources, onCiteClick)
           : prose(run.text, withCursor && i === runs.length - 1)}
       </Fragment>
     ));

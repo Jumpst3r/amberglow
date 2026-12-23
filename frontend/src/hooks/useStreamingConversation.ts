@@ -403,15 +403,15 @@ export function reduceStreamEvent(prev: StreamState, event: string, data: Record
     case "markdown_delta":
       // A verified part: it replaces its provisional copy.
       return { ...prev, markdownChunks: prev.markdownChunks + (data.chunk as string), pendingMarkdown: "" };
-    case "part_end":
+    case "part_end": {
+      // The figures and tables shown below the part.
+      const figures = (Array.isArray(data.figures) ? data.figures : []).filter((n): n is number => Number.isSafeInteger(n));
       return {
         ...prev,
-        // The figures and tables shown below the part.
-        markdownChunks: (Array.isArray(data.figures) ? data.figures : [])
-          .filter((n): n is number => Number.isSafeInteger(n))
-          .reduce((md, n) => `${md}\n\n${figureMarker(n)}`, prev.markdownChunks),
+        markdownChunks: figures.length > 0 ? `${prev.markdownChunks}\n\n${figureMarker(figures)}` : prev.markdownChunks,
         partReferences: [...prev.partReferences, (data.references ?? []) as StreamAnswerReference[]],
       };
+    }
     case "agent_step":
       return { ...prev, agentSteps: upsertAgentStep(prev.agentSteps, data as unknown as AgentStep) };
     case "warning":
