@@ -2,8 +2,9 @@ package db
 
 import (
 	"encoding/json"
-	"fmt"
 	"time"
+
+	"github.com/lib/pq"
 )
 
 type Conversation struct {
@@ -144,27 +145,29 @@ func RenameConversation(id, query string) error {
 	return err
 }
 
+// DeleteConversation deletes a conversation and the follow-ups saved under it.
+// Only follow-ups of its own account go, the ones ListFollowUps shows with it.
 func DeleteConversation(id string) error {
-	_, err := DB.Exec(`DELETE FROM conversations WHERE id = $1`, id)
+	_, err := DB.Exec(`
+		DELETE FROM conversations c
+		USING conversations root
+		WHERE root.id = $1 AND c.user_email = root.user_email
+		  AND (c.id = root.id OR c.parent_conversation_id = root.id)
+	`, id)
 	return err
 }
 
+// DeleteConversationsByUser deletes those of ids that are email's, each with
+// its follow-ups, and returns how many rows went, follow-ups included.
 func DeleteConversationsByUser(ids []string, email string) (int64, error) {
 	if len(ids) == 0 {
 		return 0, nil
 	}
-	args := make([]interface{}, len(ids)+1)
-	placeholders := ""
-	for i, id := range ids {
-		if i > 0 {
-			placeholders += ","
-		}
-		placeholders += fmt.Sprintf("$%d", i+1)
-		args[i] = id
-	}
-	args[len(ids)] = email
-	query := fmt.Sprintf(`DELETE FROM conversations WHERE id IN (%s) AND user_email = $%d`, placeholders, len(ids)+1)
-	result, err := DB.Exec(query, args...)
+	result, err := DB.Exec(`
+		DELETE FROM conversations
+		WHERE user_email = $2
+		  AND (id = ANY($1::uuid[]) OR parent_conversation_id = ANY($1::uuid[]))
+	`, pq.Array(ids), email)
 	if err != nil {
 		return 0, err
 	}
