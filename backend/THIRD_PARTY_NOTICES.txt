@@ -2699,7 +2699,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ------------------------------------------------------------------------
-github.com/signintech/gopdf v0.38.7
+github.com/signintech/gopdf v0.40.0
 
 LICENSE:
 

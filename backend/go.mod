@@ -16,7 +16,7 @@ require (
 	github.com/lib/pq v1.12.3
 	github.com/modelcontextprotocol/go-sdk v1.9.0
 	github.com/qdrant/go-client v1.20.5
-	github.com/signintech/gopdf v0.38.7
+	github.com/signintech/gopdf v0.40.0
 	go.opentelemetry.io/otel v1.48.0
 	go.opentelemetry.io/otel/sdk v1.48.0
 	go.opentelemetry.io/otel/trace v1.48.0
