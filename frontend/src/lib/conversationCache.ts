@@ -53,3 +53,18 @@ export function getConversation(id: string): Promise<ConversationData | null> {
 export function forgetConversation(id: string): void {
   cache.delete(id);
 }
+
+// Settings can delete conversations the chat list is showing (auto-delete);
+// the app re-reads the list when it does.
+
+const DELETED_EVENT = "conversations-deleted";
+
+export function announceConversationsDeleted(): void {
+  cache.clear();
+  window.dispatchEvent(new Event(DELETED_EVENT));
+}
+
+export function onConversationsDeleted(fn: () => void): () => void {
+  window.addEventListener(DELETED_EVENT, fn);
+  return () => window.removeEventListener(DELETED_EVENT, fn);
+}

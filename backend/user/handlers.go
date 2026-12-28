@@ -275,6 +275,10 @@ func RegisterRoutes(r *gin.RouterGroup) {
 	// may be exported to the external tracing service. Off until asked for.
 	r.GET("/preferences/trace-content", getTraceContentConsentHandler)
 	r.PUT("/preferences/trace-content", putTraceContentConsentHandler)
+	// Whether conversations left alone for three months are deleted. Off until
+	// asked for (see conversation_retention.go).
+	r.GET("/preferences/auto-delete-conversations", getAutoDeleteConversationsHandler)
+	r.PUT("/preferences/auto-delete-conversations", putAutoDeleteConversationsHandler)
 
 	// User profile routes.
 	r.GET("/profile", getUserProfileHandler)

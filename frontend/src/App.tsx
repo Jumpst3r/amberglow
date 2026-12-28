@@ -47,7 +47,7 @@ import { pendingConversationState } from "./lib/askNavigation";
 import { pullSyncedPrefs, stopSyncingPrefs } from "./lib/uiPrefs";
 import { warmSearch } from "./lib/warmSearch";
 import { settlePendingChats, usePendingChats } from "./lib/pendingChats";
-import { forgetConversation } from "./lib/conversationCache";
+import { forgetConversation, onConversationsDeleted } from "./lib/conversationCache";
 import { conversationRouteKey } from "./lib/conversationRouteKey";
 import { ProfileNudgeContext, type ProfileNudge } from "./hooks/ProfileNudgeContext";
 import { readNudgeSnooze, shouldShowProfileNudge, writeNudgeSnooze } from "./lib/profileNudge";
@@ -335,6 +335,7 @@ function App() {
       })
       .catch(() => {});
   }, []);
+  useEffect(() => onConversationsDeleted(fetchConversations), [fetchConversations]);
 
   // An answer whose page was left mid-stream is still written and saved by
   // the server. Refresh the chat list until it shows up, then drop the
