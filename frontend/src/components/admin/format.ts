@@ -35,6 +35,15 @@ export function fmtShare(part: number, whole: number, digits = 0, minSample = 20
   return whole < minSample ? `${fmtInt(part)} of ${fmtInt(whole)}` : fmtPct(part / whole, digits);
 }
 
+/** A stored answer rating in the app's words. The app offers two thumbs, kept
+ *  as "excellent" and "bad"; the words between come from the older scale. */
+export function ratingLabel(score: string | null | undefined): string {
+  if (!score) return "—";
+  if (score === "excellent" || score === "good") return "Helpful";
+  if (score === "poor" || score === "bad") return "Not helpful";
+  return score.charAt(0).toUpperCase() + score.slice(1);
+}
+
 export function fmtScore(n: number | null | undefined): string {
   return n == null || Number.isNaN(n) ? "—" : n.toFixed(2);
 }

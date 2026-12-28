@@ -4,7 +4,7 @@ import { adminSend, useAdminData } from "./useAdminData";
 import { Badge, Drawer, Empty, ErrorBanner, SimpleTable } from "./ui";
 import { SOURCE_LABEL, STATUS_LABEL, STATUS_TONE } from "./userStatus";
 import { Sparkline } from "./charts";
-import { fmtBytes, fmtDate, fmtDateTime, fmtDuration, fmtInt, fmtPct, fmtRelative, fmtCost, plural } from "./format";
+import { fmtBytes, fmtDate, fmtDateTime, fmtDuration, fmtInt, fmtPct, fmtRelative, fmtCost, plural, ratingLabel } from "./format";
 import { ACTION_LABEL, actionsFor, useUserActions, type UserAction } from "./userActions";
 import { DenyDialog } from "./DenyDialog";
 import { DeleteUsersDialog } from "./DeleteUsersDialog";
@@ -319,7 +319,7 @@ export default function UserDrawer({ userId, isAdminAccount, onClose, onChanged 
                 c.error ? <Badge tone="bad">Failed</Badge> : c.citations_kept === 0 ? <Badge tone="warn">No citation</Badge> : <Badge tone="good">Answered</Badge>,
                 c.duration_ms ? fmtDuration(c.duration_ms) : "—",
                 c.citations_kept ?? "—",
-                c.feedback || "—",
+                ratingLabel(c.feedback),
               ])}
               limit={5}
               empty="No conversations yet."
