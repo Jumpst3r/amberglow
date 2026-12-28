@@ -3,6 +3,8 @@ package db
 import (
 	"encoding/json"
 	"testing"
+
+	"github.com/google/uuid"
 )
 
 // A conversation's saved follow-ups come back oldest first with their stats,
@@ -57,4 +59,57 @@ func TestListFollowUps(t *testing.T) {
 	if fu, err := GetConversation(ids[1]); err != nil || fu.ParentConversationID != ids[0] {
 		t.Errorf("follow-up parent = %q, %v; want %s", fu.ParentConversationID, err, ids[0])
 	}
+}
+
+// Deleting a conversation, alone or with others, takes its follow-ups along
+// and nothing else: deleting one follow-up leaves the rest of its thread, and
+// another account's rows stay.
+func TestDeleteConversationTakesItsFollowUps(t *testing.T) {
+	requireTestDB(t)
+	const owner, other = "delete-owner@example.com", "delete-other@example.com"
+	cleanup := func() { DB.Exec(`DELETE FROM conversations WHERE user_email IN ($1, $2)`, owner, other) }
+	cleanup()
+	t.Cleanup(cleanup)
+	insert := func(email, parent string) string {
+		t.Helper()
+		c := Conversation{ID: uuid.NewString(), UserEmail: email, Query: "q", ParentConversationID: parent}
+		if err := InsertConversation(&c); err != nil {
+			t.Fatal(err)
+		}
+		return c.ID
+	}
+	want := func(step string, exists bool, ids ...string) {
+		t.Helper()
+		for i, id := range ids {
+			var got bool
+			if err := DB.QueryRow(`SELECT EXISTS (SELECT 1 FROM conversations WHERE id = $1)`, id).Scan(&got); err != nil {
+				t.Fatal(err)
+			}
+			if got != exists {
+				t.Errorf("%s: conversation %d exists = %v, want %v", step, i, got, exists)
+			}
+		}
+	}
+
+	root := insert(owner, "")
+	first, second := insert(owner, root), insert(owner, root)
+	foreign := insert(other, root)
+	if err := DeleteConversation(first); err != nil {
+		t.Fatal(err)
+	}
+	want("one follow-up", false, first)
+	want("one follow-up", true, root, second)
+	if err := DeleteConversation(root); err != nil {
+		t.Fatal(err)
+	}
+	want("the conversation", false, root, second)
+	want("the conversation", true, foreign)
+
+	a, b, theirs := insert(owner, ""), insert(owner, ""), insert(other, "")
+	aNext, theirsNext := insert(owner, a), insert(other, theirs)
+	if n, err := DeleteConversationsByUser([]string{a, theirs}, owner); err != nil || n != 2 {
+		t.Fatalf("deleted %d, %v; want the conversation and its follow-up", n, err)
+	}
+	want("several", false, a, aNext)
+	want("several", true, b, theirs, theirsNext)
 }

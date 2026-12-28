@@ -4,6 +4,7 @@ import { authFetch } from "../../lib/authFetch";
 import { signOut } from "../../lib/signOut";
 import { legalLinks } from "../../legalLinks";
 import { overlayLinkState } from "../../lib/overlayRoutes";
+import AutoDeleteConversations from "./AutoDeleteConversations";
 import MetadataLookups from "./MetadataLookups";
 import PublicLinksSection from "./PublicLinksSection";
 import { confirmsDelete, deleteConfirmation } from "./accountLabel";
@@ -152,6 +153,8 @@ export default function DataTab({ user }: Props) {
       <MetadataLookups />
 
       <PublicLinksSection />
+
+      <AutoDeleteConversations />
 
       {isAdmin && tracing && (
       <Section title="Logging">

@@ -625,6 +625,8 @@ func main() {
 	// could not cover it are indexed once they can; the sweep lives here for
 	// the same reason.
 	rag.StartCreditsReindexScheduler(stopSweeper)
+	// Old conversations of the accounts that turned auto-delete on.
+	user.StartConversationRetention(stopSweeper)
 
 	// Admin console: overdue-signup alerts, the daily size snapshot and the
 	// scheduled metadata jobs.
