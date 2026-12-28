@@ -80,11 +80,12 @@ export default function WatchesPage() {
   const isPhone = useIsPhone();
   const taxonomyVenues = useTaxonomyVenues();
 
-  const { collections: discoveryCollections, loading: collectionsLoading } = useDiscoveryCollections();
+  const { collections: discoveryCollections, excluded, loading: collectionsLoading } = useDiscoveryCollections();
   const collectionNames = useMemo(() => sortCollections(discoveryCollections).map((c) => c.name), [discoveryCollections]);
+  // A collection taken out of discovery is still there, and so are its topics.
   const known = useMemo(
-    () => (collectionsLoading ? null : new Set(collectionNames)),
-    [collectionsLoading, collectionNames],
+    () => (collectionsLoading ? null : new Set([...collectionNames, ...excluded])),
+    [collectionsLoading, collectionNames, excluded],
   );
 
   // A visit is recorded on the way in and on the way out (see the store).

@@ -352,8 +352,33 @@ type DiscoveryCollection struct {
 // the complete subtree count. It also includes collections that currently yield
 // nothing and the unfiled bucket. It is the entire payload the discovery picker
 // needs.
+//
+// Collections the reader took out of discovery are left out, which is what
+// keeps them from being ranked, digested or picked from.
 func GetDiscoveryCollections(userID string) ([]DiscoveryCollection, error) {
-	return discoveryCollections(userID, nil)
+	shown, _, err := SplitDiscoveryCollections(userID)
+	return shown, err
+}
+
+// SplitDiscoveryCollections is GetDiscoveryCollections with the collections the
+// reader took out of discovery returned beside the rest.
+func SplitDiscoveryCollections(userID string) (shown, excluded []DiscoveryCollection, err error) {
+	exclusions, err := GetDiscoveryExclusions(userID)
+	if err != nil {
+		return nil, nil, err
+	}
+	cols, err := discoveryCollections(userID, nil)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, c := range cols {
+		if exclusions.Covers(c.Name) {
+			excluded = append(excluded, c)
+		} else {
+			shown = append(shown, c)
+		}
+	}
+	return shown, excluded, nil
 }
 
 // GetDiscoveryCollection returns one collection's counts, or nil when the user
@@ -362,7 +387,8 @@ func GetDiscoveryCollections(userID string) ([]DiscoveryCollection, error) {
 // that another user's collection exists.
 //
 // It exists so opening one feed does not have to aggregate the citation graph
-// of every other collection just to title a page.
+// of every other collection just to title a page. A collection taken out of
+// discovery is still returned: it exists, and a topic watch may be kept for it.
 func GetDiscoveryCollection(userID, name string) (*DiscoveryCollection, error) {
 	cols, err := discoveryCollections(userID, &name)
 	if err != nil || len(cols) == 0 {

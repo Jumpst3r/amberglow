@@ -3,6 +3,7 @@ package user
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"sort"
@@ -116,6 +117,9 @@ func toDiscoveryCollection(c db.DiscoveryCollection) discoveryCollection {
 // discoveryCollectionsResponse is the picker's payload.
 type discoveryCollectionsResponse struct {
 	Collections []discoveryCollection `json:"collections"`
+	// Excluded names the collections the reader took out of discovery, nested
+	// ones included, so a page that lists every collection still can.
+	Excluded []string `json:"excluded"`
 }
 
 // discoveryResponse is the payload both feed endpoints return, always for one
@@ -184,7 +188,7 @@ func markNewSince(feed []discovery.Item, resp *discoveryResponse, since time.Tim
 func discoveryCollectionsHandler(c *gin.Context) {
 	user := middleware.GetUser(c)
 
-	cols, err := db.GetDiscoveryCollections(user.Email)
+	cols, excluded, err := db.SplitDiscoveryCollections(user.Email)
 	if err != nil {
 		logging.Ctx(c.Request.Context()).Errorf("[discovery] listing collections for %s: %v", logsafe.User(user.Email), err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load collections"})
@@ -203,7 +207,11 @@ func discoveryCollectionsHandler(c *gin.Context) {
 		dc.OtherCandidates = other[col.Name]
 		out = append(out, dc)
 	}
-	c.JSON(http.StatusOK, discoveryCollectionsResponse{Collections: out})
+	names := make([]string, 0, len(excluded))
+	for _, col := range excluded {
+		names = append(names, col.Name)
+	}
+	c.JSON(http.StatusOK, discoveryCollectionsResponse{Collections: out, Excluded: names})
 }
 
 // requestedCollection reads the collection a feed request is scoped to.
@@ -230,8 +238,7 @@ func discoveredPapersHandler(c *gin.Context) {
 
 	feed, resp, err := buildFeed(user.Email, collection)
 	if err != nil {
-		if err == errUnknownCollection {
-			c.JSON(http.StatusNotFound, gin.H{"error": "that collection is not in your library"})
+		if respondNoFeed(c, err) {
 			return
 		}
 		logging.Ctx(c.Request.Context()).Errorf("[discovery] building feed for %s/%q: %v", logsafe.User(user.Email), collection, err)
@@ -305,8 +312,7 @@ func serveInsights(c *gin.Context, force bool) {
 
 	feed, resp, err := buildFeed(user.Email, collection)
 	if err != nil {
-		if err == errUnknownCollection {
-			c.JSON(http.StatusNotFound, gin.H{"error": "that collection is not in your library"})
+		if respondNoFeed(c, err) {
 			return
 		}
 		logging.Ctx(c.Request.Context()).Errorf("[discovery] building feed for %s/%q: %v", logsafe.User(user.Email), collection, err)
@@ -392,6 +398,16 @@ type collectionNotFound struct{}
 
 func (*collectionNotFound) Error() string { return "discovery: unknown collection" }
 
+// errExcludedCollection is returned for a collection the reader took out of
+// discovery (db/discovery_excluded.go).
+var errExcludedCollection = errors.New("discovery: collection excluded")
+
+// noFeed reports whether err only says the collection has no feed to build,
+// which is not a failure.
+func noFeed(err error) bool {
+	return err == errUnknownCollection || err == errExcludedCollection
+}
+
 // feedInput is everything a collection's deterministic ranking is computed
 // from: its picker row, its candidates across every lane, and the options.
 type feedInput struct {
@@ -409,6 +425,13 @@ func feedInputs(userID, collection string) (feedInput, error) {
 	}
 	if meta == nil {
 		return feedInput{}, errUnknownCollection
+	}
+	exclusions, err := db.GetDiscoveryExclusions(userID)
+	if err != nil {
+		return feedInput{}, err
+	}
+	if exclusions.Covers(collection) {
+		return feedInput{}, errExcludedCollection
 	}
 
 	candidates, err := db.GetDiscoveryCandidates(userID, collection, db.DiscoveryQueryOptions{
