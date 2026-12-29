@@ -70,6 +70,7 @@ func TestDeleteUserAccountLeavesNoResidue(t *testing.T) {
 	mustExec(`INSERT INTO collection_folders (owner_id, name) VALUES ($1, 'folder')`, user)
 	mustExec(`INSERT INTO discovery_feedback (user_id, collection, doi, state) VALUES ($1, 'c', '10.1/x', 'hidden')`, user)
 	mustExec(`INSERT INTO discovery_insights (user_id, collection) VALUES ($1, 'c')`, user)
+	mustExec(`INSERT INTO discovery_excluded_collections (user_id, collection_id) VALUES ($1, $2)`, user, otherColl)
 	mustExec(`INSERT INTO discovery_ranking_queue (user_id, collection) VALUES ($1, 'c')`, user)
 	mustExec(`INSERT INTO pending_uploads (user_id, file_name, token) VALUES ($1, 'f.pdf', 'residue-upload-token')`, user)
 	mustExec(`INSERT INTO jobs (user_id, type) VALUES ($1, 'pdf')`, user)
@@ -90,23 +91,24 @@ func TestDeleteUserAccountLeavesNoResidue(t *testing.T) {
 	}
 
 	for name, q := range map[string]string{
-		"users":                    `SELECT COUNT(*) FROM users WHERE user_id = $1`,
-		"user_preferences":         `SELECT COUNT(*) FROM user_preferences WHERE user_id = $1`,
-		"collection_members":       `SELECT COUNT(*) FROM collection_members WHERE user_id = $1`,
-		"collection_activity":      `SELECT COUNT(*) FROM collection_activity WHERE user_id = $1`,
-		"shared_read_later":        `SELECT COUNT(*) FROM shared_read_later WHERE user_id = $1`,
-		"collection_share_links":   `SELECT COUNT(*) FROM collection_share_links WHERE created_by = $1`,
-		"collection_folders":       `SELECT COUNT(*) FROM collection_folders WHERE owner_id = $1`,
-		"discovery_feedback":       `SELECT COUNT(*) FROM discovery_feedback WHERE user_id = $1`,
-		"discovery_insights":       `SELECT COUNT(*) FROM discovery_insights WHERE user_id = $1`,
-		"discovery_ranking_queue":  `SELECT COUNT(*) FROM discovery_ranking_queue WHERE user_id = $1`,
-		"pending_uploads":          `SELECT COUNT(*) FROM pending_uploads WHERE user_id = $1`,
-		"jobs":                     `SELECT COUNT(*) FROM jobs WHERE user_id = $1`,
-		"enrichment_queue":         `SELECT COUNT(*) FROM enrichment_queue WHERE user_id = $1`,
-		"conversations":            `SELECT COUNT(*) FROM conversations WHERE user_email = $1`,
-		"conversation_share_links": `SELECT COUNT(*) FROM conversation_share_links WHERE created_by = $1`,
-		"ai_usage_events":          `SELECT COUNT(*) FROM ai_usage_events WHERE charged_user_id = $1`,
-		"rag_query_metrics":        `SELECT COUNT(*) FROM rag_query_metrics WHERE user_id = $1`,
+		"users":                          `SELECT COUNT(*) FROM users WHERE user_id = $1`,
+		"user_preferences":               `SELECT COUNT(*) FROM user_preferences WHERE user_id = $1`,
+		"collection_members":             `SELECT COUNT(*) FROM collection_members WHERE user_id = $1`,
+		"collection_activity":            `SELECT COUNT(*) FROM collection_activity WHERE user_id = $1`,
+		"shared_read_later":              `SELECT COUNT(*) FROM shared_read_later WHERE user_id = $1`,
+		"collection_share_links":         `SELECT COUNT(*) FROM collection_share_links WHERE created_by = $1`,
+		"collection_folders":             `SELECT COUNT(*) FROM collection_folders WHERE owner_id = $1`,
+		"discovery_feedback":             `SELECT COUNT(*) FROM discovery_feedback WHERE user_id = $1`,
+		"discovery_insights":             `SELECT COUNT(*) FROM discovery_insights WHERE user_id = $1`,
+		"discovery_ranking_queue":        `SELECT COUNT(*) FROM discovery_ranking_queue WHERE user_id = $1`,
+		"discovery_excluded_collections": `SELECT COUNT(*) FROM discovery_excluded_collections WHERE user_id = $1`,
+		"pending_uploads":                `SELECT COUNT(*) FROM pending_uploads WHERE user_id = $1`,
+		"jobs":                           `SELECT COUNT(*) FROM jobs WHERE user_id = $1`,
+		"enrichment_queue":               `SELECT COUNT(*) FROM enrichment_queue WHERE user_id = $1`,
+		"conversations":                  `SELECT COUNT(*) FROM conversations WHERE user_email = $1`,
+		"conversation_share_links":       `SELECT COUNT(*) FROM conversation_share_links WHERE created_by = $1`,
+		"ai_usage_events":                `SELECT COUNT(*) FROM ai_usage_events WHERE charged_user_id = $1`,
+		"rag_query_metrics":              `SELECT COUNT(*) FROM rag_query_metrics WHERE user_id = $1`,
 	} {
 		if n := countRows(t, q, user); n != 0 {
 			t.Errorf("%s: %d row(s) still reference the deleted user", name, n)

@@ -33,6 +33,17 @@ export function rememberPicks(scopeKey: string, picks: CachedPicks): void {
   if (owner) writeList("library-picks", owner, [...memory]);
 }
 
+/** Drops what was remembered for the collections `gone` names: their shelves,
+ *  and their picks on "All papers". */
+export function forgetPicksOf(gone: (collection: string) => boolean): void {
+  for (const [key, picks] of [...memory]) {
+    if (key.startsWith("=") && gone(key.slice(1))) memory.set(key, { ...picks, items: [] });
+    else memory.set(key, { ...picks, items: picks.items.filter((p) => !gone(p.collection)) });
+  }
+  const owner = documentsOwner();
+  if (owner) writeList("library-picks", owner, [...memory]);
+}
+
 /** Reads the copy kept between visits into memory, once per account. Shelves
  *  already fetched in this tab keep what the network said. */
 export function hydratePicks(): Promise<void> {

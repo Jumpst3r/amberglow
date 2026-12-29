@@ -396,7 +396,7 @@ func rankedFeedFor(userID, collection string) (items []discovery.Item, stale boo
 	}
 	feed, resp, err := buildFeedWith(userID, collection, false)
 	if err != nil || len(feed) == 0 {
-		if err != nil && err != errUnknownCollection {
+		if err != nil && !noFeed(err) {
 			logging.Errorf("[library-picks] feed for %s/%q: %v", logsafe.User(userID), collection, err)
 		}
 		return nil, false
@@ -496,6 +496,18 @@ func libraryPicksHandler(c *gin.Context) {
 	if v, ok := c.GetQuery("collection"); ok {
 		collection = &v
 	}
+	// Checked on every read, not only when a strip is built: another replica
+	// may hold one from before the reader took a collection out of discovery.
+	excluded, err := db.GetDiscoveryExclusions(user.Email)
+	if err != nil {
+		logging.Ctx(c.Request.Context()).Errorf("[library-picks] exclusions for %s: %v", logsafe.User(user.Email), err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load discovery picks"})
+		return
+	}
+	if collection != nil && excluded.Covers(*collection) {
+		c.JSON(http.StatusOK, libraryPicksResponse{Enabled: true, Items: []libraryPick{}})
+		return
+	}
 	key := libraryPicksKey(user.Email, collection)
 	entry, ok := cachedLibraryPicks(key)
 	if !ok {
@@ -510,9 +522,24 @@ func libraryPicksHandler(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, libraryPicksResponse{
 		Enabled: true,
-		Items:   servedLibraryPicks(user.Email, collection, entry.items),
+		Items:   servedLibraryPicks(user.Email, collection, dropExcludedPicks(excluded, entry.items)),
 		Pending: entry.pending,
 	})
+}
+
+// dropExcludedPicks leaves out the picks made for a collection the reader has
+// taken out of discovery.
+func dropExcludedPicks(excluded db.DiscoveryExclusions, items []libraryPick) []libraryPick {
+	if len(excluded) == 0 {
+		return items
+	}
+	out := make([]libraryPick, 0, len(items))
+	for _, p := range items {
+		if !excluded.Covers(p.Collection) {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // servedLibraryPicks cuts a built strip (with its spares) down to what is

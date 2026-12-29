@@ -1364,7 +1364,7 @@ export default function LibraryPage({ documents, collections, collectionDetails 
     });
   }, []);
   const [pickMenu, setPickMenu] = useState<{ x: number; y: number; pick?: LibraryPick } | null>(null);
-  const [pickToast, setPickToast] = useState<{ key: number; kind: "dismissed" | "hidden" | "added" | "manual"; title: string; shelf?: string; undo?: () => void } | null>(null);
+  const [pickToast, setPickToast] = useState<{ key: number; kind: "dismissed" | "hidden" | "excluded" | "unsaved" | "added" | "manual"; title: string; shelf?: string; undo?: () => void } | null>(null);
   useEffect(() => {
     if (!pickToast) return;
     const t = window.setTimeout(() => setPickToast(null), pickToast.kind === "manual" ? 8000 : 6000);
@@ -1463,6 +1463,18 @@ export default function LibraryPage({ documents, collections, collectionDetails 
     setPickView(null);
     const ok = await libraryPicks.setEnabled(false);
     if (ok) setPickToast({ key: Date.now(), kind: "hidden", title: "", undo: () => { void libraryPicks.setEnabled(true); } });
+  }, [libraryPicks]);
+
+  const excludeCollection = useCallback(async (collection: string) => {
+    setPickView(null);
+    const ok = await libraryPicks.setExcluded(collection, true);
+    setPickToast({
+      key: Date.now(),
+      kind: ok ? "excluded" : "unsaved",
+      title: "",
+      shelf: pickShelfLabel(collection),
+      undo: ok ? () => { void libraryPicks.setExcluded(collection, false); } : undefined,
+    });
   }, [libraryPicks]);
 
   const openPickInDiscover = useCallback((pick: LibraryPick) => {
@@ -2218,6 +2230,8 @@ export default function LibraryPage({ documents, collections, collectionDetails 
           onAdd={(p) => void addPick(p)}
           onDismiss={dismissPick}
           onOpenInDiscover={openPickInDiscover}
+          shelf={currentPickScope?.kind === "collection" ? currentPickScope.collection : undefined}
+          onExclude={(collection) => void excludeCollection(collection)}
           onHideStrip={() => void hidePicks()}
         />
       )}
@@ -2399,12 +2413,16 @@ export default function LibraryPage({ documents, collections, collectionDetails 
                 {pickToast.kind === "added" && `Adding to ${pickToast.shelf}`}
                 {pickToast.kind === "manual" && "Couldn't get the PDF"}
                 {pickToast.kind === "hidden" && "Picks hidden"}
+                {pickToast.kind === "excluded" && `No discovery picks for ${pickToast.shelf}`}
+                {pickToast.kind === "unsaved" && "Couldn't save that"}
               </strong>
               <span className="lib-readlater-toast__detail">
                 {pickToast.kind === "dismissed" && pickToast.title}
                 {pickToast.kind === "added" && pickToast.title}
                 {pickToast.kind === "manual" && pickToast.title}
                 {pickToast.kind === "hidden" && "Turn them back on in Settings › Appearance."}
+                {pickToast.kind === "excluded" && "Turn back on in Settings › Appearance."}
+                {pickToast.kind === "unsaved" && `${pickToast.shelf} still gets discovery picks. Try again.`}
               </span>
             </div>
             {pickToast.undo && (

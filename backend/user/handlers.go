@@ -179,6 +179,9 @@ func RegisterRoutes(r *gin.RouterGroup) {
 	// Discovery's top picks as rows in the library (see library_picks.go).
 	r.GET("/library-picks", libraryPicksHandler)
 	r.POST("/library-picks/impressions", libraryPickImpressionsHandler)
+	// Collections kept out of discovery (see discovery_excluded.go).
+	r.GET("/discovery-exclusions", discoveryExclusionsHandler)
+	r.PUT("/discovery-exclusions", putDiscoveryExclusionHandler)
 	r.GET("/preferences/library-picks", getLibraryPicksPrefHandler)
 	r.PUT("/preferences/library-picks", putLibraryPicksPrefHandler)
 	r.POST("/citing-papers-backfill", middleware.RateLimiter(middleware.BackfillLimit()), citingPapersBackfillHandler)

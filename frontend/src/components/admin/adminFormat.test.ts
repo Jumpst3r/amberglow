@@ -1,8 +1,21 @@
 import { describe, expect, it } from "vitest";
 import { actionText, detailText } from "./auditText";
 import { durationAxis } from "./chartTokens";
-import { fmtShare, plural } from "./format";
+import { fmtShare, plural, ratingLabel } from "./format";
 import { apiErrorTone, top1Tone, weakRateTone } from "./health";
+
+describe("answer ratings", () => {
+  it("uses the words of the feedback buttons", () => {
+    expect(ratingLabel("excellent")).toBe("Helpful");
+    expect(ratingLabel("bad")).toBe("Not helpful");
+    expect(ratingLabel("")).toBe("—");
+    expect(ratingLabel(undefined)).toBe("—");
+  });
+
+  it("still reads ratings from the older scale", () => {
+    expect(["good", "okay", "poor"].map(ratingLabel)).toEqual(["Helpful", "Okay", "Not helpful"]);
+  });
+});
 
 describe("figures from small samples", () => {
   it("shows counts until a percentage means something", () => {

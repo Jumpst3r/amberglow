@@ -657,6 +657,17 @@ func DeleteCollection(id, ownerID string) error {
 	}
 	defer tx.Rollback() //nolint:errcheck // no-op once the tx is committed
 
+	// Out of discovery with this collection, the children stay out without it.
+	if _, err := tx.Exec(`
+		INSERT INTO discovery_excluded_collections (user_id, collection_id)
+		SELECT e.user_id, c.id
+		FROM discovery_excluded_collections e
+		JOIN collections c ON c.parent_id = e.collection_id
+		WHERE e.collection_id = $1
+		ON CONFLICT DO NOTHING
+	`, id); err != nil {
+		return err
+	}
 	for _, child := range children {
 		// A promoted child can collide with a collection that already sits
 		// where it is going: two collections named "Drafts", one inside the

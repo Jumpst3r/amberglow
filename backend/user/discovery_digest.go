@@ -358,7 +358,7 @@ func buildDigest(userID string, since, now time.Time) (db.DigestDetail, error) {
 func collectionDigestPapers(userID, collection string, since time.Time, take func(string) bool) []db.DigestPaper {
 	feed, resp, err := buildFeedWith(userID, collection, false)
 	if err != nil || len(feed) == 0 {
-		if err != nil && err != errUnknownCollection {
+		if err != nil && !noFeed(err) {
 			logging.Errorf("[discovery-digest] feed for %s/%q: %v", logsafe.User(userID), collection, err)
 		}
 		return nil

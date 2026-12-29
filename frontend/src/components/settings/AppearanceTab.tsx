@@ -30,6 +30,7 @@ import { onSyncedPref, readSyncedPref, writeSyncedPref } from "../../lib/uiPrefs
 import { useThemePref, type ThemePref } from "../../hooks/useThemePref";
 import { Card, Row, Section, Segmented, type SegmentedOption } from "./ui";
 import LibraryPicksSetting from "./LibraryPicksSetting";
+import DiscoveryExclusions from "./DiscoveryExclusions";
 import StartOver from "./StartOver";
 
 /**
@@ -303,6 +304,7 @@ export default function AppearanceTab() {
             ]}
           />
           <LibraryPicksSetting />
+          <DiscoveryExclusions />
         </Card>
       </Section>
 

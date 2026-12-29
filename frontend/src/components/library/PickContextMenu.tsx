@@ -9,12 +9,15 @@ interface PickMenuActions {
   onAdd: (pick: LibraryPick) => void;
   onDismiss: (pick: LibraryPick) => void;
   onOpenInDiscover: (pick: LibraryPick) => void;
+  onExclude: (collection: string) => void;
   onHideStrip: () => void;
 }
 
 interface Props extends PickMenuActions {
   /** Absent for the section header's menu, which is about the strip as a whole. */
   pick?: LibraryPick;
+  /** The collection the reader has open; absent on "All papers". */
+  shelf?: string;
   position: { x: number; y: number };
   onClose: () => void;
 }
@@ -25,7 +28,7 @@ interface Props extends PickMenuActions {
  * a box at the pointer on a desktop, a sheet on a phone — so a pick answers
  * the same gestures a paper does.
  */
-export default function PickContextMenu({ pick, position, onClose, onOpen, onAdd, onDismiss, onOpenInDiscover, onHideStrip }: Props) {
+export default function PickContextMenu({ pick, shelf, position, onClose, onOpen, onAdd, onDismiss, onOpenInDiscover, onExclude, onHideStrip }: Props) {
   const ref = useRef<HTMLDivElement | null>(null);
   const isPhone = useIsPhone();
   const sheetRef = useSwipeDismiss<HTMLDivElement>({ onDismiss: onClose, enabled: isPhone });
@@ -73,6 +76,10 @@ export default function PickContextMenu({ pick, position, onClose, onOpen, onAdd
   const run = (fn: () => void) => () => { onClose(); fn(); };
   const title = pick ? (pick.title?.trim() || "Untitled paper") : "Picks for you";
 
+  // The collection a "do not show" is about: the open one, or on "All papers"
+  // the one this pick is for. Unfiled papers are in no collection.
+  const excludable = shelf || pick?.collection;
+
   return createPortal(
     <>
       {isPhone && <div className="ctx-menu__backdrop" onClick={onClose} aria-hidden="true" />}
@@ -105,6 +112,12 @@ export default function PickContextMenu({ pick, position, onClose, onOpen, onAdd
               Not interested
             </button>
           </>
+        )}
+        {excludable && (
+          <button type="button" role="menuitem" className="lib-tab-menu__item" onClick={run(() => onExclude(excludable))}>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" /><line x1="4.93" y1="4.93" x2="19.07" y2="19.07" /></svg>
+            {shelf ? "Do not show discovery picks for this collection" : `Do not show discovery picks for ${pickShelfLabel(excludable)}`}
+          </button>
         )}
         <button type="button" role="menuitem" className="lib-tab-menu__item" onClick={run(onHideStrip)}>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" /><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" /><line x1="1" y1="1" x2="23" y2="23" /></svg>

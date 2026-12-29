@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { authFetch } from "../lib/authFetch";
 import { useUserEvents } from "../lib/userEvents";
 import { importDiscoveredPaper, type UnpaywallState } from "../lib/discoveredImport";
+import { isWithinCollection, onDiscoveryExclusions, setDiscoveryExcluded } from "../lib/discoveryExclusions";
 import { cachedPicks, hydratePicks, rememberPicks } from "../lib/picksCache";
 import {
   announceLibraryPicksPref,
@@ -71,6 +72,9 @@ interface LibraryPicksApi {
   noteImported: (pick: LibraryPick) => void;
   /** The reader's switch for the whole strip. */
   setEnabled: (on: boolean) => Promise<boolean>;
+  /** Take a collection, and what is nested in it, out of discovery, or put it
+   *  back. Resolves to whether that was saved. */
+  setExcluded: (collection: string, excluded: boolean) => Promise<boolean>;
   /** These picks were on screen. */
   reportSeen: (picks: LibraryPick[]) => void;
   /** A paper with this DOI arrived in the library: its pick is done. */
@@ -183,6 +187,16 @@ export function useLibraryPicks(scope: PickScope | null): LibraryPicksApi {
   useEffect(() => onLibraryPicksPref((on) => {
     setEnabledState(on);
     if (on) void load();
+  }), [load]);
+
+  // A collection went out of discovery or came back, here or in Settings: its
+  // picks go at once, and what this shelf shows now is fetched.
+  useEffect(() => onDiscoveryExclusions((excluded) => {
+    setByScope((cur) => ({
+      ...cur,
+      items: cur.items.filter((p) => !excluded.some((root) => isWithinCollection(p.collection, root))),
+    }));
+    void load();
   }), [load]);
 
   useEffect(() => {
@@ -308,6 +322,16 @@ export function useLibraryPicks(scope: PickScope | null): LibraryPicksApi {
     }
   }, [enabled, load]);
 
+  const setExcluded = useCallback(async (collection: string, excluded: boolean) => {
+    try {
+      // This hook's own listener updates the strip.
+      await setDiscoveryExcluded(collection, excluded);
+      return true;
+    } catch {
+      return false;
+    }
+  }, []);
+
   const reportSeen = useCallback((picks: LibraryPick[]) => {
     const dois = unreportedToday(picks.map((p) => p.doi));
     if (dois.length === 0) return;
@@ -319,5 +343,5 @@ export function useLibraryPicks(scope: PickScope | null): LibraryPicksApi {
     }).catch(() => undefined);
   }, []);
 
-  return { enabled, items, loadingCount, queued, dismiss, add, noteImported, setEnabled, reportSeen, resolveArrived, noteHeld };
+  return { enabled, items, loadingCount, queued, dismiss, add, noteImported, setEnabled, setExcluded, reportSeen, resolveArrived, noteHeld };
 }

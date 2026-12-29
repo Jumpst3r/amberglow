@@ -158,9 +158,9 @@ func runRankingPass(req db.DiscoveryRankingRequest) {
 
 	feed, _, err := buildFeed(req.UserID, req.Collection)
 	if err != nil {
-		if err == errUnknownCollection {
-			// The collection was renamed away or emptied between the sweep and
-			// now. Nothing will queue it again, so the row can go.
+		if noFeed(err) {
+			// The collection was renamed away, emptied or taken out of discovery
+			// between the sweep and now. Nothing will queue it again, so the row can go.
 			finishRankingPass(req)
 			return
 		}

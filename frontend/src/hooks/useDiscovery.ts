@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { authFetch } from "../lib/authFetch";
+import { onDiscoveryExclusions } from "../lib/discoveryExclusions";
 import {
   emptyDiscovery,
   restorePaper,
@@ -21,6 +22,8 @@ import {
  */
 export function useDiscoveryCollections() {
   const [collections, setCollections] = useState<DiscoveryCollection[]>([]);
+  /** Names of the collections the reader took out of discovery. */
+  const [excluded, setExcluded] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -33,12 +36,14 @@ export function useDiscoveryCollections() {
     try {
       const r = await authFetch("/api/user/discovery-collections", { credentials: "include" });
       if (!r.ok) throw new Error(`Collections failed (${r.status})`);
-      const data = (await r.json()) as { collections?: DiscoveryCollection[] };
+      const data = (await r.json()) as { collections?: DiscoveryCollection[]; excluded?: string[] };
       if (gen !== generation.current) return;
       setCollections(data.collections ?? []);
+      setExcluded(data.excluded ?? []);
     } catch {
       if (gen !== generation.current) return;
       setCollections([]);
+      setExcluded([]);
       setError("Couldn't load your collections.");
     } finally {
       if (gen === generation.current) setLoading(false);
@@ -55,7 +60,9 @@ export function useDiscoveryCollections() {
     void load();
   }, [load]);
 
-  return { collections, loading, error, reload: load };
+  useEffect(() => onDiscoveryExclusions(() => { void load(); }), [load]);
+
+  return { collections, excluded, loading, error, reload: load };
 }
 
 /** How often the page asks whether a queued ranking pass has landed. */
@@ -206,7 +213,10 @@ export function useDiscovery(collection: string) {
     setVerdictError(null);
     try {
       const r = await authFetch("/api/user/discovered-papers" + query, { credentials: "include" });
-      if (r.status === 404) throw new Error("missing");
+      if (r.status === 404) {
+        const body = (await r.json().catch(() => null)) as { code?: string } | null;
+        throw new Error(body?.code === "excluded" ? "excluded" : "missing");
+      }
       if (!r.ok) throw new Error(`Discovery failed (${r.status})`);
       const base = prune((await r.json()) as DiscoveryResponse);
       if (gen !== generation.current) return;
@@ -225,10 +235,11 @@ export function useDiscovery(collection: string) {
     } catch (e) {
       if (gen !== generation.current) return;
       setData(emptyDiscovery);
+      const why = e instanceof Error ? e.message : "";
       setError(
-        e instanceof Error && e.message === "missing"
-          ? "That collection isn't in your library any more."
-          : "Couldn't load these discoveries."
+        why === "missing" ? "That collection isn't in your library any more."
+          : why === "excluded" ? "You turned off discovery for this collection. Turn it back on in Settings › Appearance."
+            : "Couldn't load these discoveries."
       );
       setLoading(false);
     }

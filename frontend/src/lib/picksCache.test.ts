@@ -7,7 +7,8 @@ vi.mock("./listCache", () => ({
 }));
 vi.mock("./documentsStore", () => ({ documentsOwner: () => "me@x" }));
 
-import { cachedPicks, hydratePicks, rememberPicks, resetPicksCacheForTest } from "./picksCache";
+import { isWithinCollection } from "./discoveryExclusions";
+import { cachedPicks, forgetPicksOf, hydratePicks, rememberPicks, resetPicksCacheForTest } from "./picksCache";
 import type { LibraryPick } from "./libraryPicks";
 
 const items = [{ doi: "10.1/a", title: "A" }] as unknown as LibraryPick[];
@@ -30,5 +31,17 @@ describe("picksCache", () => {
     rememberPicks("*", { enabled: false, items: [] });
     await hydratePicks();
     expect(cachedPicks("*")).toEqual({ enabled: false, items: [] });
+  });
+
+  it("forgets a collection taken out of discovery, and what is nested in it", () => {
+    const of = (collection: string) => ({ doi: collection, title: collection, collection }) as unknown as LibraryPick;
+    const shelves = ["ML", "ML/Robustness", "ML/Robustness/Vision", "ML/Robustness 2"];
+    rememberPicks("*", { enabled: true, items: shelves.map(of) });
+    for (const s of shelves) rememberPicks(`=${s}`, { enabled: true, items: [of(s)] });
+
+    forgetPicksOf((name) => isWithinCollection(name, "ML/Robustness"));
+
+    expect(cachedPicks("*")?.items.map((p) => p.collection)).toEqual(["ML", "ML/Robustness 2"]);
+    expect(shelves.map((s) => cachedPicks(`=${s}`)?.items.length)).toEqual([1, 0, 0, 1]);
   });
 });

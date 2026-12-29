@@ -126,7 +126,7 @@ func buildOverview(userID string, now time.Time) (overviewResponse, error) {
 func overviewSection(userID, collection string, lastOpened time.Time) (overviewCollection, bool) {
 	feed, resp, err := buildFeedWith(userID, collection, false)
 	if err != nil || len(feed) == 0 {
-		if err != nil && err != errUnknownCollection {
+		if err != nil && !noFeed(err) {
 			logging.Errorf("[discovery] overview feed for %s/%q: %v", logsafe.User(userID), collection, err)
 		}
 		return overviewCollection{}, false

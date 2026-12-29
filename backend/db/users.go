@@ -283,6 +283,7 @@ func DeleteUserAccount(userID string) error {
 		`DELETE FROM discovery_feedback WHERE user_id = $1`,
 		`DELETE FROM discovery_insights WHERE user_id = $1`,
 		`DELETE FROM discovery_visits WHERE user_id = $1`,
+		`DELETE FROM discovery_excluded_collections WHERE user_id = $1`,
 		`DELETE FROM discovery_lane_items WHERE user_id = $1`,
 		`DELETE FROM discovery_lane_refresh WHERE user_id = $1`,
 		// Followed authors; their cached works cascade.
