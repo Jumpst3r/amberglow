@@ -4,6 +4,14 @@ All notable changes to Amberglow. This file is written by
 [release-please](https://github.com/googleapis/release-please) from the titles
 of merged pull requests: edit a title, not this file.
 
+## [0.4.0](https://github.com/Jumpst3r/amberglow/compare/v0.3.0...v0.4.0) (2026-12-29)
+
+
+### Features
+
+* **library:** leave a collection out of discovery from the picks menu ([#96](https://github.com/Jumpst3r/amberglow/issues/96)) ([6cc281b](https://github.com/Jumpst3r/amberglow/commit/6cc281b9b244429057256208ed7079b071bae904))
+* **settings:** auto-delete conversations older than three months, and delete follow-ups with their conversation ([#94](https://github.com/Jumpst3r/amberglow/issues/94)) ([1cc07b5](https://github.com/Jumpst3r/amberglow/commit/1cc07b5748829f53ac56800ce762a633a83c9143))
+
 ## [0.3.0](https://github.com/Jumpst3r/amberglow/compare/v0.2.0...v0.3.0) (2026-12-23)
 
 
