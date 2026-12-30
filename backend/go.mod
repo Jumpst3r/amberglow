@@ -5,7 +5,7 @@ go 1.27.5
 require (
 	github.com/cohere-ai/cohere-go/v2 v2.20.1
 	github.com/coreos/go-oidc/v3 v3.22.0
-	github.com/gin-contrib/cors v1.7.11
+	github.com/gin-contrib/cors v1.7.12
 	github.com/gin-gonic/gin v1.12.0
 	github.com/go-jose/go-jose/v4 v4.1.9
 	github.com/golang-jwt/jwt/v5 v5.4.0
